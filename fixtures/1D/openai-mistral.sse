@@ -1,0 +1,10 @@
+data: {"id": "c1", "choices": [{"index": 0, "delta": {"content": [{"type": "thinking", "thinking": [{"type": "text", "text": "hmm "}]}]}, "finish_reason": null}]}
+
+data: {"id": "c1", "choices": [{"index": 0, "delta": {"content": [{"type": "thinking", "thinking": [{"type": "text", "text": "ok"}]}, {"type": "text", "text": "An"}]}, "finish_reason": null}]}
+
+data: {"id": "c1", "choices": [{"index": 0, "delta": {"content": "swer"}, "finish_reason": null}]}
+
+data: {"id": "c1", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+data: [DONE]
+

@@ -1,5 +1,6 @@
-/* Design tokens, copied from docs/design/styles.css. Owned by WP 0C. */
+/* MeatFirewall standalone — design tokens (dark theme only). Owned by WP 0C. */
 :root {
+  /* Surfaces */
   --bg: #0c0c0b;
   --bg-elev: #111110;
   --panel: #151514;
@@ -7,33 +8,65 @@
   --surface: #1f1e1c;
   --surface-2: #272524;
   --surface-3: #302e2b;
+  --input-bg: #121211;
+  --card-bg: #161514;
+
+  /* Borders */
   --border: #2a2926;
   --border-strong: #3a3834;
+
+  /* Text */
   --text: #eeece8;
   --text-2: #c9c5bd;
   --muted: #918d85;
   --faint: #6b6760;
+
+  /* Brand & semantic colors */
   --accent: #e2995b;
   --accent-strong: #f0a468;
   --accent-soft: rgba(226, 153, 91, 0.12);
   --accent-border: rgba(226, 153, 91, 0.35);
+  --accent-ink: #1a1008;
+
   --green: #67c08d;
   --green-soft: rgba(103, 192, 141, 0.12);
   --green-border: rgba(103, 192, 141, 0.3);
+
   --red: #e2766a;
   --red-soft: rgba(226, 118, 106, 0.12);
   --red-border: rgba(226, 118, 106, 0.3);
+
   --blue: #79aee8;
   --blue-soft: rgba(121, 174, 232, 0.12);
   --blue-border: rgba(121, 174, 232, 0.3);
+
   --yellow: #d9b25f;
+  --yellow-soft: rgba(217, 178, 95, 0.1);
+  --yellow-border: rgba(217, 178, 95, 0.3);
+
+  /* Severity dot palette (0..5) */
+  --sev-0: #6b6760;
+  --sev-1: #918d85;
+  --sev-2: #8a9a6d;
+  --sev-3: #d9b25f;
+  --sev-4: #e8a05b;
+  --sev-5: #e2766a;
+
+  /* Radii */
   --radius: 14px;
   --radius-sm: 9px;
   --radius-xs: 6px;
+  --radius-pill: 999px;
+
+  /* Focus ring */
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /* Typography */
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
   --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
-}
 
-* { box-sizing: border-box; }
-html, body, #root { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); font-family: var(--sans); }
+  /* Z-index layers */
+  --z-popover: 40;
+  --z-tooltip: 60;
+  --z-modal: 80;
+}

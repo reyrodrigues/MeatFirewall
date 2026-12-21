@@ -1,0 +1,6 @@
+data: {"id": "c1", "choices": [{"index": 0, "delta": {"tool_calls": [{"id": "function-call-1", "type": "function", "extra_content": {"google": {"thought_signature": "GSIG"}}, "function": {"name": "read_file", "arguments": "{\"path\":\"a\"}"}}]}, "finish_reason": null}]}
+
+data: {"id": "c1", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+data: [DONE]
+
