@@ -178,7 +178,7 @@ test("settings: the real screens, one ⌘, and nothing that pretends to work", a
   await expect(settings.getByRole("navigation", { name: "Settings sections" })).toBeVisible()
   for (const [section, gone] of [
     ["GitHub & Account", /Sign in with GitHub|Enable MeatFirewall Cloud sync/],
-    ["Data & Privacy", /Export…|Import…|Clear caches|Delete cloud data…/],
+    ["Data & Privacy", /Export…|Import…|Delete cloud data…/],
     ["General", /Check now|Launch at login|Show menu bar icon/],
   ] as const) {
     await settings.getByRole("button", { name: section }).click()

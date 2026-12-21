@@ -145,7 +145,7 @@ describe("DataPrivacySettings (WP 3B)", () => {
       <CoreProvider client={client}>
         <DataPrivacySettings
           storage={storage}
-          capabilities={{ clearCaches: true, cloudAccount: true, cloudSync: true }}
+          capabilities={{ cloudAccount: true, cloudSync: true }}
           hostActions={{ onClearCaches, onDeleteCloudData }}
         />
       </CoreProvider>,

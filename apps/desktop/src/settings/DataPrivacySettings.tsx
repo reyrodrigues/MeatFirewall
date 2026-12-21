@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { toAppError, type AppError } from "@meatfirewall/shared"
-import { useQuery } from "../bridge/index.tsx"
+import { useCore, useQuery } from "../bridge/index.tsx"
 import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
 import type { CloudAccountState, SettingsCapabilities, SettingsHostActions, StorageBreakdown } from "./types.ts"
@@ -15,8 +15,22 @@ export interface DataPrivacySettingsProps {
 
 const DELETE_CONFIRM_WORD = "DELETE"
 
-export function DataPrivacySettings({ storage, cloudAccount, hostActions, capabilities = {} }: DataPrivacySettingsProps) {
-  const clearCaches = capabilities.clearCaches ? hostActions?.onClearCaches : undefined
+export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostActions, capabilities = {} }: DataPrivacySettingsProps) {
+  const client = useCore()
+  const usageQuery = useQuery("data.usage", {})
+  const usage = usageQuery.data
+  // The caches are inside the database, so they are not added to the total.
+  const storage: StorageBreakdown | null =
+    givenStorage ??
+    (usage
+      ? {
+          totalBytes: usage.databaseBytes + usage.logsBytes + usage.legacyBytes,
+          appDbBytes: usage.databaseBytes,
+          cacheBytes: usage.cacheBytes,
+          logsBytes: usage.logsBytes,
+          legacyBytes: usage.legacyBytes,
+        }
+      : null)
   const exportData = capabilities.exportData ? hostActions?.onExportData : undefined
   const importData = capabilities.importData ? hostActions?.onImportData : undefined
   const deleteCloud = capabilities.cloudAccount ? hostActions?.onDeleteCloudData : undefined
@@ -32,7 +46,7 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions, capabi
   const [confirmText, setConfirmText] = useState("")
   const confirmFieldRef = useRef<TextFieldHandle>(null)
 
-  const homePath = helloQuery.data?.home ?? "~/.local/share/meatfirewall/"
+  const homePath = usage?.home ?? helloQuery.data?.home ?? "~/.local/share/meatfirewall/"
 
   const run = async (action: "cache" | "export" | "import", job: () => Promise<string>) => {
     setBusyAction(action)
@@ -49,7 +63,8 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions, capabi
 
   const handleClearCaches = () =>
     run("cache", async () => {
-      const res = await clearCaches!()
+      const res = hostActions?.onClearCaches ? await hostActions.onClearCaches() : await client.call("data.clearCaches", {})
+      await usageQuery.refetch()
       const freed = res && typeof res.freedBytes === "number" ? ` (${formatBytes(res.freedBytes)} freed)` : ""
       return `Local GitHub and touch caches cleared${freed}.`
     })
@@ -141,7 +156,7 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions, capabi
               <span className="v">{formatBytes(storage.appDbBytes)}</span>
             </div>
             <div className="kv">
-              <b>Caches (GitHub &amp; file touches)</b>
+              <b>of which caches</b>
               <span className="spacer" />
               <span className="v">{formatBytes(storage.cacheBytes)}</span>
             </div>
@@ -158,24 +173,26 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions, capabi
               </div>
             )}
           </div>
+        ) : usageQuery.error ? (
+          <ErrorBanner title="Could not read the sizes" message={usageQuery.error.message} onRetry={() => void usageQuery.refetch()} />
         ) : (
-          <p className="mf-field-row__help">
-            Folders from the old plugin (<code>prs/</code>, <code>sessions/</code>, <code>cache/</code>, <code>touches/</code>) are read and never modified.
-          </p>
+          <p className="mf-field-row__help">Measuring…</p>
         )}
 
-        {(clearCaches || exportData || importData) && <div className="settings-divider" />}
+        <p className="mf-field-row__help">
+          Folders from the old plugin (<code>prs/</code>, <code>sessions/</code>, <code>cache/</code>, <code>touches/</code>) are read and never modified.
+        </p>
 
-        {clearCaches && (
-          <FieldRow
-            label="Clear local caches"
-            help="Removes cached GitHub responses and computed file-touch indexes. Your verdicts, briefs, and chat history are kept."
-          >
-            <Button variant="secondary" size="sm" loading={busyAction === "cache"} onClick={() => void handleClearCaches()}>
-              Clear caches
-            </Button>
-          </FieldRow>
-        )}
+        <div className="settings-divider" />
+
+        <FieldRow
+          label="Clear local caches"
+          help="Removes cached GitHub responses and computed file-touch indexes. Your verdicts, briefs, and chat history are kept."
+        >
+          <Button variant="secondary" size="sm" loading={busyAction === "cache"} onClick={() => void handleClearCaches()}>
+            Clear caches
+          </Button>
+        </FieldRow>
 
         {(exportData || importData) && (
           <FieldRow

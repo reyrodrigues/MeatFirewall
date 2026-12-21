@@ -73,8 +73,6 @@ export interface SettingsCapabilities {
   /** Sign in and out, and (with `onDeleteCloudData`) deleting the account. */
   cloudAccount?: boolean
   cloudSync?: boolean
-  /** Needs `hostActions.onClearCaches`. */
-  clearCaches?: boolean
 }
 
 export interface SettingsShellProps {
