@@ -15,3 +15,6 @@ export const tooLarge = (message = "Request is too large") => new HttpError(413,
 export const notFound = () => new HttpError(404, "not_found", "Not found")
 export const rateLimited = () => new HttpError(429, "invalid_input", "Too many requests. Try again shortly")
 export const accountReset = () => new HttpError(409, "conflict", "This account was deleted or has not been set up. Turn sync on again", { reason: "account" })
+/** "ahead": the server has lost data (a restore). "expired": deletions this Mac never saw were purged. */
+export const cursorReset = (cause: "ahead" | "expired") =>
+  new HttpError(409, "conflict", "This Mac is out of step with the cloud. Pull everything again", { reason: "cursor", cause })

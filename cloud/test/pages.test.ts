@@ -151,4 +151,21 @@ describe("pages", () => {
     expect((await post("/auth/consent", { decision: "allow", pad: "x".repeat(20_000) })).status).toBe(400)
     expect(calls).toEqual([])
   })
+
+  it.each([
+    ["x-retry-after", "7", "7"],
+    ["retry-after", "120", "120"],
+    ["x-other", "1", "60"],
+    ["retry-after", "Wed, 21 Oct 2026 07:28:00 GMT", "60"],
+  ])("say so when Neon is rate limiting (%s: %s)", async (name, value, expected) => {
+    const limited = () => new Response("{}", { status: 429, headers: { [name]: value } })
+    reset({ "get-session": limited, "sign-in/social": limited, "oauth2/consent": limited, "oauth2/continue": limited, "sign-out": limited })
+    for (const res of [await get(`/auth/sign-in?${query}`), await post("/auth/github"), await post("/auth/continue"), await post("/auth/consent", { decision: "allow" }), await post("/auth/sign-out")]) {
+      expect(res.status).toBe(429)
+      expect(res.headers.get("retry-after")).toBe(expected)
+      const body = await res.text()
+      expect(body).toContain("Too many sign-ins")
+      expect(body).not.toContain("GitHub sign-in is not available")
+    }
+  })
 })

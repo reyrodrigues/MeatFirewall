@@ -15,6 +15,8 @@ create table accounts (
   user_id    text primary key check (user_id <> ''),
   epoch      uuid not null default gen_random_uuid(),
   seq        bigint not null default 0,          -- per-user pull cursor
+  bytes      bigint not null default 0,          -- sum of `size` over the four synced tables
+  purged_seq bigint not null default 0,          -- highest seq of any tombstone purged so far
   created_at timestamptz not null default now()
 );
 
@@ -25,6 +27,9 @@ create table prs (
   deleted    boolean not null default false,
   updated_at bigint not null,                    -- client clock, ms; newest write wins
   seq        bigint not null,
+  size       integer not null,                   -- bytes of key and data, counted against the quota
+  deleted_at timestamptz,                        -- server time; tombstones are purged by it
+  check (deleted = (deleted_at is not null)),
   primary key (user_id, pr_id),
   check (deleted = (data is null))
 );
@@ -37,6 +42,9 @@ create table file_states (
   deleted    boolean not null default false,
   updated_at bigint not null,
   seq        bigint not null,
+  size       integer not null,                   -- bytes of key and data, counted against the quota
+  deleted_at timestamptz,                        -- server time; tombstones are purged by it
+  check (deleted = (deleted_at is not null)),
   primary key (user_id, pr_id, path),
   check (deleted = (data is null))
 );
@@ -50,6 +58,9 @@ create table briefs (
   deleted    boolean not null default false,
   updated_at bigint not null,
   seq        bigint not null,
+  size       integer not null,                   -- bytes of key and data, counted against the quota
+  deleted_at timestamptz,                        -- server time; tombstones are purged by it
+  check (deleted = (deleted_at is not null)),
   primary key (user_id, pr_id, path, chunk_key),
   check (deleted = (data is null))
 );
@@ -62,6 +73,9 @@ create table chat_messages (
   deleted    boolean not null default false,
   updated_at bigint not null,
   seq        bigint not null,
+  size       integer not null,                   -- bytes of key and data, counted against the quota
+  deleted_at timestamptz,                        -- server time; tombstones are purged by it
+  check (deleted = (deleted_at is not null)),
   primary key (user_id, id),
   check (deleted = (data is null))
 );
@@ -71,6 +85,10 @@ create index file_states_pull on file_states (user_id, seq);
 create index briefs_pull on briefs (user_id, seq);
 create index chat_messages_pull on chat_messages (user_id, seq);
 create index chat_messages_pr on chat_messages (user_id, pr_id);
+create index prs_purge on prs (user_id, deleted_at) where deleted;
+create index file_states_purge on file_states (user_id, deleted_at) where deleted;
+create index briefs_purge on briefs (user_id, deleted_at) where deleted;
+create index chat_messages_purge on chat_messages (user_id, deleted_at) where deleted;
 
 create table context_snapshots (
   id             uuid primary key default gen_random_uuid(),
@@ -88,6 +106,7 @@ create table context_links (
   id          uuid primary key default gen_random_uuid(),
   user_id     text not null references accounts (user_id) on delete cascade,
   snapshot_id uuid,                              -- null once revoked
+  pr_id       text not null,                     -- outlives the snapshot, for listing
   token_hash  text not null unique check (length(token_hash) = 64),
   created_at  timestamptz not null default now(),
   expires_at  timestamptz not null,
@@ -97,6 +116,7 @@ create table context_links (
 );
 create index context_links_snapshot on context_links (snapshot_id);
 create index context_links_owner on context_links (user_id, snapshot_id);
+create index context_links_pr on context_links (user_id, pr_id);
 
 do $$
 declare t text;

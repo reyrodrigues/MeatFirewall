@@ -18,6 +18,18 @@ export function relayCookie(setCookie: string): string | undefined {
   return [pair, "Path=/", "HttpOnly", "Secure", "SameSite=Lax", ...lifetime].join("; ")
 }
 
+/** Neon Auth refused for now. It may see every sign-in as coming from this Worker. */
+export class AuthBusy extends Error {
+  constructor(readonly retryAfter: number) {
+    super("Auth server rate limit")
+  }
+}
+/** Seconds from Retry-After, or Better Auth's X-Retry-After; a minute if neither says. */
+const retryAfter = (h: Headers) => {
+  const value = h.get("retry-after") ?? h.get("x-retry-after") ?? ""
+  return /^\d{1,5}$/.test(value) ? Number(value) : 60
+}
+
 export interface Upstream {
   status: number
   body: Record<string, unknown>
@@ -40,6 +52,7 @@ export async function callAuth(
   if (opts.userAgent) headers["user-agent"] = opts.userAgent
   if (body) headers["content-type"] = "application/json"
   const res = await opts.fetch(`${opts.base}/${path}`, { method, headers, redirect: "manual", ...(body && { body: JSON.stringify(body) }) })
+  if (res.status === 429) throw new AuthBusy(retryAfter(res.headers))
   const json: unknown = await res.json().catch(() => null)
   const data = json && typeof json === "object" ? (json as Record<string, unknown>) : {}
   const location = res.headers.get("location") ?? data.url ?? data.redirectURI

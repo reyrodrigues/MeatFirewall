@@ -41,7 +41,7 @@ describe("account", () => {
 
     // A token that is still valid, or another device, cannot quietly bring the data back.
     expect((await a.push(fixtureChanges())).status).toBe(409)
-    expect((await a.call("GET", "/v1/sync/pull")).status).toBe(409)
+    expect((await a.call("GET", `/v1/sync/pull?accountId=${a.accountId}`)).status).toBe(409)
     expect((await a.call("POST", "/v1/contexts", { accountId: a.accountId, prId: "p", context: {} })).status).toBe(409)
     expect((await h.counts("del-1")).accounts).toBe(0)
 
