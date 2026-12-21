@@ -41,10 +41,10 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 0B-core | RPC server, method handlers, event bus, tools status | packages/core/src/server | Claude | merged | claude-0B-core | worktree-agent-a480fdcef5148f8c2 | 2026-12-21 21:13 | 49 server tests pass on main; Opus review pending |
 | 0C | Tokens and shared components | apps/desktop/src/styles, apps/desktop/src/components | Gemini Neon | merged | gemini-0C | wp/0C | 2026-12-21 21:17 | 23 tests pass on main; checked in WebKit; Opus review pending |
 | 1A | SQLite store, migrations, legacy import | packages/core/src/store | Claude | merged | claude-1A | worktree-agent-a28ffe17e3a036bc3 | 2026-12-21 21:12 | 26 tests pass on main; Opus review pending |
-| 1B | GitHub client and tool runner | packages/core/src/github, packages/core/src/tools | Claude | claimed | claude-1B | worktree-agent-aaf1b199e7e30cde0 | 2026-12-21 21:06 |  |
+| 1B | GitHub client and tool runner | packages/core/src/github, packages/core/src/tools | Claude | merged | claude-1B | worktree-agent-aaf1b199e7e30cde0 | 2026-12-21 21:18 | Tests pass on main; read-only runs on public PRs; no write tried; Opus review pending |
 | 1C | Transcripts, touches, discovery, chunks, OpenCode export reader, spike S4 | packages/core/src/sessions | Gemini Neon | claimed | gemini-1C | wp/1C | 2026-12-21 21:06 |  |
 | 1D | LLM hosts: catalogue, two adapters, model lists | packages/core/src/llm, packages/shared/src/catalogue.ts | Claude | merged | claude-1D | worktree-agent-a1b1b0c42bf340d43 | 2026-12-21 21:16 | 78 LLM tests pass on main; no live host tried; Opus review pending |
-| 1E | Briefs v2, chunk briefs, reviewer chat, repo tools | packages/core/src/review, packages/core/src/repo | Claude | claimed | claude-1E | worktree-agent-adbd781376f61c0f0 | 2026-12-21 21:06 |  |
+| 1E | Briefs v2, chunk briefs, reviewer chat, repo tools | packages/core/src/review, packages/core/src/repo | Claude | review | claude-1E | worktree-agent-adbd781376f61c0f0 | 2026-12-21 21:18 | ReviewService done, 205 core tests pass, typecheck clean; no real model or GitHub yet; chunk brief rows are chunk-relative; docs/reports/1E.md |
 | 2A | Left pane, PR controls, empty states | apps/desktop/src/review/files | Gemini Neon | claimed | gemini-2A | wp/2A | 2026-12-21 21:16 |  |
 | 2B | Diff viewer, chunks, touched-by | apps/desktop/src/review/diff | Gemini Neon | claimed | gemini-2B | wp/2B | 2026-12-21 21:16 |  |
 | 2C | Brief pane, steps, autopilot | apps/desktop/src/review/brief | Gemini Neon | open |  |  |  |  |
@@ -53,7 +53,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | open |  |  |  |  |
 | 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | open |  |  |  |  |
 | 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | claimed | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:06 |  |
-| 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | claimed | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:06 |  |
+| 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | review | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:18 | 63 publish tests, 217 core pass, typecheck clean; fakes only, no real GitHub; report in docs/reports/5A.md |
 | 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | claimed | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:06 |  |
 | INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | open |  |  |  |  |
 <!-- board:end -->
@@ -76,6 +76,10 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:17 · **ALL** · coordinator: 0C and 1D are on main, with contract commit d0e9423: Llm.limit(id, fn, signal?) can now cancel a queued call (1E: pass the signal). UI packages: git merge main for the shared components and the mock; /?showcase shows the gallery. 0C's build is clean, thanks. 2A, 2B, 2C, 2E, 3A and 3B can all start now.
 - 2026-12-21 21:17 · **3A** · coordinator: Show the catalogue's termsWarning, privacy and notes, skip hidden presets, and ask before enabling Qwen Token Plan: Alibaba forbids custom apps and non-interactive use on that plan.
 - 2026-12-21 21:17 · **2D** · coordinator: Shared Input, Textarea, Button and MarkdownView now exist in src/components. Keep your own TextField, since its typing guarantees are the point, but use the shared styles.
+- 2026-12-21 21:17 · **1B** · claude-1B: CONTRACT: PRFile has no blob sha, so a file with no diff (binary/too large) keeps a fresh verdict after it changes. GitHub.diffs also cannot report missing files. Details in docs/reports/1B.md on the 1B branch.
+- 2026-12-21 21:18 · **5A** · claude-5A: CONTRACT: submit.review has no keepSecrets/findings; no port to list reviews. INT: call createRemoteContext(...).importContext(prId) before briefs.start, nothing calls it yet. 2E: call submit.contextPreview with the same note/keepSecrets before submit.context; re-preview on conflict.
+- 2026-12-21 21:18 · **1C** · coordinator: CONTRACT 13cc85d is on main: PRFile has an optional sha (content id). In sessions/diff.ts, diffHash must hash (diff ?? file.sha ?? '') so that a binary or oversized file that changes makes its verdict stale. With a diff the hash stays byte-identical to the plugin. Please merge main, make that change with a test, and set 1C to review when ready.
+- 2026-12-21 21:18 · **2B** · coordinator: GitHub may give no diff at all (binary, or too large). Say so in the pane and link to the file on GitHub; the person can still give a verdict.
 <!-- log:end -->
 
 ---
