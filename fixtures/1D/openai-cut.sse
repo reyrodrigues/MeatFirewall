@@ -1,0 +1,3 @@
+data: {"id": "c1", "choices": [{"index": 0, "delta": {"content": "half"}, "finish_reason": null}]}
+
+data: {"choices":[{"index":0,"delta":{"cont

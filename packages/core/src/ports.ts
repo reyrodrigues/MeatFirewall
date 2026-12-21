@@ -130,8 +130,8 @@ export interface DiffTools {
 export interface Llm {
   /** Throws AppError("no_model") when the connection is gone or has no key it needs. */
   client(connectionId: string): LlmClient
-  /** Runs `fn` within the connection's parallel limit. */
-  limit<T>(connectionId: string, fn: () => Promise<T>): Promise<T>
+  /** Runs `fn` within the connection's parallel limit. Aborting while queued gives up the place and throws "aborted". */
+  limit<T>(connectionId: string, fn: () => Promise<T>, signal?: AbortSignal): Promise<T>
   setSecret(connectionId: string, secret: string | null): void
 }
 

@@ -1,0 +1,85 @@
+import { cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { MarkdownView, isSafeHttpsUrl } from "./MarkdownView"
+
+afterEach(cleanup)
+
+describe("isSafeHttpsUrl", () => {
+  it("accepts valid https URLs only", () => {
+    expect(isSafeHttpsUrl("https://github.com/org/repo/pull/1")).toBe("https://github.com/org/repo/pull/1")
+    expect(isSafeHttpsUrl("  https://docs.example.com/a?b=1#c  ")).toBe("https://docs.example.com/a?b=1#c")
+  })
+
+  it("rejects non-https protocols and relative URLs", () => {
+    expect(isSafeHttpsUrl("http://example.com")).toBeNull()
+    expect(isSafeHttpsUrl("javascript:alert(1)")).toBeNull()
+    expect(isSafeHttpsUrl("data:text/html,<script>alert(1)</script>")).toBeNull()
+    expect(isSafeHttpsUrl("file:///etc/passwd")).toBeNull()
+    expect(isSafeHttpsUrl("mailto:test@example.com")).toBeNull()
+    expect(isSafeHttpsUrl("//evil.example/path")).toBeNull()
+    expect(isSafeHttpsUrl("/relative/path")).toBeNull()
+    expect(isSafeHttpsUrl("")).toBeNull()
+  })
+})
+
+describe("MarkdownView (§4.8 untrusted content)", () => {
+  it("blocks all images so zero <img> elements are rendered", () => {
+    const md = [
+      "![remote tracker](https://evil.example/pixel.png)",
+      "![http img](http://evil.example/a.jpg)",
+      "![data img](data:image/png;base64,AAAA)",
+      "![relative](./local.png)",
+    ].join("\n\n")
+
+    const { container } = render(<MarkdownView content={md} />)
+    expect(container.querySelectorAll("img")).toHaveLength(0)
+    expect(screen.getByText("[image blocked: remote tracker]")).toBeTruthy()
+    expect(screen.getByText("[image blocked: http img]")).toBeTruthy()
+  })
+
+  it("allows https links and routes clicks to onOpenExternalUrl", async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    render(
+      <MarkdownView
+        content="See [GitHub](https://github.com/foo/bar)."
+        onOpenExternalUrl={onOpen}
+      />,
+    )
+
+    const link = screen.getByRole("link", { name: "GitHub" })
+    expect(link.getAttribute("href")).toBe("https://github.com/foo/bar")
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(link.getAttribute("target")).toBe("_blank")
+
+    await user.click(link)
+    expect(onOpen).toHaveBeenCalledWith("https://github.com/foo/bar")
+  })
+
+  it("renders non-https links as inert text without <a> tags", () => {
+    const md = [
+      "[HTTP link](http://example.com)",
+      "[JS link](javascript:alert(1))",
+      "[File link](file:///etc/passwd)",
+      "[Proto-relative](//evil.example/x)",
+    ].join(" | ")
+
+    const { container } = render(<MarkdownView content={md} />)
+    expect(container.querySelectorAll("a")).toHaveLength(0)
+    expect(screen.getByText("HTTP link")).toBeTruthy()
+    expect(screen.getByText("JS link")).toBeTruthy()
+    expect(screen.getByText("File link")).toBeTruthy()
+    expect(screen.getByText("Proto-relative")).toBeTruthy()
+  })
+
+  it("strips raw HTML such as script and iframe tags", () => {
+    const md = `Hello <script>window.__pwned = true</script><iframe src="https://evil.example"></iframe><img src="x" onerror="alert(1)" /> world`
+    const { container } = render(<MarkdownView content={md} />)
+    expect(container.querySelector("script")).toBeNull()
+    expect(container.querySelector("iframe")).toBeNull()
+    expect(container.querySelector("img")).toBeNull()
+    expect(container.textContent).toContain("Hello")
+    expect(container.textContent).toContain("world")
+  })
+})
