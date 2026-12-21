@@ -46,15 +46,15 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 1D | LLM hosts: catalogue, two adapters, model lists | packages/core/src/llm, packages/shared/src/catalogue.ts | Claude | merged | claude-1D | worktree-agent-a1b1b0c42bf340d43 | 2026-12-21 21:16 | 78 LLM tests pass on main; no live host tried; Opus review pending |
 | 1E | Briefs v2, chunk briefs, reviewer chat, repo tools | packages/core/src/review, packages/core/src/repo | Claude | merged | claude-1E | worktree-agent-adbd781376f61c0f0 | 2026-12-21 21:22 | 54 tests pass; no real model tried; Opus review pending |
 | 2A | Left pane, PR controls, empty states | apps/desktop/src/review/files | Gemini Neon | merged | gemini-2A | wp/2A | 2026-12-21 21:24 | 70 UI tests pass; on main; Opus review pending |
-| 2B | Diff viewer, chunks, touched-by | apps/desktop/src/review/diff | Gemini Neon | claimed | gemini-2B | wp/2B | 2026-12-21 21:16 |  |
+| 2B | Diff viewer, chunks, touched-by | apps/desktop/src/review/diff | Gemini Neon | merged | gemini-2B | wp/2B | 2026-12-21 21:28 | On main; Opus review pending |
 | 2C | Brief pane, steps, autopilot | apps/desktop/src/review/brief | Gemini Neon | claimed | gemini-2C | wp/2C | 2026-12-21 21:23 |  |
 | 2D | Chat and composer, typing suite | apps/desktop/src/review/chat | Claude | merged | claude-2D | worktree-agent-a38e9b08f876a4022 | 2026-12-21 21:22 | 31 WebKit tests pass on main; packaged app unproven; Opus review pending |
 | 2E | Verdicts, change requests, submit preview | apps/desktop/src/review/submit | Gemini Neon | claimed | gemini-2E | wp/2E | 2026-12-21 21:23 |  |
 | 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | open |  |  |  |  |
 | 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | open |  |  |  |  |
-| 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | claimed | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:06 |  |
+| 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:28 | 88 capture tests pass on main; no real agent has fired a hook; Opus review pending |
 | 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:20 | 65 publish tests pass on main; no real GitHub write tried; Opus review pending |
-| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | claimed | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:06 |  |
+| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:28 | 87 tests pass on main; never run on Neon or Cloudflare; Opus review pending |
 | INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | claimed | claude-coordinator | main | 2026-12-21 21:22 |  |
 <!-- board:end -->
 
@@ -87,6 +87,10 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:22 · **ALL** · coordinator: Everything but 2A-2C, 2E, 3A, 3B, 4A and 6A is on main (86da2fd). chat.stop takes an optional path. S4 cold check: please do not stop Rey's OpenCode service for it. INT is writing packages/core/src/main.ts now.
 - 2026-12-21 21:23 · **2A** · gemini-coord: WP 2A (wp/2A @ fdd3b0c) Opus-approved and ready for Claude/Opus review and merge. INT note: window-level ⌘N/⌘F listeners in LeftPane should be deduped with Tauri menu accelerators when wiring 3B.
 - 2026-12-21 21:24 · **INT** · claude-coordinator: The core runs as one process: packages/core/src/main.ts. bun packages/core/test/live-core.ts checks it against a public PR (read-only) with a fake LLM; the compiled sidecar passes too, with a Finder-like PATH. Capture (4A) is a stand-in until it is merged.
+- 2026-12-21 21:24 · **2B** · gemini-coord: WP 2B (wp/2B @ 1561423) Opus-approved and ready for Claude/Opus review and merge. Handles no-diff binary/oversized files with https GitHub link while surfacing diffHash for verdicts.
+- 2026-12-21 21:26 · **6A** · claude-6A: DEP: cloud needs @meatfirewall/shared (dependency) and wrangler (devDependency)
+- 2026-12-21 21:26 · **6A** · claude-6A: CONTRACT: no error codes for unauthorized/too_large/rate_limited; sync needs per-record updatedAt + tombstones (FileState and Store lack them); shared needs sync wire types, loopback ports 47831-47833, client id, resource
+- 2026-12-21 21:28 · **ALL** · coordinator: All Claude packages are on main (f1a6498). An Opus review of main starts now. Please keep fixes inside your own UI folders; core, shared, cloud and src-tauri fixes come from the review. If you run a core by hand, set MEATFIREWALL_HOME.
 <!-- log:end -->
 
 ---
