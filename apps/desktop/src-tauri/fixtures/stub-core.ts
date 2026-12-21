@@ -24,6 +24,7 @@ async function handle({ id, method, params }: Request) {
       received.push({ id: params.connectionId, replay: params.replay === true })
       // Stands for a connection that was deleted, or moved to another address.
       if (params.replay && params.connectionId.startsWith("gone-")) return reply({ ok: true, refused: true })
+      if (params.secret !== null && params.connectionId.startsWith("bad-")) return fail(id, "invalid_input", "That key has characters an address cannot carry")
       params.secret === null ? secrets.delete(params.connectionId) : secrets.add(params.connectionId)
       return reply({ ok: true })
     case "host.shutdown":
