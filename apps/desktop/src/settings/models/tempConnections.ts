@@ -48,12 +48,12 @@ export async function removeTempConnection(client: CoreClient, id: string): Prom
   try {
     await client.setConnectionKey(id, null)
   } catch {
-    // Fine when the connection is already gone; otherwise deleting it now could strand the key.
-    const exists = await client.call("connections.list", {}).then(
-      (r) => r.connections.some((c) => c.id === id),
+    // Fine when the connection is gone or never got a key. Otherwise deleting it could strand the key.
+    const mayHaveKey = await client.call("connections.list", {}).then(
+      (r) => r.connections.find((c) => c.id === id)?.hasKey === true,
       () => true,
     )
-    if (exists) {
+    if (mayHaveKey) {
       owned.delete(id)
       return
     }

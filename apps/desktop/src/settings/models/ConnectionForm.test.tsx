@@ -46,6 +46,17 @@ describe("1. a key that cannot be stored", () => {
     await waitFor(async () => expect(await count(core)).toBe(3))
   })
 
+  test("Cancel removes the keyless connection even when the Keychain refuses everything", async () => {
+    const core = createTestCore()
+    core.over.key = fail("The Keychain is locked")
+    const f = await openForm(core, /^OpenAI/)
+    await f.user.type(f.key(), "sk-one")
+    await f.user.click(f.save())
+    await f.q.findByText("The Keychain is locked")
+    await f.user.click(f.cancel())
+    await waitFor(async () => expect(await count(core)).toBe(3))
+  })
+
   test("a key with a space is refused before anything is saved; surrounding whitespace is trimmed", async () => {
     const core = createTestCore()
     const f = await openForm(core, /^OpenAI/)

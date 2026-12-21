@@ -132,10 +132,10 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     setRefreshError(null)
     try {
       await client.call("models.list", { refresh: true })
-      await refetchAll()
     } catch (err) {
       setRefreshError(toAppError(err).message)
     } finally {
+      await refetchAll()
       setRefreshingAll(false)
     }
   }

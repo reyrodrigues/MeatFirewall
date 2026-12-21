@@ -39,6 +39,16 @@ describe("5. loading, errors and lost changes", () => {
     await screen.findByText("3 configured")
   })
 
+  test("a failed Refresh all still reports what else is broken", async () => {
+    const core = createTestCore()
+    renderWith(core.client, <ModelsSettingsPage />)
+    await screen.findByText("3 configured")
+    core.over["connections.list"] = fail("database is locked")
+    core.over["models.list"] = fail("models broke")
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh all" }))
+    await screen.findByText("database is locked")
+  })
+
   test("two quick changes are both kept", async () => {
     const core = createTestCore()
     await core.mock.call("settings.update", { patch: { prereview: { auto: true, concurrency: 3, maxBriefTokens: 64000 } } })

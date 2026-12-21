@@ -187,7 +187,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
 
         <FieldRow
           label="Clear local caches"
-          help="Removes cached GitHub responses and computed file-touch indexes. Your verdicts, briefs, and chat history are kept."
+          help="Removes cached GitHub responses, model lists and file-touch indexes. Your verdicts, briefs, and chat history are kept."
         >
           <Button variant="secondary" size="sm" loading={busyAction === "cache"} onClick={() => void handleClearCaches()}>
             Clear caches
