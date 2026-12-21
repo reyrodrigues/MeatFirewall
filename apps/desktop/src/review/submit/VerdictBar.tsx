@@ -3,6 +3,7 @@ import { toAppError, type FileRow, type Verdict } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
 import { Badge, Button, ErrorBanner, NoticeBanner, cx } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
+import { submitDrafts } from "./drafts"
 import { computeSubmitReadiness, isVerdictStale } from "./readiness"
 import "./submit.css"
 
@@ -94,17 +95,28 @@ export function VerdictBar({
   onVerdictChanged,
   onOpenSubmit,
   onRequestChangesOpenChange,
-  draftStore,
+  draftStore = submitDrafts,
   disabled = false,
   className,
 }: VerdictBarProps) {
   const core = useCore()
   const fieldRef = useRef<TextFieldHandle>(null)
-  const [composerOpen, setComposerOpen] = useState(false)
+  const approveRef = useRef<HTMLButtonElement>(null)
+  const changesRef = useRef<HTMLButtonElement>(null)
+  const editRef = useRef<HTMLButtonElement>(null)
+  // State is kept per file, so nothing that belongs to one file ever shows under another.
+  const key = `${prId}\0${file.path}`
+  const shownKey = useRef(key)
+  shownKey.current = key
+  const [composerKey, setComposerKey] = useState<string | null>(null)
   const [noteText, setNoteText] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
+  const opener = useRef<"changes" | "edit">("changes")
+  const pendingFocus = useRef<"approve" | "changes" | "edit" | "field" | null>(null)
+  const composerOpen = composerKey === key
+  const busy = busyKey === key
+  const error = failure?.key === key ? failure.message : null
   const hasScreenDiffHash = Boolean(diffHash)
   const stale = isVerdictStale(file, diffHash)
   const currentVerdict = file.verdict
@@ -115,87 +127,96 @@ export function VerdictBar({
   const readiness = files ? computeSubmitReadiness(files) : null
   const displayNext = nextPath !== undefined ? nextPath : readiness?.nextPath ?? null
 
-  // Close the inline composer if the selected file changes.
+  // Close the inline composer if the selected file changes. Its text stays in the draft store.
   useEffect(() => {
-    setComposerOpen(false)
-    setError(null)
+    setComposerKey(null)
+    pendingFocus.current = null
     onRequestChangesOpenChange?.(false)
   }, [prId, file.path])
 
-  const setComposerVisible = (open: boolean) => {
-    setComposerOpen(open)
-    setError(null)
-    onRequestChangesOpenChange?.(open)
-    if (open) {
-      queueMicrotask(() => fieldRef.current?.focus())
+  // Buttons are disabled while saving and replaced while composing, so focus is put back afterwards.
+  useEffect(() => {
+    const want = pendingFocus.current
+    if (!want) return
+    const target =
+      want === "field" ? null : want === "approve" ? approveRef.current : ((want === "edit" ? editRef.current : null) ?? changesRef.current)
+    if (want !== "field" && (!target || target.disabled)) return
+    if (want === "field" && busy) return
+    pendingFocus.current = null
+    // Never take focus from something the person has since moved to.
+    if (document.activeElement && document.activeElement !== document.body) return
+    if (want === "field") fieldRef.current?.focus()
+    else target!.focus()
+  })
+
+  const openComposer = (from: "changes" | "edit") => {
+    opener.current = from
+    setComposerKey(key)
+    setFailure(null)
+    onRequestChangesOpenChange?.(true)
+    queueMicrotask(() => fieldRef.current?.focus())
+  }
+
+  const closeComposer = () => {
+    setComposerKey(null)
+    setFailure(null)
+    pendingFocus.current = opener.current
+    onRequestChangesOpenChange?.(false)
+  }
+
+  /** Saves a verdict. An answer that arrives after the person moved on changes nothing on screen. */
+  const save = async (
+    input: { verdict: "approved" | "changes" | "none"; note?: string },
+    done: (stillShown: boolean) => void,
+    failed: () => void,
+  ) => {
+    setBusyKey(key)
+    setFailure(null)
+    try {
+      const res = await core.call("verdicts.set", { prId, path: file.path, diffHash, ...input })
+      const stillShown = shownKey.current === key
+      done(stillShown)
+      if (stillShown) onVerdictChanged?.(res.verdict)
+    } catch (err) {
+      setFailure({ key, message: toAppError(err).message })
+      if (shownKey.current === key) failed()
+    } finally {
+      setBusyKey((current) => (current === key ? null : current))
     }
   }
 
-  const handleApprove = async () => {
+  const afterVerdict = (focus: "approve" | "changes" | "edit") => (stillShown: boolean) => {
+    if (!stillShown) return
+    setComposerKey(null)
+    pendingFocus.current = focus
+    onRequestChangesOpenChange?.(false)
+  }
+
+  const handleApprove = () => {
     if (!diffHash) return
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await core.call("verdicts.set", {
-        prId,
-        path: file.path,
-        diffHash,
-        verdict: "approved",
-      })
-      setComposerVisible(false)
-      onVerdictChanged?.(res.verdict)
-    } catch (err) {
-      setError(toAppError(err).message)
-    } finally {
-      setBusy(false)
-    }
+    void save({ verdict: "approved" }, afterVerdict("approve"), () => (pendingFocus.current = "approve"))
   }
 
-  const handleClear = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await core.call("verdicts.set", {
-        prId,
-        path: file.path,
-        diffHash,
-        verdict: "none",
-      })
-      setComposerVisible(false)
-      onVerdictChanged?.(res.verdict)
-    } catch (err) {
-      setError(toAppError(err).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const handleClear = () => void save({ verdict: "none" }, afterVerdict("approve"), () => {})
 
-  const handleSubmitChanges = async (rawText?: string) => {
+  const handleSubmitChanges = (rawText?: string) => {
     if (!diffHash) return
     const text = (rawText ?? fieldRef.current?.getValue() ?? noteText).trim()
     if (!text) {
-      setError("Add a short note describing the change you want before saving.")
+      setFailure({ key, message: "Add a short note describing the change you want before saving." })
       fieldRef.current?.focus()
       return
     }
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await core.call("verdicts.set", {
-        prId,
-        path: file.path,
-        diffHash,
-        verdict: "changes",
-        note: text,
-      })
-      fieldRef.current?.clear()
-      setComposerVisible(false)
-      onVerdictChanged?.(res.verdict)
-    } catch (err) {
-      setError(toAppError(err).message)
-    } finally {
-      setBusy(false)
-    }
+    const saved = `changes:${prId}:${file.path}`
+    void save(
+      { verdict: "changes", note: text },
+      (stillShown) => {
+        if (stillShown) fieldRef.current?.clear()
+        draftStore.remove(saved)
+        afterVerdict(opener.current)(stillShown)
+      },
+      () => (pendingFocus.current = "field"),
+    )
   }
 
   const draftKey = `changes:${prId}:${file.path}`
@@ -223,16 +244,17 @@ export function VerdictBar({
         </NoticeBanner>
       )}
 
-      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {error && <ErrorBanner message={error} onDismiss={() => setFailure(null)} />}
 
       {!composerOpen && currentVerdict?.verdict === "changes" && currentVerdict.note && (
         <div className="mf-verdicts__note-preview">
           <span className="mf-verdicts__note-text">{currentVerdict.note}</span>
           <Button
+            ref={editRef}
             variant="ghost"
             size="sm"
             disabled={verdictActionsDisabled}
-            onClick={() => setComposerVisible(true)}
+            onClick={() => openComposer("edit")}
           >
             Edit
           </Button>
@@ -250,12 +272,7 @@ export function VerdictBar({
                 Requesting changes on <code className="mono">{file.path}</code>
               </span>
             </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => setComposerVisible(false)}
-            >
+            <Button variant="ghost" size="sm" disabled={busy} onClick={closeComposer}>
               Cancel
             </Button>
           </div>
@@ -276,7 +293,7 @@ export function VerdictBar({
               void handleSubmitChanges(val)
             }}
             onEscape={() => {
-              setComposerVisible(false)
+              closeComposer()
               return true
             }}
           />
@@ -284,7 +301,7 @@ export function VerdictBar({
           <div className="mf-change-composer__foot">
             <span className="mf-change-composer__hint">Enter to save · Shift+Enter for newline · Esc to cancel</span>
             <div className="mf-change-composer__actions">
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setComposerVisible(false)}>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={closeComposer}>
                 Cancel
               </Button>
               <Button
@@ -302,6 +319,7 @@ export function VerdictBar({
         <>
           <div className="mf-verdicts__btns">
             <Button
+              ref={approveRef}
               variant="approve"
               disabled={verdictActionsDisabled}
               aria-pressed={isFreshApproved}
@@ -315,17 +333,19 @@ export function VerdictBar({
               {isFreshApproved ? "Approved" : stale && currentVerdict?.verdict === "approved" ? "Re-approve" : "Approve"}
             </Button>
             <Button
+              ref={changesRef}
               variant="danger"
               disabled={verdictActionsDisabled}
               aria-pressed={isFreshChanges}
+              aria-label={isFreshChanges ? "Changes requested" : "Request changes"}
               className={cx(isFreshChanges && "mf-verdicts__btn-active")}
-              title={hasScreenDiffHash ? undefined : "Waiting for diff to load"}
-              onClick={() => setComposerVisible(true)}
+              title={hasScreenDiffHash ? (isFreshChanges ? "Changes requested" : "Request changes") : "Waiting for diff to load"}
+              onClick={() => openComposer("changes")}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
               </svg>
-              {isFreshChanges ? "Changes requested" : "Request changes"}
+              Changes
             </Button>
             {currentVerdict && (
               <Button
