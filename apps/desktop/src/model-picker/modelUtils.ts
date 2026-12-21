@@ -27,12 +27,25 @@ export function formatEffortLabel(effort: string): string {
   return effort.length > 0 ? effort.charAt(0).toUpperCase() + effort.slice(1) : effort
 }
 
-/** Resolves a valid effort level for a model from its own reported levels. */
+/**
+ * The effort to send: the preferred level if the model has it, else the host's default.
+ * Undefined means send none; a level is never made up.
+ */
 export function resolveEffort(model: ModelInfo, preferred?: string): string | undefined {
-  if (model.efforts.length === 0) return undefined
   if (preferred && model.efforts.includes(preferred)) return preferred
   if (model.defaultEffort && model.efforts.includes(model.defaultEffort)) return model.defaultEffort
-  return model.efforts[0]
+  return undefined
+}
+
+/** The effort choices to show. "" is "Default" (send none), offered when the host names no default. */
+export function effortOptions(model: ModelInfo): { value: string; label: string }[] {
+  const levels = model.efforts.map((level) => ({ value: level, label: formatEffortLabel(level) }))
+  return resolveEffort(model) === undefined ? [{ value: "", label: "Default" }, ...levels] : levels
+}
+
+/** A model reference that has no `effort` key at all when there is none to send. */
+export function modelRefFor(model: ModelInfo, effort?: string): ModelRef {
+  return { connectionId: model.connectionId, modelId: model.id, ...(effort ? { effort } : {}) }
 }
 
 export interface ConnectionModelGroup {
@@ -122,7 +135,7 @@ export function formatModelRefLabel(
   const conn = connections.find((c) => c.id === ref.connectionId)
   const base = found?.name ?? ref.modelId
   const parts = [base]
-  if (ref.effort) parts.push(formatEffortLabel(ref.effort))
+  if (ref.effort && (!found || found.efforts.includes(ref.effort))) parts.push(formatEffortLabel(ref.effort))
   if (conn) parts.push(conn.name)
   return parts.join(" · ")
 }

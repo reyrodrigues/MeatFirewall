@@ -23,4 +23,5 @@ export type {
   StorageBreakdown,
   CoreStatusInfo,
   SettingsHostActions,
+  SettingsCapabilities,
 } from "./types.ts"

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
-import { useQuery } from "../bridge/index.tsx"
-import { cx, NoticeBanner } from "../components/index.ts"
+import { useCore, useQuery } from "../bridge/index.tsx"
+import { cx } from "../components/index.ts"
 import { AccountSettings } from "./AccountSettings.tsx"
 import { AgentsSettings } from "./AgentsSettings.tsx"
 import { DataPrivacySettings } from "./DataPrivacySettings.tsx"
 import { GeneralSettings } from "./GeneralSettings.tsx"
+import { ModelsSettingsPage } from "./models/ModelsSettingsPage.tsx"
+import { cleanUpTempConnections } from "./models/tempConnections.ts"
 import { ReviewSettings } from "./ReviewSettings.tsx"
 import "./settings.css"
 import type { SettingsSectionId, SettingsShellProps } from "./types.ts"
@@ -95,7 +97,12 @@ export function SettingsShell({
   onShortcutOpen,
   enableShortcut = true,
   className,
+  capabilities,
 }: SettingsShellProps) {
+  const client = useCore()
+  useEffect(() => {
+    void cleanUpTempConnections(client)
+  }, [client])
   const helloQuery = useQuery("core.hello", {})
   const [uncontrolledSection, setUncontrolledSection] = useState<SettingsSectionId>(
     defaultSection ?? (modelsSlot ? "models" : "review"),
@@ -143,40 +150,29 @@ export function SettingsShell({
     }
   }
 
-  const versionLabel = appVersion ?? helloQuery.data?.version ?? "1.0.0"
+  const version = appVersion ?? helloQuery.data?.version
 
   const renderSection = () => {
     switch (activeSection) {
       case "models":
-        return (
-          modelsSlot ?? (
-            <section className="settings-section" aria-label="Models settings">
-              <div className="page-head">
-                <h1>Models</h1>
-                <p>Connect model providers and pick the default reviewer model.</p>
-              </div>
-              <NoticeBanner variant="info" title="Models panel slot">
-                Mount the WP 3A Models settings component via the <code>modelsSlot</code> prop.
-              </NoticeBanner>
-            </section>
-          )
-        )
+        return modelsSlot ?? <ModelsSettingsPage />
       case "review":
-        return <ReviewSettings />
+        return <ReviewSettings capabilities={capabilities} />
       case "agents":
         return <AgentsSettings failedInboxItems={failedInboxItems} hostActions={hostActions} />
       case "account":
-        return <AccountSettings cloudAccount={cloudAccount} hostActions={hostActions} />
+        return <AccountSettings cloudAccount={cloudAccount} hostActions={hostActions} capabilities={capabilities} />
       case "privacy":
         return (
           <DataPrivacySettings
             storage={storage}
             cloudAccount={cloudAccount}
             hostActions={hostActions}
+            capabilities={capabilities}
           />
         )
       case "general":
-        return <GeneralSettings hostActions={hostActions} />
+        return <GeneralSettings hostActions={hostActions} capabilities={capabilities} />
     }
   }
 
@@ -204,7 +200,7 @@ export function SettingsShell({
               </button>
             )
           })}
-          <div className="mf-sidebar-nav__footer">MeatFirewall {versionLabel} · macOS</div>
+          <div className="mf-sidebar-nav__footer">MeatFirewall {version ? `${version} · ` : ""}macOS</div>
         </nav>
 
         <main className="settings-main" aria-live="polite">

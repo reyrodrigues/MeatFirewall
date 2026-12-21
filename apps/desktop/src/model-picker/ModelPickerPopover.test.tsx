@@ -108,6 +108,8 @@ describe("ModelPickerPopover", () => {
     const firstRadio = screen.getByRole("radio", { name: /Claude Opus 5\.6/i })
     firstRadio.focus()
     await user.keyboard("{ArrowDown}")
+    expect(onPick).not.toHaveBeenCalled()
+    await user.keyboard("{Enter}")
 
     expect(onPick).toHaveBeenLastCalledWith({
       connectionId: "conn-anthropic",

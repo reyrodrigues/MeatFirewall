@@ -7,7 +7,9 @@ export {
   parseManualModels,
   validateConnectionForm,
   classifyTestErrorField,
+  termsWarningFor,
   type PresetGroup,
   type ConnectionFormValues,
   type ConnectionValidationResult,
 } from "./connectionValidation.ts"
+export { cleanUpTempConnections } from "./tempConnections.ts"

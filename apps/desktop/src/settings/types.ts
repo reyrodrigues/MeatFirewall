@@ -55,7 +55,31 @@ export interface SettingsHostActions {
   onDismissFailedInbox?: (id: string) => Promise<void> | void
 }
 
+/**
+ * What the integrator has made work. A control whose flag is not set is not shown, so nothing
+ * looks as if it does something when it does not. The default is none.
+ */
+export interface SettingsCapabilities {
+  launchAtLogin?: boolean
+  menuBar?: boolean
+  /** Also shows "Check now" when `hostActions.onCheckForUpdates` is given. */
+  autoUpdate?: boolean
+  captureNotifications?: boolean
+  briefNotifications?: boolean
+  /** Needs `hostActions.onExportData`. */
+  exportData?: boolean
+  /** Needs `hostActions.onImportData`. */
+  importData?: boolean
+  /** Sign in and out, and (with `onDeleteCloudData`) deleting the account. */
+  cloudAccount?: boolean
+  cloudSync?: boolean
+  /** Needs `hostActions.onClearCaches`. */
+  clearCaches?: boolean
+}
+
 export interface SettingsShellProps {
+  /** Which controls work in this build. Defaults to none. */
+  capabilities?: SettingsCapabilities
   /** Controlled active section. */
   activeSection?: SettingsSectionId
   /** Uncontrolled initial section. Defaults to "models" when modelsSlot is provided, else "review". */

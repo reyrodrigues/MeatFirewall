@@ -5,6 +5,8 @@ export {
   formatToolsCapability,
   formatEffortLabel,
   resolveEffort,
+  effortOptions,
+  modelRefFor,
   groupModelsByConnection,
   filterModels,
   isSameModelRef,

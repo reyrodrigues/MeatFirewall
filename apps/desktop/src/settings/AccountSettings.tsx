@@ -2,25 +2,27 @@ import { useState } from "react"
 import { toAppError, type AppError } from "@meatfirewall/shared"
 import { useCore, useQuery } from "../bridge/index.tsx"
 import { Badge, Button, ErrorBanner, FieldRow, NoticeBanner, Toggle } from "../components/index.ts"
-import type { CloudAccountState, SettingsHostActions } from "./types.ts"
+import type { CloudAccountState, SettingsCapabilities, SettingsHostActions } from "./types.ts"
 import { formatRelativeTime, useSettings } from "./useSettings.ts"
 
 export interface AccountSettingsProps {
   cloudAccount?: CloudAccountState
   hostActions?: SettingsHostActions
+  capabilities?: SettingsCapabilities
 }
 
 const DEFAULT_ACCOUNT: CloudAccountState = { status: "signed-out" }
 
-export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }: AccountSettingsProps) {
+export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, capabilities = {} }: AccountSettingsProps) {
+  const canSignIn = Boolean(capabilities.cloudAccount && hostActions?.onSignIn)
+  const cloud = canSignIn || Boolean(capabilities.cloudSync)
   const client = useCore()
   const toolsQuery = useQuery("tools.status", {})
-  const { settings, saving, error: settingsError, update } = useSettings()
+  const { settings, saving, error: settingsError, update, retry } = useSettings()
 
   const [rechecking, setRechecking] = useState(false)
   const [toolsOverride, setToolsOverride] = useState<typeof toolsQuery.data>(undefined)
   const [actionError, setActionError] = useState<AppError | null>(null)
-  const [cloudNotice, setCloudNotice] = useState<string | null>(null)
   const [busyAuth, setBusyAuth] = useState(false)
 
   const toolsData = toolsOverride ?? toolsQuery.data
@@ -41,13 +43,9 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
   }
 
   const handleSignIn = async () => {
-    if (!hostActions?.onSignIn) {
-      setCloudNotice("Cloud sign-in opens your browser via the desktop loopback listener once wired by the host shell.")
-      return
-    }
+    if (!hostActions?.onSignIn) return
     setBusyAuth(true)
     setActionError(null)
-    setCloudNotice(null)
     try {
       await hostActions.onSignIn()
     } catch (err) {
@@ -81,7 +79,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
     <section className="settings-section" aria-label="GitHub and Account settings">
       <div className="page-head">
         <h1>GitHub &amp; Account</h1>
-        <p>Check your local GitHub CLI authentication and manage optional MeatFirewall Cloud sync.</p>
+        <p>{cloud ? "Check your local GitHub CLI sign-in and manage optional MeatFirewall Cloud." : "Check your local GitHub CLI sign-in."}</p>
       </div>
 
       {(actionError || toolsQuery.error || settingsError) && (
@@ -89,7 +87,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
           title="Account status error"
           message={(actionError ?? toolsQuery.error ?? settingsError)!.message}
           code={(actionError ?? toolsQuery.error ?? settingsError)!.code}
-          onRetry={() => void handleRecheckGh()}
+          onRetry={() => void (settingsError ? retry() : handleRecheckGh())}
         />
       )}
 
@@ -139,14 +137,15 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
         )}
 
         <p className="mf-field-row__help">
-          All GitHub reads and review submissions always go through your local <code>gh</code> binary. Cloud sign-in is for identity and optional sync only.
+          All GitHub reads and review submissions always go through your local <code>gh</code> binary. {cloud && " Cloud sign-in is for identity and optional sync only."}
         </p>
       </div>
 
+      {cloud && (
       <div className="block">
         <div className="block-head">
           <h3>MeatFirewall Cloud</h3>
-          {isSignedIn ? (
+          {!canSignIn ? null : isSignedIn ? (
             <Badge variant="green">Signed in</Badge>
           ) : cloudAccount.status === "signing-in" ? (
             <Badge variant="amber">Signing in…</Badge>
@@ -155,7 +154,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
           )}
         </div>
 
-        {!isSignedIn ? (
+        {!canSignIn ? null : !isSignedIn ? (
           <NoticeBanner variant="info" title="Optional account">
             MeatFirewall is fully usable signed out and with cloud sync off. Sign in only if you want cross-device sync or hosted full-context links.
           </NoticeBanner>
@@ -185,7 +184,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
           </div>
         )}
 
-        {!isSignedIn && (
+        {canSignIn && !isSignedIn && (
           <FieldRow
             label="Sign in with GitHub"
             help="Authenticates via Neon Auth in your browser using a temporary loopback listener."
@@ -205,14 +204,9 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
           <ErrorBanner title="Sign-in failed" message={cloudAccount.error} />
         )}
 
-        {cloudNotice && (
-          <NoticeBanner variant="info" onDismiss={() => setCloudNotice(null)}>
-            {cloudNotice}
-          </NoticeBanner>
-        )}
-
         <div className="settings-divider" />
 
+        {capabilities.cloudSync && (
         <FieldRow
           label="Sync review state to MeatFirewall Cloud"
           help={
@@ -228,6 +222,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
             onChange={handleSyncToggle}
           />
         </FieldRow>
+        )}
 
         <div className="privacy-foot">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -239,6 +234,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions }:
           </span>
         </div>
       </div>
+      )}
     </section>
   )
 }

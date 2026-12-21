@@ -60,19 +60,19 @@ describe("AgentsSettings (WP 3B)", () => {
       expect(agents.find((a) => a.agent === "antigravity")?.installed).toBe("yes")
     })
 
-    // Remove Claude Code hook
-    const claudeCard = document.querySelector('[data-agent="claude-code"]') as HTMLElement
-    await user.click(within(claudeCard).getByRole("button", { name: "Remove" }))
+    // Remove the OpenCode hook (a legacy one, like Claude Code's here, has no Remove)
+    const opencodeCard = document.querySelector('[data-agent="opencode"]') as HTMLElement
+    await user.click(within(opencodeCard).getByRole("button", { name: "Remove" }))
 
     await waitFor(async () => {
       const { agents } = await client.call("agents.status", {})
-      expect(agents.find((a) => a.agent === "claude-code")?.installed).toBe("no")
+      expect(agents.find((a) => a.agent === "opencode")?.installed).toBe("no")
     })
 
     // Test capture triggers RPC and shows feedback
     await user.click(screen.getByRole("button", { name: "Test capture" }))
     await waitFor(() => {
-      expect(screen.getByText(/Test capture event received/i)).toBeTruthy()
+      expect(screen.getByText(/hook script wrote a test event/i)).toBeTruthy()
     })
   })
 })
@@ -84,7 +84,7 @@ describe("AccountSettings (WP 3B)", () => {
 
     render(
       <CoreProvider client={client}>
-        <AccountSettings />
+        <AccountSettings capabilities={{ cloudAccount: true, cloudSync: true }} hostActions={{ onSignIn: () => {} }} />
       </CoreProvider>,
     )
 
@@ -145,13 +145,14 @@ describe("DataPrivacySettings (WP 3B)", () => {
       <CoreProvider client={client}>
         <DataPrivacySettings
           storage={storage}
+          capabilities={{ clearCaches: true, cloudAccount: true, cloudSync: true }}
           hostActions={{ onClearCaches, onDeleteCloudData }}
         />
       </CoreProvider>,
     )
 
     await waitFor(() => {
-      expect(screen.getByText(/MEATFIREWALL_HOME/)).toBeTruthy()
+      expect(screen.getByText("Data home")).toBeTruthy()
       expect(screen.getByText("5.00 MB total")).toBeTruthy()
     })
 
@@ -199,7 +200,7 @@ describe("GeneralSettings (WP 3B)", () => {
 
     render(
       <CoreProvider client={client}>
-        <GeneralSettings hostActions={{ onOpenLogs, onResetOnboarding }} />
+        <GeneralSettings capabilities={{ launchAtLogin: true }} hostActions={{ onOpenLogs, onResetOnboarding }} />
       </CoreProvider>,
     )
 
