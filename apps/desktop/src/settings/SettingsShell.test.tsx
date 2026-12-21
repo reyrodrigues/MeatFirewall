@@ -126,4 +126,23 @@ describe("ReviewSettings (WP 3B)", () => {
       expect(settings.autopilot.baseSeconds).toBe(30)
     })
   })
+
+  test("preserves rapid consecutive stepper clicks with optimistic updates", async () => {
+    const client = createMockCore({ latencyMs: 30 })
+
+    render(
+      <CoreProvider client={client}>
+        <ReviewSettings />
+      </CoreProvider>,
+    )
+
+    const incBtn = await screen.findByRole("button", { name: "Increase Base time per file" })
+    fireEvent.click(incBtn)
+    fireEvent.click(incBtn)
+
+    await waitFor(async () => {
+      const { settings } = await client.call("settings.get", {})
+      expect(settings.autopilot.baseSeconds).toBe(40)
+    })
+  })
 })

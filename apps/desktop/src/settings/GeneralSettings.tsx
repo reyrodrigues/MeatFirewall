@@ -58,13 +58,12 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
   const handleSaveToolPath = async (name: ToolName, rawValue?: string) => {
     if (!settings) return
     const nextValue = (rawValue ?? fieldRefs.current[name]?.getValue() ?? drafts[name] ?? "").trim()
-    const nextPaths = { ...settings.toolPaths }
-    if (nextValue) {
-      nextPaths[name] = nextValue
-    } else {
-      delete nextPaths[name]
-    }
-    const updated = await update({ toolPaths: nextPaths })
+    const updated = await update((prev) => {
+      const nextPaths = { ...prev.toolPaths }
+      if (nextValue) nextPaths[name] = nextValue
+      else delete nextPaths[name]
+      return { toolPaths: nextPaths }
+    })
     if (updated) {
       await recheckTools()
     }
@@ -74,9 +73,11 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
     if (!settings) return
     fieldRefs.current[name]?.clear()
     setDrafts((d) => ({ ...d, [name]: "" }))
-    const nextPaths = { ...settings.toolPaths }
-    delete nextPaths[name]
-    const updated = await update({ toolPaths: nextPaths })
+    const updated = await update((prev) => {
+      const nextPaths = { ...prev.toolPaths }
+      delete nextPaths[name]
+      return { toolPaths: nextPaths }
+    })
     if (updated) {
       await recheckTools()
     }
@@ -138,7 +139,7 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
   const { general, toolPaths } = settings
 
   const updateGeneral = (patch: Partial<typeof general>) => {
-    void update({ general: { ...general, ...patch } })
+    void update((prev) => ({ general: { ...prev.general, ...patch } }))
   }
 
   return (

@@ -35,11 +35,11 @@ export function ReviewSettings() {
   const { autopilot, lowTouchPatterns, notifications } = settings
 
   const updateAutopilot = (patch: Partial<typeof autopilot>) => {
-    void update({ autopilot: { ...autopilot, ...patch } })
+    void update((prev) => ({ autopilot: { ...prev.autopilot, ...patch } }))
   }
 
   const updateNotifications = (patch: Partial<typeof notifications>) => {
-    void update({ notifications: { ...notifications, ...patch } })
+    void update((prev) => ({ notifications: { ...prev.notifications, ...patch } }))
   }
 
   const handleAddPattern = (raw?: string) => {
@@ -52,12 +52,12 @@ export function ReviewSettings() {
     setPatternNotice(null)
     patternFieldRef.current?.clear()
     setPatternDraft("")
-    void update({ lowTouchPatterns: [...lowTouchPatterns, value] })
+    void update((prev) => ({ lowTouchPatterns: [...prev.lowTouchPatterns, value] }))
   }
 
   const handleRemovePattern = (pattern: string) => {
     setPatternNotice(null)
-    void update({ lowTouchPatterns: lowTouchPatterns.filter((p) => p !== pattern) })
+    void update((prev) => ({ lowTouchPatterns: prev.lowTouchPatterns.filter((p) => p !== pattern) }))
   }
 
   const handleResetAutopilot = () => {

@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toAppError, type AppError, type Settings } from "@meatfirewall/shared"
 import { useCore, useQuery } from "../bridge/index.tsx"
 
+export type SettingsPatchInput = Partial<Settings> | ((prev: Settings) => Partial<Settings>)
+
 export interface UseSettingsResult {
   settings: Settings | undefined
   loading: boolean
   saving: boolean
   saved: boolean
   error: AppError | undefined
-  update: (patch: Partial<Settings>) => Promise<Settings | undefined>
+  update: (patch: SettingsPatchInput) => Promise<Settings | undefined>
   refetch: () => Promise<void>
 }
 
@@ -20,6 +22,8 @@ export function useSettings(): UseSettingsResult {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<AppError | undefined>(undefined)
   const mounted = useRef(true)
+  const latestSettingsRef = useRef<Settings | undefined>(undefined)
+  const latestReqId = useRef(0)
 
   useEffect(() => {
     mounted.current = true
@@ -29,32 +33,46 @@ export function useSettings(): UseSettingsResult {
   }, [])
 
   useEffect(() => {
-    if (query.data?.settings) {
+    if (query.data?.settings && latestReqId.current === 0) {
+      latestSettingsRef.current = query.data.settings
       setLocalSettings(query.data.settings)
     }
   }, [query.data])
 
   const update = useCallback(
-    async (patch: Partial<Settings>): Promise<Settings | undefined> => {
+    async (patchInput: SettingsPatchInput): Promise<Settings | undefined> => {
+      const base = latestSettingsRef.current ?? query.data?.settings
+      const patch = typeof patchInput === "function"
+        ? (base ? patchInput(base) : {})
+        : patchInput
+
+      if (base) {
+        const optimistic: Settings = { ...base, ...patch }
+        latestSettingsRef.current = optimistic
+        setLocalSettings(optimistic)
+      }
+
+      const reqId = ++latestReqId.current
       setSaving(true)
       setSaveError(undefined)
       try {
         const res = await client.call("settings.update", { patch: patch as Record<string, unknown> })
-        if (mounted.current) {
+        if (mounted.current && reqId === latestReqId.current) {
+          latestSettingsRef.current = res.settings
           setLocalSettings(res.settings)
           setSaved(true)
           setSaving(false)
         }
         return res.settings
       } catch (err) {
-        if (mounted.current) {
+        if (mounted.current && reqId === latestReqId.current) {
           setSaveError(toAppError(err))
           setSaving(false)
         }
         return undefined
       }
     },
-    [client],
+    [client, query.data?.settings],
   )
 
   return {
