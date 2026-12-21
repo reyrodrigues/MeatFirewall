@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "./",
+      "options": {
+        "model": { "providerID": "alibaba-token-plan", "id": "qwen4-max" }
+      }
+    }
+  ]
+}

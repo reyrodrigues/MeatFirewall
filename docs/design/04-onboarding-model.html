@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>04 — First-run model picker</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="backdrop">
+  <div class="card">
+    <div class="card-head">
+      <div class="brand-line">
+        <span class="logo" style="width:20px;height:20px"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 2c1 4-1 5-3 7S5 13 5 16a7 7 0 0 0 14 0c0-3-2-5-4-7-1 1-2 1-2 1 1-2 1-5-1-8Z"/></svg></span>
+        Step 2 of 3 · Reviewer model
+      </div>
+      <h1>Choose the reviewer model</h1>
+      <p>MeatFirewall uses this model to brief every file and answer your questions about the diff. You can change it any time in Settings.</p>
+    </div>
+
+    <div class="card-body">
+      <div class="input" style="height:34px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="ph">Search models or providers…</span></div>
+
+      <div class="modal-model-list">
+        <div class="provider-label">Neon AI Gateway</div>
+
+        <div class="mrow">
+          <div class="ic">✳</div>
+          <div class="mi">
+            <div class="mn">Claude Opus 4.6 <span class="badge blue">Effort</span></div>
+            <div class="mid">anthropic/claude-opus-4.6 · 200k context</div>
+          </div>
+          <div class="radio"></div>
+        </div>
+
+        <div class="mrow selected">
+          <div class="ic" style="color:var(--accent)">✳</div>
+          <div class="mi">
+            <div class="mn">Claude Sonnet 4.6 <span class="badge amber">Recommended</span> <span class="badge blue">Effort</span></div>
+            <div class="mid">anthropic/claude-sonnet-4.6 · 200k context</div>
+          </div>
+          <div class="radio"></div>
+        </div>
+        <div class="effort">
+          <span class="lbl">Effort</span>
+          <div class="seg"><span>Low</span><span>Medium</span><span class="on">High</span></div>
+        </div>
+
+        <div class="mrow">
+          <div class="ic">◐</div>
+          <div class="mi">
+            <div class="mn">GPT-5.2 <span class="badge blue">Effort</span></div>
+            <div class="mid">openai/gpt-5.2 · 400k context</div>
+          </div>
+          <div class="radio"></div>
+        </div>
+
+        <div class="mrow">
+          <div class="ic">✦</div>
+          <div class="mi">
+            <div class="mn">Gemini 3 Pro</div>
+            <div class="mid">google/gemini-3-pro · 1M context</div>
+          </div>
+          <div class="radio"></div>
+        </div>
+
+        <div class="provider-label">Anthropic · direct key</div>
+
+        <div class="mrow">
+          <div class="ic">A</div>
+          <div class="mi">
+            <div class="mn">Claude Sonnet 4.6</div>
+            <div class="mid">claude-sonnet-4-6 · 200k context</div>
+          </div>
+          <div class="radio"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-foot">
+      <span class="link">← Change provider</span>
+      <span class="spacer"></span>
+      <span class="muted" style="font-size:11px;display:flex;align-items:center;gap:5px"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Loaded from Neon AI Gateway</span>
+      <button class="btn primary" style="height:32px;padding:0 16px;margin-left:8px">Continue →</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

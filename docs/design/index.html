@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MeatFirewall — Design references</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 40px; background: #0d0d0c; color: #eeece8; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+  h1 { font-size: 24px; letter-spacing: -.02em; margin: 0 0 6px; }
+  p.sub { color: #918d85; margin: 0 0 32px; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 28px; max-width: 1500px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: #151514; border: 1px solid #2a2926; border-radius: 14px; overflow: hidden; transition: border-color .15s; }
+  a.card:hover { border-color: #e2995b; }
+  .card img { width: 100%; display: block; aspect-ratio: 16/10; object-fit: cover; object-position: top left; background: #0c0c0b; }
+  .card .meta { padding: 14px 16px 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .card p { margin: 0; color: #918d85; font-size: 12.5px; line-height: 1.45; }
+  .links { margin-top: 10px; display: flex; gap: 12px; font-size: 12px; }
+  .links a { color: #e2995b; text-decoration: none; }
+  .links a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <h1>MeatFirewall — Standalone app design references</h1>
+  <p class="sub">Six screens covering the current functionality. HTML sources use shared tokens in <code>styles.css</code>; PNGs rendered at 1440×900 (1200×900 for onboarding).</p>
+  <div class="grid">
+    <div>
+      <a class="card" href="01-review-main.png"><img src="01-review-main.png" alt="Main review window"><div class="meta"><h2>01 · Main review window</h2><p>Three panes: severity-ordered file list with low-touch collapsed at the bottom, diff with autopilot bar, brief + per-file chat + composer. Verdict buttons bottom-left.</p></div></a>
+      <div class="links"><a href="01-review.html">HTML source</a><a href="01-review-main.png">PNG</a></div>
+    </div>
+    <div>
+      <a class="card" href="02-review-large-file.png"><img src="02-review-large-file.png" alt="Large file chunked review"><div class="meta"><h2>02 · Large file chunked review</h2><p>Files over 1,000 changed lines: chunks collapsed with completion marks, current chunk expanded, autopilot runs per chunk.</p></div></a>
+      <div class="links"><a href="02-review-large-file.html">HTML source</a><a href="02-review-large-file.png">PNG</a></div>
+    </div>
+    <div>
+      <a class="card" href="03-settings-models.png"><img src="03-settings-models.png" alt="Settings models page"><div class="meta"><h2>03 · Settings — Models</h2><p>Model connections (Neon AI Gateway, Anthropic, OpenAI-compatible), reviewer defaults with effort and pre-review controls, and the model catalogue.</p></div></a>
+      <div class="links"><a href="03-settings-models.html">HTML source</a><a href="03-settings-models.png">PNG</a></div>
+    </div>
+    <div>
+      <a class="card" href="04-onboarding-model.png"><img src="04-onboarding-model.png" alt="First-run model picker"><div class="meta"><h2>04 · First-run model picker</h2><p>Onboarding step to choose the reviewer model before any briefing: searchable grouped list, effort selector inline on the chosen model.</p></div></a>
+      <div class="links"><a href="04-onboarding-model.html">HTML source</a><a href="04-onboarding-model.png">PNG</a></div>
+    </div>
+    <div>
+      <a class="card" href="05-self-review-publish.png"><img src="05-self-review-publish.png" alt="Self-review publish card"><div class="meta"><h2>05 · Self-review publish card</h2><p>Submit card for your own PR: lists what goes into the context comment, payload size, sharing choice (PR comment vs also Neon), optional summary, explicit publish.</p></div></a>
+      <div class="links"><a href="05-self-review-publish.html">HTML source</a><a href="05-self-review-publish.png">PNG</a></div>
+    </div>
+    <div>
+      <a class="card" href="06-third-party-review.png"><img src="06-third-party-review.png" alt="Third-party review with imported context"><div class="meta"><h2>06 · Third-party review</h2><p>Someone else's PR: author's context imported from the resolved comment, reused briefs badge, imported-history chip, normal GitHub approval.</p></div></a>
+      <div class="links"><a href="06-third-party-review.html">HTML source</a><a href="06-third-party-review.png">PNG</a></div>
+    </div>
+  </div>
+</body>
+</html>

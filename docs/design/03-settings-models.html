@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>03 — Settings · Models</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <div class="traffic"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+    <div class="title">Settings</div>
+    <div class="right"></div>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="settings-nav">
+      <div class="nav-title">MeatFirewall</div>
+      <div class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="M12 12 4 7M12 12l8-5M12 12v9"/></svg>
+        Models
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="9" cy="6" r="1.8" fill="currentColor"/><circle cx="15" cy="12" r="1.8" fill="currentColor"/><circle cx="7" cy="18" r="1.8" fill="currentColor"/></svg>
+        Review
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4l6 6-9 9H5v-6Z"/><path d="M12 6l6 6"/></svg>
+        Agents
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10M18 17V9a4 4 0 0 0-4-4h-3"/></svg>
+        GitHub &amp; Account
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        Data &amp; Privacy
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        General
+      </div>
+      <div class="spacer"></div>
+      <div class="version">MeatFirewall 1.0.0 · macOS</div>
+    </nav>
+
+    <main class="settings-main">
+      <div class="page-head">
+        <h1>Models</h1>
+        <p>Connect model providers once, then pick the reviewer MeatFirewall uses to brief files and answer questions. Keys are stored in the macOS Keychain.</p>
+      </div>
+
+      <div class="settings-cols">
+        <div class="settings-left">
+          <div class="block">
+            <div class="block-head">
+              <h3>Model connections</h3>
+              <span class="sub">3 configured</span>
+              <span class="spacer"></span>
+              <button class="btn ghost sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>Refresh all</button>
+            </div>
+
+            <div class="conn featured">
+              <div class="c-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="M12 12 4 7M12 12l8-5M12 12v9"/></svg></div>
+              <div class="c-info">
+                <div class="c-name">Neon AI Gateway <span class="badge amber">Recommended</span> <span class="badge green">Connected</span></div>
+                <div class="c-meta"><code>https://gateway.neon.tech/…/v1</code> · 14 models · tested 2 min ago · 212 ms</div>
+              </div>
+              <div class="c-actions">
+                <button class="btn sm">Test</button>
+                <button class="btn ghost sm">Edit</button>
+              </div>
+            </div>
+
+            <div class="conn">
+              <div class="c-icon">A</div>
+              <div class="c-info">
+                <div class="c-name">Anthropic</div>
+                <div class="c-meta">API key <code>sk-ant-••••••••7f2a</code> · 5 models · tested yesterday</div>
+              </div>
+              <div class="c-actions">
+                <button class="btn sm">Test</button>
+                <button class="btn ghost sm">Edit</button>
+              </div>
+            </div>
+
+            <div class="conn">
+              <div class="c-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16v10H4zM8 11h3M8 14h6"/></svg></div>
+              <div class="c-info">
+                <div class="c-name">Local Ollama <span class="badge">OpenAI-compatible</span></div>
+                <div class="c-meta"><code>http://localhost:11434/v1</code> · no key · 2 models · not tested</div>
+              </div>
+              <div class="c-actions">
+                <button class="btn sm">Test</button>
+                <button class="btn ghost sm">Edit</button>
+              </div>
+            </div>
+
+            <button class="add-conn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add connection</button>
+          </div>
+
+          <div class="block">
+            <div class="block-head">
+              <h3>Reviewer defaults</h3>
+              <span class="spacer"></span>
+              <span class="badge green">Saved</span>
+            </div>
+
+            <div class="field-row">
+              <div class="f-info">
+                <div class="f-label">Reviewer model</div>
+                <div class="f-help">Used for pre-review briefs and the chat. Each PR remembers its own model.</div>
+              </div>
+              <div class="select" style="min-width: 230px; justify-content: space-between;">
+                <span style="display:flex;align-items:center;gap:7px;"><span class="mdot" style="width:7px;height:7px;border-radius:50%;background:var(--accent);display:inline-block"></span>Claude Sonnet 4.6 <span class="muted" style="font-size:10.5px">· Neon</span></span>
+                <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="f-info">
+                <div class="f-label">Effort level</div>
+                <div class="f-help">Higher effort spends more reasoning tokens on briefs and answers.</div>
+              </div>
+              <div class="seg">
+                <span>Low</span><span>Medium</span><span class="on">High</span>
+              </div>
+            </div>
+
+            <div style="height:1px;background:var(--border);margin:2px 0"></div>
+
+            <div class="field-row">
+              <div class="f-info">
+                <div class="f-label">Run pre-review when a PR is opened</div>
+                <div class="f-help">Capturing a PR never spends tokens. Re-briefing stays manual.</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+
+            <div class="field-row">
+              <div class="f-info">
+                <div class="f-label">Parallel brief calls</div>
+                <div class="f-help">Files briefed at the same time. Lower if you hit rate limits.</div>
+              </div>
+              <div class="stepper"><span>−</span><b>3</b><span>+</span></div>
+            </div>
+
+            <div class="field-row">
+              <div class="f-info">
+                <div class="f-label">Max tokens per brief</div>
+                <div class="f-help">JSON briefs use ~1.2k tokens on average.</div>
+              </div>
+              <div class="stepper"><span>−</span><b>4000</b><span>+</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-right">
+          <div class="block" style="flex:1; min-height:0">
+            <div class="block-head">
+              <h3>Model catalogue</h3>
+              <span class="spacer"></span>
+              <span class="badge">21 models</span>
+            </div>
+
+            <div class="input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="ph">Filter models…</span><span class="kbd">⌘F</span></div>
+
+            <div class="model-list">
+              <div class="provider-label">Neon AI Gateway</div>
+              <div class="model-row">
+                <span class="m-name">Claude Opus 4.6</span>
+                <span class="m-id">anthropic/claude-opus-4.6</span>
+                <span class="badge blue">Effort</span><span class="badge">200k</span>
+              </div>
+              <div class="model-row" style="background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent-border) inset;border-radius:7px">
+                <span class="m-name" style="color:var(--text)">Claude Sonnet 4.6</span>
+                <span class="m-id">anthropic/claude-sonnet-4.6</span>
+                <span class="badge amber">Reviewer</span><span class="badge">200k</span>
+              </div>
+              <div class="model-row">
+                <span class="m-name">GPT-5.2</span>
+                <span class="m-id">openai/gpt-5.2</span>
+                <span class="badge blue">Effort</span><span class="badge">400k</span>
+              </div>
+              <div class="model-row">
+                <span class="m-name">Gemini 3 Pro</span>
+                <span class="m-id">google/gemini-3-pro</span>
+                <span class="badge">1M</span>
+              </div>
+              <div class="model-row">
+                <span class="m-name">DeepSeek V4.1 Flash</span>
+                <span class="m-id">deepseek/deepseek-v4.1-flash</span>
+                <span class="badge">128k</span>
+              </div>
+              <div class="model-row">
+                <span class="m-name">Qwen4 Max</span>
+                <span class="m-id">alibaba/qwen4-max</span>
+                <span class="badge">128k</span>
+              </div>
+
+              <div class="provider-label">Anthropic</div>
+              <div class="model-row">
+                <span class="m-name">Claude Opus 4.6</span>
+                <span class="m-id">claude-opus-4-6</span>
+                <span class="badge blue">Effort</span><span class="badge">200k</span>
+              </div>
+              <div class="model-row">
+                <span class="m-name">Claude Sonnet 4.6</span>
+                <span class="m-id">claude-sonnet-4-6</span>
+                <span class="badge blue">Effort</span><span class="badge">200k</span>
+              </div>
+              <div class="model-row">
+                <span class="m-name">Claude Haiku 4.5</span>
+                <span class="m-id">claude-haiku-4-5</span>
+                <span class="badge">200k</span>
+              </div>
+
+              <div class="provider-label">Local Ollama</div>
+              <div class="model-row">
+                <span class="m-name">Qwen3 Coder 32B</span>
+                <span class="m-id">qwen3-coder:32b</span>
+                <span class="badge">64k</span>
+              </div>
+              <div class="model-row">
+                <span class="m-name">Devstral Small</span>
+                <span class="m-id">devstral-small:latest</span>
+                <span class="badge">128k</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

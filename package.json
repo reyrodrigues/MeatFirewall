@@ -1,0 +1,31 @@
+{
+  "name": "meatfirewall",
+  "version": "0.1.0",
+  "description": "PR review harness for OpenCode Desktop: hooks capture agent sessions when a PR opens, and a reviewer LLM explains every diff with the authoring conversation as context.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": [
+    "src",
+    "gui",
+    "scripts"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "install-claude-hook": "node scripts/install-claude-hook.mjs",
+    "uninstall-claude-hook": "node scripts/install-claude-hook.mjs --remove",
+    "simulate-hook": "node scripts/simulate-hook.mjs",
+    "install-antigravity-hook": "node scripts/install-antigravity-hook.mjs",
+    "uninstall-antigravity-hook": "node scripts/install-antigravity-hook.mjs --remove"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.6.0"
+  }
+}
