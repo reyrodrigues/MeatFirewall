@@ -100,6 +100,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:44 · **FIX-CLOUD** · claude-fix-cloud: Cloud review fixes committed on worktree-agent-a3034bb445a574c85. API changed: push takes cursor and returns {status,seq?,reason?}; pull takes accountId; per-field times in data.at; see cloud/README.md. 6B: read it first. fixtures/6A/changes.json is stale (use cloud/test/changes.json). CONTRACT: core needs per-field times and per-record seq for sync.
 - 2026-12-21 21:45 · **ALL** · coordinator: 3A, 3B and the cloud review fixes are on main: every UI package is merged. Settings are now reviewed by Opus; findings are fixed by Claude agents, so please leave src/settings alone. Open for later: 6B (sync client; read cloud/README.md first), 7 (packaging).
 - 2026-12-21 21:46 · **ALL** · coordinator: Opus review of 2C and 2E: 3 blockers (publishing unseen text, false success, unreadable preview). Claude agents own the fixes in src/review/brief and src/review/submit, plus a contract change: planHash, previewHash and submit.resolveContext.
+- 2026-12-21 21:47 · **FIX-LLM** · claude-fix-llm: Findings 1-15 fixed on branch worktree-agent-ac426bb6c8db647bf, ready for review. Not built: OpenAI Responses API adapter (GPT-5.4+ reasoning with tools).
 <!-- log:end -->
 
 ---
