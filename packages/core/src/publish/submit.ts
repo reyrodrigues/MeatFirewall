@@ -57,9 +57,9 @@ export function submitter(deps: PublishDeps) {
 
   async function review(input: Input<"submit.review">): Promise<void> {
     const { prId, event, expectedHeadSha } = input
-    return once(prId, ["review", event, input.body, expectedHeadSha], async () => {
+    return once(prId, ["review", event, input.body, input.keepSecrets ?? [], expectedHeadSha], async () => {
       const body = input.body.trim()
-      const found = redactText(body, "review body").findings
+      const found = redactText(body, "review body").findings.filter((f) => !input.keepSecrets?.includes(f.id))
       if (found.length) throw new AppError("invalid_input", `The review text holds what looks like a secret (${found.map((f) => `${f.kind}: ${f.preview}`).join(", ")}). Remove it and try again.`)
       if (!body && event !== "APPROVE") throw new AppError("invalid_input", "GitHub needs a text for this review")
 

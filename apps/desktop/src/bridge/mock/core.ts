@@ -332,7 +332,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
       stale: required.filter(stale).map((f) => f.path), summary: text,
       body: [text, ...changes.map((c) => `- \`${c.path}\`: ${c.note}`)].join("\n"),
-      headSha: pr.headSha,
+      headSha: pr.headSha, secrets: [],
+      unseen: [...pr.files.values()].filter((f) => f.diff === null && !f.state.verdict).map((f) => f.path),
     }
   }
 

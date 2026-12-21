@@ -1,9 +1,9 @@
 /** submit.plan: what publishing would do, without doing it. */
-import type { Input, Output, ReviewEvent } from "@meatfirewall/shared"
+import { isPureRename, type Input, type Output, type ReviewEvent } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { clean } from "./format.ts"
 import { scrubber, thisMachine } from "./scrub.ts"
-import { redactText } from "./secrets.ts"
+import { redactText, type SecretFinding } from "./secrets.ts"
 import { decide, snapshot, type Decision, type Snapshot } from "./snapshot.ts"
 
 export type PlanEvent = ReviewEvent | "CONTEXT"
@@ -24,7 +24,7 @@ export const scrubFor = (deps: PublishDeps, s: Snapshot): ((text: string) => str
   scrubber(deps.machine ?? thisMachine(), [s.pr.directory ?? "", ...s.pr.sessions.map((r) => r.cwd ?? "")], [s.viewer, s.pr.owner, s.pr.repo, s.details.author])
 
 /** The review body as it would be posted: no local paths, no account name, secrets replaced. */
-export function reviewBody(deps: PublishDeps, s: Snapshot, d: Decision, head: string): string {
+export function reviewBody(deps: PublishDeps, s: Snapshot, d: Decision, head: string, keep?: readonly string[]): { body: string; secrets: SecretFinding[] } {
   const lines: string[] = []
   if (d.changes.length) {
     lines.push("Changes requested:", "")
@@ -33,8 +33,9 @@ export function reviewBody(deps: PublishDeps, s: Snapshot, d: Decision, head: st
   }
   lines.push(head)
   const body = clean(lines.join("\n").trim()).replace(/<!--(\s*meatfirewall)/gi, "&lt;!--$1")
-  const redacted = scrubFor(deps, s)(redactText(body, "review body").text)
-  return redacted.length > 64_000 ? `${redacted.slice(0, 64_000)}\n\n[Cut to fit GitHub's limit]` : redacted
+  const { text, findings } = redactText(body, "review body", new Set(keep))
+  const redacted = scrubFor(deps, s)(text)
+  return { body: redacted.length > 64_000 ? `${redacted.slice(0, 64_000)}\n\n[Cut to fit GitHub's limit]` : redacted, secrets: findings }
 }
 
 export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Promise<Output<"submit.plan">> {
@@ -51,7 +52,8 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
     changes: d.changes,
     stale: d.stale,
     summary,
-    body: reviewBody(deps, s, d, input.summary?.trim() || summary),
+    ...reviewBody(deps, s, d, input.summary?.trim() || summary, input.keepSecrets),
+    unseen: s.files.filter((f) => !f.diff && !f.verdict && !isPureRename(f.file)).map((f) => f.file.path),
     headSha: s.headSha,
   }
 }
