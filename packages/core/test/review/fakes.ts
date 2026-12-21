@@ -84,6 +84,9 @@ export class MemoryStore {
     this.messages.set(m.id, structuredClone(m))
   }
   getSettings = () => this.settings
+  cache = new Map<string, { at: number; data: unknown }>()
+  getCache = (pr: string, kind: string) => this.cache.get(`${pr}\0${kind}`)
+  putCache = (pr: string, kind: string, data: unknown) => void this.cache.set(`${pr}\0${kind}`, { at: 0, data: structuredClone(data) })
   getModels = (connectionId: string) => (this.models.length && connectionId === "c" ? { at: 0, models: this.models } : undefined)
 }
 
@@ -115,6 +118,11 @@ export const reply = (over: Record<string, unknown> = {}) =>
 
 export const promptOf = (req: LlmRequest): string =>
   req.messages.flatMap((m) => m.content).map((c) => (c.type === "text" ? c.text : c.type === "tool_result" ? c.content : "")).join("\n")
+
+export const systemOf = (req: LlmRequest): string => req.system.map((s) => s.text).join("\n")
+/** Everything a request puts in front of the model, to check it against a context window. */
+export const sizeOf = (req: LlmRequest): number =>
+  systemOf(req).length + req.messages.flatMap((m) => m.content).reduce((n, c) => n + (c.type === "text" ? c.text.length : c.type === "tool_result" ? c.content.length : 0), 0)
 
 export const fileInPrompt = (req: LlmRequest): string => /kind="file name">\n([^\s]+)/.exec(promptOf(req))?.[1] ?? ""
 

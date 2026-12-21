@@ -66,7 +66,8 @@ export function appErrorFor(f: HostFailure, host: string): AppError {
 
   if (status === 401 || BAD_KEY.test(text)) return make("llm_auth", `${host} did not accept the API key${at}.`)
   if (status === 402 || (BILLING.test(text) && status !== 404))
-    return make(status === 429 ? "llm_rate_limit" : "llm_auth", `${host} says the account has no credit or has reached its spending limit${at}.`)
+    // llm_auth even on a 429: every other request would fail too, so the whole run stops.
+    return make("llm_auth", `${host} says the account has no credit or has reached its spending limit${at}.`)
   if (status === 403) return make("llm_auth", `${host} refused access with this key${at}. Check the key's permissions and your plan.`)
   if (status === 429 || /rate_limit|too_many_requests|resource_exhausted/.test(text))
     return make("llm_rate_limit", `${host} is limiting how fast requests can be sent${at}. Try again shortly.`)
