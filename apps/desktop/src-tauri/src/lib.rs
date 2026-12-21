@@ -1,0 +1,196 @@
+mod keys;
+mod links;
+mod logs;
+mod menu;
+#[cfg(feature = "s2-probe")]
+mod probe;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use mf_supervisor::{AppError, Config, Host, Status, Supervisor};
+use serde_json::{json, Value};
+use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+
+use keys::KeyStore;
+use logs::Log;
+
+/// The webview's only window into the core: `core://event` carries {method, params},
+/// `core://status` carries the same object `core_status` returns.
+const EVENT: &str = "core://event";
+const STATUS_EVENT: &str = "core://status";
+
+struct Core {
+    supervisor: Supervisor,
+    keys: Arc<KeyStore>,
+    log: Arc<Log>,
+}
+
+struct Bridge {
+    app: AppHandle,
+    keys: Arc<KeyStore>,
+    log: Arc<Log>,
+}
+
+impl Host for Bridge {
+    fn notification(&self, method: &str, params: Value) {
+        let _ = self
+            .app
+            .emit_to("main", EVENT, json!({ "method": method, "params": params }));
+    }
+    fn status(&self, status: &Status) {
+        let _ = self.app.emit_to("main", STATUS_EVENT, status);
+    }
+    fn log(&self, line: &str) {
+        self.log.write(line);
+    }
+    fn secrets(&self) -> Result<Vec<(String, String)>, AppError> {
+        Ok(self.keys.all()?.into_iter().collect())
+    }
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, AppError> + Send + 'static) -> Result<T, AppError> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .unwrap_or_else(|_| Err(AppError::new("internal", "The request failed")))
+}
+
+#[tauri::command]
+async fn core_call(core: State<'_, Core>, method: String, params: Option<Value>) -> Result<Value, AppError> {
+    let supervisor = core.supervisor.clone();
+    blocking(move || supervisor.call(&method, params.unwrap_or_else(|| json!({})))).await
+}
+
+#[tauri::command]
+async fn set_connection_key(core: State<'_, Core>, connection_id: String, key: Option<String>) -> Result<(), AppError> {
+    let key = keys::validate(&connection_id, key)?;
+    let (supervisor, store) = (core.supervisor.clone(), core.keys.clone());
+    blocking(move || {
+        supervisor.set_secret(&connection_id, key.as_deref(), || {
+            store.set(&connection_id, key.as_deref())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn core_status(core: State<'_, Core>) -> Status {
+    core.supervisor.status()
+}
+
+/// For the "core stopped" screen. Does nothing while the core is starting or running.
+#[tauri::command]
+fn core_restart(core: State<'_, Core>) {
+    core.supervisor.start()
+}
+
+#[tauri::command]
+fn open_logs(core: State<'_, Core>) -> Result<(), AppError> {
+    std::process::Command::new("/usr/bin/open")
+        .arg(core.log.dir())
+        .status()
+        .map(drop)
+        .map_err(|e| AppError::new("internal", e.to_string()))
+}
+
+/// Same rule as the core (plan D9).
+fn data_home() -> PathBuf {
+    match std::env::var_os("MEATFIREWALL_HOME").filter(|v| !v.is_empty()) {
+        Some(home) => home.into(),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share/meatfirewall"),
+    }
+}
+
+/// Tauri puts the `externalBin` sidecar next to the app's executable, in builds and in dev.
+fn core_program() -> PathBuf {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("meatfirewall-core")));
+    beside.unwrap_or_else(|| "meatfirewall-core".into())
+}
+
+fn focus_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .ok_or("no main window configured")?;
+    let dev_url = if tauri::is_dev() {
+        app.config().build.dev_url.clone()
+    } else {
+        None
+    };
+    WebviewWindowBuilder::from_config(app.handle(), config)?
+        .on_navigation(move |url| match links::classify(url, dev_url.as_ref()) {
+            links::Navigation::Allow => true,
+            links::Navigation::OpenInBrowser => {
+                links::open_in_browser(url);
+                false
+            }
+            links::Navigation::Block => false,
+        })
+        .on_new_window(|url, _| {
+            if links::classify(&url, None) == links::Navigation::OpenInBrowser {
+                links::open_in_browser(&url);
+            }
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    Ok(())
+}
+
+pub fn run() {
+    let app = tauri::Builder::default()
+        // First, so a second launch exits before doing anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_main(app)))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .menu(menu::build)
+        .invoke_handler(tauri::generate_handler![
+            core_call,
+            set_connection_key,
+            core_status,
+            core_restart,
+            open_logs
+        ])
+        .setup(|app| {
+            let log = Arc::new(Log::new(&data_home().join("logs")));
+            let keys = Arc::new(KeyStore::new(app.config().identifier.clone()));
+            let bridge = Bridge {
+                app: app.handle().clone(),
+                keys: keys.clone(),
+                log: log.clone(),
+            };
+            let supervisor = Supervisor::new(Config::new(core_program()), bridge);
+            app.manage(Core {
+                supervisor: supervisor.clone(),
+                keys,
+                log,
+            });
+            create_main_window(app)?;
+            supervisor.start();
+            #[cfg(feature = "s2-probe")]
+            probe::run(app.handle().clone());
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building MeatFirewall");
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            if let Some(core) = app.try_state::<Core>() {
+                core.supervisor.shutdown();
+            }
+        }
+    });
+}
