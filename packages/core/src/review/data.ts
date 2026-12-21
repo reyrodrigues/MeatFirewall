@@ -1,0 +1,68 @@
+// What the prompts are built from: the PR as GitHub has it and its authoring history.
+import { AppError, type FileSessionLink, type PRDetails, type PRFile, type PRRecord } from "@meatfirewall/shared"
+import type { SessionTranscript } from "../ports.ts"
+import type { ReviewDeps } from "./types.ts"
+
+export interface PRData {
+  details?: PRDetails
+  files: PRFile[]
+  diffs: Record<string, string>
+}
+
+export async function loadPR(deps: ReviewDeps, pr: PRRecord): Promise<PRData> {
+  const [details, files, diffs] = await Promise.all([
+    deps.github.details(pr).then((r) => r.data, () => undefined),
+    deps.github.files(pr).then((r) => r.data),
+    deps.github.diffs(pr).then((r) => r.data, () => ({}) as Record<string, string>),
+  ])
+  return { details, files, diffs }
+}
+
+export const diffOf = (deps: ReviewDeps, data: PRData, file: PRFile): string | undefined => deps.diffTools.fileDiff(file, data.diffs)
+export const hashOf = (deps: ReviewDeps, data: PRData, file: PRFile): string => deps.diffTools.diffHash(file, diffOf(deps, data, file))
+
+export function requirePR(deps: ReviewDeps, prId: string): PRRecord {
+  const pr = deps.store.getPR(prId)
+  if (!pr) throw new AppError("not_found", "This pull request is no longer in MeatFirewall.")
+  return pr
+}
+
+export interface History {
+  links: Record<string, FileSessionLink[]>
+  asks: string
+  digest: string
+  /** Session ids a brief may cite. */
+  sessionIds: string[]
+}
+
+/** Missing history is not a failure: a third-party reviewer only has what the author published. */
+export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[]): Promise<History> {
+  const [transcripts, map] = await Promise.all([
+    deps.sessions.transcripts(pr).catch((): SessionTranscript[] => []),
+    deps.sessions.fileMap(pr, files).catch(() => undefined),
+  ])
+  const hits = map && Object.keys(map.sessionHits).length ? map.sessionHits : undefined
+  const asks = transcripts
+    .filter((t) => !hits || (hits[`${t.ref.agent}:${t.ref.sessionId}`] ?? 0) > 0)
+    .map((t) => {
+      const first = t.messages.filter((m) => m.role === "user").slice(0, 3)
+      return `- ${t.ref.agent} ${t.ref.sessionId.slice(0, 8)}: ${first.map((m) => `"${m.text.replace(/\s+/g, " ").slice(0, 400)}"`).join(" → ")}`
+    })
+    .join("\n")
+    .slice(0, 6000)
+  return {
+    links: map?.byFile ?? {},
+    asks: asks || deps.remote.asks(pr.id)?.slice(0, 6000) || "",
+    digest: (transcripts.length ? deps.diffTools.buildDigest(transcripts, hits) : "") || deps.remote.digest(pr.id) || "",
+    sessionIds: transcripts.map((t) => t.ref.sessionId),
+  }
+}
+
+export function fileHistory(deps: ReviewDeps, prId: string, history: History, path: string, chunk?: { label: string; lines: string[] }): string {
+  const links = history.links[path] ?? []
+  if (links.length === 0) {
+    const imported = deps.remote.fileHistory(prId, path)
+    if (imported) return imported
+  }
+  return deps.diffTools.renderFileHistory(path, links, chunk)
+}

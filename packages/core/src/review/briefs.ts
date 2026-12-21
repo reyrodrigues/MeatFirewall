@@ -1,0 +1,528 @@
+// Briefs (plan §5.1, §5.3): file briefs in the background after the PR is opened,
+// chunk briefs of large files on demand. Nothing is written for a diff that is no
+// longer the PR's: every write is preceded by a freshness check, with no await
+// between the final abort check and the write.
+import { createHash } from "node:crypto"
+import {
+  AppError, isLargeFile, isPureRename, toAppError,
+  type Brief, type BriefsState, type DiffChunk, type Input, type LlmMessage, type Output, type PRFile, type PRRecord,
+} from "@meatfirewall/shared"
+import type { z } from "zod"
+import { diffOf, fileHistory, hashOf, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
+import { callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
+import { resolveModel, type Model } from "./models.ts"
+import { BRIEF_SYSTEM, chunkBriefPrompt, fileBriefPrompt, overviewPrompt, repairRequest, type BriefContext } from "./prompts.ts"
+import { overviewReply, parseReply, stepsReply } from "./reply.ts"
+import { chunkRows, diffScope, fromChunkRelative, normalizeSteps, toChunkRelative } from "./steps.ts"
+import type { ReviewDeps } from "./types.ts"
+import type { Wrap } from "./untrusted.ts"
+
+const MAX_ROUNDS = 3
+const MAX_OUTPUT_UNKNOWN = 128_000
+
+interface Item { file: PRFile; diff: string; hash: string }
+
+interface Run {
+  prId: string
+  controller: AbortController
+  force: boolean
+  override?: Input<"briefs.start">["model"]
+  startedAt: number
+  headSha?: string
+  done: number
+  total: number
+  /** A result was dropped because the diff changed under it. */
+  stale: boolean
+  fatal?: AppError
+  /** `path\0hash` of briefs written by this run, so a forced run redoes each only once. */
+  written: Set<string>
+  finished: Promise<void>
+}
+
+interface ChunkJob { prId: string; controller: AbortController; promise: Promise<Brief> }
+
+type State = Pick<BriefsState, "status" | "done" | "total" | "error">
+
+export function reviewOrder(files: PRFile[], briefs: Map<string, Brief>): string[] {
+  const rank = (f: PRFile) => {
+    const b = briefs.get(f.path)
+    if (!b) return 2.5 // not briefed yet: middle of the pack
+    return b.lowTouch ? 100 : b.severity
+  }
+  return files
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => rank(a.f) - rank(b.f) || a.f.additions + a.f.deletions - (b.f.additions + b.f.deletions) || a.i - b.i)
+    .map(({ f }) => f.path)
+}
+
+const isCurrent = (b: Brief | undefined, hash: string): b is Brief => Boolean(b && !b.error && !b.lowTouch && b.diffHash === hash)
+
+export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
+  const runs = new Map<string, Run>()
+  const states = new Map<string, State>()
+  const chunkJobs = new Map<string, ChunkJob>()
+  const forcedAt = new Map<string, number>()
+  const background = new Set<Promise<unknown>>()
+  const sleep = deps.sleep ?? realSleep
+  const idleMs = deps.idleTimeoutMs ?? 300_000
+  let closed = false
+
+  // ------------------------------------------------------------ one JSON answer
+
+  /** One request with the truncation retry and one repair of unusable JSON. */
+  async function askJSON<S extends z.ZodType>(model: Model, prompt: string, schema: S, signal: AbortSignal): Promise<z.output<S>> {
+    const connectionId = model.ref.connectionId
+    const ceiling = model.info?.maxOutput ?? MAX_OUTPUT_UNKNOWN
+    let maxTokens = Math.min(deps.store.getSettings().prereview.maxBriefTokens, ceiling)
+    let doubled = false
+
+    const ask = async (messages: LlmMessage[]): Promise<Reply> => {
+      for (;;) {
+        let truncated: AppError | undefined
+        try {
+          const reply = await withBackoff(
+            () =>
+              deps.llm.limit(connectionId, () =>
+                callModel(model.client, { modelId: model.ref.modelId, effort: model.ref.effort, system: [{ text: BRIEF_SYSTEM, cache: true }], messages, maxTokens }, { signal, idleMs }),
+              ),
+            signal,
+            sleep,
+          )
+          if (reply.stop === "refusal") throw new AppError("llm_refused", "The model declined to brief this file.")
+          if (reply.stop !== "max_tokens") return reply
+          truncated = new AppError("llm_truncated", "The model ran out of output tokens before finishing the brief.")
+        } catch (err) {
+          const e = toAppError(err)
+          if (e.code !== "llm_truncated") throw e
+          truncated = e
+        }
+        if (doubled || maxTokens >= ceiling) throw truncated
+        doubled = true
+        maxTokens = Math.min(maxTokens * 2, ceiling)
+      }
+    }
+
+    const user: LlmMessage = { role: "user", content: [{ type: "text", text: prompt }] }
+    const first = await ask([user])
+    const parsed = parseReply(first.text, schema)
+    if (parsed.ok) return parsed.data
+    const repair = repairRequest(parsed.problem)
+    const second = await ask(
+      first.text.trim() && first.calls.length === 0
+        ? [user, first.assistant, { role: "user", content: [{ type: "text", text: repair }] }]
+        : [{ role: "user", content: [...user.content, { type: "text", text: repair }] }],
+    )
+    const again = parseReply(second.text, schema)
+    if (again.ok) return again.data
+    throw new AppError("internal", `The model did not return a usable brief (${again.problem.slice(0, 300)}).`)
+  }
+
+  // ------------------------------------------------------------ brief shapes
+
+  const empty = (path: string, diffHash: string): Brief => ({
+    v: 2, path, lowTouch: false, severity: 3, title: "", what: "", why: "", intent: "unexplained",
+    concerns: [], steps: [], sessions: [], diffHash, origin: "local", createdAt: deps.clock.now(),
+  })
+
+  function lowTouchReason(file: PRFile, diff: string | undefined): string | undefined {
+    if (isPureRename(file)) return `Moved from ${file.previousPath} without content changes.`
+    const c = deps.lowTouch(file)
+    if (c.lowTouch) return c.reason ?? "Low-touch change."
+    if (!diff && file.status !== "removed") return "Binary or too large for a text diff."
+    return undefined
+  }
+
+  const lowTouchBrief = (path: string, hash: string, reason: string): Brief => ({
+    ...empty(path, hash), lowTouch: true, lowTouchReason: reason, severity: 0, title: reason, what: reason, intent: "matches",
+  })
+
+  function failedBrief(item: Item, model: Model, error: AppError): Brief {
+    return {
+      ...empty(item.file.path, item.hash),
+      title: "The brief for this file failed",
+      steps: isLargeFile(item.file) ? [] : normalizeSteps([], diffScope(item.diff)),
+      model: model.ref.modelId,
+      error: error.message.slice(0, 400),
+    }
+  }
+
+  function citedSessions(cited: string[], history: History, path: string): string[] {
+    const known = [...new Set([...history.sessionIds, ...(history.links[path] ?? []).map((l) => l.sessionId)])]
+    // A third-party reviewer has no local sessions to check the ids against.
+    const found = known.length
+      ? cited.flatMap((c) => (c.length >= 6 ? known.filter((k) => k.startsWith(c)) : []))
+      : cited.filter((c) => /^[\w-]{4,80}$/.test(c))
+    return [...new Set(found)].slice(0, 8)
+  }
+
+  /** The author's brief for exactly this diff, with its steps checked like any other. */
+  function importedBrief(prId: string, item: Item): Brief | undefined {
+    const found = deps.remote.brief(prId, item.file.path, item.hash)
+    if (!found || found.error || found.lowTouch) return undefined
+    return {
+      ...found,
+      path: item.file.path,
+      chunkIndex: undefined,
+      diffHash: item.hash,
+      origin: "imported",
+      steps: isLargeFile(item.file) ? [] : normalizeSteps(found.steps, diffScope(item.diff)),
+    }
+  }
+
+  const context = (pr: PRRecord, data: PRData, file: PRFile, history: History, chunk?: { label: string; lines: string[] }): BriefContext => ({
+    wrap, pr, data, file, asks: history.asks, history: fileHistory(deps, pr.id, history, file.path, chunk),
+  })
+
+  async function generate(pr: PRRecord, data: PRData, item: Item, history: History, model: Model, signal: AbortSignal): Promise<Brief> {
+    const c = context(pr, data, item.file, history)
+    const done = (r: z.output<typeof overviewReply> | z.output<typeof stepsReply>): Brief => ({
+      ...empty(item.file.path, item.hash),
+      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: r.concerns,
+      sessions: citedSessions(r.sessions, history, item.file.path),
+      model: model.ref.modelId,
+    })
+    if (isLargeFile(item.file)) {
+      const { chunks } = deps.diffTools.chunkDiff(item.diff)
+      const r = await askJSON(model, overviewPrompt(c, item.diff, chunks), overviewReply, signal)
+      return { ...done(r), chunkTitles: chunks.map((chunk, i) => r.chunkTitles[i] || chunk.header) }
+    }
+    const scope = diffScope(item.diff)
+    const r = await askJSON(model, fileBriefPrompt(c, item.diff, [...scope.rows]), stepsReply, signal)
+    return { ...done(r), steps: normalizeSteps(r.steps, scope) }
+  }
+
+  // ------------------------------------------------------------ the background run
+
+  const emitProgress = (prId: string, s: State) => deps.events.emit("briefs.progress", { prId, status: s.status, done: s.done, total: s.total })
+  const running = (run: Run): State => ({ status: "running", done: run.done, total: run.total, error: null })
+  const live = (run: Run) => !run.controller.signal.aborted && deps.store.getPR(run.prId) !== undefined
+
+  /** Writes what needs no model and returns the rest. */
+  async function plan(run: Run): Promise<{ pr: PRRecord; data: PRData; queue: Item[] }> {
+    const pr = requirePR(deps, run.prId)
+    const data = await loadPR(deps, pr)
+    const queue: Item[] = []
+    if (!live(run)) return { pr, data, queue }
+    run.headSha = data.details?.headSha
+    deps.store.deleteBriefsExcept(pr.id, data.files.map((f) => f.path))
+    run.total = data.files.length
+    run.done = 0
+    for (const file of data.files) {
+      const diff = diffOf(deps, data, file)
+      const hash = hashOf(deps, data, file)
+      const stored = deps.store.getBrief(pr.id, file.path)
+      const item: Item = { file, diff: diff ?? "", hash }
+      const reason = lowTouchReason(file, diff)
+      let fresh: Brief | undefined
+      if (reason) {
+        if (!(stored?.lowTouch && stored.diffHash === hash && stored.lowTouchReason === reason)) fresh = lowTouchBrief(file.path, hash, reason)
+      } else if (!(isCurrent(stored, hash) && (!run.force || run.written.has(`${file.path}\0${hash}`)))) {
+        fresh = run.force ? undefined : importedBrief(pr.id, item)
+        if (!fresh) {
+          queue.push(item)
+          continue
+        }
+      }
+      if (fresh) {
+        deps.store.putBrief(pr.id, fresh)
+        deps.events.emit("brief.updated", { prId: pr.id, brief: fresh })
+      }
+      run.done++
+    }
+    emitProgress(pr.id, running(run))
+    // Small files first, so there is something to review quickly.
+    queue.sort((a, b) => a.file.additions + a.file.deletions - (b.file.additions + b.file.deletions))
+    return { pr, data, queue }
+  }
+
+  /** Whether the file still has the diff the brief was written for. */
+  async function stillCurrent(pr: PRRecord, planned: PRData, item: Item): Promise<boolean> {
+    const fresh = await loadPR(deps, pr).catch(() => undefined)
+    if (!fresh) return true
+    const file = fresh.files.find((f) => f.path === item.file.path)
+    if (!file) return false
+    // Comparing the head first avoids calling a failed diff download a change.
+    const same = fresh.details?.headSha === planned.details?.headSha && file.patch === item.file.patch && file.status === item.file.status && file.additions === item.file.additions && file.deletions === item.file.deletions
+    return same || hashOf(deps, fresh, file) === item.hash
+  }
+
+  async function briefOne(run: Run, pr: PRRecord, data: PRData, item: Item, history: History, model: Model): Promise<void> {
+    let brief: Brief
+    try {
+      brief = await generate(pr, data, item, history, model, run.controller.signal)
+    } catch (err) {
+      if (run.controller.signal.aborted) return
+      const error = toAppError(err)
+      if (isFatal(error)) {
+        run.fatal = error
+        run.controller.abort()
+        return
+      }
+      deps.logger.warn("brief failed", { prId: pr.id, code: error.code })
+      brief = failedBrief(item, model, error)
+    }
+    const current = await stillCurrent(pr, data, item)
+    if (!live(run)) return
+    if (!current) {
+      run.stale = true
+      return
+    }
+    deps.store.putBrief(pr.id, brief)
+    run.written.add(`${item.file.path}\0${item.hash}`)
+    run.done++
+    deps.events.emit("brief.updated", { prId: pr.id, brief })
+    emitProgress(pr.id, running(run))
+  }
+
+  async function pass(run: Run, planned: () => void): Promise<void> {
+    const { pr, data, queue } = await plan(run)
+    if (queue.length === 0 || !live(run)) return planned()
+    const model = resolveModel(deps, pr, run.override)
+    planned()
+    const history = await loadHistory(deps, pr, data.files)
+    const parallel = Math.max(1, Math.min(deps.store.getSettings().prereview.concurrency, model.client.connection.maxParallel ?? 8))
+    let next = 0
+    await Promise.all(
+      Array.from({ length: Math.min(parallel, queue.length) }, async () => {
+        while (next < queue.length && live(run)) await briefOne(run, pr, data, queue[next++]!, history, model)
+      }),
+    )
+  }
+
+  async function execute(run: Run, previous: Promise<void> | undefined, planned: () => void, plannedFailed: (e: AppError) => void): Promise<void> {
+    let isPlanned = false
+    const ready = () => {
+      isPlanned = true
+      planned()
+    }
+    let failure: AppError | undefined
+    try {
+      await previous
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        run.stale = false
+        if (!live(run)) break
+        await pass(run, ready)
+        if (!live(run)) break
+        if (!run.stale) {
+          const head = await deps.github.details(requirePR(deps, run.prId)).then((r) => r.data.headSha, () => undefined)
+          if (!head || !run.headSha || head === run.headSha) break
+        }
+      }
+    } catch (err) {
+      if (!run.controller.signal.aborted) failure = toAppError(err)
+    } finally {
+      failure ??= run.fatal
+      // A superseded or cancelled run says nothing more.
+      if (runs.get(run.prId) === run) {
+        runs.delete(run.prId)
+        if (failure || live(run)) {
+          const state: State = { status: failure ? "error" : "done", done: run.done, total: run.total, error: failure?.message ?? null }
+          states.set(run.prId, state)
+          emitProgress(run.prId, state)
+          if (failure && isPlanned) deps.events.emit("toast", { kind: "error", title: "Briefing stopped", description: failure.message })
+        }
+      }
+      if (!isPlanned) {
+        if (failure) plannedFailed(failure)
+        else planned()
+      }
+    }
+  }
+
+  function remoteInfo(prId: string): Output<"briefs.start">["remoteContext"] {
+    const row = deps.store.getRemoteContext(prId)
+    if (!row) return null
+    const context = (row.context ?? {}) as { files?: unknown; sessions?: unknown }
+    return {
+      url: row.url,
+      author: row.author,
+      updatedAt: row.updatedAt,
+      files: context.files && typeof context.files === "object" ? Object.keys(context.files).length : 0,
+      sessions: Array.isArray(context.sessions) ? context.sessions.length : 0,
+      reusedBriefs: deps.store.listBriefs(prId).filter((b) => b.origin === "imported").length,
+    }
+  }
+
+  function abortChunks(prId: string): void {
+    for (const [key, job] of chunkJobs) {
+      if (job.prId !== prId) continue
+      job.controller.abort()
+      chunkJobs.delete(key)
+    }
+  }
+
+  async function start(input: Input<"briefs.start">): Promise<Output<"briefs.start">> {
+    if (closed) throw new AppError("aborted", "MeatFirewall is shutting down.")
+    const pr = requirePR(deps, input.prId)
+    const existing = runs.get(pr.id)
+    if (existing && !input.force) {
+      const head = await deps.github.details(pr).then((r) => r.data.headSha, () => undefined)
+      // Someone else started or finished a run while we looked: decide again.
+      if (runs.get(pr.id) !== existing) return start(input)
+      if (!head || !existing.headSha || head === existing.headSha) return { started: false, remoteContext: remoteInfo(pr.id) }
+    }
+    if (input.model) deps.store.updatePR(pr.id, (p) => ({ ...p, reviewModel: input.model }))
+
+    // No await from reading `existing` to here: two starts cannot both run.
+    existing?.controller.abort()
+    const force = Boolean(input.force)
+    if (force) {
+      forcedAt.set(pr.id, deps.clock.now())
+      abortChunks(pr.id)
+    }
+    const run: Run = {
+      prId: pr.id, controller: new AbortController(), force, override: input.model, startedAt: deps.clock.now(),
+      done: 0, total: 0, stale: false, written: new Set(), finished: Promise.resolve(),
+    }
+    runs.set(pr.id, run)
+    states.delete(pr.id)
+    await new Promise<void>((planned, failed) => {
+      run.finished = execute(run, existing?.finished, planned, failed)
+    })
+    return { started: true, remoteContext: remoteInfo(pr.id) }
+  }
+
+  async function get({ prId }: Input<"briefs.get">): Promise<Output<"briefs.get">> {
+    const pr = requirePR(deps, prId)
+    const data = await loadPR(deps, pr).catch(() => undefined)
+    let briefs = deps.store.listBriefs(prId)
+    if (data) {
+      const hashes = new Map(data.files.map((f) => [f.path, hashOf(deps, data, f)]))
+      briefs = briefs.filter((b) => hashes.get(b.path) === b.diffHash)
+    }
+    const byPath = new Map(briefs.map((b) => [b.path, b]))
+    const order = data
+      ? reviewOrder(data.files, byPath)
+      : [...briefs].sort((a, b) => (a.lowTouch ? 100 : a.severity) - (b.lowTouch ? 100 : b.severity)).map((b) => b.path)
+    const total = data ? data.files.length : briefs.length
+    const run = runs.get(prId)
+    const state: State = run
+      ? running(run)
+      : (states.get(prId)?.status === "error" ? states.get(prId)! : { status: total > 0 && briefs.length >= total ? "done" : "idle", done: briefs.length, total, error: null })
+    return { ...state, briefs, order }
+  }
+
+  // ------------------------------------------------------------ chunk briefs
+
+  interface Located { pr: PRRecord; data: PRData; file: PRFile; diff: string; chunks: DiffChunk[] }
+
+  async function locate(prId: string, path: string): Promise<Located> {
+    const pr = requirePR(deps, prId)
+    const data = await loadPR(deps, pr)
+    const file = data.files.find((f) => f.path === path)
+    if (!file) throw new AppError("not_found", "That file is not part of the pull request.")
+    const diff = diffOf(deps, data, file) ?? ""
+    return { pr, data, file, diff, chunks: isLargeFile(file) && diff ? deps.diffTools.chunkDiff(diff).chunks : [] }
+  }
+
+  function chunkKey(file: PRFile, diff: string, chunk: DiffChunk): string {
+    const lines = diff.split("\n")
+    const content = chunkRows(diff, chunk).map((i) => lines[i]).join("\n")
+    return createHash("sha1").update(`${file.path}|${file.status}|${content}`).digest("hex").slice(0, 16)
+  }
+
+  /** A stored chunk brief placed at the chunk's current position. */
+  const present = (brief: Brief, diff: string, chunk: DiffChunk): Brief => ({
+    ...brief, chunkIndex: chunk.index, steps: fromChunkRelative(brief.steps, chunkRows(diff, chunk)),
+  })
+
+  async function generateChunk(at: Located, chunk: DiffChunk, key: string, signal: AbortSignal): Promise<Brief> {
+    const { pr, data, file, diff } = at
+    const model = resolveModel(deps, pr)
+    const history = await loadHistory(deps, pr, data.files)
+    const label = `chunk ${chunk.index + 1}/${at.chunks.length}`
+    const c = context(pr, data, file, history, { label, lines: deps.diffTools.changedLines(deps.diffTools.chunkText(diff, deps.diffTools.chunkDiff(diff).preambleEnd, chunk)) })
+    const scope = diffScope(diff, chunk)
+    const r = await askJSON(model, chunkBriefPrompt(c, diff, [...scope.rows], label, deps.store.getBrief(pr.id, file.path)), stepsReply, signal)
+    const brief: Brief = {
+      ...empty(file.path, key),
+      chunkIndex: chunk.index,
+      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: r.concerns,
+      steps: toChunkRelative(normalizeSteps(r.steps, scope), chunkRows(diff, chunk)),
+      sessions: citedSessions(r.sessions, history, file.path),
+      model: model.ref.modelId,
+    }
+    if (signal.aborted || !deps.store.getPR(pr.id)) throw new AppError("aborted", "Stopped")
+    deps.store.putBrief(pr.id, brief, key)
+    return brief
+  }
+
+  /** The chunk's brief: stored, already being written, or written now. */
+  async function ensureChunk(prId: string, path: string, index: number): Promise<{ brief: Brief; at: Located }> {
+    const at = await locate(prId, path)
+    const reason = lowTouchReason(at.file, at.diff || undefined)
+    if (reason) return { brief: { ...lowTouchBrief(path, hashOf(deps, at.data, at.file), reason), chunkIndex: index }, at }
+    const chunk = at.chunks[index]
+    if (!chunk) throw new AppError("invalid_input", "That file has no such chunk.")
+    const key = chunkKey(at.file, at.diff, chunk)
+    if (closed) throw new AppError("aborted", "MeatFirewall is shutting down.")
+
+    // No await between looking and registering: concurrent requests share one job.
+    const stored = deps.store.getBrief(prId, path, key)
+    if (stored && !stored.error && stored.createdAt >= (forcedAt.get(prId) ?? 0)) return { brief: present(stored, at.diff, chunk), at }
+    const jobKey = `${prId}\0${path}\0${key}`
+    let job = chunkJobs.get(jobKey)
+    if (!job) {
+      const controller = new AbortController()
+      const promise = generateChunk(at, chunk, key, controller.signal).then(async (brief) => {
+        // Announce it only where the chunk still exists.
+        const now = await locate(prId, path).catch(() => undefined)
+        const moved = now?.chunks.find((c) => chunkKey(now.file, now.diff, c) === key)
+        if (now && moved && !controller.signal.aborted) deps.events.emit("brief.updated", { prId, brief: present(brief, now.diff, moved) })
+        return brief
+      })
+      const created: ChunkJob = { prId, controller, promise }
+      job = created
+      chunkJobs.set(jobKey, created)
+      const remove = () => {
+        if (chunkJobs.get(jobKey) === created) chunkJobs.delete(jobKey)
+      }
+      promise.then(remove, remove)
+    }
+    const brief = await job.promise
+    const now = await locate(prId, path).catch(() => at)
+    const moved = now.chunks.find((c) => chunkKey(now.file, now.diff, c) === key)
+    if (!moved) throw new AppError("head_moved", "The pull request changed while this chunk was being briefed.")
+    return { brief: present(brief, now.diff, moved), at: now }
+  }
+
+  function track(p: Promise<unknown>): void {
+    background.add(p)
+    void p.finally(() => background.delete(p))
+  }
+
+  async function chunk({ prId, path, chunkIndex }: Input<"briefs.chunk">): Promise<Output<"briefs.chunk">> {
+    const { brief, at } = await ensureChunk(prId, path, chunkIndex)
+    // Only a direct request prefetches, and only the next chunk.
+    if (!brief.lowTouch && chunkIndex + 1 < at.chunks.length) {
+      track(ensureChunk(prId, path, chunkIndex + 1).catch((err) => deps.logger.warn("chunk prefetch failed", { prId, code: toAppError(err).code })))
+    }
+    return { brief }
+  }
+
+  function cancel(prId: string): void {
+    runs.get(prId)?.controller.abort()
+    runs.delete(prId)
+    states.delete(prId)
+    abortChunks(prId)
+  }
+
+  return {
+    get,
+    start,
+    chunk,
+    cancel,
+    close(): void {
+      closed = true
+      for (const prId of [...runs.keys()]) cancel(prId)
+      for (const job of chunkJobs.values()) job.controller.abort()
+    },
+    async idle(): Promise<void> {
+      for (;;) {
+        const pending: Promise<unknown>[] = [...[...runs.values()].map((r) => r.finished), ...[...chunkJobs.values()].map((j) => j.promise), ...background]
+        if (pending.length === 0) return
+        await Promise.allSettled(pending)
+      }
+    },
+  }
+}

@@ -1,0 +1,222 @@
+// Read-only repo access for the reviewer model (plan §4.7). Everything is read from
+// git objects at the PR's head commit, never from the working folder, so untracked
+// files are out of reach and a symlink cannot lead outside the repository. Without
+// the commit locally, read_file asks GitHub and search is unavailable. Commands run
+// as argument arrays; model input only ever follows an option that takes a value,
+// or is matched in this process.
+import { AppError, type LlmTool } from "@meatfirewall/shared"
+import type { GitHub, PRKey, ToolRunner } from "../ports.ts"
+import { checkRepoPath, isSecretPath } from "./paths.ts"
+
+export const MAX_RESULT_CHARS = 60_000
+const MAX_BLOB_BYTES = 2_000_000
+const MAX_TREE_BYTES = 32_000_000
+const MAX_GREP_BYTES = 4_000_000
+const MAX_LIST = 500
+const MAX_MATCHES = 200
+const TIMEOUT_MS = 10_000
+
+export interface RepoToolsDeps {
+  runner: ToolRunner
+  github: GitHub
+  pr: PRKey
+  headSha: string
+  /** The PR's local checkout, if known. */
+  directory?: string
+}
+
+export interface ToolResult { content: string; isError?: boolean }
+
+export interface RepoTools {
+  definitions: LlmTool[]
+  /** Never throws except when `signal` is aborted. */
+  run(name: string, input: unknown, signal?: AbortSignal): Promise<ToolResult>
+}
+
+interface Entry { mode: string; oid: string; size: number }
+
+const isRegular = (e: Entry) => e.mode === "100644" || e.mode === "100755"
+
+export const REPO_TOOL_DEFINITIONS: LlmTool[] = [
+  {
+    name: "read_file",
+    description: "Read a file of the repository as it is at the pull request's head commit.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Path relative to the repository root" },
+        offset: { type: "integer", description: "First line to return, from 1" },
+        limit: { type: "integer", description: "Number of lines to return" },
+      },
+      required: ["path"],
+    },
+  },
+  {
+    name: "grep",
+    description: "Search file contents at the pull request's head commit with an extended regular expression.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pattern: { type: "string" },
+        glob: { type: "string", description: "Only search paths matching this glob, such as src/**/*.ts" },
+        ignore_case: { type: "boolean" },
+      },
+      required: ["pattern"],
+    },
+  },
+  {
+    name: "glob",
+    description: "List files at the pull request's head commit whose path matches a glob, such as **/*.test.ts.",
+    inputSchema: { type: "object", properties: { pattern: { type: "string" } }, required: ["pattern"] },
+  },
+]
+
+const fail = (content: string): ToolResult => ({ content, isError: true })
+
+const clip = (text: string): string => (text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[... cut off ...]` : text)
+
+export function createRepoTools(deps: RepoToolsDeps): RepoTools {
+  const sha = deps.headSha
+  const validSha = /^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(sha)
+  const at = `at PR head ${sha.slice(0, 10)}`
+  let local: Promise<boolean> | undefined
+  let tree: Promise<Map<string, Entry>> | undefined
+
+  const git = async (args: string[], signal?: AbortSignal, maxBytes?: number) => {
+    const res = await deps.runner.run("git", ["--no-replace-objects", "--literal-pathspecs", "-c", "core.quotepath=false", ...args], {
+      cwd: deps.directory,
+      timeoutMs: TIMEOUT_MS,
+      signal,
+      maxBytes,
+    })
+    return res.stdout
+  }
+
+  const hasCommit = (signal?: AbortSignal): Promise<boolean> => {
+    if (!deps.directory || !validSha) return Promise.resolve(false)
+    local ??= git(["cat-file", "-e", `${sha}^{commit}`], signal).then(
+      () => true,
+      () => {
+        // Not cached: the commit may be fetched later, and an abort says nothing about it.
+        local = undefined
+        return false
+      },
+    )
+    return local
+  }
+
+  const loadTree = (signal?: AbortSignal): Promise<Map<string, Entry>> => {
+    tree ??= git(["ls-tree", "-r", "-z", "-l", "--full-tree", sha], signal, MAX_TREE_BYTES).then((out) => {
+      const map = new Map<string, Entry>()
+      for (const record of out.split("\0")) {
+        const tab = record.indexOf("\t")
+        if (tab < 0) continue
+        const [mode, type, oid, size] = record.slice(0, tab).split(/ +/)
+        if (type !== "blob" || !mode || !oid) continue
+        map.set(record.slice(tab + 1), { mode, oid, size: Number(size) || 0 })
+      }
+      return map
+    })
+    tree.catch(() => (tree = undefined))
+    return tree
+  }
+
+  /** Regular files that may be shown to the model. */
+  const visible = async (signal?: AbortSignal): Promise<string[]> =>
+    [...(await loadTree(signal))].filter(([path, e]) => isRegular(e) && checkRepoPath(path).ok).map(([path]) => path)
+
+  const matcher = (pattern: unknown): ((path: string) => boolean) | undefined => {
+    if (typeof pattern !== "string" || !pattern || pattern.length > 200) return undefined
+    const glob = new Bun.Glob(pattern)
+    return (path) => glob.match(path)
+  }
+
+  const readFile = async (input: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
+    const check = checkRepoPath(input.path)
+    if (!check.ok) return fail(check.reason)
+    const path = check.path
+    let text: string | undefined
+    if (await hasCommit(signal)) {
+      const entry = (await loadTree(signal)).get(path)
+      if (!entry) return fail(`No file "${path}" ${at}.`)
+      if (entry.mode === "120000") return fail(`"${path}" is a symbolic link and is not followed.`)
+      if (!isRegular(entry)) return fail(`"${path}" is not a regular file.`)
+      if (entry.size > MAX_BLOB_BYTES) return fail(`"${path}" is too large to read (${entry.size} bytes).`)
+      text = await git(["cat-file", "blob", entry.oid], signal, MAX_BLOB_BYTES + 1024)
+    } else {
+      // The path becomes part of a URL here.
+      if (/[?#%]/.test(path)) return fail("This path cannot be read through GitHub.")
+      text = await deps.github.readFileAt(deps.pr, sha, path)
+      if (text === undefined) return fail(`No file "${path}" ${at}.`)
+      if (text.length > MAX_BLOB_BYTES) return fail(`"${path}" is too large to read.`)
+    }
+    if (text.includes("\0")) return fail(`"${path}" is a binary file.`)
+    const lines = text.split("\n")
+    if (lines.at(-1) === "") lines.pop()
+    const offset = Math.max(1, Math.trunc(Number(input.offset)) || 1)
+    const limit = Math.max(1, Math.trunc(Number(input.limit)) || lines.length || 1)
+    const shown = lines.slice(offset - 1, offset - 1 + limit)
+    const body = shown.map((l, i) => `${offset + i}\t${l}`).join("\n")
+    return { content: clip(`${path} ${at} (${lines.length} lines)\n${body}`) }
+  }
+
+  const glob = async (input: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
+    const match = matcher(input.pattern)
+    if (!match) return fail("A glob pattern of at most 200 characters is required.")
+    if (!(await hasCommit(signal))) return fail("Listing files is unavailable: the PR's head commit is not in a local checkout. read_file still works.")
+    const paths = (await visible(signal)).filter(match)
+    if (paths.length === 0) return { content: `No files match ${at}.` }
+    const more = paths.length > MAX_LIST ? `\n[${paths.length - MAX_LIST} more not shown]` : ""
+    return { content: clip(`Files ${at}:\n${paths.slice(0, MAX_LIST).join("\n")}${more}`) }
+  }
+
+  const grep = async (input: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
+    const pattern = input.pattern
+    if (typeof pattern !== "string" || !pattern || pattern.length > 500 || /[\0\r\n]/.test(pattern)) return fail("A single-line pattern of at most 500 characters is required.")
+    const match = input.glob === undefined || input.glob === "" ? () => true : matcher(input.glob)
+    if (!match) return fail("The glob is not valid.")
+    if (!(await hasCommit(signal))) return fail("Search is unavailable: the PR's head commit is not in a local checkout. read_file still works.")
+    const allowed = new Set((await visible(signal)).filter(match))
+    const none: ToolResult = { content: `No matches ${at}.` }
+    if (allowed.size === 0) return none
+    let out: string
+    try {
+      out = await git(["grep", "-n", "-I", "-z", "-E", "--no-color", "--no-textconv", ...(input.ignore_case === true ? ["-i"] : []), "-e", pattern, sha, "--"], signal, MAX_GREP_BYTES)
+    } catch (err) {
+      if (signal?.aborted) throw err
+      const details = err instanceof AppError ? err.details : undefined
+      if (details?.exitCode === 1 || details?.code === 1) return none
+      return { content: `No matches ${at}, or the search failed (invalid pattern, or too many results: narrow it).` }
+    }
+    const lines: string[] = []
+    let total = 0
+    // Each match is "<sha>:<path>\0<line>\0<text>\n".
+    for (const m of out.matchAll(/([^\0\n]+)\0(\d+)\0([^\n]*)\n?/g)) {
+      const name = m[1]!
+      const path = name.startsWith(`${sha}:`) ? name.slice(sha.length + 1) : name
+      if (!allowed.has(path) || isSecretPath(path)) continue
+      total++
+      if (lines.length < MAX_MATCHES) lines.push(`${path}:${m[2]}: ${m[3]!.slice(0, 300)}`)
+    }
+    if (total === 0) return none
+    const more = total > lines.length ? `\n[${total - lines.length} more matches not shown]` : ""
+    return { content: clip(`Matches ${at}:\n${lines.join("\n")}${more}`) }
+  }
+
+  const handlers: Record<string, (input: Record<string, unknown>, signal?: AbortSignal) => Promise<ToolResult>> = { read_file: readFile, grep, glob }
+
+  return {
+    definitions: REPO_TOOL_DEFINITIONS,
+    async run(name, input, signal) {
+      const handler = Object.hasOwn(handlers, name) ? handlers[name] : undefined
+      if (!handler) return fail(`There is no tool called "${name.slice(0, 40)}". The only tools are read_file, grep and glob.`)
+      const args = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {}
+      try {
+        return await handler(args, signal)
+      } catch (err) {
+        if (signal?.aborted) throw new AppError("aborted", "Stopped")
+        return fail(`${name} failed (${err instanceof AppError ? err.code : "error"}).`)
+      }
+    },
+  }
+}
