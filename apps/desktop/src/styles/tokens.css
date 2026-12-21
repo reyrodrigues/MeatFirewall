@@ -1,0 +1,39 @@
+/* Design tokens, copied from docs/design/styles.css. Owned by WP 0C. */
+:root {
+  --bg: #0c0c0b;
+  --bg-elev: #111110;
+  --panel: #151514;
+  --panel-2: #1a1918;
+  --surface: #1f1e1c;
+  --surface-2: #272524;
+  --surface-3: #302e2b;
+  --border: #2a2926;
+  --border-strong: #3a3834;
+  --text: #eeece8;
+  --text-2: #c9c5bd;
+  --muted: #918d85;
+  --faint: #6b6760;
+  --accent: #e2995b;
+  --accent-strong: #f0a468;
+  --accent-soft: rgba(226, 153, 91, 0.12);
+  --accent-border: rgba(226, 153, 91, 0.35);
+  --green: #67c08d;
+  --green-soft: rgba(103, 192, 141, 0.12);
+  --green-border: rgba(103, 192, 141, 0.3);
+  --red: #e2766a;
+  --red-soft: rgba(226, 118, 106, 0.12);
+  --red-border: rgba(226, 118, 106, 0.3);
+  --blue: #79aee8;
+  --blue-soft: rgba(121, 174, 232, 0.12);
+  --blue-border: rgba(121, 174, 232, 0.3);
+  --yellow: #d9b25f;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --radius-xs: 6px;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+  --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font-family: var(--sans); }

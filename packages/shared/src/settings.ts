@@ -1,0 +1,30 @@
+import { z } from "zod"
+import { modelRef } from "./domain.ts"
+
+export const settings = z.object({
+  reviewerModel: modelRef.nullable().default(null),
+  prereview: z.object({
+    auto: z.boolean().default(true),
+    concurrency: z.number().int().min(1).max(8).default(3),
+    /** Includes reasoning tokens. */
+    maxBriefTokens: z.number().int().min(2000).max(128000).default(16000),
+  }).prefault({}),
+  chat: z.object({ maxTokens: z.number().int().min(2000).max(128000).default(16000) }).prefault({}),
+  autopilot: z.object({
+    baseSeconds: z.number().default(30),
+    perLineSeconds: z.number().default(0.15),
+    lineThreshold: z.number().default(60),
+    maxSeconds: z.number().default(300),
+    chunkMinSeconds: z.number().default(20),
+    chunkMaxSeconds: z.number().default(900),
+  }).prefault({}),
+  lowTouchPatterns: z.array(z.string()).default([]),
+  notifications: z.object({ capture: z.boolean().default(true), briefsDone: z.boolean().default(false) }).prefault({}),
+  /** Overrides for tool paths found automatically. */
+  toolPaths: z.object({ gh: z.string().optional(), git: z.string().optional(), opencode: z.string().optional(), agy: z.string().optional() }).prefault({}),
+  general: z.object({ launchAtLogin: z.boolean().default(false), menuBar: z.boolean().default(true), autoUpdate: z.boolean().default(true) }).prefault({}),
+  onboarded: z.boolean().default(false),
+  cloud: z.object({ enabled: z.boolean().default(false) }).prefault({}),
+})
+export type Settings = z.infer<typeof settings>
+export const defaultSettings = (): Settings => settings.parse({})

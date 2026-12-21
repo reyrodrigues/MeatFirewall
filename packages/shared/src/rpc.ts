@@ -1,0 +1,166 @@
+/**
+ * The contract between the UI and the core. Newline-delimited JSON-RPC 2.0 over the
+ * sidecar's stdin/stdout, relayed by Rust. Change this file only in its own commit.
+ */
+import { z } from "zod"
+import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, modelRef, prDetails, prRecord, reviewEvent, verdict } from "./domain.ts"
+import { errorCode } from "./errors.ts"
+import { connection, modelInfo } from "./llm.ts"
+import { settings } from "./settings.ts"
+
+const ok = z.object({ ok: z.literal(true) })
+const pr = z.object({ prId: z.string() })
+const prPath = pr.extend({ path: z.string() })
+
+export const prSummary = z.object({
+  id: z.string(), url: z.string(), owner: z.string(), repo: z.string(), number: z.number(),
+  title: z.string().nullable(), author: z.string().nullable(), agent: agentKind,
+  sessionCount: z.number(), files: z.number().nullable(), additions: z.number().nullable(), deletions: z.number().nullable(),
+  createdAt: z.number(),
+})
+export type PRSummary = z.infer<typeof prSummary>
+
+/** A file row: everything the left pane needs except its brief. */
+export const fileRow = z.object({
+  path: z.string(), previousPath: z.string().nullable(), status: z.string(),
+  additions: z.number(), deletions: z.number(), hasDiff: z.boolean(),
+  sessionCount: z.number(), large: z.boolean(), pureRename: z.boolean(),
+  lowTouch: z.boolean(), lowTouchReason: z.string().nullable(),
+  diffHash: z.string(), reviewed: z.boolean(), verdict: verdict.nullable(), verdictStale: z.boolean(),
+  progress: chunkProgress.nullable(),
+})
+export type FileRow = z.infer<typeof fileRow>
+
+export const remoteContextInfo = z.object({ url: z.string(), author: z.string(), updatedAt: z.string(), files: z.number(), sessions: z.number(), reusedBriefs: z.number() })
+export const prView = z.object({
+  pr: prRecord,
+  details: prDetails.nullable(),
+  files: z.array(fileRow),
+  /** Review order: least severe first, low touch last. */
+  order: z.array(z.string()),
+  sessions: z.array(z.object({ agent: agentKind, sessionId: z.string(), touchedFiles: z.number(), evidence: z.array(z.string()), firstAsk: z.string().nullable() })),
+  viewer: z.object({ login: z.string(), isAuthor: z.boolean() }).nullable(),
+  remoteContext: remoteContextInfo.nullable(),
+  /** Data came from the cache because GitHub could not be reached. */
+  stale: z.boolean(),
+  error: z.object({ code: errorCode, message: z.string() }).nullable(),
+})
+export type PRView = z.infer<typeof prView>
+
+export const briefsState = z.object({
+  status: z.enum(["idle", "running", "done", "error"]), done: z.number(), total: z.number(),
+  error: z.string().nullable(), briefs: z.array(brief), order: z.array(z.string()),
+})
+export type BriefsState = z.infer<typeof briefsState>
+
+export const submitPlan = z.object({
+  /** CONTEXT: a fully approved self-review, published as a context comment. */
+  event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]),
+  self: z.boolean(), ready: z.boolean(), decided: z.number(), total: z.number(),
+  approved: z.array(z.string()), changes: z.array(z.object({ path: z.string(), note: z.string() })),
+  stale: z.array(z.string()), summary: z.string(), body: z.string(), headSha: z.string(),
+})
+export type SubmitPlan = z.infer<typeof submitPlan>
+
+export const secretFinding = z.object({ id: z.string(), kind: z.string(), where: z.string(), preview: z.string() })
+export const contextPreview = z.object({
+  body: z.string(), chars: z.number(), limit: z.number(), dropped: z.array(z.string()),
+  counts: z.object({ sessions: z.number(), prompts: z.number(), briefs: z.number(), edits: z.number(), verdicts: z.number(), qa: z.number() }),
+  secrets: z.array(secretFinding), updatesExisting: z.boolean(),
+})
+export type ContextPreview = z.infer<typeof contextPreview>
+
+export const agentStatus = z.object({
+  agent: z.enum(["claude-code", "opencode", "antigravity"]),
+  detected: z.boolean(), installed: z.enum(["no", "yes", "legacy", "outdated"]),
+  configPath: z.string().nullable(), lastEventAt: z.number().nullable(), error: z.string().nullable(),
+})
+export const toolStatus = z.object({ name: z.enum(["gh", "git", "opencode", "agy"]), path: z.string().nullable(), version: z.string().nullable(), ok: z.boolean(), detail: z.string().nullable() })
+
+const m = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({ input, output })
+
+export const methods = {
+  "core.hello": m(z.object({}), z.object({ version: z.string(), home: z.string() })),
+
+  "prs.list": m(z.object({}), z.object({ prs: z.array(prSummary) })),
+  "prs.get": m(pr, prView),
+  "prs.add": m(z.object({ url: z.string() }), pr),
+  "prs.remove": m(pr, ok),
+  "prs.refresh": m(pr, prView),
+
+  "files.diff": m(prPath, z.object({ diff: z.string().nullable(), large: z.boolean(), chunks: z.array(diffChunk), progress: chunkProgress.nullable() })),
+  "files.sessions": m(prPath, z.object({ sessions: z.array(fileSessionLink) })),
+  /** Remember where the reviewer is. For large files, also moves the chunk pointer. */
+  "files.focus": m(prPath.extend({ chunkIndex: z.number().int().optional(), markReviewed: z.number().int().optional() }), z.object({ progress: chunkProgress.nullable() })),
+  "files.setReviewed": m(prPath.extend({ reviewed: z.boolean() }), ok),
+
+  "briefs.get": m(pr, briefsState),
+  /** Runs in the background; follow briefs.progress and brief.updated. */
+  "briefs.start": m(pr.extend({ force: z.boolean().optional(), model: modelRef.optional() }), z.object({ started: z.boolean(), remoteContext: remoteContextInfo.nullable() })),
+  /** The chunk brief, generated if needed. Prefetches the next chunk. */
+  "briefs.chunk": m(prPath.extend({ chunkIndex: z.number().int() }), z.object({ brief: brief })),
+
+  "chat.list": m(prPath, z.object({ messages: z.array(chatMessage) })),
+  /** Resolves once stored. The answer arrives through chat.delta and chat.updated. */
+  "chat.send": m(prPath.extend({ text: z.string().min(1), chunkIndex: z.number().int().optional(), model: modelRef.optional() }), z.object({ message: chatMessage })),
+  "chat.stop": m(pr, ok),
+
+  "verdicts.set": m(prPath.extend({ verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),
+  "submit.plan": m(pr.extend({ summary: z.string().optional() }), submitPlan),
+  /** Fails with head_moved when the PR changed since expectedHeadSha. */
+  "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), expectedHeadSha: z.string() }), ok),
+  "submit.contextPreview": m(pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), contextPreview),
+  "submit.context": m(
+    pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string() }),
+    z.object({ url: z.string(), resolved: z.boolean(), updated: z.boolean(), chars: z.number() }),
+  ),
+
+  "connections.list": m(z.object({}), z.object({ connections: z.array(connection) })),
+  /** Keys are saved separately, through Rust. */
+  "connections.save": m(connection.omit({ hasKey: true, lastTest: true, createdAt: true, id: true }).extend({ id: z.string().optional() }), z.object({ connection })),
+  "connections.delete": m(z.object({ id: z.string() }), ok),
+  "connections.test": m(z.object({ id: z.string(), modelId: z.string().optional() }), z.object({ ok: z.boolean(), latencyMs: z.number(), model: z.string().optional(), error: z.object({ code: errorCode, message: z.string() }).optional() })),
+  "models.list": m(z.object({ refresh: z.boolean().optional() }), z.object({ models: z.array(modelInfo), errors: z.array(z.object({ connectionId: z.string(), message: z.string() })), fetchedAt: z.number().nullable() })),
+
+  "settings.get": m(z.object({}), z.object({ settings })),
+  /** Shallow-merges top-level keys. */
+  "settings.update": m(z.object({ patch: z.record(z.string(), z.unknown()) }), z.object({ settings })),
+
+  "agents.status": m(z.object({}), z.object({ agents: z.array(agentStatus) })),
+  "agents.install": m(z.object({ agent: agentStatus.shape.agent }), z.object({ status: agentStatus })),
+  "agents.uninstall": m(z.object({ agent: agentStatus.shape.agent }), z.object({ status: agentStatus })),
+  "agents.testCapture": m(z.object({}), z.object({ received: z.boolean() })),
+  "tools.status": m(z.object({ recheck: z.boolean().optional() }), z.object({ tools: z.array(toolStatus), ghLogin: z.string().nullable() })),
+} as const
+
+/** Sent by the Rust host only. Rust must refuse to relay these from the webview. */
+export const hostMethods = {
+  "host.setSecret": m(z.object({ connectionId: z.string(), secret: z.string().nullable() }), ok),
+  "host.shutdown": m(z.object({}), ok),
+} as const
+
+export const events = {
+  "prs.changed": z.object({}),
+  "pr.updated": pr,
+  "briefs.progress": pr.extend({ status: briefsState.shape.status, done: z.number(), total: z.number() }),
+  "brief.updated": pr.extend({ brief }),
+  "chat.delta": prPath.extend({ messageId: z.string(), delta: z.string() }),
+  "chat.updated": pr.extend({ message: chatMessage }),
+  "capture.received": pr.extend({ title: z.string().nullable(), agent: agentKind }),
+  "models.changed": z.object({}),
+  toast: z.object({ kind: z.enum(["info", "success", "error"]), title: z.string(), description: z.string().optional() }),
+} as const
+
+export type Method = keyof typeof methods
+export type Input<M extends Method> = z.input<(typeof methods)[M]["input"]>
+export type Output<M extends Method> = z.output<(typeof methods)[M]["output"]>
+export type EventName = keyof typeof events
+export type EventPayload<E extends EventName> = z.output<(typeof events)[E]>
+
+/** What the UI codes against. Implemented by the Tauri bridge and by the mock core. */
+export interface CoreClient {
+  call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>>
+  on<E extends EventName>(event: E, cb: (payload: EventPayload<E>) => void): () => void
+  /** Write-only: goes to the Keychain through Rust, never to the core's RPC. */
+  setConnectionKey(connectionId: string, key: string | null): Promise<void>
+}

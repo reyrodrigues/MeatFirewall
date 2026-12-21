@@ -1,0 +1,143 @@
+/**
+ * The seams between core packages. Each package implements its own port and takes the
+ * others as arguments, so all of them can be built and tested at the same time.
+ * Change this file only in its own commit.
+ */
+import type {
+  Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LlmClient,
+  ModelInfo, PRDetails, PRFile, PRRecord, ReviewEvent, SessionRef, Settings, TranscriptMessage,
+} from "@meatfirewall/shared"
+
+export interface Clock { now(): number }
+export interface EventBus { emit<E extends EventName>(event: E, payload: EventPayload<E>): void }
+/** Never pass prompts, code, transcripts or keys to a logger. */
+export interface Logger { info(msg: string, data?: Record<string, unknown>): void; warn(msg: string, data?: Record<string, unknown>): void; error(msg: string, data?: Record<string, unknown>): void }
+
+// ------------------------------------------------------------------ 1A store/
+
+export interface RemoteContextRow { url: string; author: string; updatedAt: string; /** Validated ReviewContext JSON (see publish/). */ context: unknown }
+
+/** Synchronous, like bun:sqlite. Every write is atomic; `update*` read and write in one transaction. */
+export interface Store {
+  listPRs(): PRRecord[]
+  getPR(id: string): PRRecord | undefined
+  putPR(pr: PRRecord): void
+  updatePR(id: string, fn: (pr: PRRecord) => PRRecord): PRRecord | undefined
+  /** Removes the PR and everything keyed by it. */
+  deletePR(id: string): void
+
+  recordSession(ref: SessionRef): void
+  listSessions(opts: { since: number; cwd?: string }): SessionRef[]
+
+  listFileStates(prId: string): FileState[]
+  updateFileState(prId: string, path: string, fn: (s: FileState) => FileState): FileState
+
+  /** The file brief when chunkKey is "". */
+  getBrief(prId: string, path: string, chunkKey?: string): Brief | undefined
+  /** File briefs only. */
+  listBriefs(prId: string): Brief[]
+  putBrief(prId: string, brief: Brief, chunkKey?: string): void
+  deleteBriefsExcept(prId: string, paths: string[]): void
+
+  getRemoteContext(prId: string): RemoteContextRow | undefined
+  putRemoteContext(prId: string, row: RemoteContextRow | null): void
+
+  listMessages(prId: string, path?: string): ChatMessage[]
+  putMessage(msg: ChatMessage): void
+
+  getCache<T>(prId: string, kind: string): { at: number; data: T } | undefined
+  putCache(prId: string, kind: string, data: unknown): void
+  getTouches(ref: Pick<SessionRef, "agent" | "sessionId">): { sig: string; touches: FileTouch[] } | undefined
+  putTouches(ref: Pick<SessionRef, "agent" | "sessionId">, value: { sig: string; touches: FileTouch[] }): void
+
+  listConnections(): Connection[]
+  putConnection(c: Connection): void
+  deleteConnection(id: string): void
+  getModels(connectionId: string): { at: number; models: ModelInfo[] } | undefined
+  putModels(connectionId: string, models: ModelInfo[]): void
+
+  getSettings(): Settings
+  updateSettings(patch: Partial<Settings>): Settings
+  close(): void
+}
+
+// ------------------------------------------------------------------ 1B github/
+
+export interface ToolRunner {
+  /** Absolute path, or undefined when not installed. */
+  resolve(tool: "gh" | "git" | "opencode" | "agy"): Promise<string | undefined>
+  /** Arguments are never passed through a shell. Throws AppError (tool_missing, timeout, aborted, ...). */
+  run(tool: "gh" | "git" | "opencode" | "agy", args: string[], opts?: { cwd?: string; input?: string; timeoutMs?: number; signal?: AbortSignal; maxBytes?: number }): Promise<{ stdout: string; stderr: string }>
+}
+
+export interface IssueComment { id: number; nodeId: string; author: string; body: string; url: string; createdAt: string; updatedAt: string }
+export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
+
+export interface GitHub {
+  viewer(): Promise<string | undefined>
+  /** `stale` is true when the cache was served because GitHub failed. */
+  details(pr: PRKey, opts?: { force?: boolean }): Promise<{ data: PRDetails; stale: boolean }>
+  files(pr: PRKey, opts?: { force?: boolean }): Promise<{ data: PRFile[]; stale: boolean }>
+  /** Unified diff per file, keyed by new path. */
+  diffs(pr: PRKey, opts?: { force?: boolean }): Promise<{ data: Record<string, string>; stale: boolean }>
+  /** Uncached: used right before publishing. */
+  headSha(pr: PRKey): Promise<string>
+  readFileAt(pr: PRKey, sha: string, path: string): Promise<string | undefined>
+  comments(pr: PRKey): Promise<IssueComment[]>
+  createComment(pr: PRKey, body: string): Promise<IssueComment>
+  updateComment(pr: PRKey, id: number, body: string): Promise<IssueComment>
+  minimizeComment(nodeId: string): Promise<void>
+  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string }): Promise<void>
+}
+
+// ------------------------------------------------------------------ 1C sessions/
+
+export interface SessionTranscript { ref: SessionRef; messages: TranscriptMessage[] }
+export interface FileMap {
+  /** Repo-relative path → sessions that edited it. */
+  byFile: Record<string, FileSessionLink[]>
+  /** `${agent}:${sessionId}` → number of PR files edited. */
+  sessionHits: Record<string, number>
+}
+
+export interface Sessions {
+  transcripts(pr: PRRecord): Promise<SessionTranscript[]>
+  fileMap(pr: PRRecord, files: PRFile[]): Promise<FileMap>
+  /** Finds sessions with evidence for this PR. Returns them; the caller stores them. */
+  discover(pr: PRRecord, files: PRFile[], details?: PRDetails): Promise<{ sessions: SessionRef[]; directory?: string; candidates: number }>
+}
+
+/** Pure functions exported by sessions/ (ported from src/chunks.ts, transcripts.ts, touches.ts, github.ts). */
+export interface DiffTools {
+  /** Prefers the real diff, else builds one from the API patch. */
+  fileDiff(file: PRFile, diffs: Record<string, string>): string | undefined
+  /** Must stay byte-compatible with the plugin's diffHashFor: published contexts depend on it. */
+  diffHash(file: PRFile, diff: string | undefined): string
+  chunkDiff(diff: string): { preambleEnd: number; chunks: DiffChunk[] }
+  chunkText(diff: string, preambleEnd: number, chunk: DiffChunk): string
+  changedLines(diff: string): string[]
+  buildDigest(transcripts: SessionTranscript[], sessionHits?: Record<string, number>): string
+  renderFileHistory(path: string, links: FileSessionLink[], chunk?: { label: string; lines: string[] }): string
+}
+
+// ------------------------------------------------------------------ 1D llm/
+
+export interface Llm {
+  /** Throws AppError("no_model") when the connection is gone or has no key it needs. */
+  client(connectionId: string): LlmClient
+  /** Runs `fn` within the connection's parallel limit. */
+  limit<T>(connectionId: string, fn: () => Promise<T>): Promise<T>
+  setSecret(connectionId: string, secret: string | null): void
+}
+
+// ------------------------------------------------------------------ 5A publish/ (used by 1E review/)
+
+/** The imported context, already checked: valid, size-capped and written by the PR author. */
+export interface RemoteContextReader {
+  /** Reusable brief when the author's diff hash matches the current one. */
+  brief(prId: string, path: string, diffHash: string): Brief | undefined
+  fileHistory(prId: string, path: string): string | undefined
+  digest(prId: string): string | undefined
+  /** Opening asks per session, for the brief prompt. */
+  asks(prId: string): string | undefined
+}

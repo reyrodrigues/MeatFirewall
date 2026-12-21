@@ -1,0 +1,209 @@
+/** Domain types shared by the core and the UI. Names follow the original plugin where they still apply. */
+import { z } from "zod"
+
+export const agentKind = z.enum(["claude-code", "opencode", "antigravity", "manual"])
+export type AgentKind = z.infer<typeof agentKind>
+
+/** An LLM host + model + effort. `effort` is one of the levels the model itself reports. */
+export const modelRef = z.object({ connectionId: z.string(), modelId: z.string(), effort: z.string().optional() })
+export type ModelRef = z.infer<typeof modelRef>
+
+export const sessionRef = z.object({
+  agent: agentKind,
+  sessionId: z.string(),
+  transcriptPath: z.string().optional(),
+  cwd: z.string().optional(),
+  recordedAt: z.number(),
+  /** Found by history discovery rather than a capture hook. */
+  discovered: z.boolean().optional(),
+  /** "mentions PR", "on branch x", "edited N PR files". */
+  evidence: z.array(z.string()).optional(),
+})
+export type SessionRef = z.infer<typeof sessionRef>
+
+export const prFile = z.object({
+  path: z.string(),
+  previousPath: z.string().optional(),
+  status: z.string(),
+  additions: z.number(),
+  deletions: z.number(),
+  /** Hunk body from the GitHub API. Absent for huge or binary files. */
+  patch: z.string().optional(),
+})
+export type PRFile = z.infer<typeof prFile>
+
+export const prDetails = z.object({
+  title: z.string(),
+  body: z.string(),
+  state: z.string(),
+  headRef: z.string(),
+  baseRef: z.string(),
+  headSha: z.string(),
+  baseSha: z.string(),
+  author: z.string(),
+  additions: z.number(),
+  deletions: z.number(),
+  changedFiles: z.number(),
+})
+export type PRDetails = z.infer<typeof prDetails>
+
+export const reviewEvent = z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT"])
+export type ReviewEvent = z.infer<typeof reviewEvent>
+
+export const verdict = z.object({
+  verdict: z.enum(["approved", "changes"]),
+  note: z.string().optional(),
+  at: z.number(),
+  /** Diff hash the verdict was given for. A different current hash makes the verdict stale. */
+  diffHash: z.string(),
+})
+export type Verdict = z.infer<typeof verdict>
+
+export const chunkProgress = z.object({ current: z.number().int(), reviewed: z.array(z.number().int()), total: z.number().int() })
+export type ChunkProgress = z.infer<typeof chunkProgress>
+
+export const contextCommentRef = z.object({ id: z.number(), url: z.string(), at: z.number(), resolved: z.boolean() })
+
+/** A PR as stored. Per-file state lives in FileState. */
+export const prRecord = z.object({
+  /** owner-repo-number */
+  id: z.string(),
+  url: z.string(),
+  owner: z.string(),
+  repo: z.string(),
+  number: z.number().int(),
+  agent: agentKind,
+  directory: z.string().optional(),
+  branch: z.string().optional(),
+  sessions: z.array(sessionRef),
+  reviewModel: modelRef.optional(),
+  discoveredAt: z.number().optional(),
+  /** File the autopilot stopped on. */
+  autopilotPath: z.string().optional(),
+  contextComment: contextCommentRef.optional(),
+  submittedReview: z.object({ event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]), at: z.number(), headSha: z.string().optional() }).optional(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+})
+export type PRRecord = z.infer<typeof prRecord>
+
+export const fileState = z.object({
+  path: z.string(),
+  reviewed: z.boolean(),
+  verdict: verdict.optional(),
+  progress: chunkProgress.optional(),
+})
+export type FileState = z.infer<typeof fileState>
+
+export const transcriptMessage = z.object({
+  role: z.enum(["user", "assistant"]),
+  text: z.string(),
+  timestamp: z.number().optional(),
+  tools: z.array(z.string()).optional(),
+})
+export type TranscriptMessage = z.infer<typeof transcriptMessage>
+
+export const fileTouch = z.object({
+  path: z.string(),
+  op: z.enum(["edit", "write", "delete", "shell"]),
+  tool: z.string(),
+  timestamp: z.number().optional(),
+  cwd: z.string().optional(),
+  subagent: z.string().optional(),
+  prompt: z.string().optional(),
+  rationale: z.string().optional(),
+  change: z.string().optional(),
+  command: z.string().optional(),
+  targets: z.array(z.string()).optional(),
+})
+export type FileTouch = z.infer<typeof fileTouch>
+
+export const fileSessionLink = z.object({
+  agent: agentKind,
+  sessionId: z.string(),
+  transcriptPath: z.string().optional(),
+  edits: z.number(),
+  shellMentions: z.number(),
+  firstAt: z.number().optional(),
+  lastAt: z.number().optional(),
+  touches: z.array(fileTouch),
+})
+export type FileSessionLink = z.infer<typeof fileSessionLink>
+
+export const diffChunk = z.object({
+  index: z.number().int(),
+  /** [start, end) line ranges in the file's diff text, in presentation order. */
+  ranges: z.array(z.tuple([z.number().int(), z.number().int()])),
+  startLine: z.number().int(),
+  endLine: z.number().int(),
+  header: z.string(),
+  oldStart: z.number().int(),
+  newStart: z.number().int(),
+  additions: z.number().int(),
+  deletions: z.number().int(),
+})
+export type DiffChunk = z.infer<typeof diffChunk>
+
+export const intentMatch = z.enum(["matches", "partial", "diverges", "unexplained"])
+export type IntentMatch = z.infer<typeof intentMatch>
+
+/**
+ * One walkthrough step. `rows` are inclusive [from, to] 0-based line indexes into the
+ * file's unified diff text (the same coordinates as DiffChunk.ranges).
+ */
+export const briefStep = z.object({
+  title: z.string(),
+  note: z.string(),
+  rows: z.array(z.tuple([z.number().int(), z.number().int()])).min(1),
+})
+export type BriefStep = z.infer<typeof briefStep>
+
+export const brief = z.object({
+  v: z.literal(2),
+  path: z.string(),
+  /** Absent for a file brief; the chunk index for a chunk brief. */
+  chunkIndex: z.number().int().optional(),
+  lowTouch: z.boolean(),
+  lowTouchReason: z.string().optional(),
+  /** 0 low touch, 1 trivial … 5 critical. */
+  severity: z.number().int().min(0).max(5),
+  title: z.string(),
+  what: z.string(),
+  why: z.string(),
+  intent: intentMatch,
+  concerns: z.array(z.string()),
+  steps: z.array(briefStep),
+  /** Short names for the chunks of a large file, by chunk index. */
+  chunkTitles: z.array(z.string()).optional(),
+  sessions: z.array(z.string()),
+  /** File diff hash, or the chunk's content hash for a chunk brief. */
+  diffHash: z.string(),
+  model: z.string().optional(),
+  origin: z.enum(["local", "imported"]),
+  importedFrom: z.string().optional(),
+  createdAt: z.number(),
+  error: z.string().optional(),
+})
+export type Brief = z.infer<typeof brief>
+
+export const chatMessage = z.object({
+  id: z.string(),
+  prId: z.string(),
+  path: z.string(),
+  chunkIndex: z.number().int().optional(),
+  role: z.enum(["user", "assistant"]),
+  text: z.string(),
+  status: z.enum(["queued", "streaming", "done", "stopped", "error"]),
+  error: z.string().optional(),
+  model: modelRef.optional(),
+  createdAt: z.number(),
+})
+export type ChatMessage = z.infer<typeof chatMessage>
+
+export const LARGE_FILE_LINES = 1000
+export const isLargeFile = (f: Pick<PRFile, "additions" | "deletions">): boolean => f.additions + f.deletions > LARGE_FILE_LINES
+export const isPureRename = (f: Pick<PRFile, "status" | "additions" | "deletions"> | undefined): boolean =>
+  Boolean(f && f.status === "renamed" && f.additions === 0 && f.deletions === 0)
+
+/** Severity words in the app. Published comments keep the original words ("medium" for 3). */
+export const SEVERITY_LABELS = ["Low touch", "Trivial", "Low", "Moderate", "High", "Critical"] as const
