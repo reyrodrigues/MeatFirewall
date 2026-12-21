@@ -1,0 +1,25 @@
+{
+  // Placeholders only. See README.md before deploying.
+  "name": "meatfirewall-cloud",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-21",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "cloud.example.com", "custom_domain": true }],
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_ID>" }],
+  // Approximate and counted per Cloudflare location. namespace_id: any integer unique in your account.
+  "ratelimits": [
+    { "name": "USER_LIMIT", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } },
+    { "name": "IP_LIMIT", "namespace_id": "1002", "simple": { "limit": 600, "period": 60 } }
+  ],
+  "vars": {
+    "PUBLIC_ORIGIN": "https://cloud.example.com",
+    "NEON_AUTH_BASE_URL": "https://<endpoint>.neonauth.<region>.aws.neon.tech/<database>/auth",
+    "API_RESOURCE": "https://cloud.example.com/v1",
+    "OAUTH_CLIENT_ID": "<OAUTH_CLIENT_ID>",
+    "OAUTH_REDIRECT_URIS": "http://127.0.0.1:47831/callback,http://127.0.0.1:47832/callback,http://127.0.0.1:47833/callback"
+  },
+  // Invocation logs record full URLs, and sign-in URLs carry one-time values. Keep them off.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": false } }
+}
