@@ -30,19 +30,13 @@ export async function readBody(req: Request, max: number): Promise<Uint8Array<Ar
   return out
 }
 
-// Postgres cannot store NUL or unpaired surrogates, so refuse them up front.
-const unstorable = /\u0000|\p{Surrogate}/u
-
 export async function readJson(req: Request, max: number): Promise<unknown> {
   if (!/^application\/json\s*(;|$)/i.test(req.headers.get("content-type") ?? "")) {
     throw new HttpError(415, "invalid_input", "Send application/json")
   }
   const bytes = await readBody(req, max)
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes), (key, value: unknown) => {
-      if (unstorable.test(key) || (typeof value === "string" && unstorable.test(value))) throw new Error("unstorable")
-      return value
-    })
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
   } catch {
     throw invalid("The body is not valid JSON text")
   }

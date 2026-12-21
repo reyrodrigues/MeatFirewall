@@ -5,11 +5,11 @@ import { LIMITS } from "./schema.ts"
 import { changesAfter } from "./sync.ts"
 
 /** Returns the account, creating it on first use. This is the only thing that creates one. */
-export async function me(db: Db, userId: string) {
+export async function me(db: Db, userId: string, syncBytesLimit: number) {
   return asUser(db, userId, async (q) => {
     await q("insert into accounts (user_id) values ($1) on conflict (user_id) do nothing", [userId])
-    const a = (await q<{ epoch: string; created_at: Date | string }>("select epoch, created_at from accounts where user_id = $1", [userId])).rows[0]!
-    return { userId, accountId: a.epoch, createdAt: new Date(a.created_at).toISOString() }
+    const a = (await q<{ epoch: string; created_at: Date | string; bytes: string }>("select epoch, created_at, bytes from accounts where user_id = $1", [userId])).rows[0]!
+    return { userId, accountId: a.epoch, createdAt: new Date(a.created_at).toISOString(), syncBytes: Number(a.bytes), syncBytesLimit }
   })
 }
 
@@ -48,13 +48,13 @@ export function exportAccount(db: Db, userId: string, onError: (err: unknown) =>
 
     for (let after = none; ; ) {
       const rows = await asUser(db, userId, async (q) =>
-        (await q<{ id: string; snapshot_id: string | null; created_at: Date; expires_at: Date; revoked_at: Date | null }>(
-          "select id, snapshot_id, created_at, expires_at, revoked_at from context_links where user_id = $1 and id > $2 order by id limit 200", [userId, after],
+        (await q<{ id: string; pr_id: string; snapshot_id: string | null; created_at: Date; expires_at: Date; revoked_at: Date | null }>(
+          "select id, pr_id, snapshot_id, created_at, expires_at, revoked_at from context_links where user_id = $1 and id > $2 order by id limit 200", [userId, after],
         )).rows)
       if (!rows.length) break
       after = rows[rows.length - 1]!.id
       for (const r of rows) {
-        yield { type: "link", id: r.id, snapshotId: r.snapshot_id, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at }
+        yield { type: "link", id: r.id, prId: r.pr_id, snapshotId: r.snapshot_id, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at }
       }
     }
     yield { type: "end" }

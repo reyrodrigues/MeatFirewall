@@ -1,0 +1,365 @@
+import { useRef, useState } from "react"
+import { toAppError, type AppError, type Output } from "@meatfirewall/shared"
+import { useCore, useQuery } from "../bridge/index.tsx"
+import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner, Toggle } from "../components/index.ts"
+import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
+import type { SettingsHostActions } from "./types.ts"
+import { useSettings } from "./useSettings.ts"
+
+type ToolName = Output<"tools.status">["tools"][number]["name"]
+
+const TOOL_LABELS: Record<ToolName, { label: string; help: string }> = {
+  gh: { label: "gh (GitHub CLI)", help: "Required to fetch pull requests, diffs, and submit reviews." },
+  git: { label: "git", help: "Used for read-only repo tools and commit resolution." },
+  opencode: { label: "opencode", help: "Optional. Needed only to export OpenCode sessions attached to a PR." },
+  agy: { label: "agy (Antigravity)", help: "Optional. Used for Antigravity capture and session tooling." },
+}
+
+const TOOL_ORDER: ReadonlyArray<ToolName> = ["gh", "git", "opencode", "agy"]
+
+export interface GeneralSettingsProps {
+  hostActions?: SettingsHostActions
+}
+
+export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
+  const client = useCore()
+  const { settings, loading, saving, saved, error: settingsError, update } = useSettings()
+  const toolsQuery = useQuery("tools.status", {})
+  const helloQuery = useQuery("core.hello", {})
+
+  const [toolsOverride, setToolsOverride] = useState<Output<"tools.status"> | undefined>(undefined)
+  const [rechecking, setRechecking] = useState(false)
+  const [actionError, setActionError] = useState<AppError | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetting, setResetting] = useState(false)
+
+  const fieldRefs = useRef<Partial<Record<ToolName, TextFieldHandle | null>>>({})
+  const [drafts, setDrafts] = useState<Partial<Record<ToolName, string>>>({})
+
+  const toolsData = toolsOverride ?? toolsQuery.data
+  const toolsByName = new Map((toolsData?.tools ?? []).map((t) => [t.name, t]))
+  const homePath = helloQuery.data?.home ?? "~/.local/share/meatfirewall"
+  const logsPath = `${homePath.replace(/\/$/, "")}/logs/`
+
+  const recheckTools = async () => {
+    setRechecking(true)
+    setActionError(null)
+    try {
+      const res = await client.call("tools.status", { recheck: true })
+      setToolsOverride(res)
+    } catch (err) {
+      setActionError(toAppError(err))
+    } finally {
+      setRechecking(false)
+    }
+  }
+
+  const handleSaveToolPath = async (name: ToolName, rawValue?: string) => {
+    if (!settings) return
+    const nextValue = (rawValue ?? fieldRefs.current[name]?.getValue() ?? drafts[name] ?? "").trim()
+    const updated = await update((prev) => {
+      const nextPaths = { ...prev.toolPaths }
+      if (nextValue) nextPaths[name] = nextValue
+      else delete nextPaths[name]
+      return { toolPaths: nextPaths }
+    })
+    if (updated) {
+      await recheckTools()
+    }
+  }
+
+  const handleClearToolPath = async (name: ToolName) => {
+    if (!settings) return
+    fieldRefs.current[name]?.clear()
+    setDrafts((d) => ({ ...d, [name]: "" }))
+    const updated = await update((prev) => {
+      const nextPaths = { ...prev.toolPaths }
+      delete nextPaths[name]
+      return { toolPaths: nextPaths }
+    })
+    if (updated) {
+      await recheckTools()
+    }
+  }
+
+  const handleOpenLogs = async () => {
+    setActionError(null)
+    if (hostActions?.onOpenLogs) {
+      try {
+        await hostActions.onOpenLogs(logsPath)
+      } catch (err) {
+        setActionError(toAppError(err))
+      }
+    } else {
+      setNotice(`Logs are written to ${logsPath} with secrets redacted. Wire hostActions.onOpenLogs to reveal in Finder.`)
+    }
+  }
+
+  const handleCheckUpdates = async () => {
+    setActionError(null)
+    if (hostActions?.onCheckForUpdates) {
+      try {
+        await hostActions.onCheckForUpdates()
+        setNotice("Checked for updates.")
+      } catch (err) {
+        setActionError(toAppError(err))
+      }
+    } else {
+      setNotice("Automatic updates are managed by the packaged macOS app updater.")
+    }
+  }
+
+  const handleConfirmResetOnboarding = async () => {
+    setResetting(true)
+    setActionError(null)
+    try {
+      await update({ onboarded: false })
+      await hostActions?.onResetOnboarding?.()
+      setResetOpen(false)
+      setNotice("Onboarding reset. The setup flow will appear the next time onboarding is opened.")
+    } catch (err) {
+      setActionError(toAppError(err))
+    } finally {
+      setResetting(false)
+    }
+  }
+
+  if (loading || !settings) {
+    return (
+      <section className="settings-section" aria-label="General settings">
+        <div className="page-head">
+          <h1>General</h1>
+          <p>Loading general settings…</p>
+        </div>
+      </section>
+    )
+  }
+
+  const { general, toolPaths } = settings
+
+  const updateGeneral = (patch: Partial<typeof general>) => {
+    void update((prev) => ({ general: { ...prev.general, ...patch } }))
+  }
+
+  return (
+    <section className="settings-section" aria-label="General settings">
+      <div className="page-head">
+        <h1>General</h1>
+        <p>Startup behaviour, menu bar integration, external tool resolution, and diagnostics.</p>
+      </div>
+
+      {(actionError || settingsError || toolsQuery.error) && (
+        <ErrorBanner
+          title="General settings error"
+          message={(actionError ?? settingsError ?? toolsQuery.error)!.message}
+          code={(actionError ?? settingsError ?? toolsQuery.error)!.code}
+          onRetry={() => void recheckTools()}
+        />
+      )}
+
+      {notice && (
+        <NoticeBanner variant="info" onDismiss={() => setNotice(null)}>
+          {notice}
+        </NoticeBanner>
+      )}
+
+      <div className="block">
+        <div className="block-head">
+          <h3>Application</h3>
+          <span className="spacer" />
+          {saving ? (
+            <Badge variant="amber">Saving…</Badge>
+          ) : saved ? (
+            <Badge variant="green">Saved</Badge>
+          ) : null}
+        </div>
+
+        <FieldRow
+          label="Launch at login"
+          help="Start MeatFirewall in the background when you sign in to macOS."
+        >
+          <Toggle
+            aria-label="Launch at login"
+            checked={general.launchAtLogin}
+            onChange={(launchAtLogin) => updateGeneral({ launchAtLogin })}
+          />
+        </FieldRow>
+
+        <FieldRow
+          label="Show menu bar icon"
+          help="Keep a MeatFirewall icon in the macOS menu bar for quick access and capture counts."
+        >
+          <Toggle
+            aria-label="Show menu bar icon"
+            checked={general.menuBar}
+            onChange={(menuBar) => updateGeneral({ menuBar })}
+          />
+        </FieldRow>
+
+        <FieldRow
+          label="Automatic updates"
+          help="Check for signed MeatFirewall releases automatically."
+        >
+          <div className="settings-item-card__actions">
+            <Button variant="ghost" size="sm" onClick={() => void handleCheckUpdates()}>
+              Check now
+            </Button>
+            <Toggle
+              aria-label="Automatic updates"
+              checked={general.autoUpdate}
+              onChange={(autoUpdate) => updateGeneral({ autoUpdate })}
+            />
+          </div>
+        </FieldRow>
+      </div>
+
+      <div className="block">
+        <div className="block-head">
+          <h3>External tools</h3>
+          <span className="sub">Resolved from override → login shell PATH → Homebrew / local bin</span>
+          <span className="spacer" />
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={rechecking}
+            onClick={() => void recheckTools()}
+          >
+            Recheck tools
+          </Button>
+        </div>
+
+        {TOOL_ORDER.map((name) => {
+          const info = toolsByName.get(name)
+          const meta = TOOL_LABELS[name]
+          const savedOverride = toolPaths[name] ?? ""
+          const draft = drafts[name] ?? savedOverride
+          const dirty = draft.trim() !== savedOverride
+
+          return (
+            <div key={name} className="settings-item-card" data-tool={name}>
+              <div className="settings-item-card__head">
+                <div className="settings-item-card__info">
+                  <div className="settings-item-card__title">
+                    <span>{meta.label}</span>
+                    {info ? (
+                      info.ok ? (
+                        <Badge variant="green">Found</Badge>
+                      ) : (
+                        <Badge variant="red">{info.path ? "Issue" : "Not found"}</Badge>
+                      )
+                    ) : (
+                      <Badge>Checking…</Badge>
+                    )}
+                    {info?.version && <Badge>{info.version}</Badge>}
+                  </div>
+                  <div className="settings-item-card__meta">
+                    <span>Resolved:</span>
+                    <code>{info?.path ?? "Not found"}</code>
+                    {info?.detail && (
+                      <>
+                        <span>·</span>
+                        <span>{info.detail}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mf-field-row__help">{meta.help}</div>
+
+              <div className="settings-inline-form">
+                <div className="settings-inline-form__field">
+                  <TextField
+                    ref={(el) => {
+                      fieldRefs.current[name] = el
+                    }}
+                    draftKey={`settings.general.toolPath.${name}`}
+                    initialValue={savedOverride}
+                    aria-label={`Override path for ${name}`}
+                    placeholder={`Auto-detect (${info?.path ?? `/opt/homebrew/bin/${name}`})`}
+                    rows={1}
+                    maxHeight={48}
+                    className="settings-textfield"
+                    onValueChange={(text) => setDrafts((d) => ({ ...d, [name]: text }))}
+                    onSubmit={(text) => void handleSaveToolPath(name, text)}
+                  />
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!dirty || saving}
+                  onClick={() => void handleSaveToolPath(name)}
+                >
+                  Save
+                </Button>
+                {savedOverride && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => void handleClearToolPath(name)}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="block">
+        <div className="block-head">
+          <h3>Diagnostics &amp; setup</h3>
+        </div>
+
+        <FieldRow
+          label="Application logs"
+          help={`Rotating sidecar and shell logs stored at ${logsPath} with secrets redacted.`}
+        >
+          <Button variant="secondary" size="sm" onClick={() => void handleOpenLogs()}>
+            Open logs
+          </Button>
+        </FieldRow>
+
+        <div className="settings-divider" />
+
+        <FieldRow
+          label="Reset onboarding"
+          help="Show the initial model and hook setup flow again. Your saved connections, Keychain keys, and PR history are preserved."
+        >
+          <Button variant="secondary" size="sm" onClick={() => setResetOpen(true)}>
+            Reset onboarding…
+          </Button>
+        </FieldRow>
+      </div>
+
+      <Modal
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        title="Reset onboarding?"
+        description="MeatFirewall will mark onboarding as incomplete so you can walk through provider setup and hook installation again. None of your connections, keys, or review history will be deleted."
+        footer={
+          <>
+            <Button variant="ghost" size="md" onClick={() => setResetOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              loading={resetting}
+              onClick={() => void handleConfirmResetOnboarding()}
+            >
+              Confirm reset
+            </Button>
+          </>
+        }
+      >
+        <p className="mf-field-row__help">
+          Current onboarding state: <b>{settings.onboarded ? "Completed" : "Not completed"}</b>.
+        </p>
+      </Modal>
+    </section>
+  )
+}

@@ -4,7 +4,7 @@ import { deleteAccount, exportAccount, me } from "./account.ts"
 import type { VerifyToken } from "./auth.ts"
 import { readJson } from "./body.ts"
 import type { Config } from "./config.ts"
-import { publish, resolve, revoke } from "./contexts.ts"
+import { list, publish, resolve, revoke } from "./contexts.ts"
 import type { Db } from "./db.ts"
 import { HttpError, invalid, notFound, rateLimited, unauthorized } from "./errors.ts"
 import { errorKind, type Log } from "./logger.ts"
@@ -79,7 +79,7 @@ export function createApp(deps: Deps) {
     await next()
   })
 
-  api.get("/me", async (c) => c.json(await me(deps.db, c.get("userId"))))
+  api.get("/me", async (c) => c.json(await me(deps.db, c.get("userId"), deps.config.syncBytes)))
   api.delete("/me", async (c) => {
     await deleteAccount(deps.db, c.get("userId"))
     return c.body(null, 204)
@@ -91,12 +91,12 @@ export function createApp(deps: Deps) {
 
   api.post("/sync/push", async (c) => {
     const body = parse(pushRequest, await readJson(c.req.raw, LIMITS.pushBytes))
-    const statuses = await push(deps.db, c.get("userId"), body.accountId, body.changes, Date.now())
-    return c.json({ results: statuses })
+    const results = await push(deps.db, c.get("userId"), body.accountId, body.cursor, body.changes, Date.now(), { bytes: deps.config.syncBytes })
+    return c.json({ results })
   })
   api.get("/sync/pull", async (c) => {
-    const { cursor, limit } = parse(pullQuery, c.req.query())
-    return c.json(await pull(deps.db, c.get("userId"), cursor, limit))
+    const { accountId, cursor, limit } = parse(pullQuery, c.req.query())
+    return c.json(await pull(deps.db, c.get("userId"), accountId, cursor, limit))
   })
 
   api.post("/contexts", async (c) => {
@@ -104,6 +104,7 @@ export function createApp(deps: Deps) {
     const body = parse(contextRequest, await readJson(c.req.raw, LIMITS.contextBytes + 64 * 1024))
     return c.json(await publish(deps.db, c.get("userId"), body), 201)
   })
+  api.get("/contexts", async (c) => c.json({ links: await list(deps.db, c.get("userId")) }))
   api.delete("/contexts/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"))
     if (!id.success) throw notFound()

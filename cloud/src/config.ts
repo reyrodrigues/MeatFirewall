@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { LIMITS } from "./schema.ts"
 
 const httpsUrl = z.url({ protocol: /^https$/ })
 const loopback = z.url().refine((v) => {
@@ -17,6 +18,8 @@ const schema = z.object({
   OAUTH_CLIENT_ID: z.string().min(1),
   /** Comma separated; must match the client's registration. */
   OAUTH_REDIRECT_URIS: z.string().transform((v) => v.split(",").map((s) => s.trim())).pipe(z.array(loopback).min(1).max(10)),
+  /** Optional limit on each user's synced data, in bytes. */
+  SYNC_BYTES_PER_USER: z.string().regex(/^[1-9]\d{0,14}$/).default(String(LIMITS.syncBytesPerUser)).transform(Number),
 })
 
 export interface Config {
@@ -25,6 +28,7 @@ export interface Config {
   apiResource: string
   clientId: string
   redirectUris: string[]
+  syncBytes: number
 }
 
 /** Fails closed. The message names the bad variables, never their values. */
@@ -32,5 +36,5 @@ export function loadConfig(env: unknown): Config {
   const res = schema.safeParse(env)
   if (!res.success) throw new Error(`Bad configuration: ${res.error.issues.map((i) => i.path.join(".")).join(", ")}`)
   const e = res.data
-  return { publicOrigin: e.PUBLIC_ORIGIN, authBaseUrl: e.NEON_AUTH_BASE_URL, apiResource: e.API_RESOURCE, clientId: e.OAUTH_CLIENT_ID, redirectUris: e.OAUTH_REDIRECT_URIS }
+  return { publicOrigin: e.PUBLIC_ORIGIN, authBaseUrl: e.NEON_AUTH_BASE_URL, apiResource: e.API_RESOURCE, clientId: e.OAUTH_CLIENT_ID, redirectUris: e.OAUTH_REDIRECT_URIS, syncBytes: e.SYNC_BYTES_PER_USER }
 }
