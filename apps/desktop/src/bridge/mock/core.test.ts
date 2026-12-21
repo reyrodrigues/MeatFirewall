@@ -70,6 +70,8 @@ test("every method and event satisfies the contract", async () => {
   await call("submit.context", { prId: MAIN, note: "Hello", expectedHeadSha: plan.headSha, previewHash })
   await call("submit.resolveContext", { prId: MAIN })
 
+  await call("data.usage", {})
+  await call("data.clearCaches", {})
   await call("connections.list", {})
   const saved = await call("connections.save", { name: "Mine", kind: "openai-compatible", presetId: "custom", baseUrl: "https://llm.example.com/v1" })
   await core.setConnectionKey(saved.connection.id, "test-key")

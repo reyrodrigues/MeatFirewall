@@ -57,7 +57,12 @@ const V2 = `
 ALTER TABLE file_state ADD COLUMN reviewed_hash TEXT;
 `
 
+const V3 = `
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`
+
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, up: (db) => void db.exec(V1) },
   { version: 2, up: (db) => void db.exec(V2) },
+  { version: 3, up: (db) => void db.exec(V3) },
 ]

@@ -1,4 +1,5 @@
 import { createConfigHandlers } from "./config.ts"
+import { createDataHandlers } from "./data.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers, HostHandlers } from "./dispatch.ts"
 import { createPrHandlers } from "./prs.ts"
@@ -32,6 +33,7 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
       return { ok: true }
     },
 
+    ...createDataHandlers(deps),
     "submit.plan": (input) => publish.plan(input),
     "submit.review": async (input) => {
       await publish.submitReview(input)

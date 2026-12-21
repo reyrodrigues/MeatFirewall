@@ -13,7 +13,7 @@ import {
   type AgentKind, type Brief, type BriefStep, type PRFile, type PRRecord, type SessionRef,
 } from "@meatfirewall/shared"
 import { z } from "zod"
-import type { Store } from "../ports.ts"
+import type { DataStore, Store } from "../ports.ts"
 import type { ImportLedger } from "./sqlite-store.ts"
 
 /**
@@ -52,7 +52,7 @@ const safeName = (s: string) => /^[A-Za-z0-9_.-]+$/.test(s) && s !== "." && s !=
 /** The plugin's file name for a session's index entry and touch cache. */
 const sessionKey = (agent: string, sessionId: string) => `${agent}-${sessionId}`.replace(/[^A-Za-z0-9_.-]/g, "_")
 
-export function importLegacy({ legacyHome, store }: { legacyHome: string; store: Store & Partial<ImportLedger> }): ImportResult {
+export function importLegacy({ legacyHome, store }: { legacyHome: string; store: Store & Partial<ImportLedger> & Partial<Pick<DataStore, "saveImport">> }): ImportResult {
   const counts = Object.fromEntries(CATEGORIES.map((c) => [c, { found: 0, imported: 0, present: 0, dropped: 0 }])) as ImportResult["counts"]
   const skipped: ImportResult["skipped"] = []
   const skip = (item: string, reason: string) => void skipped.push({ item, reason })
@@ -381,6 +381,7 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
     }
   }
 
+  store.saveImport?.({ counts, skipped })
   return { counts, skipped }
 }
 

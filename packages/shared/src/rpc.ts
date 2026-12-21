@@ -87,6 +87,23 @@ export const agentStatus = z.object({
 })
 export const toolStatus = z.object({ name: z.enum(["gh", "git", "opencode", "agy"]), path: z.string().nullable(), version: z.string().nullable(), ok: z.boolean(), detail: z.string().nullable() })
 
+export const importCounts = z.object({ found: z.number(), imported: z.number(), present: z.number(), dropped: z.number() })
+/** The last import of the plugin's files: counts by category, and everything left behind. */
+export const importReport = z.object({ at: z.number(), counts: z.record(z.string(), importCounts), skipped: z.array(z.object({ item: z.string(), reason: z.string() })) })
+export type ImportReport = z.infer<typeof importReport>
+export const dataUsage = z.object({
+  home: z.string(),
+  /** app.db with its journal. */
+  databaseBytes: z.number(),
+  /** GitHub, touch and model caches, which are inside the database. */
+  cacheBytes: z.number(),
+  logsBytes: z.number(),
+  /** The plugin's own files in the same folder. */
+  legacyBytes: z.number(),
+  lastImport: importReport.nullable(),
+})
+export type DataUsage = z.infer<typeof dataUsage>
+
 const m = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({ input, output })
 
 export const methods = {
@@ -135,6 +152,10 @@ export const methods = {
   ),
   /** Only minimises the context comment already posted. not_found when there is none. */
   "submit.resolveContext": m(pr, z.object({ url: z.string(), resolved: z.boolean() })),
+
+  "data.usage": m(z.object({}), dataUsage),
+  /** Never verdicts, chats, briefs or the record of what was published. */
+  "data.clearCaches": m(z.object({}), z.object({ freedBytes: z.number() })),
 
   "connections.list": m(z.object({}), z.object({ connections: z.array(connection) })),
   /** Keys are saved separately, through Rust. */

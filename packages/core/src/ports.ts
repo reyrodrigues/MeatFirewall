@@ -4,6 +4,7 @@
  * Change this file only in its own commit.
  */
 import type {
+  ImportReport,
   AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LlmClient,
   ModelInfo, PRDetails, PRFile, PRRecord, ReviewEvent, SessionRef, Settings, TranscriptMessage,
 } from "@meatfirewall/shared"
@@ -18,6 +19,15 @@ export interface Logger { info(msg: string, data?: Record<string, unknown>): voi
 export interface RemoteContextRow { url: string; author: string; updatedAt: string; /** Validated ReviewContext JSON (see publish/). */ context: unknown }
 
 /** Synchronous, like bun:sqlite. Every write is atomic; `update*` read and write in one transaction. */
+/** What Settings, Data & Privacy needs of the store. */
+export interface DataStore {
+  /** Bytes of GitHub, touch and model caches. */
+  cacheBytes(): number
+  clearCaches(): void
+  saveImport(report: Omit<ImportReport, "at">): void
+  lastImport(): ImportReport | undefined
+}
+
 export interface Store {
   listPRs(): PRRecord[]
   getPR(id: string): PRRecord | undefined
