@@ -1,7 +1,8 @@
 /** Regressions for the defects found in review of the combined core. */
 import { describe, expect, test } from "bun:test"
-import { AppError, type FileSessionLink, type LlmEvent, type LlmRequest, type PRRecord, type SessionRef } from "@meatfirewall/shared"
+import { AppError, type EventName, type FileSessionLink, type LlmEvent, type LlmRequest, type PRRecord, type SessionRef } from "@meatfirewall/shared"
 import { fitMessages } from "../../src/review/chat.ts"
+import { CoreEventBus } from "../../src/server/events.ts"
 import type { Sessions } from "../../src/ports.ts"
 import { diffTools } from "../../src/sessions/index.ts"
 import { diffText, failWith, fileInPrompt, gate, harness, hunk, prFile, promptOf, reply, say, sizeOf, systemOf, usage } from "./fakes.ts"
@@ -270,3 +271,71 @@ describe("the cacheable prefix", () => {
   })
 })
 
+
+describe("14: chat.list while an answer streams", () => {
+  test("list plus the deltas after it is the message exactly once, at any moment", async () => {
+    const words = Array.from({ length: 80 }, (_, i) => `w${i} `)
+    const bus = new CoreEventBus(undefined, 30)
+    const seen: { event: EventName; payload: any }[] = []
+    bus.subscribe((event, payload) => void seen.push({ event, payload }))
+    const h = harness({
+      deps: { events: bus },
+      script: async function* () {
+        for (const w of words) {
+          await new Promise((r) => setTimeout(r, 4))
+          yield { type: "text", delta: w }
+        }
+        yield* say("")
+      },
+    })
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "q" })
+    const snapshots: { text: string; from: number; id: string }[] = []
+    for (const wait of [5, 20, 35, 50, 33, 61, 17]) {
+      await new Promise((r) => setTimeout(r, wait))
+      const answer = (await h.service.listMessages({ prId: h.prId, path: "a.ts" })).messages.at(-1)!
+      snapshots.push({ text: answer.text, from: seen.length, id: answer.id })
+    }
+    await h.runtime.idle()
+    bus.flush()
+    expect(snapshots.filter((s) => s.text.length > 0 && s.text.length < words.join("").length).length).toBeGreaterThan(3)
+    for (const s of snapshots) {
+      // As a UI would: the list, then every later event in order. Each state is a prefix of the answer.
+      let view = s.text
+      for (const e of seen.slice(s.from)) {
+        if (e.event === "chat.delta" && e.payload.messageId === s.id) view += e.payload.delta
+        else if (e.event === "chat.updated" && e.payload.message.id === s.id) view = e.payload.message.text
+        else continue
+        expect(words.join("").startsWith(view)).toBe(true)
+      }
+      expect(view).toBe(words.join(""))
+    }
+  })
+})
+
+describe("15: an answer cut off at the token limit", () => {
+  test("says so in plain words and is replayed as ordinary text that the model knows was cut", async () => {
+    const h = harness({ script: () => say("The first half ", "max_tokens") })
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "Why?" })
+    await h.runtime.idle()
+    const answer = (await h.service.listMessages({ prId: h.prId, path: "a.ts" })).messages.at(-1)!
+    expect(answer).toMatchObject({ status: "done", text: "The first half " })
+    expect(answer.error).toMatch(/^The answer was cut off because .*\. .*continue.*\.$/)
+    h.llm.script = () => say("the rest")
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "continue" })
+    await h.runtime.idle()
+    const sent = h.calls[1]!.messages
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user"])
+    expect(sent[1]!.content).toEqual([{ type: "text", text: "The first half\n\n[This answer was cut off at the token limit.]" }])
+  })
+
+  test("with nothing written it still says so, and the next question is sent on its own turn", async () => {
+    const h = harness({ script: () => say("", "max_tokens") })
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "Why?" })
+    await h.runtime.idle()
+    expect((await h.service.listMessages({ prId: h.prId, path: "a.ts" })).messages.at(-1)!.error).toContain("before writing an answer")
+    h.llm.script = () => say("ok")
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "Again?" })
+    await h.runtime.idle()
+    expect(h.calls[1]!.messages.map((m) => m.role)).toEqual(["user"])
+  })
+})

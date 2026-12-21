@@ -20,6 +20,9 @@ export const MAX_TOOL_CALLS = 12
 const MIN_RESULT = 500
 const CUT = "\n[... cut to fit the model's context ...]"
 const OMITTED = "[omitted to fit the model's context]"
+/** Both are shown to the person under the answer. */
+const CUT_OFF = "The answer was cut off because it reached the model's reply limit. Ask it to continue to get the rest."
+const CUT_OFF_EMPTY = "The model reached its reply limit before writing an answer. Ask a narrower question, or choose a lower effort."
 const OTHERS_BUDGET = 6_000
 const SAVE_EVERY_CHARS = 800
 const TOOL_TIMEOUT_MS = 30_000
@@ -195,7 +198,11 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     for (const m of deps.store.listMessages(user.prId, user.path).sort((a, b) => a.createdAt - b.createdAt)) {
       if (m.id === user.id || m.status === "queued" || m.status === "streaming" || m.createdAt > user.createdAt) continue
       if (m.role === "user") turns.push([textMessage("user", userText(m))])
-      else if (m.text.trim() && turns.at(-1)?.length === 1) turns.at(-1)!.push(textMessage("assistant", m.text))
+      else if (m.text.trim() && turns.at(-1)?.length === 1) {
+        // A finished answer with an error was cut off: say so, or the model takes it for whole.
+        const text = m.status === "done" && m.error ? `${m.text.trimEnd()}\n\n[This answer was cut off at the token limit.]` : m.text
+        turns.at(-1)!.push(textMessage("assistant", text))
+      }
     }
     return turns
   }
@@ -290,7 +297,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       }
 
       if (reply.stop === "refusal") return finalize(turn, "error", "The model declined to answer.")
-      if (reply.stop === "max_tokens") return finalize(turn, "done", "The answer was cut off at the token limit.")
+      if (reply.stop === "max_tokens") return finalize(turn, "done", turn.answer.text.trim() ? CUT_OFF : CUT_OFF_EMPTY)
       if (reply.calls.length === 0) {
         if (!turn.answer.text.trim()) return finalize(turn, "error", "The model returned an empty answer.")
         return finalize(turn, "done")
@@ -422,6 +429,9 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     async list({ prId, path }: Params<"chat.list">): Promise<Result<"chat.list">> {
       requirePR(deps, prId)
       const live = threads.get(prId)?.active?.answer
+      // Some of its text may still wait in the event buffer, to arrive after this reply and be
+      // shown twice. Any other event sends the buffer first. Nothing may be awaited from here on.
+      if (live && (path === undefined || live.path === path)) deps.events.emit("chat.updated", { prId, message: { ...live } })
       return { messages: deps.store.listMessages(prId, path).map((m) => (live && m.id === live.id ? { ...live } : m)).sort((a, b) => a.createdAt - b.createdAt) }
     },
     send,
