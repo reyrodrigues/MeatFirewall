@@ -1,0 +1,235 @@
+/**
+ * Finds gh, git, opencode and agy, also when the app was started from Finder with a bare
+ * PATH, and runs them.
+ */
+import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
+import { delimiter, dirname, isAbsolute, join } from "node:path"
+import { AppError, type Output } from "@meatfirewall/shared"
+import type { ToolRunner } from "../ports.ts"
+import { classifyGh } from "../github/errors.ts"
+import { exec } from "./exec.ts"
+import { redact } from "./redact.ts"
+
+export type Tool = Parameters<ToolRunner["resolve"]>[0]
+export type ToolOverrides = Partial<Record<Tool, string>>
+export type ToolsStatus = Output<"tools.status">
+
+export interface ToolRunnerOptions {
+  /** Settings.toolPaths. Pass a function to pick up changes without rebuilding the runner. */
+  overrides?: ToolOverrides | (() => ToolOverrides)
+  home?: string
+  env?: Record<string, string | undefined>
+  loginShellTimeoutMs?: number
+  /** Test seams. */
+  wellKnownDirs?: string[]
+  stubPaths?: string[]
+  xcodeSelect?: string
+}
+
+export interface MeatToolRunner extends ToolRunner {
+  /** Forget cached locations, so a tool installed since startup is found. */
+  recheck(): void
+  /** The `tools.status` answer: path, version and, for gh, the signed-in login. */
+  status(opts?: { recheck?: boolean }): Promise<ToolsStatus>
+}
+
+const TOOLS: Tool[] = ["gh", "git", "opencode", "agy"]
+const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+
+export function defaultWellKnownDirs(home: string): string[] {
+  return [
+    "/opt/homebrew/bin", "/usr/local/bin",
+    ...[".local/bin", ".bun/bin", ".opencode/bin", "bin", ".volta/bin", ".npm-global/bin", ".asdf/shims", ".local/share/mise/shims", ".nix-profile/bin"].map((d) => join(home, d)),
+    "/run/current-system/sw/bin", "/nix/var/nix/profiles/default/bin", "/opt/local/bin",
+  ]
+}
+
+const splitPath = (p: string | undefined): string[] => (p ?? "").split(delimiter).filter((d) => isAbsolute(d))
+
+function isExecutableFile(path: string): boolean {
+  try {
+    if (!statSync(path).isFile()) return false
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunner {
+  const env = options.env ?? process.env
+  const home = options.home ?? env.HOME ?? homedir()
+  const wellKnown = options.wellKnownDirs ?? defaultWellKnownDirs(home)
+  const stubs = options.stubPaths ?? ["/usr/bin/git"]
+  const xcodeSelect = options.xcodeSelect ?? "/usr/bin/xcode-select"
+  const overrideOf = (tool: Tool): string | undefined => {
+    const all = typeof options.overrides === "function" ? options.overrides() : options.overrides
+    const value = all?.[tool]?.trim()
+    return value ? value.replace(/^~(?=\/|$)/, home) : undefined
+  }
+
+  const found = new Map<Tool, { override: string | undefined; path: Promise<string | undefined> }>()
+  let loginDirs: Promise<string[]> | undefined
+  let devTools: Promise<boolean> | undefined
+
+  const defaultCwd = () => (existsSync(home) ? home : tmpdir())
+
+  /** macOS ships /usr/bin/git as a stub that opens an install dialog when run without developer tools. */
+  function developerToolsInstalled(): Promise<boolean> {
+    devTools ??= exec(xcodeSelect, ["-p"], { env: { HOME: home }, timeoutMs: 5000, label: "xcode-select" })
+      .then((r) => r.code === 0 && existsSync(join(r.stdout.trim(), "usr/bin/git")))
+      .catch(() => false)
+    return devTools
+  }
+
+  async function usable(path: string): Promise<boolean> {
+    if (!isExecutableFile(path)) return false
+    let real = path
+    try { real = realpathSync(path) } catch { /* keep path */ }
+    return stubs.includes(path) || stubs.includes(real) ? developerToolsInstalled() : true
+  }
+
+  /** PATH as the person's login shell sets it. Read once; empty when the shell fails or hangs. */
+  function loginShellDirs(): Promise<string[]> {
+    loginDirs ??= (async () => {
+      const shell = env.SHELL && isAbsolute(env.SHELL) && isExecutableFile(env.SHELL) ? env.SHELL : "/bin/zsh"
+      if (!isExecutableFile(shell)) return []
+      let stdout = ""
+      try {
+        // `env` prints a colon-separated PATH even from shells (fish) where $PATH is a list.
+        ;({ stdout } = await exec(shell, ["-ilc", "echo; echo __MF_ENV__; /usr/bin/env; echo __MF_END__"], {
+          cwd: defaultCwd(),
+          env: { ...env, HOME: home, TERM: "dumb" },
+          timeoutMs: options.loginShellTimeoutMs ?? 3000,
+          maxBytes: 4 * 1024 * 1024,
+          label: "login shell",
+        }))
+      } catch (err) {
+        const partial = err instanceof AppError ? err.details?.stdout : undefined
+        if (typeof partial === "string") stdout = partial
+      }
+      const start = stdout.indexOf("__MF_ENV__\n")
+      const end = stdout.indexOf("__MF_END__", start)
+      if (start < 0 || end < 0) return []
+      const line = stdout.slice(start, end).split("\n").find((l) => l.startsWith("PATH="))
+      return splitPath(line?.slice("PATH=".length))
+    })()
+    return loginDirs
+  }
+
+  async function locate(tool: Tool, override: string | undefined): Promise<string | undefined> {
+    // A configured path that does not work is reported as missing, never silently replaced.
+    if (override) return isAbsolute(override) && (await usable(override)) ? override : undefined
+    for (const dir of [...splitPath(env.PATH), ...wellKnown]) {
+      const candidate = join(dir, tool)
+      if (await usable(candidate)) return candidate
+    }
+    for (const dir of await loginShellDirs()) {
+      const candidate = join(dir, tool)
+      if (await usable(candidate)) return candidate
+    }
+    return undefined
+  }
+
+  function resolve(tool: Tool): Promise<string | undefined> {
+    const override = overrideOf(tool)
+    const hit = found.get(tool)
+    if (hit && hit.override === override) return hit.path
+    const path = locate(tool, override)
+    found.set(tool, { override, path })
+    return path
+  }
+
+  async function childEnv(tool: Tool, path: string): Promise<Record<string, string | undefined>> {
+    const git = tool === "git" ? path : await resolve("git")
+    // opencode and agy may need node and friends from the person's own setup.
+    const shell = tool === "opencode" || tool === "agy" ? await loginShellDirs() : []
+    const dirs = [dirname(path), ...(git ? [dirname(git)] : []), ...splitPath(env.PATH), ...shell, ...wellKnown, ...SYSTEM_DIRS]
+    const child: Record<string, string | undefined> = {
+      ...env,
+      HOME: home,
+      PATH: [...new Set(dirs)].join(delimiter),
+      GH_PAGER: "cat",
+      PAGER: "cat",
+      NO_COLOR: "1",
+      GH_PROMPT_DISABLED: "1",
+      GH_NO_UPDATE_NOTIFIER: "1",
+      GIT_TERMINAL_PROMPT: "0",
+    }
+    // Debug output can contain tokens; the others redirect gh or git somewhere else.
+    for (const key of ["GH_DEBUG", "DEBUG", "GH_HOST", "GH_REPO", "GH_FORCE_TTY", "CLICOLOR_FORCE", "GIT_DIR", "GIT_WORK_TREE", "GIT_TRACE", "GIT_TRACE_CURL"]) delete child[key]
+    return child
+  }
+
+  const run: ToolRunner["run"] = async (tool, args, opts = {}) => {
+    if (opts.signal?.aborted) throw new AppError("aborted", "Stopped")
+    const path = await resolve(tool)
+    if (!path) {
+      const override = overrideOf(tool)
+      throw new AppError(
+        "tool_missing",
+        override ? `The configured path for ${tool} is not a working program: ${override}` : `${tool} was not found. Install it, or set its path in Settings.`,
+        { tool },
+      )
+    }
+    if (opts.cwd && !existsSync(opts.cwd)) throw new AppError("not_found", `Folder not found: ${opts.cwd}`)
+    const result = await exec(path, args, { ...opts, cwd: opts.cwd ?? defaultCwd(), env: await childEnv(tool, path), label: tool }).catch((err) => {
+      if (err instanceof AppError && err.code === "tool_missing") found.delete(tool)
+      // Partial output is only for the login shell; do not let it travel with the error.
+      if (err instanceof AppError && err.code === "timeout") throw new AppError("timeout", err.message, { tool })
+      throw err
+    })
+    if (result.code !== 0) {
+      const stderr = redact(result.stderr).slice(0, 4000)
+      const first = stderr.split("\n").find((l) => l.trim())?.trim()
+      throw new AppError(tool === "gh" ? "github" : "internal", `${tool} failed${first ? `: ${first.slice(0, 500)}` : ""}`, {
+        tool,
+        exitCode: result.code,
+        stderr,
+        stdout: redact(result.stdout).slice(0, 4000),
+      })
+    }
+    return { stdout: result.stdout, stderr: result.stderr }
+  }
+
+  function recheck(): void {
+    found.clear()
+    loginDirs = undefined
+    devTools = undefined
+  }
+
+  async function status(opts: { recheck?: boolean } = {}): Promise<ToolsStatus> {
+    if (opts.recheck) recheck()
+    let ghLogin: string | null = null
+    const tools = await Promise.all(TOOLS.map(async (name): Promise<ToolsStatus["tools"][number]> => {
+      const path = (await resolve(name)) ?? null
+      if (!path) {
+        const override = overrideOf(name)
+        return { name, path: null, version: null, ok: false, detail: override ? `Configured path is not a working program: ${override}` : "Not found" }
+      }
+      let version: string | null = null
+      try {
+        const { stdout } = await run(name, ["--version"], { timeoutMs: 10_000, maxBytes: 64 * 1024 })
+        version = stdout.match(/\d+(\.\d+)+[0-9A-Za-z.+\-]*/)?.[0] ?? (stdout.trim().split("\n")[0] || null)
+      } catch (err) {
+        return { name, path, version, ok: false, detail: (err as Error).message }
+      }
+      if (name !== "gh") return { name, path, version, ok: true, detail: null }
+      try {
+        const { stdout } = await run("gh", ["api", "--hostname", "github.com", "user", "--jq", ".login"], { timeoutMs: 15_000 })
+        ghLogin = stdout.trim() || null
+        return { name, path, version, ok: true, detail: null }
+      } catch (err) {
+        const typed = classifyGh(err)
+        if (typed.code === "gh_unauthenticated") return { name, path, version, ok: false, detail: "Not signed in. Run `gh auth login` in Terminal." }
+        // gh itself works; being offline is not a setup problem.
+        const offline = typed.code === "offline" || typed.code === "network" || typed.code === "timeout"
+        return { name, path, version, ok: offline, detail: `Could not check sign-in: ${typed.message}` }
+      }
+    }))
+    return { tools, ghLogin }
+  }
+
+  return { resolve, run, recheck, status }
+}
