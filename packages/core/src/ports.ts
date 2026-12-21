@@ -84,7 +84,7 @@ export interface GitHub {
   details(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRDetails>>
   files(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRFile[]>>
   /** Unified diff per file, keyed by new path. */
-  diffs(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<Record<string, string>>>
+  diffs(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<Record<string, string>> & { /** Files GitHub gave no diff for. */ missing?: string[] }>
   /** Uncached: used right before publishing. */
   headSha(pr: PRKey): Promise<string>
   readFileAt(pr: PRKey, sha: string, path: string): Promise<string | undefined>
@@ -116,7 +116,10 @@ export interface Sessions {
 export interface DiffTools {
   /** Prefers the real diff, else builds one from the API patch. */
   fileDiff(file: PRFile, diffs: Record<string, string>): string | undefined
-  /** Must stay byte-compatible with the plugin's diffHashFor: published contexts depend on it. */
+  /**
+   * With a diff: byte-compatible with the plugin's diffHashFor, since published contexts depend on it.
+   * Without one: also covers `file.sha`, so a binary or oversized file that changes makes its verdict stale.
+   */
   diffHash(file: PRFile, diff: string | undefined): string
   chunkDiff(diff: string): { preambleEnd: number; chunks: DiffChunk[] }
   chunkText(diff: string, preambleEnd: number, chunk: DiffChunk): string
