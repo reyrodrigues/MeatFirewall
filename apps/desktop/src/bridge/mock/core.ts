@@ -148,7 +148,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   const failedBrief = (pr: PRData, f: FileData): Brief => ({
     ...makeBrief(pr, f), title: "", what: "", why: "", intent: "unexplained", concerns: [], steps: [],
-    error: "The model host rejected the request (401). Check the API key.",
+    error: offline ? "Can't reach the model host. Check your connection." : "The model host rejected the request (401). Check the API key.",
   })
 
   const setVerdict = (f: FileData, verdict: "approved" | "changes", note?: string, diffHash = diffHashOf(f)) => {
@@ -234,13 +234,16 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       await sleep(briefMs)
       const f = pr.files.get(path)
       if (!f || !prs.has(pr.record.id)) continue
-      f.brief = makeBrief(pr, f)
+      if (broken || offline) {
+        // A failed retry never replaces a brief that worked.
+        if (!f.brief || f.brief.error) f.brief = failedBrief(pr, f)
+        pr.job.error = "Some briefs failed. Check the model connection and try again."
+      } else f.brief = makeBrief(pr, f)
       pr.job.done++
-      if (pr.job.done >= pr.job.total) pr.job.status = "done"
       emit("brief.updated", { prId: pr.record.id, brief: f.brief })
       progress()
     }
-    pr.job.status = "done"
+    pr.job.status = pr.job.error ? "error" : "done"
     progress()
     emit("pr.updated", { prId: pr.record.id })
     if (settings.notifications.briefsDone) emit("toast", { kind: "info", title: "Briefs ready", description: pr.source.title })

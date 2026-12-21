@@ -279,6 +279,15 @@ test("a saved key is never readable, and is dropped when the address changes", a
   expect(moved.connection.hasKey).toBe(false)
 })
 
+test("briefs that fail end the job in error", async () => {
+  const { core, call } = setup({ scenario: "error" })
+  await call("briefs.start", { prId: MAIN, force: true })
+  await core.idle()
+  const state = await call("briefs.get", { prId: MAIN })
+  expect(state.status).toBe("error")
+  expect(state.briefs.filter((b) => b.error)).toHaveLength(1)
+})
+
 test("the clock is deterministic and answers are copies", async () => {
   const a = createMockCore({ latencyMs: 0 })
   const b = createMockCore({ latencyMs: 0 })

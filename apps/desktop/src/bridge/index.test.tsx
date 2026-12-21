@@ -63,6 +63,17 @@ describe("useQuery", () => {
     expect(result.current).toMatchObject({ data: "first", loading: false })
   })
 
+  test("a refetch captured before the input changed asks for the current input", async () => {
+    const { pending, wrapper } = fake()
+    const { result, rerender } = renderHook(({ prId }) => useQuery("prs.get", { prId }), { wrapper, initialProps: { prId: "a" } })
+    const old = result.current.refetch
+    rerender({ prId: "b" })
+    act(() => void old())
+    expect(pending.at(-1)!.input).toEqual({ prId: "b" })
+    await act(async () => pending.at(-1)!.resolve("answer b"))
+    expect(result.current).toMatchObject({ data: "answer b", loading: false })
+  })
+
   test("enabled: false asks nothing", async () => {
     const { pending, wrapper } = fake()
     const { result } = renderHook(() => useQuery("prs.list", {}, { enabled: false }), { wrapper })

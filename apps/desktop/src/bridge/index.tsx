@@ -37,12 +37,15 @@ export function createCoreClient(env: BridgeEnv = currentEnv()): CoreClient {
   return mock
 }
 
+// One per page: StrictMode runs state initialisers twice, and two mocks would not share data.
+let shared: CoreClient | undefined
+
 const CoreContext = createContext<CoreClient | null>(null)
 
 /** Pass `client` in tests; without it the client is chosen from the environment, once. */
 export function CoreProvider({ client, children }: { client?: CoreClient; children: ReactNode }) {
-  const [own] = useState(() => client ?? createCoreClient())
-  return <CoreContext.Provider value={client ?? own}>{children}</CoreContext.Provider>
+  const value = client ?? (shared ??= createCoreClient())
+  return <CoreContext.Provider value={value}>{children}</CoreContext.Provider>
 }
 
 export function useCore(): CoreClient {
@@ -70,26 +73,28 @@ export function useQuery<M extends Method>(method: M, input: Input<M>, options: 
   const key = `${method} ${JSON.stringify(input)}`
   const [state, setState] = useState<{ key: string; data?: Output<M>; error?: AppError; pending: number }>({ key, pending: 0 })
   const latest = useRef(0)
-  const inputRef = useRef(input)
-  inputRef.current = input
+  // Read through a ref so a `refetch` captured before the input changed asks for the current one.
+  const request = useRef({ method, input, key })
+  request.current = { method, input, key }
 
   const run = useCallback(async () => {
+    const { method, input, key } = request.current
     const id = ++latest.current
     setState((s) => (s.key === key ? { ...s, pending: id } : { key, pending: id }))
     try {
-      const data = await client.call(method, inputRef.current)
+      const data = await client.call(method, input)
       if (id === latest.current) setState({ key, data, pending: 0 })
     } catch (err) {
       if (id === latest.current) setState((s) => ({ key, data: s.key === key ? s.data : undefined, error: toAppError(err), pending: 0 }))
     }
-  }, [client, method, key])
+  }, [client])
 
   useEffect(() => {
     if (enabled) void run()
     return () => {
       latest.current++
     }
-  }, [enabled, run])
+  }, [enabled, key, run])
 
   const current = enabled && state.key === key
   return {
