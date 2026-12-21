@@ -12,7 +12,8 @@ export default defineConfig({
       name: "no-mock-in-production",
       apply: "build",
       enforce: "pre",
-      resolveId: (source, importer) => (source === "./mock/index.ts" && importer?.includes("/src/bridge/") ? noMock : null),
+      resolveId: (source, importer) =>
+        (source === "./mock/index.ts" || source === "./mockSupervisor.ts") && importer?.includes("/src/bridge/") ? noMock : null,
     },
   ],
   clearScreen: false,

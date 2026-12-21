@@ -29,12 +29,15 @@ test("design 05: self-review publish", async ({ page }) => {
   await page.screenshot({ path: `${dir}/05-publish.png` })
 })
 
-test("design 04 place: first run and model settings", async ({ page }) => {
+test("design 04: first run, then settings", async ({ page }) => {
   await page.goto("/?mock=no-model&latency=0")
-  await page.getByRole("button", { name: "Set up a model" }).waitFor()
+  await page.getByRole("button", { name: "Continue without briefs" }).waitFor()
+  await page.waitForTimeout(500)
   await page.screenshot({ path: `${dir}/04-first-run.png` })
-  await page.getByRole("button", { name: "Set up a model" }).click()
-  await page.getByRole("button", { name: "Back to review" }).waitFor()
+  await page.getByRole("button", { name: "Continue without briefs" }).click()
+  await page.keyboard.press("Meta+,")
+  await page.getByRole("navigation", { name: "Settings sections" }).waitFor()
+  await page.waitForTimeout(500)
   await page.screenshot({ path: `${dir}/04-models-route.png` })
 })
 

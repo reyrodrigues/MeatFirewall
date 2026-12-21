@@ -1,9 +1,9 @@
 import type { PRView } from "@meatfirewall/shared"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useEvent } from "../bridge/index.tsx"
 import { IconButton, Pill } from "../components/index.ts"
 
-export function Titlebar({ view, reconnecting, playing, onOpenSettings }: { view: PRView | undefined; reconnecting: boolean; playing: boolean; onOpenSettings(): void }) {
+export function Titlebar({ view, reconnecting, playing, model, onOpenSettings }: { view: PRView | undefined; reconnecting: boolean; playing: boolean; model: ReactNode; onOpenSettings(): void }) {
   return (
     <header className="titlebar">
       <div className="brand">
@@ -17,6 +17,7 @@ export function Titlebar({ view, reconnecting, playing, onOpenSettings }: { view
         <span role="status" className="app-status">
           {reconnecting ? <Pill variant="warn">Reconnecting…</Pill> : view?.stale ? <Pill variant="warn">Offline · cached</Pill> : view ? <Pill>{playing ? "Autopilot" : "Reviewing"}</Pill> : null}
         </span>
+        {model}
         <IconButton aria-label="Settings" title="Settings (⌘,)" onClick={onOpenSettings}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />

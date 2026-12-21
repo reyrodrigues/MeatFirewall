@@ -1,45 +1,20 @@
-/** Which core the app talks to, and two thin wrappers the window needs around it. */
-import type { CoreClient, EventName, EventPayload, Input, Method, Output } from "@meatfirewall/shared"
+/** Which core the app talks to, and the wrapper that watches what the diff pane shows. */
+import type { CoreClient, Input, Method, Output } from "@meatfirewall/shared"
 import { createTauriClient } from "../bridge/tauri.ts"
 
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 
-/** The mock exists only in development: the import below is dropped from production builds. */
+/** The mock exists only in development: the imports below are dropped from production builds. */
 export async function createAppClient(): Promise<CoreClient> {
   if (import.meta.env.DEV && (!isTauri() || new URLSearchParams(window.location.search).has("mock"))) {
     const { createMockCore } = await import("../bridge/mock/index.ts")
-    const mock = createMockCore({ search: window.location.search })
+    const { superviseMock } = await import("../bridge/mockSupervisor.ts")
+    const search = window.location.search
+    const mock = superviseMock(createMockCore({ search }), search)
     ;(window as unknown as { __mfMock?: unknown }).__mfMock = mock
     return mock
   }
   return createTauriClient()
-}
-
-export interface RelayClient extends CoreClient {
-  /** Tell the panes to ask again, e.g. after the core restarted. */
-  emitLocal<E extends EventName>(event: E, payload: EventPayload<E>): void
-}
-
-export function createRelayClient(inner: CoreClient): RelayClient {
-  const local = new Map<EventName, Set<(payload: never) => void>>()
-  return {
-    call: (method, input) => inner.call(method, input),
-    setConnectionKey: (id, key) => inner.setConnectionKey(id, key),
-    on(event, cb) {
-      let set = local.get(event)
-      if (!set) local.set(event, (set = new Set()))
-      const entry = cb as (payload: never) => void
-      set.add(entry)
-      const off = inner.on(event, cb)
-      return () => {
-        set.delete(entry)
-        off()
-      }
-    },
-    emitLocal(event, payload) {
-      for (const cb of [...(local.get(event) ?? [])]) (cb as (p: typeof payload) => void)(payload)
-    },
-  }
 }
 
 /**

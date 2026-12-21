@@ -1,10 +1,8 @@
-/** Window chrome, core status, first run and the settings route around the review window. */
-import type { ModelRef } from "@meatfirewall/shared"
-import { Suspense, useEffect, useMemo, useRef, useState } from "react"
-import { CoreProvider, useCore, useEvent, useQuery } from "../bridge/index.tsx"
+/** Core status, first run and the settings route around the review window. */
+import { Suspense, useEffect, useRef, useState } from "react"
+import { useCore, useCoreStatus, useEvent, useQuery } from "../bridge/index.tsx"
+import { isSupervised } from "../bridge/status.ts"
 import { CoreStoppedState } from "../review/files/States.tsx"
-import { createRelayClient, type RelayClient } from "./client.ts"
-import { openLogs, restartCore, useCoreStatus } from "./coreStatus.ts"
 import { ReviewWindow } from "./ReviewWindow.tsx"
 import { useSettingsRoute } from "./route.ts"
 import { OnboardingScreen, SettingsScreen } from "./screens.ts"
@@ -12,16 +10,10 @@ import "../review/files/files.css"
 import "./app.css"
 
 export function AppShell() {
-  const base = useCore()
-  const client = useMemo(() => createRelayClient(base), [base])
-  return (
-    <CoreProvider client={client}>
-      <Shell client={client} />
-    </CoreProvider>
-  )
-}
-
-function Shell({ client }: { client: RelayClient }) {
+  const client = useCore()
+  // Called on this client, not through the bridge's plain functions: those act on whichever
+  // CoreProvider rendered last, which here may be the diff pane's.
+  const supervisor = isSupervised(client) ? client : null
   const status = useCoreStatus()
   const { route, open, close } = useSettingsRoute()
   const settingsQuery = useQuery("settings.get", {})
@@ -41,59 +33,76 @@ function Shell({ client }: { client: RelayClient }) {
     wasOpen.current = Boolean(route)
   }, [route, settingsQuery])
 
-  const model: ModelRef | null = settings?.reviewerModel ?? null
-  const firstRun = Boolean(settings && !settings.onboarded && !model && !skipped)
+  // On the window: WebKit does not focus a clicked button, so focus is often on the body.
+  const overlay = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!route) return
+    const onKey = (e: KeyboardEvent) => {
+      // A settings dialog is portalled elsewhere: its Escape must only close that.
+      const inside = e.target === document.body || overlay.current?.contains(e.target as Node)
+      if (e.key === "Escape" && !e.defaultPrevented && inside && !document.querySelector(".mf-modal-backdrop")) close()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [route, close])
+
+  // Not "no model": step 2 of the flow saves one while step 3 is still to come.
+  const firstRun = Boolean(settings && !settings.onboarded && !skipped)
   const failed = status.state === "failed" || status.state === "stopped"
 
   const everRan = useRef(false)
+  if (status.state === "running") everRan.current = true
   const reconnecting = status.state === "restarting" || (status.state === "starting" && everRan.current)
 
-  // After a restart, have every pane ask again. Nothing is remounted.
-  const [recovered, setRecovered] = useState(0)
-  const down = useRef(false)
-  useEffect(() => {
-    if (status.state !== "running") {
-      if (status.state !== "starting" || everRan.current) down.current = true
-      return
-    }
-    everRan.current = true
-    if (!down.current) return
-    down.current = false
-    client.emitLocal("prs.changed", {})
-    void settingsQuery.refetch()
-    setRecovered((n) => n + 1)
-  }, [status.state, client, settingsQuery])
+  const chooseModel = async (patch: Record<string, unknown>) => {
+    await client.call("settings.update", { patch })
+    await settingsQuery.refetch()
+  }
 
   return (
     <>
       <ReviewWindow
         settings={settings}
         onOpenSettings={(section) => open(section)}
+        onChooseModel={(reviewerModel) => void chooseModel({ reviewerModel })}
         covered={Boolean(route) || firstRun || failed}
         reconnecting={reconnecting}
-        recovered={recovered}
-        emitUpdated={(prId) => client.emitLocal("pr.updated", { prId })}
       />
 
-      {failed && (
-        <div className="app-screen" data-testid="core-failed">
-          <div className="app-screen__card">
-            <CoreStoppedState message={status.error} onRestart={() => void restartCore()} onOpenLogs={() => void openLogs()} />
-          </div>
-        </div>
-      )}
-      {!failed && route && (
-        <div className="app-screen" role="dialog" aria-modal="true" aria-label="Settings" onKeyDown={(e) => e.key === "Escape" && close()}>
-          <Suspense fallback={<div className="app-screen__card">Loading…</div>}>
-            <SettingsScreen section={route.section} model={model} onClose={close} />
-          </Suspense>
-        </div>
-      )}
-      {!failed && !route && firstRun && (
+      {/* These stay mounted while the core is down, so nothing typed in them is lost. */}
+      {firstRun && (
         <div className="app-screen" role="dialog" aria-modal="true" aria-label="First run">
           <Suspense fallback={<div className="app-screen__card">Loading…</div>}>
-            <OnboardingScreen onOpenModels={() => open("models")} onSkip={() => setSkipped(true)} />
+            <OnboardingScreen onDone={() => void settingsQuery.refetch()} onSkip={() => setSkipped(true)} />
           </Suspense>
+        </div>
+      )}
+      {route && (
+        <div
+          className="app-screen app-screen--settings"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings"
+          ref={overlay}
+        >
+          <Suspense fallback={<div className="app-screen__card">Loading…</div>}>
+            <SettingsScreen
+              section={route.section}
+              onSection={open}
+              onClose={close}
+              onResetOnboarding={() => {
+                setSkipped(false)
+                close()
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
+      {failed && (
+        <div className="app-screen app-screen--top" data-testid="core-failed">
+          <div className="app-screen__card">
+            <CoreStoppedState message={status.error?.message} onRestart={() => void supervisor?.restartCore()} onOpenLogs={() => void supervisor?.openLogs()} />
+          </div>
         </div>
       )}
     </>

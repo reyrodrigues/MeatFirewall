@@ -27,3 +27,18 @@
 
 /* VerdictBar's Approve, Request changes and Clear do not fit 286px on one line. */
 .app-window .mf-verdicts__btns { flex-wrap: wrap; }
+
+.app-screen--top { z-index: 50; }
+.app-screen--settings { padding: 0; place-items: stretch; background: var(--bg, #0d0d0d); }
+.app-settings { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.app-settings__bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.app-settings > .settings-shell { flex: 1; min-height: 0; overflow: auto; }
+.app-settings [data-app-unavailable] { display: none; }
+
+/* 3A's backdrop sits inside the overlay, with the way past it underneath. */
+.app-onboarding { display: flex; flex-direction: column; align-items: center; gap: 8px; max-height: 100%; min-height: 0; }
+.app-onboarding > .mf-onboarding-backdrop { position: static; background: none; padding: 0; min-height: 0; overflow: auto; }
+
+/* The publish dialog offers cloud storage, which nothing carries out yet. */
+.mf-cloud-option > * { display: none; }
+.mf-cloud-option::before { content: "Storing the full context in MeatFirewall Cloud is not available in this version."; color: var(--text-2); font-size: 12px; }

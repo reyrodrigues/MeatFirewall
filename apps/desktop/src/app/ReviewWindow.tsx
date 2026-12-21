@@ -1,13 +1,15 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
-import type { Brief, BriefStep, FileRow, PRView, Settings } from "@meatfirewall/shared"
+import type { Brief, BriefStep, FileRow, ModelRef, PRView, Settings } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
-import { CoreProvider, useCore, useEvent, useQuery } from "../bridge/index.tsx"
+import { CoreProvider, onCoreRestarted, useCore, useEvent, useQuery } from "../bridge/index.tsx"
 import { Button, EmptyState, NoticeBanner } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot } from "../review/brief/index.ts"
 import { browserStorage, ChatPane, createDraftStore } from "../review/chat/index.ts"
 import { DiffPane, type AskWhyContext } from "../review/diff/index.ts"
-import { LeftPane } from "../review/files/index.ts"
+import { LeftPane, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
+import { ModelPickerPopover } from "../model-picker/index.ts"
+import { useChatBusy } from "./chatBusy.ts"
 import { watchDiff } from "./client.ts"
 import { useCommands } from "./commands.ts"
 import { openExternal } from "./external.ts"
@@ -18,12 +20,10 @@ import { Titlebar, Toasts } from "./Titlebar.tsx"
 export interface ReviewWindowProps {
   settings: Settings | undefined
   onOpenSettings(section?: string): void
+  onChooseModel(model: ModelRef): void
   /** Settings, first run or the core-failed screen is on top. */
   covered: boolean
   reconnecting: boolean
-  /** Counts core restarts. */
-  recovered: number
-  emitUpdated(prId: string): void
 }
 
 /** The next file without a fresh verdict, after `path` in review order, then from the top. */
@@ -37,12 +37,15 @@ export function nextUndecided(files: readonly FileRow[], order: readonly string[
   }) ?? null
 }
 
-export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, recovered, emitUpdated }: ReviewWindowProps) {
+export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered, reconnecting }: ReviewWindowProps) {
   const core = useCore()
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState)
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [composerOpen, setComposerOpen] = useState(false)
   const [submitOpen, setSubmitOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const chatBusy = useChatBusy()
+  const leftPane = useRef<LeftPaneHandle>(null)
   const [startError, setStartError] = useState<{ prId: string; message: string } | null>(null)
   const model = settings?.reviewerModel ?? null
 
@@ -53,15 +56,6 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
   useEvent("prs.changed", () => void prsQuery.refetch())
   useEvent("capture.received", () => void prsQuery.refetch())
   const prId = state.prId ?? prs?.[0]?.id ?? null
-
-  // A removed PR gives way to another. One just added may not be listed yet, so only ids seen before count.
-  const listed = useRef(new Set<string>())
-  useEffect(() => {
-    if (!prs) return
-    const gone = state.prId && listed.current.has(state.prId) && !prs.some((p) => p.id === state.prId)
-    for (const p of prs) listed.current.add(p.id)
-    if (gone) dispatch({ type: "selectPr", prId: prs[0]?.id ?? null })
-  }, [prs, state.prId])
 
   const viewQuery = useQuery("prs.get", { prId: prId ?? "" }, { enabled: Boolean(prId) })
   const view: PRView | undefined = viewQuery.data?.pr.id === prId ? viewQuery.data : undefined
@@ -122,6 +116,12 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
     void startBriefs(prId, false)
   }, [prId, headSha, model, settings?.prereview.auto, view?.stale, startBriefs])
 
+  // What is really on screen. Not ready while the diff is loading, failed or missing.
+  const seen = {
+    shown: { path, chunkIndex, diffHash, ready: diffHash !== undefined },
+    chunkBriefError: chunkIndex !== undefined ? chunkQuery.error?.message : undefined,
+  }
+
   // ------------------------------------------------------------------ autopilot
 
   // DiffPane keeps chunk progress from its own clicks; reload it after autopilot moves past one.
@@ -139,7 +139,8 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
     briefPending: chunkIndex !== undefined && chunkQuery.loading,
     chunks: shown?.chunks,
     config: settings?.autopilot,
-    pausedBy: { changeRequest: composerOpen, submit: submitOpen, modelPicker: covered || reconnecting },
+    pausedBy: { chat: chatBusy, changeRequest: composerOpen, submit: submitOpen, modelPicker: pickerOpen || covered || reconnecting },
+    ...seen,
     onSelectFile: (p) => prId && dispatch({ type: "selectFile", prId, path: p }),
     onSelectChunk: (p, chunk) => {
       if (!prId) return
@@ -215,10 +216,8 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
       ),
     [core, prId, path, epoch],
   )
-  useEffect(() => {
-    if (!recovered || !prId) return
-    emitUpdated(prId)
-  }, [recovered])
+  // The diff pane's client has no supervisor of its own: load its diff again after a restart.
+  useEffect(() => onCoreRestarted(core, () => dispatch({ type: "reloadDiff" })), [core])
 
   // ------------------------------------------------------------------ verdicts, commands
 
@@ -228,7 +227,9 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
   const advanceFrom = (from: string) => {
     void viewQuery.refetch()
     // Only if the person has not gone elsewhere meanwhile, and is not typing there.
-    if (!prId || pathRef.current !== from || isTextEntry(document.activeElement)) return
+    // The change note that was just saved still has focus at this point; it does not count.
+    const typing = isTextEntry(document.activeElement) && !document.activeElement.closest(".mf-change-composer")
+    if (!prId || pathRef.current !== from || typing) return
     const next = nextUndecided(files, order, from)
     if (!next) return
     focusDiff.current = !document.activeElement || document.activeElement === document.body || Boolean(document.activeElement.closest(".mf-verdicts"))
@@ -245,6 +246,8 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
   useCommands({
     blocked: covered || submitOpen,
     onSettings: () => !submitOpen && onOpenSettings(),
+    onNewPr: () => leftPane.current?.openAddPr(),
+    onFind: () => leftPane.current?.focusFilter(),
     onRequestChanges: () => {
       const buttons = document.querySelectorAll<HTMLButtonElement>(".mf-verdicts__btns button.mf-btn--danger")
       buttons[0]?.click()
@@ -276,13 +279,32 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
 
   return (
     <div className="window app-window" inert={covered}>
-      <Titlebar view={view} reconnecting={reconnecting} playing={playing} onOpenSettings={() => onOpenSettings()} />
+      <Titlebar
+        view={view}
+        reconnecting={reconnecting}
+        playing={playing}
+        onOpenSettings={() => onOpenSettings()}
+        model={
+          <ModelPickerPopover
+            value={model}
+            open={pickerOpen}
+            onOpenChange={setPickerOpen}
+            placement="bottom"
+            align="end"
+            onChange={onChooseModel}
+            onManageConnections={() => onOpenSettings("models")}
+          />
+        }
+      />
       <div className="review">
         <LeftPane
+          ref={leftPane}
+          shortcuts={false}
           selectedPrId={prId}
           onSelectPr={selectPr}
           selectedFilePath={path}
-          onSelectFile={selectFile}
+          // The pane reports its own default before ours is loaded; ours wins.
+          onSelectFile={(p) => view && selectFile(p)}
           autopilotPath={autopilot.state.running ? autopilot.state.currentPath : (view?.pr.autopilotPath ?? null)}
           onOpenSettings={onOpenSettings}
           footer={
@@ -310,7 +332,7 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
               title="Review your first pull request"
               description="Pull requests appear here when an agent runs gh pr create. You can also add one by its URL with ⌘N."
               actions={
-                <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent("mf:menu", { detail: "new-pr" }))}>
+                <Button variant="primary" onClick={() => leftPane.current?.openAddPr()}>
                   Add a pull request
                 </Button>
               }
@@ -378,7 +400,7 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
                   path={path}
                   chunkIndex={chunkIndex}
                   model={model ?? undefined}
-                  onOpenModelPicker={() => onOpenSettings("models")}
+                  onOpenModelPicker={() => setPickerOpen(true)}
                   onOpenFile={(p) => files.some((f) => f.path === p) && selectFile(p)}
                   onOpenLink={openExternal}
                   onSend={() => autopilot.pause("chat")}
@@ -400,6 +422,8 @@ export function ReviewWindow({ settings, onOpenSettings, covered, reconnecting, 
           onClose={() => setSubmitOpen(false)}
           onReviewPublished={() => void viewQuery.refetch()}
           onContextPublished={() => void viewQuery.refetch()}
+          // The head of the PR on screen, not of the plan the dialog fetches.
+          {...{ shownHeadSha: headSha }}
         />
       )}
       <Toasts />

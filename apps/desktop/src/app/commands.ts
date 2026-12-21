@@ -1,13 +1,11 @@
 /**
- * Menu items and keyboard shortcuts, one action per key press.
- *
- * ⌘N and ⌘F are handled by LeftPane's own window listener, so a menu pick is replayed as that
- * key, and dropped when the key itself has just arrived. ⌘⇧M and ⌘, are handled here.
+ * Menu items and keyboard shortcuts, one action per key press. A native menu accelerator and
+ * the webview's keydown can both arrive for one press; whichever comes second is dropped.
+ * LeftPane's own ⌘N/⌘F listeners are switched off (`shortcuts={false}`).
  */
 import { listen } from "@tauri-apps/api/event"
 import { useEffect, useRef } from "react"
 import { isTauri } from "./client.ts"
-import { isTextEntry } from "./textEntry.ts"
 
 export type Command = "new-pr" | "find" | "request-changes" | "settings"
 export const MENU_EVENT = "menu://command"
@@ -20,26 +18,26 @@ const KEYS: Record<Command, { key: string; shift: boolean }> = {
   "request-changes": { key: "m", shift: true },
   settings: { key: ",", shift: false },
 }
-const HANDLED_BY_LEFT_PANE: ReadonlyArray<Command> = ["new-pr", "find"]
 
+/** ⌘ only: Ctrl+F and Ctrl+N move the caret in every macOS text field. */
 export function commandFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): Command | null {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey) return null
+  if (!e.metaKey || e.ctrlKey || e.altKey) return null
   const key = e.key.toLowerCase()
   return (Object.keys(KEYS) as Command[]).find((c) => KEYS[c].key === key && KEYS[c].shift === e.shiftKey) ?? null
 }
 
 export interface CommandOptions {
+  onNewPr(): void
+  onFind(): void
   onRequestChanges(): void
   onSettings(): void
-  /** True while a dialog or screen covers the review window: ⌘N, ⌘F and ⌘⇧M do nothing. */
+  /** True while a dialog or screen covers the review window: only ⌘, still works. */
   blocked: boolean
-  /** Runs before ⌘N, ⌘F reach the left pane. */
   now?: () => number
 }
 
 export function createCommandRouter(options: () => CommandOptions) {
   const seen = new Map<Command, { at: number; source: "key" | "menu" }>()
-  let replaying = false
   const now = () => options().now?.() ?? Date.now()
 
   /** True when the other source already ran this command for the same press. */
@@ -55,16 +53,12 @@ export function createCommandRouter(options: () => CommandOptions) {
   }
 
   const run = (command: Command) => {
-    if (command === "settings") return options().onSettings()
-    if (options().blocked) return
-    if (command === "request-changes") return options().onRequestChanges()
-    replaying = true
-    try {
-      const { key, shift } = KEYS[command]
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey: shift, metaKey: true, bubbles: true, cancelable: true }))
-    } finally {
-      replaying = false
-    }
+    const o = options()
+    if (command === "settings") return o.onSettings()
+    if (o.blocked) return
+    if (command === "new-pr") return o.onNewPr()
+    if (command === "find") return o.onFind()
+    o.onRequestChanges()
   }
 
   return {
@@ -72,23 +66,12 @@ export function createCommandRouter(options: () => CommandOptions) {
       if (!Object.hasOwn(KEYS, command)) return
       if (!duplicate(command as Command, "menu")) run(command as Command)
     },
-    /** Capture-phase keydown: runs before any pane's listener. */
     keydown(e: KeyboardEvent) {
-      if (replaying) return
       const command = commandFor(e)
       if (!command) return
-      // Ctrl+F and Ctrl+N move the caret in a macOS text field: leave them to it.
-      if (e.ctrlKey && !e.metaKey && isTextEntry(e.target)) return e.stopPropagation()
-      const paneHandles = HANDLED_BY_LEFT_PANE.includes(command)
-      if (duplicate(command, "key") || (paneHandles && options().blocked)) {
-        e.preventDefault()
-        e.stopPropagation()
-        return
-      }
-      if (paneHandles) return
       e.preventDefault()
       e.stopPropagation()
-      if (!e.repeat) run(command)
+      if (!e.repeat && !duplicate(command, "key")) run(command)
     },
   }
 }
@@ -105,7 +88,7 @@ export function useCommands(options: CommandOptions): void {
     if (import.meta.env.DEV) window.addEventListener("mf:menu", dev)
     return () => {
       window.removeEventListener("keydown", router.keydown, true)
-      window.removeEventListener("mf:menu", dev)
+      if (import.meta.env.DEV) window.removeEventListener("mf:menu", dev)
       void off?.then((stop) => stop())
     }
   }, [])

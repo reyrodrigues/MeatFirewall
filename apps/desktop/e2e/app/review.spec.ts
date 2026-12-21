@@ -1,0 +1,222 @@
+/** The assembled window in WebKit against the mock core. */
+import { expect, test, type Page } from "@playwright/test"
+
+const PR = "acme-meatfirewall-1"
+
+const header = (page: Page) => page.getByTestId("diff-file-header")
+const verdicts = (page: Page) => page.getByTestId("verdict-bar")
+const approve = (page: Page) => verdicts(page).getByRole("button", { name: /^(Re-approve|Approved?)$/ })
+const chat = (page: Page) => page.getByRole("textbox", { name: /^Ask about/ })
+const row = (page: Page, path: string) => page.getByRole("option", { name: new RegExp(path.replaceAll(".", "\\.")) })
+const autopilot = (page: Page) => page.getByRole("region", { name: "Autopilot controls" })
+
+async function open(page: Page, query = "") {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await page.goto(`/?mock=default&latency=0${query}`)
+  await expect(approve(page)).toBeEnabled()
+  return errors
+}
+
+/** The stored verdicts, asked of the mock itself. */
+const stored = (page: Page, prId = PR) =>
+  page.evaluate(async (id) => {
+    const mock = (window as any).__mfMock
+    const view = await mock.call("prs.get", { prId: id })
+    const out: { path: string; verdict: string | null; matches: boolean }[] = []
+    for (const f of view.files) {
+      const diff = await mock.call("files.diff", { prId: id, path: f.path })
+      out.push({ path: f.path, verdict: f.verdict?.verdict ?? null, matches: f.verdict?.diffHash === diff.diffHash })
+    }
+    return out
+  }, prId)
+
+/** Approves until the bar stops moving on. */
+async function approveTheRest(page: Page) {
+  for (let i = 0; i < 20; i++) {
+    await expect(approve(page)).toBeEnabled()
+    if ((await approve(page).textContent())?.includes("Approved")) return
+    const before = await header(page).textContent()
+    const next = await verdicts(page).locator(".mf-verdicts__next").count()
+    await approve(page).click()
+    if (next) await expect(header(page)).not.toHaveText(before!)
+    else return
+  }
+}
+
+test("open a PR, read the brief, ask, request changes, approve the rest, preview the submission", async ({ page }) => {
+  const errors = await open(page)
+
+  await page.getByRole("button", { name: "Select pull request" }).click()
+  await page.getByRole("option", { name: /^Handle retries/ }).click()
+  await expect(page.locator(".titlebar .title")).toContainText("worker #412")
+  await expect(approve(page)).toBeEnabled()
+  await page.getByRole("button", { name: "Select pull request" }).click()
+  await page.getByRole("option", { name: /^Session-aware/ }).click()
+  await expect(header(page)).toContainText("src/reviewer.ts")
+
+  await expect(page.locator(".app-brief")).toContainText(/Severity|Moderate/)
+  await expect(page.locator('.app-brief [aria-current="step"]')).toBeVisible()
+
+  await chat(page).fill("Why did this change?")
+  await chat(page).press("Enter")
+  await expect(chat(page)).toHaveValue("")
+  await expect(page.locator(".app-chat")).toContainText("Why did this change?")
+
+  await verdicts(page).getByRole("button", { name: "Request changes" }).click()
+  const note = page.getByRole("textbox", { name: /Change request note for src\/reviewer\.ts/ })
+  await note.fill("Keep the old fallback.")
+  await note.press("Enter")
+  await expect(header(page)).not.toContainText("src/reviewer.ts")
+
+  await approveTheRest(page)
+  const result = await stored(page)
+  expect(result.find((f) => f.path === "src/reviewer.ts")).toMatchObject({ verdict: "changes", matches: true })
+  // Every verdict carries the hash of its own file's diff.
+  expect(result.filter((f) => f.verdict && !f.matches)).toEqual([])
+  expect(result.filter((f) => f.verdict === "approved").length).toBeGreaterThan(4)
+
+  // With a change request, the dialog that opens is a review and shows what will be sent.
+  await page.getByRole("button", { name: "Submit review…" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Keep the old fallback.")
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("an approved self-review previews the context it would publish", async ({ page }) => {
+  await page.goto("/?mock=self&latency=0")
+  await page.getByRole("button", { name: "Publish context…" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("checkbox", { name: /MeatFirewall Cloud/ })).toHaveCount(0)
+  await expect(dialog.getByRole("button", { name: "Sign in" })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Preview" }).click()
+  await expect(dialog).toContainText(/MeatFirewall|context/i)
+})
+
+test("typing goes on uninterrupted while events arrive, and the file never moves", async ({ page }) => {
+  await open(page)
+  await autopilot(page).getByRole("button", { name: "Play autopilot" }).click()
+  await chat(page).click()
+  await expect(autopilot(page)).toContainText("Paused")
+  const before = await header(page).textContent()
+
+  const text = "The retry loop looks unbounded when the server answers 429 with no header. Is that intended?"
+  const typing = chat(page).pressSequentially(text, { delay: 15 })
+  for (const path of ["src/reviewer.ts", "gui/state.ts", "src/context.ts", "src/reviewer.ts"]) {
+    await page.evaluate(([id, p]) => (window as any).__mfMock.pushCommit(id, p), [PR, path])
+    await page.waitForTimeout(250)
+  }
+  await typing
+  await expect(chat(page)).toHaveValue(text)
+  await expect(chat(page)).toBeFocused()
+  expect((await header(page).textContent())?.startsWith("src/reviewer.ts")).toBe(true)
+  expect(before?.startsWith("src/reviewer.ts")).toBe(true)
+
+  // A crash and recovery in the middle of it loses nothing either.
+  await page.evaluate(() => (window as any).__mfMock.crash())
+  await expect(page.getByTestId("core-failed")).toBeVisible()
+  await page.getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(page.getByTestId("core-failed")).toHaveCount(0)
+  await expect(chat(page)).toHaveValue(text)
+  await expect(approve(page)).toBeEnabled()
+})
+
+test("a change note survives switching file and back", async ({ page }) => {
+  await open(page)
+  await verdicts(page).getByRole("button", { name: "Request changes" }).click()
+  await page.getByRole("textbox", { name: /Change request note/ }).fill("half written")
+  await row(page, "gui/state.ts").click()
+  await expect(header(page)).toContainText("gui/state.ts")
+  await row(page, "src/reviewer.ts").click()
+  await verdicts(page).getByRole("button", { name: "Request changes" }).click()
+  await expect(page.getByRole("textbox", { name: /Change request note/ })).toHaveValue("half written")
+})
+
+test("verdict, change request and chat without the mouse", async ({ page }) => {
+  await open(page)
+  await approve(page).focus()
+  await page.keyboard.press("Enter")
+  await expect(header(page)).not.toContainText("src/reviewer.ts")
+  // Focus moves to the new diff, not to nowhere.
+  await expect(page.locator(".app-diff .diff-scroll")).toBeFocused()
+
+  await page.keyboard.press("Meta+Shift+M")
+  const note = page.getByRole("textbox", { name: /Change request note/ })
+  await expect(note).toBeFocused()
+  await page.keyboard.type("needs a test")
+  await page.keyboard.press("Enter")
+  await expect(note).toHaveCount(0)
+
+  await chat(page).focus()
+  await page.keyboard.type("What calls this?")
+  await page.keyboard.press("Enter")
+  await expect(page.locator(".app-chat")).toContainText("What calls this?")
+})
+
+test("⌘N and ⌘F act once, from the key or the menu, and add a pull request", async ({ page }) => {
+  await open(page)
+  const menu = (id: string) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent("mf:menu", { detail })), id)
+
+  await page.keyboard.press("Meta+f")
+  await expect(page.getByRole("searchbox", { name: "Filter files" })).toBeFocused()
+  await page.keyboard.press("Meta+n")
+  await menu("new-pr")
+  const url = page.getByRole("textbox", { name: "Pull request URL" })
+  await expect(url).toBeFocused()
+  await url.fill("https://github.com/owner/repo/pull/7")
+  await url.press("Enter")
+  await expect(page.locator(".titlebar .title")).toContainText("repo #7")
+  await expect(header(page)).toContainText("src/index.ts")
+})
+
+test("settings: the real screens, one ⌘, and nothing that pretends to work", async ({ page }) => {
+  await open(page)
+  await page.keyboard.press("Meta+,")
+  const settings = page.getByRole("dialog", { name: "Settings" })
+  await expect(settings.getByRole("navigation", { name: "Settings sections" })).toBeVisible()
+  for (const [section, gone] of [
+    ["GitHub & Account", /Sign in with GitHub|Enable MeatFirewall Cloud sync/],
+    ["Data & Privacy", /Export…|Import…|Clear caches|Delete cloud data…/],
+    ["General", /Check now|Launch at login|Show menu bar icon/],
+  ] as const) {
+    await settings.getByRole("button", { name: section }).click()
+    await expect(settings.locator(".app-settings__bar")).toContainText("not available")
+    await expect(settings.locator(".settings-main .block").first()).toBeVisible()
+    await expect(settings.getByRole("button", { name: gone })).toHaveCount(0)
+    await expect(settings.getByRole("switch", { name: gone })).toHaveCount(0)
+  }
+  await page.keyboard.press("Escape")
+  await expect(settings).toHaveCount(0)
+})
+
+test("the model picker opens from the chat box and pauses autopilot", async ({ page }) => {
+  await open(page)
+  await autopilot(page).getByRole("button", { name: "Play autopilot" }).click()
+  await page.locator(".app-chat").getByRole("button", { name: /model/i }).click()
+  await expect(page.getByRole("dialog", { name: "Choose reviewer model" })).toBeVisible()
+  await expect(autopilot(page)).toContainText("Paused")
+})
+
+test("first run can be skipped, and no model is called", async ({ page }) => {
+  await page.goto("/?mock=no-model&latency=0")
+  await expect(page.getByRole("dialog", { name: "First run" })).toContainText("Connect a model host")
+  await page.getByRole("button", { name: "Continue without briefs" }).click()
+  await expect(approve(page)).toBeEnabled()
+  await expect(page.getByRole("button", { name: "Choose a model", exact: true })).toBeVisible()
+})
+
+test("empty, offline and failed states", async ({ page }) => {
+  await page.goto("/?mock=empty&latency=0")
+  await page.getByRole("button", { name: "Add a pull request" }).click()
+  await expect(page.getByRole("textbox", { name: "Pull request URL" })).toBeFocused()
+
+  await page.goto("/?mock=offline&latency=0")
+  await expect(page.locator(".titlebar")).toContainText("Offline · cached")
+
+  await page.goto("/?mock=failed&latency=0")
+  await expect(page.getByTestId("core-failed")).toBeVisible()
+  await page.getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(approve(page)).toBeEnabled()
+})

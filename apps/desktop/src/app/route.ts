@@ -7,7 +7,7 @@ export interface SettingsRoute {
 
 export function parseRoute(hash: string): SettingsRoute | null {
   const match = /^#\/settings(?:\/([a-z-]+))?$/.exec(hash)
-  return match ? { section: match[1] ?? "general" } : null
+  return match ? { section: match[1] ?? "models" } : null
 }
 
 export function useSettingsRoute() {
@@ -17,7 +17,7 @@ export function useSettingsRoute() {
     window.addEventListener("hashchange", onChange)
     return () => window.removeEventListener("hashchange", onChange)
   }, [])
-  const open = useCallback((section = "general") => {
+  const open = useCallback((section = "models") => {
     window.history.replaceState(null, "", `#/settings/${section}`)
     setRoute({ section })
   }, [])

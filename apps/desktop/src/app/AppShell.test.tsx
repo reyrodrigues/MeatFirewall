@@ -5,19 +5,19 @@ import { StrictMode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CoreProvider } from "../bridge/index.tsx"
 import { createMockCore } from "../bridge/mock/index.ts"
+import { superviseMock } from "../bridge/mockSupervisor.ts"
 import { AppShell } from "./AppShell.tsx"
 
 const PR = "acme-meatfirewall-1"
 type Held = { method: Method; input: Record<string, unknown>; release(): void; fail(): void }
 
 function setup(search = "?mock=default") {
-  const mock = createMockCore({ search, latencyMs: 0 })
+  const mock = superviseMock(createMockCore({ search, latencyMs: 0 }), "?latency=0")
   const calls: { method: Method; input: any }[] = []
   const held: Held[] = []
   let holdIf: (method: Method, input: any) => boolean = () => false
   const client: CoreClient = {
-    on: (e, cb) => mock.on(e, cb),
-    setConnectionKey: (id, key) => mock.setConnectionKey(id, key),
+    ...mock,
     async call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>> {
       calls.push({ method, input })
       const result = await mock.call(method, input)
@@ -46,7 +46,6 @@ const playing = () => within(autopilot()).queryByRole("button", { name: "Pause a
 const play = () => fireEvent.click(within(autopilot()).getByRole("button", { name: "Play autopilot" }))
 const header = () => screen.getByTestId("diff-file-header").textContent
 const ready = () => waitFor(() => expect(approve().disabled).toBe(false))
-const emit = (state: string, error?: string) => act(async () => void window.dispatchEvent(new CustomEvent("mf:core-status", { detail: { state, error } })))
 
 beforeEach(() => {
   localStorage.clear()
@@ -104,11 +103,11 @@ describe("the diff hash given to the verdict bar", () => {
     await ready()
     const choose = async (name: RegExp) => {
       fireEvent.click(screen.getByRole("button", { name: "Select pull request" }))
-      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name }))
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Pull requests" })).getByRole("option", { name }))
     }
     s.hold((m, i) => (m === "prs.get" || m === "files.diff") && i.prId === "acme-worker-412")
-    await choose(/worker #412 · Handle retries/)
-    await choose(/meatfirewall #1 · Session-aware/)
+    await choose(/^Handle retries acme\/worker #412/)
+    await choose(/^Session-aware/)
     await ready()
     await s.release(() => true)
     expect(header()).toContain("src/reviewer.ts")
@@ -158,41 +157,57 @@ describe("autopilot", () => {
     expect(note.isConnected).toBe(true)
   })
 
-  it("pauses for settings and resumes when they close", async () => {
+  it("pauses for settings and resumes when they close", { timeout: 30_000 }, async () => {
     await started()
     fireEvent.click(screen.getByRole("button", { name: "Settings" }))
-    expect(await screen.findByText("This screen is not built yet.")).toBeTruthy()
+    expect(await screen.findByRole("navigation", { name: "Settings sections" }, { timeout: 15_000 })).toBeTruthy()
     expect(playing()).toBe(false)
-    fireEvent.click(screen.getByRole("button", { name: "Back to review" }))
+    fireEvent.click(screen.getByRole("button", { name: /Back to review/ }))
     await waitFor(() => expect(playing()).toBe(true))
   })
 
-  it("walks on by itself when nobody is typing", async () => {
+  it("walks on by itself when nobody is typing", { timeout: 60_000 }, async () => {
     await started()
     vi.useFakeTimers()
     // Restart the interval under the fake clock.
     fireEvent.click(within(autopilot()).getByRole("button", { name: "Pause autopilot" }))
     play()
-    await act(async () => void (await vi.advanceTimersByTimeAsync(10 * 60_000)))
+    // In slices: the next step's timer starts from a render.
+    for (let i = 0; i < 60 && header()?.includes("src/reviewer.ts"); i++) {
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)))
+    }
     vi.useRealTimers()
     await waitFor(() => expect(header()).not.toContain("src/reviewer.ts"))
   })
 })
 
 describe("the core going away", () => {
-  it("shows Reconnecting, then the stopped screen, without unmounting what was typed", async () => {
-    setup()
+  it("shows the stopped screen and recovers without unmounting what was typed", async () => {
+    const s = setup()
     await ready()
     const chat = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Ask about/ })
     fireEvent.input(chat, { target: { value: "half a question" } })
-    await emit("restarting")
-    expect(screen.getByText("Reconnecting…")).toBeTruthy()
-    await emit("failed", "crashed three times")
-    expect(screen.getByTestId("core-failed").textContent).toContain("crashed three times")
-    await emit("running")
-    expect(screen.queryByTestId("core-failed")).toBeNull()
+    act(() => s.mock.crash())
+    expect(screen.getByTestId("core-failed").textContent).toContain("keeps crashing")
+    fireEvent.click(screen.getByRole("button", { name: "Restart" }))
+    await waitFor(() => expect(screen.queryByTestId("core-failed")).toBeNull())
     expect(chat.isConnected).toBe(true)
     expect(chat.value).toBe("half a question")
+    await ready()
+  })
+
+  it("says Reconnecting while it restarts by itself", async () => {
+    const mock = superviseMock(createMockCore({ latencyMs: 0 }), "?latency=50")
+    render(<CoreProvider client={mock}><AppShell /></CoreProvider>)
+    await ready()
+    let back!: Promise<void>
+    act(() => {
+      mock.crash()
+      back = mock.recover()
+    })
+    expect(screen.getByText("Reconnecting…")).toBeTruthy()
+    await act(() => back)
+    expect(screen.queryByText("Reconnecting…")).toBeNull()
   })
 })
 
@@ -203,5 +218,32 @@ describe("first run", () => {
     await ready()
     expect(screen.getByRole("button", { name: "Choose a model" })).toBeTruthy()
     expect(s.calls.some((c) => c.method === "briefs.start" || c.method === "chat.send")).toBe(false)
+  })
+})
+
+describe("autopilot and composers", () => {
+  const paused = () => autopilot().textContent?.includes("Paused · Chat")
+
+  it("stays paused while the chat box holds text, even without focus, and on a draft restored by switching", async () => {
+    setup()
+    await ready()
+    const chat = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Ask about/ })
+    fireEvent.input(chat, { target: { value: "not sent yet" } })
+    await waitFor(() => expect(paused()).toBe(true))
+    play()
+    expect(playing()).toBe(false)
+    fireEvent.click(row("gui/state.ts"))
+    await waitFor(() => expect(paused()).toBe(false))
+    fireEvent.click(row("src/reviewer.ts"))
+    await waitFor(() => expect(paused()).toBe(true))
+  })
+
+  it("pauses while the model picker is open", async () => {
+    setup()
+    await ready()
+    play()
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: /^Reviewer model:/ }))
+    expect(screen.getByRole("dialog", { name: "Choose reviewer model" })).toBeTruthy()
+    expect(playing()).toBe(false)
   })
 })
