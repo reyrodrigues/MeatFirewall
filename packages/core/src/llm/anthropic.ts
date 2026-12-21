@@ -1,6 +1,6 @@
 /** Anthropic Messages API over fetch. */
 import { AppError, type LlmContent, type LlmEvent, type LlmRequest, type ModelInfo } from "@meatfirewall/shared"
-import { assistant, count, HEARTBEAT, parseData, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
+import { assistant, count, HEARTBEAT, parseData, PROGRESS, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { hostFailure, type Optional } from "./errors.ts"
 
 export const API_VERSION = "2026-10-21"
@@ -18,7 +18,7 @@ function toBlocks(content: LlmContent[]): Block[] {
   const out: Block[] = []
   for (const c of content) {
     if (c.type === "text") {
-      if (c.text) out.push({ type: "text", text: c.text })
+      if (c.text) out.push({ type: "text", text: c.text, ...(c.cache ? { cache_control: { type: "ephemeral" } } : {}) })
     } else if (c.type === "tool_call") {
       const input = c.input && typeof c.input === "object" && !Array.isArray(c.input) ? c.input : {}
       out.push({ type: "tool_use", id: toolId(c.id), name: c.name, input })
@@ -46,7 +46,13 @@ export const anthropic: Adapter = {
   prepare(t, req, dropped) {
     const optional: Optional[] = []
     const maxTokens = t.model?.maxOutput ? Math.min(req.maxTokens, t.model.maxOutput) : req.maxTokens
-    const marked = req.system.flatMap((s, i) => (s.cache && s.text ? [i] : [])).slice(-MAX_BREAKPOINTS)
+    const history = toMessages(req, dropped.has("history_thinking"))
+    // Markers in the messages count towards the same limit, and cover longer prefixes.
+    const inMessages = history.flatMap((m) => m.content.filter((b) => b.cache_control))
+    for (const block of inMessages.slice(0, -MAX_BREAKPOINTS)) delete block.cache_control
+    const room = MAX_BREAKPOINTS - Math.min(inMessages.length, MAX_BREAKPOINTS)
+    const cacheable = req.system.flatMap((s, i) => (s.cache && s.text ? [i] : []))
+    const marked = cacheable.slice(Math.max(0, cacheable.length - room))
     const system = req.system.flatMap((s, i) =>
       s.text ? [{ type: "text", text: s.text, ...(marked.includes(i) ? { cache_control: { type: "ephemeral" } } : {}) }] : [],
     )
@@ -61,7 +67,6 @@ export const anthropic: Adapter = {
       optional.push({ id: `effort:${req.effort}`, names: ["effort", "output_config"] })
     }
     if (system.length) body.system = system
-    const history = toMessages(req, dropped.has("history_thinking"))
     body.messages = history
     if (history.some((m) => m.content.some(isThinking)))
       optional.push({
@@ -129,7 +134,7 @@ export const anthropic: Adapter = {
           if (d.type === "signature_delta") block.signature = (block.signature ?? "") + d.signature
           else if (d.type === "input_json_delta") json[data.index] = (json[data.index] ?? "") + (d.partial_json ?? "")
           else if (d.type === "citations_delta") block.citations = [...(block.citations ?? []), d.citation]
-          yield HEARTBEAT
+          yield d.signature || d.partial_json || d.citation ? PROGRESS : HEARTBEAT
         }
       } else if (type === "content_block_stop") {
         const block = blocks[data.index]

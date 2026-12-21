@@ -2,7 +2,7 @@
 // abort signal, and backs off on rate limits. The adapters already retry briefly;
 // this waits longer for a host that is still limiting after that.
 import { AppError, toAppError, type LlmClient, type LlmEvent, type LlmMessage, type LlmRequest } from "@meatfirewall/shared"
-import { refusedBy, type Refused } from "../llm/adapter.ts"
+import { HEARTBEAT, QUIET_LIMIT_MS, quietError, refusedBy, type Refused } from "../llm/adapter.ts"
 
 export type Sleep = (ms: number, signal: AbortSignal) => Promise<void>
 
@@ -65,6 +65,10 @@ export interface CallOptions {
   signal: AbortSignal
   idleMs: number
   onText?: (delta: string) => void
+  /** Longest stretch of nothing but keep-alives. */
+  quietMs?: number
+  /** For tests. */
+  now?: () => number
 }
 
 export async function callModel(client: LlmClient, req: LlmRequest, opts: CallOptions): Promise<Reply> {
@@ -78,10 +82,16 @@ export async function callModel(client: LlmClient, req: LlmRequest, opts: CallOp
     iterator = client.stream(req, inner.signal)[Symbol.asyncIterator]()
     let text = ""
     const calls: Reply["calls"] = []
+    const quietMs = opts.quietMs ?? QUIET_LIMIT_MS
+    const now = opts.now ?? Date.now
+    let heard = now()
     for (;;) {
       const next = await bounded(iterator.next(), opts.signal, opts.idleMs)
       if (next.done) throw new AppError("llm_unavailable", "The model's reply ended early.")
       const event = next.value
+      // Keep-alives reset the idle timer, so they need a limit of their own. If they stop, that timer takes over.
+      if (event !== HEARTBEAT) heard = now()
+      else if (now() - heard >= quietMs) throw quietError(quietMs)
       if (event.type === "text") {
         text += event.delta
         opts.onText?.(event.delta)

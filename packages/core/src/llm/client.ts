@@ -2,9 +2,9 @@
 import { AppError, type Connection, type LlmClient, type LlmEvent, type LlmRequest, type LlmTestResult, type ModelInfo } from "@meatfirewall/shared"
 import { checkBaseUrl, presetFor } from "@meatfirewall/shared/catalogue"
 import type { Clock, Llm, Logger } from "../ports.ts"
-import { HEARTBEAT, noteRefused, parseData, unreadable, type Adapter, type Target } from "./adapter.ts"
+import { HEARTBEAT, noteRefused, parseData, PROGRESS, QUIET_LIMIT_MS, quietError, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { anthropic } from "./anthropic.ts"
-import { appErrorFor, HostFailure, hostFailure, rejectedSetting, retryable } from "./errors.ts"
+import { appErrorFor, HostFailure, hostFailure, hostKind, rejectedSetting, retryable } from "./errors.ts"
 import { exchange, type FetchLike } from "./http.ts"
 import { createLimiter } from "./limiter.ts"
 import { openaiCompatible } from "./openai.ts"
@@ -17,6 +17,8 @@ export interface LlmOptions {
   logger: Logger
   /** Longest silence from a host before giving up. */
   idleTimeoutMs?: number
+  /** Longest a connection test may see nothing but keep-alives. */
+  quietTimeoutMs?: number
   /** Attempts after the first, for failures before any output. */
   maxRetries?: number
   /** A host asking us to wait longer than this gets an error instead. */
@@ -104,11 +106,13 @@ export function createLlm(options: LlmOptions): Llm {
     host: t.connection.name,
   })
 
+  const kindOf = (t: Target) => hostKind(t.preset.id, t.baseUrl)
+
   /** Errors leave this module as AppError, with nothing of the host's text in them. */
   const publicError = (err: unknown, t: Target, signal?: AbortSignal): AppError => {
     if (signal?.aborted) return new AppError("aborted", "Stopped")
     if (err instanceof AppError) return err
-    if (err instanceof HostFailure) return appErrorFor(err, t.connection.name)
+    if (err instanceof HostFailure) return appErrorFor(err, t.connection.name, kindOf(t))
     return unreadable(t.connection.name)
   }
 
@@ -116,7 +120,7 @@ export function createLlm(options: LlmOptions): Llm {
   async function backOff(err: unknown, t: Target, attempt: number, signal?: AbortSignal): Promise<boolean> {
     const failure = err instanceof HostFailure ? err : undefined
     const network = err instanceof AppError && err.code === "network"
-    if (!(network || (failure && retryable(failure))) || attempt >= maxRetries || signal?.aborted) return false
+    if (!(network || (failure && retryable(failure, kindOf(t)))) || attempt >= maxRetries || signal?.aborted) return false
     const asked = failure?.info.retryAfterMs
     if (asked !== undefined && asked > maxWait) return false
     const ms = asked ?? Math.min(500 * 2 ** attempt, 8000)
@@ -125,8 +129,8 @@ export function createLlm(options: LlmOptions): Llm {
     return true
   }
 
-  const pushedBack = (err: unknown) =>
-    err instanceof HostFailure && (err.info.status === 429 || err.info.status >= 500 || (err.info.status === 0 && retryable(err)))
+  const pushedBack = (err: unknown, t: Target) =>
+    err instanceof HostFailure && (err.info.status === 429 || err.info.status >= 500 || (err.info.status === 0 && retryable(err, kindOf(t))))
 
   async function getJson(t: Target, url: string, signal?: AbortSignal): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
@@ -201,7 +205,7 @@ export function createLlm(options: LlmOptions): Llm {
           if (type.includes("text/html")) throw new AppError("invalid_url", `${t.connection.name} answered with a web page. Check the connection's address.`)
           for await (const event of adapter.events(parseSse(res.body(), { comments: true }), t, req)) {
             if (signal?.aborted) throw new AppError("aborted", "Stopped")
-            if (event !== HEARTBEAT) shown = true
+            if (event !== HEARTBEAT && event !== PROGRESS) shown = true
             if (event.type === "done") {
               limiter.succeeded(id)
               // Also when the refusal is remembered from an earlier request.
@@ -221,7 +225,7 @@ export function createLlm(options: LlmOptions): Llm {
         }
         return
       } catch (err) {
-        if (pushedBack(err)) limiter.penalize(id)
+        if (pushedBack(err, t)) limiter.penalize(id)
         if (!shown && !signal?.aborted) {
           const setting = err instanceof HostFailure ? rejectedSetting(err, prepared.optional) : undefined
           if (setting && !dropped.has(setting)) {
@@ -263,8 +267,12 @@ export function createLlm(options: LlmOptions): Llm {
         return result()
       }
       try {
-        for await (const _ of stream(id, { modelId, system: [], messages: [{ role: "user", content: [{ type: "text", text: "Reply with OK." }] }], maxTokens: TEST_TOKENS }, signal)) {
-          // Only that it finishes matters.
+        const quiet = options.quietTimeoutMs ?? QUIET_LIMIT_MS
+        let heard = clock.now()
+        for await (const event of stream(id, { modelId, system: [], messages: [{ role: "user", content: [{ type: "text", text: "Reply with OK." }] }], maxTokens: TEST_TOKENS }, signal)) {
+          // Only that it finishes matters, and that it does not just stay open.
+          if (event !== HEARTBEAT) heard = clock.now()
+          else if (clock.now() - heard >= quiet) throw quietError(quiet)
         }
         return result()
       } catch (err) {

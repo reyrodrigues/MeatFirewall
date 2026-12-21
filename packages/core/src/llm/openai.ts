@@ -1,6 +1,6 @@
 /** OpenAI-compatible chat completions over fetch, for every host that is not Anthropic's API. */
 import { AppError, type LlmContent, type LlmEvent, type LlmRequest, type ModelInfo } from "@meatfirewall/shared"
-import { assistant, count, HEARTBEAT, parseData, sortEfforts, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
+import { assistant, count, HEARTBEAT, parseData, PROGRESS, sortEfforts, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { hostFailure, type Optional } from "./errors.ts"
 
 /** What this adapter keeps in a `native` block: the parts of a turn the neutral shape cannot hold. */
@@ -29,7 +29,8 @@ function toMessages(t: Target, req: LlmRequest, replay: boolean): { messages: Me
     const block = m.content.find((c) => c.type === "native" && c.adapter === "openai-compatible")
     const stored = block?.type === "native" ? (block.blocks as OpenAiNative) : undefined
     const native = stored && stored.baseUrl === t.baseUrl && stored.model === req.modelId ? stored : undefined
-    const text = m.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("")
+    // Plain text: hosts here do their own prefix caching and take no markers.
+    const text = m.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join(m.role === "user" ? "\n\n" : "")
 
     for (const c of m.content) {
       if (c.type === "tool_result") messages.push({ role: "tool", tool_call_id: c.id, content: c.isError ? `Error: ${c.content}` : c.content })
@@ -202,7 +203,7 @@ export const openaiCompatible: Adapter = {
       const choice = data.choices?.find((c: any) => (c.index ?? 0) === 0)
       if (!choice) continue
       const delta = choice.delta ?? {}
-      if (!delta.content && !delta.reasoning_content && !delta.reasoning && !delta.reasoning_details && !delta.refusal && !choice.finish_reason) yield HEARTBEAT
+      if (!delta.content && !delta.reasoning_content && !delta.reasoning && !delta.reasoning_details && !delta.refusal && !choice.finish_reason) yield delta.tool_calls?.length ? PROGRESS : HEARTBEAT
 
       const field = typeof delta.reasoning_content === "string" ? "reasoning_content" : typeof delta.reasoning === "string" ? "reasoning" : undefined
       if (field && delta[field]) {

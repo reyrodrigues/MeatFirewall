@@ -74,6 +74,16 @@ export function sortEfforts(levels: unknown): string[] {
  * It is one object so that the client can tell it apart: it must not stop a retry.
  */
 export const HEARTBEAT: Extract<LlmEvent, { type: "reasoning" }> = Object.freeze({ type: "reasoning" })
+/**
+ * The model produced something that is not shown (part of a tool call, a signature). Unlike a
+ * heartbeat it proves the model is at work. Like one, it does not stop a retry.
+ */
+export const PROGRESS: Extract<LlmEvent, { type: "reasoning" }> = Object.freeze({ type: "reasoning" })
+
+/** How long a stream may carry nothing but heartbeats before it is given up. */
+export const QUIET_LIMIT_MS = 20 * 60_000
+export const quietError = (ms: number): AppError =>
+  new AppError("timeout", `The model host kept the connection open for ${Math.round(ms / 60_000)} minutes without sending anything, so the request was given up.`)
 
 /** What the request asked for that the host would not take. */
 export interface Refused { tools: boolean; effort: boolean }
