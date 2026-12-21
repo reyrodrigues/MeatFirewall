@@ -64,7 +64,7 @@ export function SubmitReadinessButton({
 export interface VerdictBarProps {
   prId: string
   file: FileRow
-  /** Diff hash returned by `files.diff` for what is currently on screen. Falls back to `file.diffHash`. */
+  /** Diff hash returned by `files.diff` for what is currently on screen. Approve / Request changes stay disabled until present. */
   diffHash?: string
   /** Optional full file list for the PR. When provided, shows progress and the Submit button. */
   files?: ReadonlyArray<FileRow>
@@ -105,11 +105,12 @@ export function VerdictBar({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const effectiveDiffHash = diffHash ?? file.diffHash
-  const stale = isVerdictStale(file, effectiveDiffHash)
+  const hasScreenDiffHash = Boolean(diffHash)
+  const stale = isVerdictStale(file, diffHash)
   const currentVerdict = file.verdict
   const isFreshApproved = currentVerdict?.verdict === "approved" && !stale
   const isFreshChanges = currentVerdict?.verdict === "changes" && !stale
+  const verdictActionsDisabled = disabled || busy || !hasScreenDiffHash
 
   const readiness = files ? computeSubmitReadiness(files) : null
   const displayNext = nextPath !== undefined ? nextPath : readiness?.nextPath ?? null
@@ -131,13 +132,14 @@ export function VerdictBar({
   }
 
   const handleApprove = async () => {
+    if (!diffHash) return
     setBusy(true)
     setError(null)
     try {
       const res = await core.call("verdicts.set", {
         prId,
         path: file.path,
-        diffHash: effectiveDiffHash,
+        diffHash,
         verdict: "approved",
       })
       setComposerVisible(false)
@@ -156,7 +158,7 @@ export function VerdictBar({
       const res = await core.call("verdicts.set", {
         prId,
         path: file.path,
-        diffHash: effectiveDiffHash,
+        diffHash,
         verdict: "none",
       })
       setComposerVisible(false)
@@ -169,6 +171,7 @@ export function VerdictBar({
   }
 
   const handleSubmitChanges = async (rawText?: string) => {
+    if (!diffHash) return
     const text = (rawText ?? fieldRef.current?.getValue() ?? noteText).trim()
     if (!text) {
       setError("Add a short note describing the change you want before saving.")
@@ -181,7 +184,7 @@ export function VerdictBar({
       const res = await core.call("verdicts.set", {
         prId,
         path: file.path,
-        diffHash: effectiveDiffHash,
+        diffHash,
         verdict: "changes",
         note: text,
       })
@@ -228,7 +231,7 @@ export function VerdictBar({
           <Button
             variant="ghost"
             size="sm"
-            disabled={disabled || busy}
+            disabled={verdictActionsDisabled}
             onClick={() => setComposerVisible(true)}
           >
             Edit
@@ -287,7 +290,7 @@ export function VerdictBar({
               <Button
                 variant="danger"
                 size="sm"
-                disabled={disabled || busy || noteText.trim().length === 0}
+                disabled={verdictActionsDisabled || noteText.trim().length === 0}
                 onClick={() => void handleSubmitChanges()}
               >
                 {busy ? "Saving…" : "Save change request"}
@@ -296,45 +299,54 @@ export function VerdictBar({
           </div>
         </div>
       ) : (
-        <div className="mf-verdicts__btns">
-          <Button
-            variant="approve"
-            disabled={disabled || busy}
-            aria-pressed={isFreshApproved}
-            className={cx(isFreshApproved && "mf-verdicts__btn-active")}
-            onClick={() => void handleApprove()}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-              <path d="m5 13 4 4L19 7" />
-            </svg>
-            {isFreshApproved ? "Approved" : stale && currentVerdict?.verdict === "approved" ? "Re-approve" : "Approve"}
-          </Button>
-          <Button
-            variant="danger"
-            disabled={disabled || busy}
-            aria-pressed={isFreshChanges}
-            className={cx(isFreshChanges && "mf-verdicts__btn-active")}
-            onClick={() => setComposerVisible(true)}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            {isFreshChanges ? "Changes requested" : "Request changes"}
-          </Button>
-          {currentVerdict && (
+        <>
+          <div className="mf-verdicts__btns">
             <Button
-              variant="ghost"
-              size="sm"
-              disabled={disabled || busy}
-              aria-label="Clear verdict"
-              title="Clear verdict"
-              style={{ flex: "none" }}
-              onClick={() => void handleClear()}
+              variant="approve"
+              disabled={verdictActionsDisabled}
+              aria-pressed={isFreshApproved}
+              className={cx(isFreshApproved && "mf-verdicts__btn-active")}
+              title={hasScreenDiffHash ? undefined : "Waiting for diff to load"}
+              onClick={() => void handleApprove()}
             >
-              Clear
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <path d="m5 13 4 4L19 7" />
+              </svg>
+              {isFreshApproved ? "Approved" : stale && currentVerdict?.verdict === "approved" ? "Re-approve" : "Approve"}
             </Button>
+            <Button
+              variant="danger"
+              disabled={verdictActionsDisabled}
+              aria-pressed={isFreshChanges}
+              className={cx(isFreshChanges && "mf-verdicts__btn-active")}
+              title={hasScreenDiffHash ? undefined : "Waiting for diff to load"}
+              onClick={() => setComposerVisible(true)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              {isFreshChanges ? "Changes requested" : "Request changes"}
+            </Button>
+            {currentVerdict && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disabled || busy}
+                aria-label="Clear verdict"
+                title="Clear verdict"
+                style={{ flex: "none" }}
+                onClick={() => void handleClear()}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
+          {!hasScreenDiffHash && (
+            <div className="mf-verdicts__meta" data-testid="verdict-loading-diff">
+              <span>Loading diff…</span>
+            </div>
           )}
-        </div>
+        </>
       )}
 
       {file.lowTouch && (

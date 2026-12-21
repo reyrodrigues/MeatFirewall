@@ -135,6 +135,29 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
     })
   })
 
+  it("disables Approve and Request changes with 'Loading diff…' when diffHash is not yet present", async () => {
+    const user = userEvent.setup()
+    const mock = createMockCore({ latencyMs: 0 })
+    const { client, calls } = spyCore(mock)
+    const file = makeFile({ path: "src/reviewer.ts", diffHash: "file-row-hash" })
+
+    render(
+      <CoreProvider client={client}>
+        <VerdictBar prId="acme-meatfirewall-1" file={file} />
+      </CoreProvider>,
+    )
+
+    const approveBtn = screen.getByRole("button", { name: /^approve$/i }) as HTMLButtonElement
+    const changesBtn = screen.getByRole("button", { name: /request changes/i }) as HTMLButtonElement
+    expect(approveBtn.disabled).toBe(true)
+    expect(changesBtn.disabled).toBe(true)
+    expect(screen.getByTestId("verdict-loading-diff").textContent).toContain("Loading diff…")
+
+    await user.click(approveBtn)
+    await user.click(changesBtn)
+    expect(calls.filter((c) => c.method === "verdicts.set")).toHaveLength(0)
+  })
+
   it("shows 'Changed since your verdict' warning when verdict diffHash differs from current diffHash", () => {
     const mock = createMockCore({ latencyMs: 0 })
     const staleFile = makeFile({
