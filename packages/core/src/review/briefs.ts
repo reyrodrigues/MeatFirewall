@@ -134,6 +134,14 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     ...empty(path, hash), lowTouch: true, lowTouchReason: reason, severity: 0, title: reason, what: reason, intent: "matches",
   })
 
+  /** Changed lines the host gave no diff for: nothing to send a model, but a person must still look. */
+  const unseenBrief = (file: PRFile, hash: string): Brief => ({
+    ...empty(file.path, hash),
+    title: "No diff available for this change",
+    what: `GitHub returned no text diff for this file (+${file.additions}/-${file.deletions}).`,
+    concerns: ["The reviewer model has not seen this change. Read it on GitHub or in your checkout."],
+  })
+
   function failedBrief(item: Item, model: Model, error: AppError): Brief {
     return {
       ...empty(item.file.path, item.hash),
@@ -215,7 +223,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       if (reason) {
         if (!(stored?.lowTouch && stored.diffHash === hash && stored.lowTouchReason === reason)) fresh = lowTouchBrief(file.path, hash, reason)
       } else if (!(isCurrent(stored, hash) && (!run.force || run.written.has(`${file.path}\0${hash}`)))) {
-        fresh = run.force ? undefined : importedBrief(pr.id, item)
+        fresh = diff ? (run.force ? undefined : importedBrief(pr.id, item)) : file.status === "removed" ? undefined : unseenBrief(file, hash)
         if (!fresh) {
           queue.push(item)
           continue
@@ -456,6 +464,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const at = await locate(prId, path)
     const reason = lowTouchReason(at.file, at.diff || undefined)
     if (reason) return { brief: { ...lowTouchBrief(path, hashOf(deps, at.data, at.file), reason), chunkIndex: index }, at }
+    if (!at.diff) return { brief: { ...unseenBrief(at.file, hashOf(deps, at.data, at.file)), chunkIndex: index }, at }
     const chunk = at.chunks[index]
     if (!chunk) throw new AppError("invalid_input", "That file has no such chunk.")
     const key = chunkKey(at.file, at.diff, chunk)
@@ -498,7 +507,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   async function chunk({ prId, path, chunkIndex }: Params<"briefs.chunk">): Promise<Result<"briefs.chunk">> {
     const { brief, at } = await ensureChunk(prId, path, chunkIndex)
     // Only a direct request prefetches, and only the next chunk.
-    if (!brief.lowTouch && chunkIndex + 1 < at.chunks.length) {
+    if (chunkIndex + 1 < at.chunks.length) {
       track(ensureChunk(prId, path, chunkIndex + 1).catch((err) => deps.logger.warn("chunk prefetch failed", { prId, code: toAppError(err).code })))
     }
     return { brief }
