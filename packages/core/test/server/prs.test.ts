@@ -1,0 +1,318 @@
+import { describe, expect, test } from "bun:test"
+import { AppError, type Brief } from "@meatfirewall/shared"
+import { deferred, diffOf, file, setup } from "./fakes.ts"
+import { parsePRUrl } from "../../src/server/prs.ts"
+
+const brief = (path: string, severity: number, diffHash: string): Brief => ({
+  v: 2, path, lowTouch: false, severity, title: "t", what: "w", why: "y", intent: "matches", concerns: [], steps: [], sessions: [], diffHash, origin: "local", createdAt: 1,
+})
+const PR = { prId: "o-r-1" }
+const row = (view: any, path: string) => view.files.find((f: any) => f.path === path)
+const big = (path: string, lines: number) => diffOf(path, Array.from({ length: lines }, (_, i) => `+${i}`).join("\n"))
+
+describe("prs.get", () => {
+  test("composes files, sessions, viewer and self-review", async () => {
+    const t = setup()
+    t.addPR("o-r-1", { sessions: [{ agent: "claude-code", sessionId: "s1", recordedAt: 1, evidence: ["mentions PR"] }] })
+    t.github.info.author = "Rey"
+    t.github.list = [
+      file("big.ts", { additions: 900, deletions: 101 }),
+      file("moved.ts", { status: "renamed", previousPath: "old.ts", additions: 0, deletions: 0 }),
+      file("bun.lock"),
+      file("img.png", { patch: undefined }),
+    ]
+    t.github.diff = { "big.ts": big("big.ts", 25) }
+    t.sessions.map = { byFile: { "big.ts": [{ agent: "claude-code", sessionId: "s1", edits: 2, shellMentions: 0, touches: [] }] }, sessionHits: { "claude-code:s1": 1 } }
+    t.sessions.messages = [{ ref: t.store.getPR("o-r-1")!.sessions[0]!, messages: [{ role: "user", text: "  please add it  " }] }]
+    const view = await t.call("prs.get", PR)
+    expect(view.viewer).toEqual({ login: "rey", isAuthor: true })
+    expect(view.sessions).toEqual([{ agent: "claude-code", sessionId: "s1", touchedFiles: 1, evidence: ["mentions PR"], firstAsk: "please add it" }])
+    expect(row(view, "big.ts")).toMatchObject({ large: true, sessionCount: 1, lowTouch: false, progress: { current: 0, reviewed: [], total: 3 } })
+    expect(row(view, "moved.ts")).toMatchObject({ pureRename: true, lowTouch: true, previousPath: "old.ts" })
+    expect(row(view, "bun.lock").lowTouch).toBe(true)
+    expect(row(view, "img.png")).toMatchObject({ hasDiff: false, lowTouch: true })
+    expect(view.stale).toBe(false)
+    expect(view.error).toBeNull()
+  })
+
+  test("orders least severe first, unbriefed in the middle, low touch last, ignoring outdated briefs", async () => {
+    const t = setup()
+    t.addPR()
+    const names = ["high.ts", "none.ts", "low.ts", "yarn.lock", "outdated.ts"]
+    t.github.list = names.map((n) => file(n))
+    t.github.diff = Object.fromEntries(names.map((n) => [n, diffOf(n)]))
+    const hashes = Object.fromEntries((await t.call("prs.get", PR)).files.map((f: any) => [f.path, f.diffHash]))
+    t.store.putBrief("o-r-1", brief("high.ts", 4, hashes["high.ts"]))
+    t.store.putBrief("o-r-1", brief("low.ts", 1, hashes["low.ts"]))
+    t.store.putBrief("o-r-1", brief("outdated.ts", 5, "old"))
+    expect((await t.call("prs.get", PR)).order).toEqual(["low.ts", "none.ts", "outdated.ts", "high.ts", "yarn.lock"])
+  })
+
+  test("applies the user's low-touch patterns", async () => {
+    const t = setup()
+    t.addPR()
+    t.store.updateSettings({ lowTouchPatterns: ["*.ts"] })
+    expect((await t.call("prs.get", PR)).files.every((f: any) => f.lowTouch)).toBe(true)
+  })
+
+  test("counts remote context and reused briefs", async () => {
+    const t = setup({ remoteContext: { brief: (_, path) => (path === "a.ts" ? brief("a.ts", 1, "x") : undefined), fileHistory: () => undefined, digest: () => undefined, asks: () => undefined } })
+    t.addPR()
+    t.store.putRemoteContext("o-r-1", { url: "u", author: "bot", updatedAt: "now", context: { files: { "a.ts": {} }, sessions: [{}, {}] } })
+    expect((await t.call("prs.get", PR)).remoteContext).toEqual({ url: "u", author: "bot", updatedAt: "now", files: 1, sessions: 2, reusedBriefs: 1 })
+  })
+
+  test("returns cached data with an error when GitHub or gh is unavailable", async () => {
+    const t = setup()
+    t.addPR()
+    t.github.stale = true
+    let view = await t.call("prs.get", PR)
+    expect(view).toMatchObject({ stale: true, error: { code: "offline" } })
+    expect(view.files).toHaveLength(2)
+    delete t.tools.paths.gh
+    expect((await t.call("prs.get", PR)).error.code).toBe("tool_missing")
+  })
+
+  test("never fails when nothing can be fetched, and does not leak internal errors", async () => {
+    const t = setup()
+    t.addPR()
+    const gone = new AppError("tool_missing", "gh was not found")
+    t.github.fail = { details: gone, files: gone, diffs: gone, viewer: gone }
+    t.sessions.fail = true
+    const view = await t.call("prs.get", PR)
+    expect(view).toMatchObject({ details: null, files: [], viewer: null, error: { code: "tool_missing" } })
+    t.github.fail = { details: new Error("token ghp_abcdefgh12345678") }
+    const second = await t.call("prs.get", PR)
+    expect(second.error.code).toBe("internal")
+    expect(JSON.stringify([second, t.logs])).not.toMatch(/ghp_|secret transcript/)
+  })
+
+  test("falls back to the API patch when GitHub refuses the diff", async () => {
+    const t = setup()
+    t.addPR()
+    t.github.fail = { diffs: new AppError("github", "diff too large") }
+    const view = await t.call("prs.get", PR)
+    expect(view.error).toBeNull()
+    expect(row(view, "a.ts").hasDiff).toBe(true)
+    expect((await t.call("verdicts.set", { ...PR, path: "a.ts", verdict: "approved" })).verdict.diffHash).toBe(row(view, "a.ts").diffHash)
+  })
+
+  test("shares one GitHub request between concurrent calls, and a forced one is not satisfied by a cached read", async () => {
+    const t = setup()
+    t.addPR()
+    const gate = deferred()
+    t.github.gate = { details: gate.promise, files: gate.promise, diffs: gate.promise }
+    const a = t.call("prs.get", PR)
+    const b = t.call("prs.get", PR)
+    const c = t.call("files.diff", { ...PR, path: "a.ts" })
+    const forced = t.call("prs.refresh", PR)
+    const after = t.call("prs.get", PR)
+    // Everything asked for so far: one cached read and one forced read of each kind.
+    expect(t.github.calls.filter((x) => x.kind === "files")).toEqual([{ kind: "files", force: false }, { kind: "files", force: true }])
+    expect(t.github.count("details")).toBe(2)
+    gate.resolve()
+    await Promise.all([a, b, c, forced, after])
+  })
+
+  test("unknown PR is not_found, including one removed while loading", async () => {
+    const t = setup()
+    await expect(t.call("prs.get", PR)).rejects.toMatchObject({ code: "not_found" })
+    t.addPR()
+    const gate = deferred()
+    t.github.gate = { files: gate.promise }
+    const pending = t.call("prs.get", PR)
+    await t.call("prs.remove", PR)
+    gate.resolve()
+    await expect(pending).rejects.toMatchObject({ code: "not_found" })
+  })
+})
+
+describe("verdicts and staleness", () => {
+  const set = (t: ReturnType<typeof setup>, verdict: string, note?: string) => t.call("verdicts.set", { ...PR, path: "a.ts", verdict, note })
+
+  test("a changed diff makes the verdict stale", async () => {
+    const t = setup()
+    t.addPR()
+    await t.call("prs.get", PR)
+    await set(t, "changes", "  fix this ")
+    let view = await t.call("prs.get", PR)
+    expect(row(view, "a.ts")).toMatchObject({ verdictStale: false, verdict: { note: "fix this", diffHash: row(view, "a.ts").diffHash } })
+    t.github.diff["a.ts"] = diffOf("a.ts", "+new code")
+    view = await t.call("prs.refresh", PR)
+    expect(row(view, "a.ts").verdictStale).toBe(true)
+    expect(row(view, "b.ts").verdictStale).toBe(false)
+  })
+
+  test("a verdict is for the diff the person saw, even if a push lands first", async () => {
+    const t = setup()
+    t.addPR()
+    await t.call("files.diff", { ...PR, path: "a.ts" })
+    t.github.diff["a.ts"] = diffOf("a.ts", "+pushed meanwhile")
+    await set(t, "approved")
+    expect(row(await t.call("prs.get", PR), "a.ts").verdictStale).toBe(true)
+    // Once the new diff has been shown, approving it counts.
+    await t.call("files.diff", { ...PR, path: "a.ts" })
+    await set(t, "approved")
+    expect(row(await t.call("prs.get", PR), "a.ts").verdictStale).toBe(false)
+  })
+
+  test("offline: verdicts cannot be confirmed, and new ones need a diff", async () => {
+    const t = setup()
+    t.addPR()
+    await set(t, "approved")
+    t.github.fail = { diffs: new AppError("offline", "Offline") }
+    const view = await t.call("prs.get", PR)
+    expect(view.error.code).toBe("offline")
+    expect(row(view, "a.ts").verdictStale).toBe(true)
+
+    const fresh = setup()
+    fresh.addPR()
+    fresh.github.fail = { diffs: new AppError("offline", "Offline") }
+    await expect(set(fresh, "approved")).rejects.toMatchObject({ code: "offline" })
+    expect(fresh.store.listFileStates("o-r-1")).toEqual([])
+    expect(await set(fresh, "none")).toEqual({ verdict: null })
+  })
+
+  test("quick changes of mind land in the order made", async () => {
+    const t = setup()
+    t.addPR()
+    const gate = deferred()
+    t.github.gate = { diffs: gate.promise }
+    const first = set(t, "approved")
+    const second = set(t, "none")
+    gate.resolve()
+    await Promise.all([first, second])
+    expect(t.store.listFileStates("o-r-1")[0]!.verdict).toBeUndefined()
+  })
+
+  test("rapid verdicts on different files all survive, and a removed PR gets no orphan state", async () => {
+    const t = setup()
+    t.addPR()
+    await Promise.all(["a.ts", "b.ts"].map((path) => t.call("verdicts.set", { ...PR, path, verdict: "approved" })))
+    expect(t.store.listFileStates("o-r-1").filter((s) => s.verdict)).toHaveLength(2)
+    t.addPR("o-r-2")
+    const gate = deferred()
+    t.github.gate = { diffs: gate.promise }
+    const pending = t.call("verdicts.set", { prId: "o-r-2", path: "a.ts", verdict: "approved" })
+    await t.call("prs.remove", { prId: "o-r-2" })
+    gate.resolve()
+    await expect(pending).rejects.toMatchObject({ code: "not_found" })
+    expect(t.store.listFileStates("o-r-2")).toEqual([])
+    await expect(t.call("verdicts.set", { ...PR, path: "nope.ts", verdict: "approved" })).rejects.toMatchObject({ code: "not_found" })
+  })
+})
+
+describe("files", () => {
+  const large = () => {
+    const t = setup()
+    t.addPR()
+    t.github.list = [file("a.ts", { additions: 2000 })]
+    t.github.diff = { "a.ts": big("a.ts", 28) }
+    return t
+  }
+  const A = { ...PR, path: "a.ts" }
+
+  test("focus saves position and chunk progress", async () => {
+    const t = large()
+    await Promise.all([t.call("files.focus", { ...A, markReviewed: 1 }), t.call("files.focus", { ...A, markReviewed: 0, chunkIndex: 99 })])
+    expect((await t.call("files.focus", { ...A, markReviewed: 42 })).progress).toEqual({ current: 2, reviewed: [0, 1], total: 3 })
+    expect(t.store.getPR("o-r-1")!.autopilotPath).toBe("a.ts")
+  })
+
+  test("progress resets when the chunk count changes", async () => {
+    const t = large()
+    await t.call("files.focus", { ...A, chunkIndex: 2, markReviewed: 1 })
+    t.github.diff["a.ts"] = big("a.ts", 48)
+    expect(row(await t.call("prs.get", PR), "a.ts").progress).toEqual({ current: 0, reviewed: [], total: 5 })
+    expect((await t.call("files.diff", A)).progress).toEqual({ current: 0, reviewed: [], total: 5 })
+    expect(t.store.listFileStates("o-r-1")[0]!.progress!.total).toBe(5)
+  })
+
+  test("small files have no progress; focus works offline", async () => {
+    const t = setup()
+    t.addPR()
+    expect(await t.call("files.diff", A)).toMatchObject({ large: false, chunks: [], progress: null })
+    t.github.fail = { files: new AppError("offline", "Offline") }
+    expect(await t.call("files.focus", A)).toEqual({ progress: null })
+    expect(t.store.getPR("o-r-1")!.autopilotPath).toBe("a.ts")
+  })
+
+  test("sessions and reviewed flag", async () => {
+    const t = setup()
+    t.addPR()
+    expect(await t.call("files.sessions", A)).toEqual({ sessions: [] })
+    await t.call("files.setReviewed", { ...A, reviewed: true })
+    expect(row(await t.call("prs.get", PR), "a.ts").reviewed).toBe(true)
+  })
+})
+
+describe("adding, listing and discovery", () => {
+  test("accepts only GitHub pull request URLs", () => {
+    expect(parsePRUrl(" https://github.com/o/r.js/pull/12/files?x=1 ")).toMatchObject({ owner: "o", repo: "r.js", number: 12, url: "https://github.com/o/r.js/pull/12" })
+    for (const bad of ["nope", "https://evil.com/github.com/o/r/pull/1", "https://github.com.evil.com/o/r/pull/1", "file://github.com/o/r/pull/1", "https://github.com/o/r/issues/1", "https://github.com/o/r/pull/0", "https://github.com/o/../pull/1"]) {
+      expect(parsePRUrl(bad)).toBeUndefined()
+    }
+  })
+
+  test("adds once, ignoring case, and discovers sessions in the background", async () => {
+    const t = setup()
+    const gate = deferred()
+    t.sessions.gate = gate.promise
+    t.sessions.found = [{ agent: "claude-code", sessionId: "s", recordedAt: 1 }]
+    t.sessions.directory = "/repo"
+    const [a, b] = await Promise.all([t.call("prs.add", { url: "https://github.com/O/R/pull/1" }), t.call("prs.add", { url: "https://github.com/o/r/pull/1" })])
+    expect(a.prId).toBe(b.prId)
+    expect(t.store.listPRs()).toHaveLength(1)
+    await t.call("prs.get", { prId: a.prId })
+    gate.resolve()
+    await t.idle()
+    expect(t.sessions.discoverCalls).toBe(1)
+    expect(t.store.getPR(a.prId)).toMatchObject({ directory: "/repo", discoveredAt: 1000, sessions: [{ sessionId: "s" }] })
+    expect(t.emitted.some((e) => e.event === "pr.updated")).toBe(true)
+    await expect(t.call("prs.add", { url: "https://example.com" })).rejects.toMatchObject({ code: "invalid_url" })
+  })
+
+  test("discovery merges with sessions captured meanwhile; a failure is retried later", async () => {
+    const t = setup()
+    t.addPR("o-r-1", { discoveredAt: undefined })
+    t.sessions.fail = true
+    await t.call("prs.get", PR)
+    await t.idle()
+    expect(t.store.getPR("o-r-1")!.discoveredAt).toBeUndefined()
+
+    t.sessions.fail = false
+    const gate = deferred()
+    t.sessions.gate = gate.promise
+    t.sessions.found = [{ agent: "opencode", sessionId: "x", recordedAt: 1 }]
+    await t.call("prs.get", PR)
+    t.store.updatePR("o-r-1", (p) => ({ ...p, sessions: [{ agent: "opencode", sessionId: "x", recordedAt: 9 }] }))
+    gate.resolve()
+    await t.idle()
+    expect(t.store.getPR("o-r-1")!.sessions).toEqual([{ agent: "opencode", sessionId: "x", recordedAt: 9 }])
+  })
+
+  test("list survives failures and a hung GitHub", async () => {
+    const t = setup({ listBudgetMs: 10 })
+    t.addPR()
+    t.github.fail = { details: new AppError("offline", "Offline") }
+    expect((await t.call("prs.list")).prs[0]).toMatchObject({ id: "o-r-1", title: null, files: null })
+    t.github.fail = {}
+    const gate = deferred()
+    t.github.gate = { details: gate.promise }
+    expect((await t.call("prs.list")).prs[0].title).toBeNull()
+    gate.resolve()
+    await Bun.sleep(1)
+    expect(t.emitted.at(-1)!.event).toBe("prs.changed")
+    t.github.gate = {}
+    expect((await t.call("prs.list")).prs[0]).toMatchObject({ title: "A change", author: "bot", files: 2 })
+  })
+
+  test("remove stops reviews first and announces the change", async () => {
+    const t = setup()
+    t.addPR()
+    await t.call("prs.remove", PR)
+    expect(t.serviceCalls).toEqual(['forget "o-r-1"'])
+    expect(t.store.getPR("o-r-1")).toBeUndefined()
+    expect(t.emitted.at(-1)!.event).toBe("prs.changed")
+  })
+})
