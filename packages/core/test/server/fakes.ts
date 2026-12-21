@@ -79,6 +79,8 @@ export class FakeStore implements Store {
     this.settings = { ...this.settings, ...clone(patch) }
     return this.getSettings()
   }
+  getPublishState() { return undefined }
+  setPublishState() {}
   cacheBytes() { return 0 }
   clearCaches() {}
   saveImport() {}

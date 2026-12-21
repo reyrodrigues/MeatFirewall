@@ -1,8 +1,8 @@
-import type { Clock, DiffTools, EventBus, GitHub, Logger, Sessions, Store } from "../ports.ts"
+import type { Clock, DiffTools, EventBus, GitHub, Logger, Sessions, PublishLog, Store } from "../ports.ts"
 import type { Machine } from "./scrub.ts"
 
 export interface PublishDeps {
-  store: Store
+  store: Store & PublishLog
   github: GitHub
   sessions: Sessions
   diff: Pick<DiffTools, "fileDiff" | "diffHash" | "chunkDiff">

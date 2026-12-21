@@ -68,7 +68,7 @@ describe("opening", () => {
     open(home).close()
     for (const f of readdirSync(home)) rmSync(path.join(home, f))
     writeFileSync(path.join(home, "app.db"), "this is not a database".repeat(100))
-    expect(appError(() => open(home)).code).toBe("internal")
+    expect(appError(() => open(home)).code).toBe("conflict")
   })
 
   const latest = MIGRATIONS.at(-1)!.version

@@ -12,7 +12,7 @@ import { orderFiles } from "./order.ts"
 type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set">
 
 /** GitHub was not reached, so a failed diff says nothing about whether GitHub has one. */
-const UNREACHABLE: ReadonlySet<ErrorCode> = new Set(["offline", "network", "timeout", "tool_missing", "gh_unauthenticated", "aborted"])
+const UNREACHABLE: ReadonlySet<ErrorCode> = new Set(["offline", "network", "timeout", "tool_missing", "gh_unauthenticated", "aborted", "conflict"])
 
 type Settled<T> = ({ ok: true } & Fetched<T>) | { ok: false; error: { code: ErrorCode; message: string } }
 
@@ -43,7 +43,7 @@ const discoverers = new WeakMap<Store, (prId: string) => Promise<void>>()
  */
 export const awaitDiscovery = (store: Store, prId: string): Promise<void> => discoverers.get(store)?.(prId) ?? Promise.resolve()
 
-export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, PrMethods>; idle(): Promise<void> } {
+export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, PrMethods>; refreshInBackground(prId: string): void; idle(): Promise<void> } {
   const { store, github, sessions, diff: diffTools, logger, events, clock } = deps
 
   const flights = singleFlight()
@@ -154,7 +154,10 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
 
     // Read local state after the slow work, so writes made meanwhile are included.
     const record = requirePR(prId)
-    if (info.ok) lastDetails.set(prId, info.data)
+    if (info.ok) {
+      lastDetails.set(prId, info.data)
+      if (!info.stale) listFailures.delete(prId)
+    }
     const patterns = store.getSettings().lowTouchPatterns
     const states = new Map<string, FileState>(store.listFileStates(prId).map((s) => [s.path, s]))
     const briefs = store.listBriefs(prId)
@@ -244,22 +247,41 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
 
   // -------------------------------------------------------------- prs.list
 
+  const listFailures = new Map<string, { until: number; delay: number }>()
+
   /** Details for the list: whatever arrives within the budget, else the last ones seen. */
   async function listDetails(pr: PRRecord): Promise<PRDetails | undefined> {
     const budget = deps.listBudgetMs ?? 3000
+    const failed = listFailures.get(pr.id)
+    if (failed && clock.now() < failed.until) return lastDetails.get(pr.id)
+    const backOff = () => {
+      const delay = Math.min((listFailures.get(pr.id)?.delay ?? 15_000) * 2, 300_000)
+      listFailures.set(pr.id, { delay, until: clock.now() + delay })
+    }
     let late = false
+    /** What the list went out with when the budget ran out. */
+    let shown: string | undefined
     const fetch = details(pr).then(
       (r) => {
+        if (r.stale) {
+          backOff()
+          // Old data never replaces what has been seen, and announces nothing.
+          if (!lastDetails.has(pr.id)) lastDetails.set(pr.id, r.data)
+          return r.data
+        }
+        listFailures.delete(pr.id)
         lastDetails.set(pr.id, r.data)
-        if (late) events.emit("prs.changed", {})
+        // Listeners list again, so only news is announced: otherwise a slow network never stops.
+        if (late && JSON.stringify(r.data) !== shown) events.emit("prs.changed", {})
         return r.data
       },
-      () => undefined,
+      () => void backOff(),
     )
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => {
         late = true
+        shown = JSON.stringify(lastDetails.get(pr.id))
         resolve(undefined)
       }, budget)
     })
@@ -441,8 +463,14 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
       }),
   }
 
+  /** After `head_moved`: read the PR again and say so, without holding up the error. */
+  function refreshInBackground(prId: string): void {
+    track(view(prId, true).then(() => events.emit("pr.updated", { prId })))
+  }
+
   return {
     handlers,
+    refreshInBackground,
     async idle() {
       while (background.size) await Promise.all(background)
     },

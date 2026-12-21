@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react"
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject, useLayoutEffect } from "react"
 import type { PRSummary, PRView } from "@meatfirewall/shared"
 import {
   Button,
@@ -59,11 +59,11 @@ export function PrPicker({
   const selectedSummary = prs.find((p) => p.id === selectedPrId) ?? null
   const isExternal = Boolean(activeView?.remoteContext || (activeView?.viewer && !activeView.viewer.isAuthor))
 
-  useEffect(() => {
+  // In the same frame, so nothing typed or pasted right after ⌘N is lost.
+  useLayoutEffect(() => {
     if (addOpen) {
       // Focus the URL input on the next tick so it is mounted and visible.
-      const id = requestAnimationFrame(() => inputRef.current?.focus())
-      return () => cancelAnimationFrame(id)
+      inputRef.current?.focus()
     }
     return undefined
   }, [addOpen, inputRef])

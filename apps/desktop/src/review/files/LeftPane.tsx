@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
+import { flushSync } from "react-dom"
 import { useCore, useEvent, useQuery } from "../../bridge"
 import { ErrorBanner } from "../../components"
 import { FileList } from "./FileList"
@@ -170,8 +171,9 @@ export function LeftPane({
   })
 
   const openAddPr = useCallback(() => {
-    setAddOpen(true)
-    requestAnimationFrame(() => addInputRef.current?.focus())
+    // PrPicker focuses the field as it appears; this is for one that is already open.
+    flushSync(() => setAddOpen(true))
+    addInputRef.current?.focus()
   }, [])
   const focusFilter = useCallback(() => {
     filterInputRef.current?.focus()

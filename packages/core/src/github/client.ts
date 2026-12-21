@@ -290,14 +290,17 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     })
   }
 
-  async function viewer(): Promise<string | undefined> {
-    if (login && clock.now() - login.at < VIEWER_TTL_MS) return login.value
-    return share("viewer", async () => {
+  async function viewer(opts?: { force?: boolean }): Promise<string | undefined> {
+    if (!opts?.force && login && clock.now() - login.at < VIEWER_TTL_MS) return login.value
+    return share(opts?.force ? "viewer:now" : "viewer", async () => {
       try {
         const user = await get("user", z.object({ login: z.string().min(1) }))
         login = { value: user.login, at: clock.now() }
         return user.login
-      } catch {
+      } catch (err) {
+        // Offline is not signed out, and saying so would send the person to the wrong fix.
+        if ((err as AppError).code !== "gh_unauthenticated") throw err
+        login = undefined
         return undefined
       }
     })

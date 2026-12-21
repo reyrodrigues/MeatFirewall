@@ -106,6 +106,9 @@ export class FakeStore {
   putRemoteContext(_: string, row: RemoteContextRow | null) { this.remote = row ? structuredClone(row) : undefined }
   getCache<T>(_: string, kind: string) { return this.cache.has(kind) ? { at: 0, data: structuredClone(this.cache.get(kind)) as T } : undefined }
   putCache(_: string, kind: string, data: unknown) { this.cache.set(kind, structuredClone(data)) }
+  log = new Map<string, string>()
+  getPublishState(url: string, key: string) { return this.log.get(`${url} ${key}`) }
+  setPublishState(url: string, key: string, value: string | undefined) { value === undefined ? this.log.delete(`${url} ${key}`) : this.log.set(`${url} ${key}`, value) }
   getSettings() { return this.settings }
 }
 
@@ -116,7 +119,7 @@ export class World {
   asks: string[] = ["Please add things"]
   now = 1_000_000
   deps: PublishDeps = {
-    store: this.store as unknown as Store,
+    store: this.store as unknown as PublishDeps["store"],
     github: this.github,
     diff: diffTools,
     clock: { now: () => this.now },

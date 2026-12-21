@@ -1,3 +1,4 @@
+import { AppError } from "@meatfirewall/shared"
 import { createConfigHandlers } from "./config.ts"
 import { createDataHandlers } from "./data.ts"
 import type { ServerDeps } from "./deps.ts"
@@ -18,6 +19,15 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
   const prs = createPrHandlers(deps)
   const config = createConfigHandlers(deps)
 
+  const publishing = async <T>(prId: string, work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (err) {
+      if (err instanceof AppError && err.code === "head_moved") prs.refreshInBackground(prId)
+      throw err
+    }
+  }
+
   const handlers: Handlers = {
     ...prs.handlers,
     ...config.handlers,
@@ -34,13 +44,13 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
     },
 
     ...createDataHandlers(deps),
-    "submit.plan": (input) => publish.plan(input),
+    "submit.plan": (input) => publishing(input.prId, () => publish.plan(input)),
     "submit.review": async (input) => {
-      await publish.submitReview(input)
+      await publishing(input.prId, () => publish.submitReview(input))
       return { ok: true }
     },
-    "submit.contextPreview": (input) => publish.contextPreview(input),
-    "submit.context": (input) => publish.publishContext(input),
+    "submit.contextPreview": (input) => publishing(input.prId, () => publish.contextPreview(input)),
+    "submit.context": (input) => publishing(input.prId, () => publish.publishContext(input)),
     "submit.resolveContext": (input) => publish.resolveContext(input),
 
     "agents.status": async () => ({ agents: await capture.status() }),

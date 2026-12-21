@@ -11,6 +11,8 @@ export interface FileView {
   /** Only when it was given for the current diff. */
   verdict?: Verdict
   stale: boolean
+  /** An outdated verdict that asked for changes. */
+  staleChange?: boolean
 }
 
 export interface Snapshot {
@@ -64,14 +66,14 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
     const lowTouch = lowTouchReason(file, diff, patterns) !== undefined || (brief?.lowTouch === true && brief.diffHash === hash)
     const verdict = states.get(file.path)?.verdict
     const current = verdict?.diffHash === hash
-    return { file, diff, hash, lowTouch, verdict: current ? verdict : undefined, stale: Boolean(verdict) && !current }
+    return { file, diff, hash, lowTouch, verdict: current ? verdict : undefined, stale: Boolean(verdict) && !current, staleChange: !current && verdict?.verdict === "changes" }
   })
   return { pr, details: details.data, headSha, files: views }
 }
 
 export async function snapshot(deps: PublishDeps, prId: string): Promise<Snapshot> {
   const pr = requirePR(deps, prId)
-  const viewer = await deps.github.viewer()
+  const viewer = await deps.github.viewer({ force: true })
   if (!viewer) throw new AppError("gh_unauthenticated", "Sign in with `gh auth login` first")
   // A push during the reads is ordinary; try once more before giving up.
   const state = await read(deps, pr).catch((err) => {
@@ -87,13 +89,15 @@ export function decide(s: Snapshot): Decision {
   const changes = s.files.filter((f) => f.verdict?.verdict === "changes").map((f) => ({ path: f.file.path, note: f.verdict!.note?.trim() || "needs changes" }))
   const approved = needed.filter((f) => f.verdict?.verdict === "approved").map((f) => f.file.path)
   const decided = needed.filter((f) => f.verdict).length
+  // Asking for changes and then seeing the file change settles nothing, low touch or not.
+  const open = s.files.filter((f) => f.lowTouch && f.staleChange)
   return {
     total: needed.length,
     decided,
     approved,
     changes,
-    stale: needed.filter((f) => f.stale).map((f) => f.file.path),
+    stale: [...needed.filter((f) => f.stale), ...open].map((f) => f.file.path),
     lowTouch: s.files.length - needed.length,
-    ready: s.files.length > 0 && decided === needed.length,
+    ready: s.files.length > 0 && decided === needed.length && open.length === 0,
   }
 }

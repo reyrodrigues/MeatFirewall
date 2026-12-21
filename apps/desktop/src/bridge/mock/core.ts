@@ -331,12 +331,13 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const approved = decided.filter((f) => f.state.verdict!.verdict === "approved").map((f) => f.path)
     const changes = decided.filter((f) => f.state.verdict!.verdict === "changes").map((f) => ({ path: f.path, note: f.state.verdict!.note ?? "" }))
     const self = pr.source.author === "sam"
-    const ready = decided.length === required.length
+    const open = [...pr.files.values()].filter((f) => isLow(f) && stale(f) && f.state.verdict!.verdict === "changes")
+    const ready = decided.length === required.length && open.length === 0
     const event = changes.length ? (self ? "COMMENT" : "REQUEST_CHANGES") : ready ? (self ? "CONTEXT" : "APPROVE") : "COMMENT"
     const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
     const shown: Omit<SubmitPlan, "planHash"> = {
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
-      stale: required.filter(stale).map((f) => f.path), summary: text,
+      stale: [...required.filter(stale), ...open].map((f) => f.path), summary: text,
       body: [text, ...changes.map((c) => `- \`${c.path}\`: ${c.note}`)].join("\n"),
       headSha: pr.headSha, secrets: [],
       unseen: [...pr.files.values()].filter((f) => f.diff === null && !f.state.verdict).map((f) => f.path),
