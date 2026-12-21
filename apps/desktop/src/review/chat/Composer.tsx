@@ -1,4 +1,4 @@
-import { useRef, useState, type Ref, useImperativeHandle } from "react"
+import { useRef, useState, type ReactNode, type Ref, useImperativeHandle } from "react"
 import { TextField, joinDrafts, type TextFieldHandle } from "./TextField.tsx"
 import type { DraftStore } from "./useDraft.ts"
 import type { PendingStore } from "./pending.ts"
@@ -7,6 +7,8 @@ export interface ComposerHandle {
   focus(): void
   /** Put text back into the field for `key`, or into its draft when another is shown. */
   restore(key: string, text: string): void
+  insert(text: string): void
+  submit(): void
 }
 
 export interface ComposerProps {
@@ -22,9 +24,11 @@ export interface ComposerProps {
   onStop: () => void
   onOpenModelPicker?: () => void
   handle?: Ref<ComposerHandle>
+  /** Buttons beside Send. */
+  tools?: ReactNode
 }
 
-export function Composer({ draftKey, drafts, pending, label, placeholder, running, modelLabel, hint, onSend, onStop, onOpenModelPicker, handle }: ComposerProps) {
+export function Composer({ draftKey, drafts, pending, label, placeholder, running, modelLabel, hint, onSend, onStop, onOpenModelPicker, handle, tools }: ComposerProps) {
   const field = useRef<TextFieldHandle>(null)
   const [hasText, setHasText] = useState(false)
   const restore = (key: string, text: string) => {
@@ -35,7 +39,6 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
       drafts.caret.delete(key)
     }
   }
-  useImperativeHandle(handle, () => ({ focus: () => field.current?.focus(), restore }))
 
   const submit = () => {
     const current = field.current
@@ -56,6 +59,8 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
       pending.done(key, held)
     })
   }
+
+  useImperativeHandle(handle, () => ({ focus: () => field.current?.focus(), restore, insert: (text) => field.current?.insert(text), submit }))
 
   return (
     <div className="mfc-composer">
@@ -81,6 +86,7 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
         </button>
         <span className="mfc-spacer" />
         {running ? <span className="mfc-hint">Enter queues</span> : hint ? <span className="mfc-hint">{hint}</span> : null}
+        {tools}
         {running ? (
           <button type="button" className="mfc-send mfc-stop" aria-label="Stop the reviewer" title="Stop (Esc)" onClick={() => { field.current?.focus(); onStop() }}>
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="currentColor" /></svg>

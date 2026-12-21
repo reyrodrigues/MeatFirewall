@@ -181,6 +181,59 @@ test("a move that arrives while the person is typing waits for them", async ({ p
   await expect(header(page)).not.toContainText(before)
 })
 
+test("voice: commands without pressing anything, and a dictated question", async ({ page }) => {
+  const errors = await open(page, "&mic=granted")
+  const say = (text: string) => page.evaluate((t) => (window as any).__mfVoice.say(t), text)
+  const running = () => page.evaluate(() => (window as any).__mfVoice.running)
+  const mic = page.getByRole("button", { name: "Dictate a question" })
+  const hands = page.getByRole("button", { name: "Hands-free" })
+  await expect(hands).toHaveAttribute("data-live", "true")
+
+  await say("Open chunks")
+  await expect(header(page)).toContainText("src/chunks.ts")
+  await say("Chunk two.")
+  await expect(chat(page)).toHaveAccessibleName(/chunk 2 of/)
+  await say("next chunk")
+  await expect(chat(page)).toHaveAccessibleName(/chunk 3 of/)
+  // Talk that is not a command goes nowhere.
+  await say("I think we should get lunch")
+  await expect(page.getByText("not a command")).toBeVisible()
+  await expect(chat(page)).toHaveValue("")
+
+  // Commands and dictation share the microphone.
+  await mic.click()
+  await say("What could break")
+  await say("if this is empty?")
+  await expect(chat(page)).toHaveValue("What could break if this is empty?")
+  await say("previous chunk")
+  await expect(chat(page)).toHaveAccessibleName(/chunk 2 of/)
+  await expect(chat(page)).toHaveValue("What could break if this is empty?")
+  await say("Send.")
+  await expect(page.locator(".mfc-user").last()).toContainText("What could break if this is empty?")
+  await expect(chat(page)).toHaveValue("")
+  await expect(mic).toHaveAttribute("aria-pressed", "false")
+
+  // Closed while the review is covered, and when turned off.
+  await page.keyboard.press("Meta+,")
+  await expect.poll(running).toBe(false)
+  await page.keyboard.press("Escape")
+  await expect.poll(running).toBe(true)
+  await hands.click()
+  await expect.poll(running).toBe(false)
+  await expect(hands).toHaveAttribute("aria-pressed", "false")
+  expect(errors).toEqual([])
+})
+
+test("without permission the microphone stays closed until it is clicked", async ({ page }) => {
+  await open(page)
+  const hands = page.getByRole("button", { name: "Hands-free" })
+  await expect(hands).toHaveAttribute("aria-pressed", "false")
+  await expect(page.locator(".mfv-caption")).toHaveCount(0)
+  await page.getByRole("button", { name: "Dictate a question" }).click()
+  await expect(page.getByRole("button", { name: "Stop dictating" })).toHaveAttribute("data-live", "true")
+  await expect(hands).toHaveAttribute("aria-pressed", "true")
+})
+
 test("a change note survives switching file and back", async ({ page }) => {
   await open(page)
   await verdicts(page).getByRole("button", { name: "Request changes" }).click()

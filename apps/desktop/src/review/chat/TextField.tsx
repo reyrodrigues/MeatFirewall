@@ -14,6 +14,8 @@ export interface TextFieldHandle {
   clear(): void
   /** Put text back (a failed send) in front of anything typed since. */
   restore(text: string): void
+  /** Type at the caret, with a space where words would touch. */
+  insert(text: string): void
 }
 
 type NativeProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "defaultValue" | "onChange" | "onInput" | "onSubmit">
@@ -108,6 +110,17 @@ function Field({ draftKey, store, initialValue, onSubmit, onEscape, onValueChang
       draft.clear()
       resize(node, maxHeight)
       onValueChange?.("")
+    },
+    insert(text) {
+      const node = ref.current
+      if (!node) return
+      node.focus()
+      const { selectionStart: start, selectionEnd: end, value } = node
+      const next = `${start > 0 && !/\s/.test(value[start - 1]!) ? " " : ""}${text}${end < value.length && !/\s/.test(value[end]!) ? " " : ""}`
+      // insertText keeps the undo history.
+      document.execCommand?.("insertText", false, next)
+      if (node.value === value) node.setRangeText(next, start, end, "end")
+      changed()
     },
     restore(text) {
       const node = ref.current

@@ -7,6 +7,8 @@ fn main() {
             "core_status",
             "core_restart",
             "open_logs",
+            "voice_start",
+            "voice_stop",
         ])),
     )
     .expect("tauri build script failed");

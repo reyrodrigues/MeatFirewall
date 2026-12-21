@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
 import { onCoreRestarted } from "../../bridge/status.ts"
 import { Composer, type ComposerHandle } from "./Composer.tsx"
@@ -7,6 +7,8 @@ import { createPendingStore } from "./pending.ts"
 import { ChatStore, isRunning, threadKey, type Thread } from "./store.ts"
 import { browserStorage, createDraftStore } from "./useDraft.ts"
 import "./chat.css"
+
+export type ChatHandle = Pick<ComposerHandle, "insert" | "submit">
 
 export interface ChatPaneProps {
   core: CoreClient
@@ -27,6 +29,10 @@ export interface ChatPaneProps {
   ask?: { id: number; path: string; text: string } | null
   /** What the last instruction did, with one thing to do about it. */
   notice?: { text: string; action?: { label: string; run(): void } } | null
+  handle?: Ref<ChatHandle>
+  /** Buttons beside Send, and a line above the text field. */
+  tools?: ReactNode
+  caption?: ReactNode
   /** Right side of the heading, e.g. "Paused". */
   status?: string
   /** Next to the send button, e.g. "Sending pauses autopilot". */
@@ -66,11 +72,12 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, ask, notice, status, hint }: ChatPaneProps) {
+export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, ask, notice, handle, tools, caption, status, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
   const composer = useRef<ComposerHandle>(null)
+  useImperativeHandle(handle, () => ({ insert: (text) => composer.current?.insert(text), submit: () => composer.current?.submit() }))
   // Subscribe before loading, so nothing falls between the two.
   useEffect(() => store.start(), [store])
   useEffect(() => void store.load(prId, path), [store, prId, path])
@@ -140,8 +147,10 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
         {notice?.action ? <button type="button" className="mfc-small" onClick={notice.action.run}>{notice.action.label}</button> : null}
       </div>
       {thread.actionError ? <div className="mfc-action-error" role="alert">{thread.actionError}</div> : null}
+      {caption}
       <Composer
         handle={composer}
+        tools={tools}
         draftKey={key}
         drafts={drafts}
         pending={pending}

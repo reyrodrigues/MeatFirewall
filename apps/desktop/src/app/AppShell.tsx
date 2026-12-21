@@ -64,6 +64,7 @@ export function AppShell() {
       <ReviewWindow
         settings={settings}
         onOpenSettings={(section) => open(section)}
+        onHandsFree={(handsFree) => void chooseModel({ voice: { handsFree } })}
         onChooseModel={(reviewerModel) => void chooseModel({ reviewerModel })}
         covered={Boolean(route) || firstRun || failed}
         reconnecting={reconnecting}

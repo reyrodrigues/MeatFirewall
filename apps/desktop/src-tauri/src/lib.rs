@@ -4,6 +4,7 @@ mod logs;
 mod menu;
 #[cfg(feature = "s2-probe")]
 mod probe;
+mod voice;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -102,6 +103,22 @@ fn open_logs(core: State<'_, Core>) -> Result<(), AppError> {
         .map_err(|e| AppError::new("internal", e.to_string()))
 }
 
+#[tauri::command]
+async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, ask: bool, words: Vec<String>) -> Result<(), AppError> {
+    let voice = voice.inner().clone();
+    blocking(move || {
+        voice.start(ask, &words, move |event| {
+            let _ = app.emit_to("main", voice::EVENT, event);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn voice_stop(voice: State<'_, voice::Voice>) {
+    voice.stop()
+}
+
 /// Same rule as the core (plan D9).
 fn data_home() -> PathBuf {
     match std::env::var_os("MEATFIREWALL_HOME").filter(|v| !v.is_empty()) {
@@ -176,8 +193,11 @@ pub fn run() {
             set_connection_key,
             core_status,
             core_restart,
-            open_logs
+            open_logs,
+            voice_start,
+            voice_stop
         ])
+        .manage(voice::Voice::default())
         .setup(|app| {
             let log = Arc::new(Log::new(&data_home().join("logs")));
             let keys = Arc::new(KeyStore::new(app.config().identifier.clone()));
@@ -203,6 +223,7 @@ pub fn run() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
+            app.state::<voice::Voice>().stop();
             if let Some(core) = app.try_state::<Core>() {
                 core.supervisor.shutdown();
             }

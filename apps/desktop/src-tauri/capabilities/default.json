@@ -9,6 +9,8 @@
     "allow-set-connection-key",
     "allow-core-status",
     "allow-core-restart",
-    "allow-open-logs"
+    "allow-open-logs",
+    "allow-voice-start",
+    "allow-voice-stop"
   ]
 }

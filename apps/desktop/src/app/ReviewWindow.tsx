@@ -4,30 +4,34 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { CoreProvider, onCoreRestarted, useCore, useEvent, useQuery } from "../bridge/index.tsx"
 import { Button, EmptyState, NoticeBanner } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot } from "../review/brief/index.ts"
-import { browserStorage, ChatPane, createDraftStore } from "../review/chat/index.ts"
+import { browserStorage, ChatPane, createDraftStore, type ChatHandle } from "../review/chat/index.ts"
 import { DiffPane, type AskWhyContext } from "../review/diff/index.ts"
 import { LeftPane, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
 import { ModelPickerPopover } from "../model-picker/index.ts"
 import { useChatBusy } from "./chatBusy.ts"
-import { watchDiff } from "./client.ts"
+import { createVoiceSource, watchDiff } from "./client.ts"
 import { useCommands } from "./commands.ts"
 import { openExternal } from "./external.ts"
 import { destination, nextUndecided, parseCommand, type Place } from "./moves.ts"
 import { fileKey, initialReviewState, reviewReducer, shownFor, type ShownDiff } from "./reviewState.ts"
 import { isTextEntry } from "./textEntry.ts"
 import { Titlebar, Toasts } from "./Titlebar.tsx"
+import { isSend, parseSpoken, spokenNames } from "../voice/spoken.ts"
+import { useVoice } from "../voice/useVoice.ts"
+import { VoiceButtons, VoiceCaption } from "../voice/VoiceButtons.tsx"
 
 export interface ReviewWindowProps {
   settings: Settings | undefined
   onOpenSettings(section?: string): void
   onChooseModel(model: ModelRef): void
+  onHandsFree(on: boolean): void
   /** Settings, first run or the core-failed screen is on top. */
   covered: boolean
   reconnecting: boolean
 }
 
-export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered, reconnecting }: ReviewWindowProps) {
+export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onHandsFree, covered, reconnecting }: ReviewWindowProps) {
   const core = useCore()
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState)
   const [drafts] = useState(() => createDraftStore(browserStorage()))
@@ -344,6 +348,28 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
     return m !== null
   }
 
+  // ------------------------------------------------------------------ voice
+
+  const [voiceSource] = useState(createVoiceSource)
+  const chatPane = useRef<ChatHandle>(null)
+  const names = useMemo(() => spokenNames(files), [files])
+  const voice = useVoice({
+    source: voiceSource,
+    handsFree: settings?.voice.handsFree ?? false,
+    onHandsFree,
+    allowed: Boolean(prId && path) && !covered && !submitOpen && !composerOpen && !pickerOpen,
+    words: names,
+    onUtterance(text, dictating) {
+      // Commands work in either mode. Anything else is dropped here unless it is being dictated.
+      const m = parseSpoken(text, files)
+      if (m) return move(m)
+      if (!dictating) return `Heard “${text}”, not a command`
+      if (!isSend(text)) return chatPane.current?.insert(text)
+      chatPane.current?.submit()
+      voice.stopDictation()
+    },
+  })
+
   const empty = prs !== undefined && prs.length === 0 && !prId
   const startMessage = startError && startError.prId === prId ? startError.message : null
 
@@ -481,6 +507,9 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
                   onSend={() => autopilot.pause("chat")}
                   onCommand={onCommand}
                   ask={ask}
+                  handle={chatPane}
+                  tools={<VoiceButtons voice={voice} />}
+                  caption={<VoiceCaption voice={voice} />}
                   notice={notice?.key === here ? notice : null}
                   status={autopilot.state.pausedBy.includes("chat") ? "Paused" : undefined}
                   hint={playing ? "Sending pauses autopilot" : undefined}

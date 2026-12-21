@@ -1,5 +1,5 @@
 /**
- * Compiles the core into the Tauri sidecar.
+ * Compiles the two Tauri sidecars: the core, and the speech helper (Swift).
  *
  *   bun tools/build-core.ts [entry] [--target <rust-triple>]
  *   bun tools/build-core.ts --stub     # the test stand-in, until packages/core/src/main.ts exists
@@ -42,3 +42,12 @@ const build = Bun.spawnSync(
 )
 if (build.exitCode !== 0) die("bun build failed")
 console.log(`build-core: ${outFile} (${(statSync(outFile).size / 1e6).toFixed(0)} MB)`)
+
+const swift = join(tauri, "listen/main.swift")
+const listen = join(outDir, `meatfirewall-listen-${triple}`)
+if (!existsSync(listen) || statSync(listen).mtimeMs < statSync(swift).mtimeMs) {
+  const arch = triple!.startsWith("aarch64") ? "arm64" : "x86_64"
+  const swiftc = Bun.spawnSync(["xcrun", "swiftc", "-O", "-target", `${arch}-apple-macosx13.0`, swift, "-o", listen], { stdout: "inherit", stderr: "inherit" })
+  if (swiftc.exitCode !== 0) die("swiftc failed. The speech helper needs Xcode 26 or its command line tools.")
+}
+console.log(`build-core: ${listen}`)

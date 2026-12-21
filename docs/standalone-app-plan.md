@@ -119,6 +119,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 22:41 · **ALL** · coordinator: First real model host: Qwen Token Plan at token-plan.maas.qwencloudapi.com, on a real private PR, read-only, through the real core and window. All 7 briefs worked: deepseek-v4.1-flash-1214 in 33 s, glm-5.4 in 263 s (it cannot turn thinking off). Chat with code search works. Fixed: chat now waits for the checkout search; the catalogue knows the new address (cb480df and the commit after it).
 - 2026-12-21 22:48 · **ALL** · coordinator: Rey chose the logo (D10): a burning ground beef wall, once, in the title bar (16c0d41). UI packages: use Logo from src/components, and add no logo to panes or dialogs, whatever docs/design shows. §11 now lists only what is still open; Gate 1 has the first real-model results.
 - 2026-12-21 22:56 · **ALL** · coordinator: Contract change: chat.send takes mayMove, and there is a new event review.move (type ReviewMove). The chat can now move the review (D11, §4.7). Anything new that changes file or chunk should go through goTo/move in ReviewWindow.
+- 2026-12-21 23:27 · **ALL** · coordinator: Voice (D12, D13, §4.10): a second sidecar in Swift, built by tools/build-core.ts, so run that again before cargo. New setting voice.handsFree. New spoken commands belong in src/voice/spoken.ts and typed ones in src/app/moves.ts.
 <!-- log:end -->
 
 ---
@@ -167,6 +168,8 @@ GitLab and local-branch review, realtime collaboration, team workspaces, Windows
 | D9 | One data home, `~/.local/share/meatfirewall/`, still overridable with `MEATFIREWALL_HOME` | §4.4 |
 | D10 | The logo is a burning wall of ground beef. It appears once in the window, in the title bar, and never in panes or dialogs. This overrides the logos drawn in `docs/design`. Use `Logo` from `src/components` in the app; `src-tauri/icons/icon.svg` is the source of the Mac icon | Rey |
 | D11 | The chat also moves the review: skip a file, next chunk, open a file, go back, start or pause autopilot (§4.7). It never approves, requests changes or submits | Rey; the limit is ours |
+| D12 | Voice: a microphone button dictates into the chat, and spoken commands work without pressing it (§4.10) | Rey |
+| D13 | Speech is recognised on the Mac with Apple's speech model. No audio or text of it goes to any host, the core, a file or a log. Needs macOS 26; on older versions the buttons are disabled | Follows from listening all the time |
 
 ---
 
@@ -372,6 +375,15 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 - **Never synced:** keys, transcripts, raw diffs, local paths.
 - **Links** use a 256-bit random token stored only as a hash. Anyone holding the link can read that context, which matches who can already read the PR comment it sits in. The dialog says so.
 - **Privacy statement:** data is encrypted in transit and at rest, but the service can technically read it. It is not end-to-end encrypted.
+
+### 4.10 Voice
+
+- **Helper:** `src-tauri/listen/main.swift`, a second sidecar built by `tools/build-core.ts`. It opens the microphone, waits for sound louder than the room, and gives each phrase its own `SpeechAnalyzer` with `DictationTranscriber`. That one takes hints, so it gets file names and "chunk" right; `SpeechTranscriber` did not. Rust (`src/voice.rs`) starts and stops it and passes its lines only to the webview.
+- **Hands-free** (setting `voice.handsFree`, on by default) hears commands while the window is in front. It closes the microphone when the window loses focus, or when settings, the submit dialog, the model picker or a change note is open. Only a phrase that is nothing but a command does something. Everything else is dropped, never sent to the model.
+- **The microphone button** dictates into the text field. Commands still work, and "send" sends.
+- The microphone prompt, and fetching Apple's speech model if it is missing, happen only after a click.
+- Spoken commands are the typed ones (§4.7), in English. They cannot approve, request changes or submit.
+- `bun tools/check-voice.ts` speaks to the real helper with three of the Mac's voices.
 
 ---
 
@@ -661,6 +673,7 @@ Open:
 | Item | Needed by |
 |---|---|
 | Whether to keep using the Qwen Token Plan key here. Alibaba's documentation limits that plan to interactive coding tools, and may suspend the plan or ban the key. Alternatives: a pay-as-you-go key or another host | Now |
+| Try the microphone in the packaged app: the permission prompt, your own voice, a normal room | Gate 1 |
 | One minute of typing in the packaged app (`docs/decisions/S2.md`), then one full PR review | Gate 1 |
 | A key for a Claude host, to prove the second adapter. The OpenAI-compatible one is proven | Gate 1 |
 | Whether OpenAI models will be used. GPT-5.4 and later need a Responses API adapter for reasoning with tools | Gate 2 |

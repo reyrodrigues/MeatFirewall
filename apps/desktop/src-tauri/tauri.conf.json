@@ -36,7 +36,7 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
-    "externalBin": ["binaries/meatfirewall-core"],
+    "externalBin": ["binaries/meatfirewall-core", "binaries/meatfirewall-listen"],
     "icon": ["icons/icon.png", "icons/icon.icns"],
     "category": "DeveloperTool",
     "macOS": {

@@ -1,6 +1,7 @@
 /** Which core the app talks to, and the wrapper that watches what the diff pane shows. */
 import type { CoreClient, Input, Method, Output } from "@meatfirewall/shared"
 import { createTauriClient } from "../bridge/tauri.ts"
+import { mockVoice, tauriVoice, type VoiceSource } from "../voice/source.ts"
 
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 
@@ -15,6 +16,14 @@ export async function createAppClient(): Promise<CoreClient> {
     return mock
   }
   return createTauriClient()
+}
+
+export function createVoiceSource(): VoiceSource | null {
+  if (isTauri()) return tauriVoice()
+  if (!import.meta.env.DEV) return null
+  // One per page: React's strict mode asks twice.
+  const page = window as unknown as { __mfVoice?: VoiceSource }
+  return (page.__mfVoice ??= mockVoice())
 }
 
 /**
