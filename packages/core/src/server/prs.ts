@@ -176,7 +176,8 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         lowTouchReason: reason ?? null,
         noDiffReason: !text && reason === undefined ? "GitHub gave no diff" : null,
         diffHash: hash,
-        reviewed: state?.reviewed ?? false,
+        // Marked for another diff is not marked. States from before hashes were kept go by the verdict's.
+        reviewed: Boolean(state?.reviewed) && (state!.reviewedHash ?? state!.verdict?.diffHash ?? hash) === hash,
         verdict: state?.verdict ?? null,
         verdictStale: Boolean(state?.verdict) && (unverifiable || state!.verdict!.diffHash !== hash),
         progress: chunks.length ? currentProgress(state?.progress, chunkKeys(text!, chunks)) : null,
@@ -386,11 +387,15 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
 
     "files.setReviewed": ({ prId, path, reviewed }) =>
       writes(fileKey(prId, path), async () => {
+        const pr = requirePR(prId)
+        // Marked for what the person was shown, as a verdict is.
+        const key = fileKey(prId, path)
+        const hash = reviewed ? (viewed.get(key) ?? listed.get(key) ?? (await optional("loading a reviewed file", () => fileDiffOf(pr, path)))?.hash) : undefined
         requirePR(prId)
         let changed = false
         store.updateFileState(prId, path, (s) => {
-          changed = s.reviewed !== reviewed
-          return { ...s, reviewed }
+          changed = s.reviewed !== reviewed || (reviewed && s.reviewedHash !== hash)
+          return { ...s, reviewed, reviewedHash: hash }
         })
         if (changed) events.emit("pr.updated", { prId })
         return { ok: true as const }

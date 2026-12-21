@@ -62,6 +62,8 @@ export const submitPlan = z.object({
   self: z.boolean(), ready: z.boolean(), decided: z.number(), total: z.number(),
   approved: z.array(z.string()), changes: z.array(z.object({ path: z.string(), note: z.string() })),
   stale: z.array(z.string()), summary: z.string(), body: z.string(), headSha: z.string(),
+  /** Identifies what is shown here. submit.review sends it back and is refused when it no longer holds. */
+  planHash: z.string(),
   /** What looks like a secret in the body. Replaced there unless its id is in keepSecrets. */
   secrets: z.array(secretFinding),
   /** Files the app could not show and that have no verdict. Say so before publishing. */
@@ -73,6 +75,8 @@ export const contextPreview = z.object({
   body: z.string(), chars: z.number(), limit: z.number(), dropped: z.array(z.string()),
   counts: z.object({ sessions: z.number(), prompts: z.number(), briefs: z.number(), edits: z.number(), verdicts: z.number(), qa: z.number() }),
   secrets: z.array(secretFinding), updatesExisting: z.boolean(),
+  /** Identifies the exact body. submit.context sends it back. */
+  previewHash: z.string(),
 })
 export type ContextPreview = z.infer<typeof contextPreview>
 
@@ -119,13 +123,18 @@ export const methods = {
   /** `diffHash` is the one files.diff returned for what is on screen. The UI must send it, so unseen code is never approved. */
   "verdicts.set": m(prPath.extend({ diffHash: z.string().optional(), verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),
   "submit.plan": m(pr.extend({ summary: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), submitPlan),
-  /** Fails with head_moved when the PR changed since expectedHeadSha. */
-  "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string() }), ok),
+  /**
+   * Fails with head_moved when the PR changed since expectedHeadSha, and with conflict when the plan
+   * behind planHash no longer holds, or this is the review last posted from here.
+   */
+  "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string(), planHash: z.string() }), ok),
   "submit.contextPreview": m(pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), contextPreview),
   "submit.context": m(
-    pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string() }),
+    pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string(), previewHash: z.string() }),
     z.object({ url: z.string(), resolved: z.boolean(), updated: z.boolean(), chars: z.number() }),
   ),
+  /** Only minimises the context comment already posted. not_found when there is none. */
+  "submit.resolveContext": m(pr, z.object({ url: z.string(), resolved: z.boolean() })),
 
   "connections.list": m(z.object({}), z.object({ connections: z.array(connection) })),
   /** Keys are saved separately, through Rust. */

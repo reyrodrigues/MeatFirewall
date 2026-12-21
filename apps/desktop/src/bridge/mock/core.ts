@@ -30,6 +30,8 @@ interface PRData {
   headSha: string
   files: Map<string, FileData>
   messages: ChatMessage[]
+  /** The review last posted from here: only a repeat of that one is a duplicate. */
+  lastReview?: string
   job: { status: BriefsState["status"]; done: number; total: number; error: string | null }
   chat: { queue: ChatMessage[]; running?: AbortController; models: Map<string, ModelRef> }
 }
@@ -152,7 +154,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   })
 
   const setVerdict = (f: FileData, verdict: "approved" | "changes", note?: string, diffHash = diffHashOf(f)) => {
-    f.state = { ...f.state, reviewed: true, verdict: { verdict, note, at: now(), diffHash } }
+    f.state = { ...f.state, reviewed: true, reviewedHash: diffHash, verdict: { verdict, note, at: now(), diffHash } }
   }
 
   const finishBriefs = (pr: PRData, paths = [...pr.files.keys()]) => {
@@ -286,9 +288,9 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   const rowOf = (f: FileData): FileRow => ({
     path: f.path, previousPath: f.previousPath ?? null, status: f.status, ...counts(f),
     hasDiff: f.diff !== null, sessionCount: f.links.length, large: large(f),
-    pureRename: isPureRename({ status: f.status, ...counts(f) }),
+    pureRename: isPureRename({ status: f.status, ...counts(f) }, f.diff ?? undefined),
     lowTouch: isLow(f), lowTouchReason: f.lowTouchReason ?? null, diffHash: diffHashOf(f),
-    reviewed: f.state.reviewed, verdict: f.state.verdict ?? null, verdictStale: stale(f), progress: f.state.progress ?? null,
+    reviewed: f.state.reviewed && (f.state.reviewedHash ?? f.state.verdict?.diffHash ?? diffHashOf(f)) === diffHashOf(f), verdict: f.state.verdict ?? null, verdictStale: stale(f), progress: f.state.progress ?? null,
   })
 
   const totals = (pr: PRData) =>
@@ -319,7 +321,10 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     }
   }
 
-  const plan = (pr: PRData, summary?: string): SubmitPlan => {
+  const planHash = (p: Omit<SubmitPlan, "planHash">, body: string, event: string, headSha: string, keep: string[] = []) =>
+    hashText(JSON.stringify([event === "CONTEXT" ? "COMMENT" : event, body.trim(), headSha, [...keep].sort(), p.approved, p.changes, p.stale, p.unseen, p.total]))
+
+  const plan = (pr: PRData, summary?: string, keep?: string[]): SubmitPlan => {
     const required = [...pr.files.values()].filter((f) => !isLow(f))
     const decided = required.filter((f) => f.state.verdict && !stale(f))
     const approved = decided.filter((f) => f.state.verdict!.verdict === "approved").map((f) => f.path)
@@ -328,13 +333,14 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const ready = decided.length === required.length
     const event = changes.length ? (self ? "COMMENT" : "REQUEST_CHANGES") : ready ? (self ? "CONTEXT" : "APPROVE") : "COMMENT"
     const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
-    return {
+    const shown: Omit<SubmitPlan, "planHash"> = {
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
       stale: required.filter(stale).map((f) => f.path), summary: text,
       body: [text, ...changes.map((c) => `- \`${c.path}\`: ${c.note}`)].join("\n"),
       headSha: pr.headSha, secrets: [],
       unseen: [...pr.files.values()].filter((f) => f.diff === null && !f.state.verdict).map((f) => f.path),
     }
+    return { ...shown, planHash: planHash(shown, shown.body, shown.event, shown.headSha, keep) }
   }
 
   const checkHead = (pr: PRData, expected: string) => {
@@ -352,7 +358,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       ...files.filter((f) => f.brief && !isLow(f)).map((f) => `### ${f.path}\n${f.brief!.title}`),
     ].join("\n")
     return {
-      body, chars: body.length, limit: BODY_LIMIT,
+      body, previewHash: hashText(body), chars: body.length, limit: BODY_LIMIT,
       dropped: files.some(large) ? ["Older edit snippets for src/chunks.ts"] : [],
       counts: {
         sessions: pr.source.sessions.length,
@@ -485,13 +491,16 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const old = f.state.progress ?? { current: 0, reviewed: [], total }
       const reviewed = markReviewed === undefined ? old.reviewed : [...new Set([...old.reviewed, markReviewed])].sort((a, b) => a - b)
       f.state.progress = { current: chunkIndex ?? old.current, reviewed, total }
-      if (markReviewed !== undefined) touch(pr)
+      if (JSON.stringify([old.current, old.reviewed]) !== JSON.stringify([f.state.progress.current, f.state.progress.reviewed])) touch(pr)
       return { progress: f.state.progress }
     },
     "files.setReviewed": ({ prId, path, reviewed }) => {
       const pr = getPR(prId)
-      getFile(pr, path).state.reviewed = reviewed
-      touch(pr)
+      const f = getFile(pr, path)
+      const reviewedHash = reviewed ? diffHashOf(f) : undefined
+      const changed = f.state.reviewed !== reviewed || (reviewed && f.state.reviewedHash !== reviewedHash)
+      f.state = { ...f.state, reviewed, reviewedHash }
+      if (changed) touch(pr)
       return { ok: true }
     },
 
@@ -571,28 +580,38 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "verdicts.set": ({ prId, path, verdict, note, diffHash }) => {
       const pr = getPR(prId)
       const f = getFile(pr, path)
-      if (verdict === "none") f.state = { ...f.state, reviewed: false, verdict: undefined }
+      const says = () => JSON.stringify(f.state.verdict && [f.state.verdict.verdict, f.state.verdict.note ?? "", f.state.verdict.diffHash])
+      const before = says()
+      if (verdict === "none") f.state = { ...f.state, verdict: undefined }
       else setVerdict(f, verdict, note, diffHash)
-      touch(pr)
+      if (says() !== before) touch(pr)
       return { verdict: f.state.verdict ?? null }
     },
-    "submit.plan": ({ prId, summary }) => plan(getPR(prId), summary),
-    "submit.review": ({ prId, event, expectedHeadSha }) => {
+    "submit.plan": ({ prId, summary, keepSecrets }) => plan(getPR(prId), summary, keepSecrets),
+    "submit.review": ({ prId, event, body, keepSecrets, expectedHeadSha, planHash: shown }) => {
       const pr = getPR(prId)
       requireGitHub()
       checkHead(pr, expectedHeadSha)
       if (pr.source.author === "sam" && event !== "COMMENT") throw new AppError("github", "GitHub does not let you approve or request changes on your own pull request.")
+      const key = JSON.stringify([event, expectedHeadSha, body.trim()])
+      if (pr.lastReview === key) throw new AppError("conflict", "You already posted exactly this review on this commit. Change the summary to post another one.")
+      // The summary a plan was made with is part of the body, so the body is compared as sent.
+      if (planHash(plan(pr), body, event, expectedHeadSha, keepSecrets) !== shown) {
+        throw new AppError("conflict", "This is no longer what you were shown. Nothing was published; look at the review again.")
+      }
+      pr.lastReview = key
       pr.record.submittedReview = { event, at: now(), headSha: pr.headSha }
       touch(pr)
       emit("toast", { kind: "success", title: "Review published", description: `${pr.record.owner}/${pr.record.repo} #${pr.record.number}` })
       return { ok: true }
     },
     "submit.contextPreview": ({ prId, note, keepSecrets }) => contextPreview(getPR(prId), note, keepSecrets),
-    "submit.context": ({ prId, note, keepSecrets, expectedHeadSha }) => {
+    "submit.context": ({ prId, note, keepSecrets, expectedHeadSha, previewHash }) => {
       const pr = getPR(prId)
       requireGitHub()
       checkHead(pr, expectedHeadSha)
       const preview = contextPreview(pr, note, keepSecrets)
+      if (preview.previewHash !== previewHash) throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
       const updated = preview.updatesExisting
       const url = commentUrl(pr, 2002)
       pr.record.contextComment = { id: 2002, url, at: now(), resolved: true }
@@ -600,6 +619,16 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       touch(pr)
       emit("toast", { kind: "success", title: updated ? "Context comment updated" : "Context published" })
       return { url, resolved: true, updated, chars: preview.chars }
+    },
+
+    "submit.resolveContext": ({ prId }) => {
+      const pr = getPR(prId)
+      requireGitHub()
+      const comment = pr.record.contextComment
+      if (!comment) throw new AppError("not_found", "There is no review context comment of yours on this PR")
+      pr.record.contextComment = { ...comment, resolved: true }
+      touch(pr)
+      return { url: comment.url, resolved: true }
     },
 
     "connections.list": () => ({ connections: [...connections.values()] }),

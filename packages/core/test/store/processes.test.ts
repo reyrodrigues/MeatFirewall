@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite"
 import { mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { cleanup, open, pr, tempHome } from "./helpers.ts"
+import { MIGRATIONS } from "../../src/store/index.ts"
 
 cleanup()
 
@@ -38,7 +39,7 @@ test("a crash in the middle of a migration leaves the old database intact", asyn
   await p.exited
   expect(p.signalCode).toBe("SIGKILL")
   const db = new Database(path.join(home, "app.db"))
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 1 })
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: MIGRATIONS.at(-1)!.version })
   expect(db.query("SELECT name FROM sqlite_master WHERE name = 'half'").all()).toEqual([])
   expect(db.query("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" })
   db.close()

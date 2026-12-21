@@ -36,7 +36,7 @@ describe("plan", () => {
       const w = other()
       w.verdict("src/a.ts", "approved", undefined, hash)
       expect(await w.publish.plan(w.input)).toMatchObject({ ready: false, decided: 0, approved: [], stale: ["src/a.ts"] })
-      await fails(w.publish.submitReview({ ...w.input, event: "APPROVE", body: "ok", expectedHeadSha: HEAD }), "conflict")
+      await fails(w.publish.submitReview({ ...w.input, event: "APPROVE", body: "ok", expectedHeadSha: HEAD, planHash: "" }), "conflict")
       expect(w.github.writes).toEqual([])
     }
   })
@@ -83,7 +83,7 @@ describe("plan", () => {
     const keepSecrets = plan.secrets.map((f) => f.id)
     const kept = await w.publish.plan({ ...w.input, keepSecrets })
     expect(kept.body).toContain(FAKE.github)
-    const review = { ...w.input, event: "REQUEST_CHANGES" as const, body: kept.body, expectedHeadSha: HEAD }
+    const review = { ...w.input, event: "REQUEST_CHANGES" as const, body: kept.body, expectedHeadSha: HEAD, planHash: kept.planHash }
     await fails(w.publish.submitReview(review), "invalid_input")
     await w.publish.submitReview({ ...review, keepSecrets })
     expect(w.github.reviews).toHaveLength(1)
@@ -100,35 +100,37 @@ describe("plan", () => {
 })
 
 describe("submitReview", () => {
-  const input = (w: World, over: Record<string, string> = {}) => ({ prId: w.store.pr.id, event: "APPROVE" as const, body: "Looks right", expectedHeadSha: HEAD, ...over })
+  const input = (w: World, over: Parameters<World["planned"]>[0] = {}) => w.planned(over)
 
-  test("a hand-edited body loses local paths", async () => {
+  test("a body loses local paths", async () => {
     const w = other()
-    await w.publish.submitReview(input(w, { body: "broke in /Users/zzauthor/work/app/src/a.ts" }))
+    await w.publish.submitReview(await input(w, { body: "broke in /Users/zzauthor/work/app/src/a.ts" }))
     expect(w.github.reviews[0]!.body).toBe("broke in src/a.ts")
   })
 
   test("submits against the reviewed commit and records it", async () => {
     const w = other()
-    await w.publish.submitReview(input(w))
+    await w.publish.submitReview(await input(w))
     expect(w.github.reviews).toEqual([{ event: "APPROVE", body: "Looks right", commitSha: HEAD }])
     expect(w.store.pr.submittedReview).toMatchObject({ event: "APPROVE", headSha: HEAD })
   })
 
   test("two clicks publish once, at the same time or one after the other", async () => {
     const w = other()
-    await Promise.all([w.publish.submitReview(input(w)), w.publish.submitReview(input(w))])
-    await w.publish.submitReview(input(w))
+    const shown = await input(w)
+    await Promise.all([w.publish.submitReview(shown), w.publish.submitReview(shown)])
+    await fails(w.publish.submitReview(shown), "conflict")
     expect(w.github.reviews).toHaveLength(1)
   })
 
   test("head moved before reading, or right before writing", async () => {
     const w = other()
-    await fails(w.publish.submitReview(input(w, { expectedHeadSha: "c".repeat(40) })), "head_moved")
+    const shown = await input(w)
+    await fails(w.publish.submitReview({ ...shown, expectedHeadSha: "c".repeat(40) }), "head_moved")
     // Calls 1 and 2 belong to reading the PR; 3 is the check before the write.
     w.github.headCalls = 0
     w.github.onHead = (call) => { if (call === 3) w.github.head = "d".repeat(40) }
-    await fails(w.publish.submitReview(input(w)), "head_moved")
+    await fails(w.publish.submitReview(shown), "head_moved")
     expect(w.github.writes).toEqual([])
   })
 
@@ -136,12 +138,12 @@ describe("submitReview", () => {
     for (const error of [new AppError("timeout", "slow", { maybeApplied: true }), new AppError("github", "502", { status: 502 }), new Error("socket hang up")]) {
       const w = other()
       w.github.submitError = error
-      await w.publish.submitReview(input(w)).catch(() => {})
+      await w.publish.submitReview(await input(w)).catch(() => {})
       w.github.submitError = undefined
-      await fails(w.publish.submitReview(input(w)), "conflict")
+      await fails(w.publish.submitReview(await input(w)), "conflict")
       expect(w.github.writes).toEqual(["review"])
       // Saying something else is a deliberate new review.
-      await w.publish.submitReview(input(w, { body: "Checked GitHub, posting again" }))
+      await w.publish.submitReview(await input(w, { body: "Checked GitHub, posting again" }))
       expect(w.github.reviews).toHaveLength(1)
     }
   })
@@ -149,25 +151,28 @@ describe("submitReview", () => {
   test("a rejected write can be tried again", async () => {
     const w = other()
     w.github.submitError = new AppError("github", "Unprocessable", { status: 422 })
-    await fails(w.publish.submitReview(input(w)), "github")
+    await fails(w.publish.submitReview(await input(w)), "github")
     w.github.submitError = undefined
-    await w.publish.submitReview(input(w))
+    await w.publish.submitReview(await input(w))
     expect(w.github.reviews).toHaveLength(1)
   })
 
   test("refuses approval of your own PR, approval over change requests, and secrets", async () => {
     const own = World.ready()
-    await fails(own.publish.submitReview(input(own)), "invalid_input")
+    await fails(own.publish.submitReview(await input(own, { event: "APPROVE" })), "invalid_input")
     const w = other()
-    await fails(w.publish.submitReview(input(w, { body: `token ${FAKE.anthropic}` })), "invalid_input")
+    await fails(w.publish.submitReview({ ...(await input(w)), body: `token ${FAKE.anthropic}` }), "invalid_input")
     w.verdict("src/a.ts", "changes")
-    await fails(w.publish.submitReview(input(w)), "conflict")
+    await fails(w.publish.submitReview(await input(w, { event: "APPROVE" })), "conflict")
     expect([...own.github.writes, ...w.github.writes]).toEqual([])
   })
 })
 
 describe("context", () => {
-  const publish = (w: World, extra: { note?: string; keepSecrets?: string[] } = {}) => w.publish.publishContext({ ...w.previewInput(extra), expectedHeadSha: HEAD })
+  // What the last preview showed: the one a dialog holds on to.
+  const shown = new WeakMap<World, string>()
+  const preview = async (w: World): Promise<void> => void shown.set(w, (await w.publish.contextPreview(w.input)).previewHash)
+  const publish = (w: World) => w.publish.publishContext({ ...w.input, expectedHeadSha: HEAD, previewHash: shown.get(w) ?? "" })
 
   test("publishes exactly the preview, records it, and resolves it", async () => {
     const w = World.ready()
@@ -183,7 +188,7 @@ describe("context", () => {
 
   test("two clicks publish one comment", async () => {
     const w = World.ready()
-    await w.publish.contextPreview(w.input)
+    await preview(w)
     await Promise.all([publish(w), publish(w)])
     w.now += 5000
     await publish(w)
@@ -205,7 +210,9 @@ describe("context", () => {
   test("a failed minimize is reported, and retrying only minimizes", async () => {
     const w = World.ready()
     w.github.minimizeError = new AppError("github", "nope")
-    expect((await w.previewAndPublish()).result.resolved).toBe(false)
+    const first = await w.previewAndPublish()
+    expect(first.result.resolved).toBe(false)
+    shown.set(w, first.preview.previewHash)
     w.github.minimizeError = undefined
     expect((await publish(w)).resolved).toBe(true)
     expect(w.github.writes).toEqual(["create", "minimize", "minimize"])
@@ -218,7 +225,7 @@ describe("context", () => {
       await create(pr, body)
       throw new AppError("timeout", "slow", { maybeApplied: true })
     }
-    await w.publish.contextPreview(w.input)
+    await preview(w)
     await fails(publish(w), "timeout")
     await publish(w)
     expect(w.github.commentList).toHaveLength(1)
@@ -228,7 +235,7 @@ describe("context", () => {
   test("stops without a preview, or when the content changed since", async () => {
     const w = World.ready()
     await fails(publish(w), "conflict")
-    await w.publish.contextPreview(w.input)
+    await preview(w)
     w.asks.push("one more thing")
     await fails(publish(w), "conflict")
     expect(w.github.writes).toEqual([])
@@ -236,19 +243,19 @@ describe("context", () => {
 
   test("stops on a secret the preview did not show", async () => {
     const w = World.ready()
-    await w.publish.contextPreview(w.input)
+    await preview(w)
     w.asks.push(`use ${FAKE.aws}`)
-    expect((await fails(publish(w), "conflict")).message).toContain("not in the preview")
+    expect((await fails(publish(w), "conflict")).message).toContain("differs from the preview")
     expect(w.github.writes).toEqual([])
   })
 
   test("only the author, only when fully and currently approved, only at the expected head", async () => {
     await fails(other().publish.contextPreview({ prId: "acme-app-7" }), "invalid_input")
     const w = World.ready()
-    await w.publish.contextPreview(w.input)
-    await fails(w.publish.publishContext({ ...w.input, expectedHeadSha: "c".repeat(40) }), "head_moved")
+    await preview(w)
+    await fails(w.publish.publishContext({ ...w.input, expectedHeadSha: "c".repeat(40), previewHash: shown.get(w)! }), "head_moved")
     w.verdict("src/a.ts", "approved", undefined, "legacy-unknown")
-    await w.publish.contextPreview(w.input)
+    await preview(w)
     await fails(publish(w), "conflict")
     expect(w.github.writes).toEqual([])
   })

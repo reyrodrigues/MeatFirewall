@@ -39,6 +39,7 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
     },
     "submit.contextPreview": (input) => publish.contextPreview(input),
     "submit.context": (input) => publish.publishContext(input),
+    "submit.resolveContext": (input) => publish.resolveContext(input),
 
     "agents.status": async () => ({ agents: await capture.status() }),
     "agents.install": async ({ agent }) => ({ status: await capture.install(agent) }),

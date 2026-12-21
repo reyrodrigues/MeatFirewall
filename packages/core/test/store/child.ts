@@ -26,7 +26,7 @@ if (task === "write") {
     migrations: [
       ...MIGRATIONS,
       {
-        version: 2,
+        version: MIGRATIONS.at(-1)!.version + 1,
         up: (db) => {
           db.exec("CREATE TABLE half (x); DELETE FROM prs;")
           process.kill(process.pid, "SIGKILL")

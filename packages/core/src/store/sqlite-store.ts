@@ -188,14 +188,14 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
 
   // ---------------------------------------------------------------- file states
 
-  type StateRow = { path: string; reviewed: number; verdict: string | null; progress: string | null }
+  type StateRow = { path: string; reviewed: number; reviewed_hash: string | null; verdict: string | null; progress: string | null }
 
   function readState(prId: string, r: StateRow): FileState {
     const key = `${prId}/${r.path}`
     // A bad column loses that column only.
     const v = r.verdict === null ? undefined : read(verdictSchema, json(r.verdict), "file_state.verdict", key)
     const p = r.progress === null ? undefined : read(chunkProgress, json(r.progress), "file_state.progress", key)
-    return { path: r.path, reviewed: r.reviewed === 1, ...(v ? { verdict: v } : {}), ...(p ? { progress: p } : {}) }
+    return { path: r.path, reviewed: r.reviewed === 1, ...(r.reviewed_hash === null ? {} : { reviewedHash: r.reviewed_hash }), ...(v ? { verdict: v } : {}), ...(p ? { progress: p } : {}) }
   }
 
   // ---------------------------------------------------------------- briefs, messages, settings
@@ -267,16 +267,16 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       ),
 
     listFileStates: (prId) =>
-      guard(() => all<StateRow>("SELECT path, reviewed, verdict, progress FROM file_state WHERE pr_id = ? ORDER BY path", prId).map((r) => readState(prId, r))),
+      guard(() => all<StateRow>("SELECT path, reviewed, reviewed_hash, verdict, progress FROM file_state WHERE pr_id = ? ORDER BY path", prId).map((r) => readState(prId, r))),
 
     updateFileState: (prId, path, fn) =>
       write(() => {
-        const row = one<StateRow>("SELECT path, reviewed, verdict, progress FROM file_state WHERE pr_id = ? AND path = ?", prId, path)
+        const row = one<StateRow>("SELECT path, reviewed, reviewed_hash, verdict, progress FROM file_state WHERE pr_id = ? AND path = ?", prId, path)
         const next = check(fileState, { ...fn(row ? readState(prId, row) : { path, reviewed: false }), path }, "file state")
         run(
-          `INSERT INTO file_state (pr_id, path, reviewed, verdict, progress) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (pr_id, path) DO UPDATE SET reviewed = excluded.reviewed, verdict = excluded.verdict, progress = excluded.progress`,
-          prId, path, next.reviewed ? 1 : 0, next.verdict ? JSON.stringify(next.verdict) : null, next.progress ? JSON.stringify(next.progress) : null,
+          `INSERT INTO file_state (pr_id, path, reviewed, reviewed_hash, verdict, progress) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (pr_id, path) DO UPDATE SET reviewed = excluded.reviewed, reviewed_hash = excluded.reviewed_hash, verdict = excluded.verdict, progress = excluded.progress`,
+          prId, path, next.reviewed ? 1 : 0, next.reviewedHash ?? null, next.verdict ? JSON.stringify(next.verdict) : null, next.progress ? JSON.stringify(next.progress) : null,
         )
         return next
       }),

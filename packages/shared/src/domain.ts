@@ -98,6 +98,8 @@ export type PRRecord = z.infer<typeof prRecord>
 export const fileState = z.object({
   path: z.string(),
   reviewed: z.boolean(),
+  /** The diff that was marked as reviewed. Another diff is not reviewed. */
+  reviewedHash: z.string().optional(),
   verdict: verdict.optional(),
   progress: chunkProgress.optional(),
 })
