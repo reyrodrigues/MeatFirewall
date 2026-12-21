@@ -1,13 +1,14 @@
 import type { Database } from "bun:sqlite"
 import { realpathSync } from "node:fs"
 import {
+  importReport,
   AppError, brief as briefSchema, chatMessage, connection, fileState, fileTouch, modelInfo, prRecord, sessionRef,
   settings as settingsSchema, verdict as verdictSchema, chunkProgress,
   type Brief, type ChatMessage, type Connection, type FileState, type FileTouch, type ModelInfo, type PRRecord,
   type SessionRef, type Settings,
 } from "@meatfirewall/shared"
 import { z } from "zod"
-import type { Logger, RemoteContextRow, Store } from "../ports.ts"
+import type { DataStore, Logger, RemoteContextRow, Store } from "../ports.ts"
 import { mapDbError, openDatabase, type OpenDbOptions } from "./db.ts"
 
 /** A stored row that failed validation and was left out of a read. Never carries its content. */
@@ -22,7 +23,7 @@ export interface ImportLedger {
   importMark(key: string): void
 }
 
-export interface SqliteStore extends Store, ImportLedger {
+export interface SqliteStore extends Store, ImportLedger, DataStore {
   badRows(): BadRow[]
 }
 
@@ -432,6 +433,26 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
 
     importSeen: (key) => guard(() => one("SELECT 1 FROM legacy_imports WHERE key = ?", key) !== undefined),
     importMark: (key) => guard(() => run("INSERT OR IGNORE INTO legacy_imports (key) VALUES (?)", key)),
+
+    // What was published is kept under "publish:", among GitHub's caches: it is not one.
+    cacheBytes: () =>
+      guard(() => {
+        const size = (table: string, where = "") => one<{ n: number }>(`SELECT coalesce(sum(length(CAST(data AS BLOB))), 0) AS n FROM ${table} ${where}`)!.n
+        return size("gh_cache", "WHERE kind NOT LIKE 'publish:%'") + size("touch_cache") + size("models")
+      }),
+    clearCaches: () =>
+      write(() => {
+        run("DELETE FROM gh_cache WHERE kind NOT LIKE 'publish:%'")
+        run("DELETE FROM touch_cache")
+        run("DELETE FROM models")
+      }),
+    saveImport: (report) =>
+      guard(() => run("INSERT INTO meta (key, value) VALUES ('lastImport', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", JSON.stringify({ at: clockNow(), ...report }))),
+    lastImport: () =>
+      guard(() => {
+        const row = one<{ value: string }>("SELECT value FROM meta WHERE key = 'lastImport'")
+        return row ? read(importReport, json(row.value), "meta.value", "lastImport") : undefined
+      }),
 
     close: () => {
       if (closed) return
