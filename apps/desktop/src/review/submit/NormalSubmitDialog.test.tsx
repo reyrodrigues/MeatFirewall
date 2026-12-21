@@ -1,0 +1,184 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { AppError, type CoreClient, type Input, type Method, type Output, type SubmitPlan } from "@meatfirewall/shared"
+import { CoreProvider } from "../../bridge"
+import { createMockCore } from "../../bridge/mock"
+import { NormalSubmitDialog } from "./index"
+
+afterEach(cleanup)
+
+function createInterceptingCore(
+  base: CoreClient,
+  overrides: Partial<{
+    [M in Method]: (input: Input<M>, fallback: () => Promise<Output<M>>) => Promise<Output<M>>
+  }>,
+) {
+  const calls: Array<{ method: Method; input: unknown }> = []
+  const client: CoreClient = {
+    call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>> {
+      calls.push({ method, input })
+      const handler = overrides[method]
+      if (handler) {
+        return handler(input, () => base.call(method, input))
+      }
+      return base.call(method, input)
+    },
+    on: base.on.bind(base),
+    setConnectionKey: base.setConnectionKey.bind(base),
+  }
+  return { client, calls }
+}
+
+describe("NormalSubmitDialog (WP 2E)", () => {
+  it("lists change-request notes, unseen files, and secret findings (redacted by default with keepSecrets toggle) and never publishes before Publish", async () => {
+    const user = userEvent.setup()
+    const base = createMockCore({ scenario: "third-party", latencyMs: 0 })
+    const prId = "acme-worker-42"
+
+    const secretId = "sec-ghp-1"
+    const { client, calls } = createInterceptingCore(base, {
+      "submit.plan": async (input) => {
+        const keep = input.keepSecrets ?? []
+        const kept = keep.includes(secretId)
+        const plan: SubmitPlan = {
+          event: "REQUEST_CHANGES",
+          self: false,
+          ready: true,
+          decided: 3,
+          total: 3,
+          approved: ["src/a.ts", "src/b.ts"],
+          changes: [{ path: "src/queue.ts", note: "Guard against duplicate deliveries." }],
+          stale: [],
+          summary: "1 file needs changes.",
+          body: `1 file needs changes.\n- \`src/queue.ts\`: Guard against duplicate deliveries. (${kept ? "ghp_REALTOKEN123" : "[redacted]"})`,
+          headSha: "deadbeef1234",
+          secrets: [
+            {
+              id: secretId,
+              kind: "GitHub token",
+              where: "change note on src/queue.ts",
+              preview: "ghp_…123",
+            },
+          ],
+          unseen: ["assets/logo.png", "fixtures/huge.bin"],
+        }
+        return plan
+      },
+      "submit.review": async () => ({ ok: true }),
+    })
+
+    const onPublished = vi.fn()
+    const onClose = vi.fn()
+
+    render(
+      <CoreProvider client={client}>
+        <NormalSubmitDialog open prId={prId} onClose={onClose} onPublished={onPublished} />
+      </CoreProvider>,
+    )
+
+    // Change request notes shown
+    expect(await screen.findByText("src/queue.ts")).toBeTruthy()
+    expect(screen.getByText("Guard against duplicate deliveries.")).toBeTruthy()
+
+    // Unseen files shown
+    expect(screen.getByText(/unseen files \(2\)/i)).toBeTruthy()
+    expect(screen.getByText("assets/logo.png")).toBeTruthy()
+    expect(screen.getByText("fixtures/huge.bin")).toBeTruthy()
+
+    // Secret scan findings shown, redacted by default
+    expect(screen.getByText(/secret scan: 1 possible secret found/i)).toBeTruthy()
+    expect(screen.getByText(/redacted by default/i)).toBeTruthy()
+    const keepCheckbox = screen.getByRole("checkbox", { name: /keep unredacted/i }) as HTMLInputElement
+    expect(keepCheckbox.checked).toBe(false)
+
+    // Open preview and verify redacted text
+    await user.click(screen.getByRole("button", { name: /^preview$/i }))
+    expect(screen.getByTestId("normal-review-preview").textContent).toContain("[redacted]")
+
+    // Nothing has been sent to submit.review yet (§6 #17)
+    expect(calls.filter((c) => c.method === "submit.review")).toHaveLength(0)
+
+    // Toggle keepSecrets on -> re-runs submit.plan with keepSecrets
+    await user.click(keepCheckbox)
+    expect(keepCheckbox.checked).toBe(true)
+    await waitFor(() => {
+      expect(screen.getByTestId("normal-review-preview").textContent).toContain("ghp_REALTOKEN123")
+    })
+
+    // Still nothing published until Publish is clicked
+    expect(calls.filter((c) => c.method === "submit.review")).toHaveLength(0)
+
+    // Click Publish
+    await user.click(screen.getByRole("button", { name: /publish change requests/i }))
+
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        method: "submit.review",
+        input: expect.objectContaining({
+          prId,
+          event: "REQUEST_CHANGES",
+          keepSecrets: [secretId],
+          expectedHeadSha: "deadbeef1234",
+        }),
+      })
+    })
+    expect(onPublished).toHaveBeenCalledWith({ event: "REQUEST_CHANGES", headSha: "deadbeef1234" })
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it("refreshes and shows what changed instead of publishing when head_moved occurs", async () => {
+    const user = userEvent.setup()
+    const base = createMockCore({ scenario: "third-party", latencyMs: 0 })
+    const prId = "acme-worker-42"
+    let moved = false
+
+    const { client, calls } = createInterceptingCore(base, {
+      "submit.plan": async () => ({
+        event: "APPROVE",
+        self: false,
+        ready: !moved,
+        decided: moved ? 1 : 2,
+        total: 2,
+        approved: moved ? ["src/a.ts"] : ["src/a.ts", "src/queue.ts"],
+        changes: [],
+        stale: moved ? ["src/queue.ts"] : [],
+        summary: "Looks good.",
+        body: "Looks good.",
+        headSha: moved ? "newsha999999" : "oldsha111111",
+        secrets: [],
+        unseen: [],
+      }),
+      "submit.review": async () => {
+        moved = true
+        throw new AppError("head_moved", "New commits were pushed while you were reviewing.", {
+          headSha: "newsha999999",
+        })
+      },
+      "prs.refresh": async (_input, fallback) => {
+        const view = await fallback()
+        return {
+          ...view,
+          details: view.details ? { ...view.details, headSha: "newsha999999" } : null,
+          files: view.files.map((f) => (f.path === "src/queue.ts" ? { ...f, verdictStale: true } : f)),
+        }
+      },
+    })
+
+    const onPublished = vi.fn()
+    render(
+      <CoreProvider client={client}>
+        <NormalSubmitDialog open prId={prId} onClose={vi.fn()} onPublished={onPublished} />
+      </CoreProvider>,
+    )
+
+    const publishBtn = await screen.findByRole("button", { name: /publish approval/i })
+    await user.click(publishBtn)
+
+    expect(await screen.findByText(/new commits were pushed — nothing was published/i)).toBeTruthy()
+    expect(screen.getAllByText("src/queue.ts").length).toBeGreaterThan(0)
+    expect(calls.some((c) => c.method === "prs.refresh")).toBe(true)
+    expect(onPublished).not.toHaveBeenCalled()
+    expect((screen.getByRole("button", { name: /publish approval/i }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
