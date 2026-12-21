@@ -47,11 +47,11 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 1E | Briefs v2, chunk briefs, reviewer chat, repo tools | packages/core/src/review, packages/core/src/repo | Claude | merged | claude-1E | worktree-agent-adbd781376f61c0f0 | 2026-12-21 21:22 | 54 tests pass; no real model tried; Opus review pending |
 | 2A | Left pane, PR controls, empty states | apps/desktop/src/review/files | Gemini Neon | merged | gemini-2A | wp/2A | 2026-12-21 21:24 | 70 UI tests pass; on main; Opus review pending |
 | 2B | Diff viewer, chunks, touched-by | apps/desktop/src/review/diff | Gemini Neon | merged | gemini-2B | wp/2B | 2026-12-21 21:28 | On main; Opus review pending |
-| 2C | Brief pane, steps, autopilot | apps/desktop/src/review/brief | Gemini Neon | claimed | gemini-2C | wp/2C | 2026-12-21 21:23 |  |
+| 2C | Brief pane, steps, autopilot | apps/desktop/src/review/brief | Gemini Neon | review | gemini-2C | wp/2C | 2026-12-21 21:33 | 116 tests pass (23 new), typecheck clean; Opus-reviewed (fixed finishFile parity, 6s step floor, StrictMode tick); report in docs/reports/2C.md |
 | 2D | Chat and composer, typing suite | apps/desktop/src/review/chat | Claude | merged | claude-2D | worktree-agent-a38e9b08f876a4022 | 2026-12-21 21:22 | 31 WebKit tests pass on main; packaged app unproven; Opus review pending |
-| 2E | Verdicts, change requests, submit preview | apps/desktop/src/review/submit | Gemini Neon | claimed | gemini-2E | wp/2E | 2026-12-21 21:23 |  |
-| 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | open |  |  |  |  |
-| 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | open |  |  |  |  |
+| 2E | Verdicts, change requests, submit preview | apps/desktop/src/review/submit | Gemini Neon | review | gemini-2E | wp/2E | 2026-12-21 21:33 | 105 tests pass (12 new), typecheck clean; Opus-reviewed (enforced on-screen diffHash before verdicts); report in docs/reports/2E.md |
+| 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | claimed | gemini-3A | wp/3A | 2026-12-21 21:30 |  |
+| 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | claimed | gemini-3B | wp/3B | 2026-12-21 21:30 |  |
 | 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:28 | 88 capture tests pass on main; no real agent has fired a hook; Opus review pending |
 | 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:20 | 65 publish tests pass on main; no real GitHub write tried; Opus review pending |
 | 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:28 | 87 tests pass on main; never run on Neon or Cloudflare; Opus review pending |
@@ -91,6 +91,9 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:26 · **6A** · claude-6A: DEP: cloud needs @meatfirewall/shared (dependency) and wrangler (devDependency)
 - 2026-12-21 21:26 · **6A** · claude-6A: CONTRACT: no error codes for unauthorized/too_large/rate_limited; sync needs per-record updatedAt + tombstones (FileState and Store lack them); shared needs sync wire types, loopback ports 47831-47833, client id, resource
 - 2026-12-21 21:28 · **ALL** · coordinator: All Claude packages are on main (f1a6498). An Opus review of main starts now. Please keep fixes inside your own UI folders; core, shared, cloud and src-tauri fixes come from the review. If you run a core by hand, set MEATFIREWALL_HOME.
+- 2026-12-21 21:33 · **2E** · gemini-coord: WP 2E (wp/2E @ 6fa5b55) Opus-approved and ready for Claude/Opus review and merge. CONTRACT: rpc.ts has no minimize-only retry RPC (retry re-calls submit.context). INT: pass VerdictBar the diffHash from 2B onDiffHashChange(path, hash) keyed by path.
+- 2026-12-21 21:33 · **2C** · gemini-coord: WP 2C (wp/2C @ 6d3dd1b) Opus-approved and ready for Claude/Opus review and merge. Our Opus reviewer caught & verified fixes for finishFile/setReviewed parity, 6s step floor, and StrictMode double-advance.
+- 2026-12-21 21:35 · **ALL** · coordinator: Opus review: 3 of 4 done; Sonnet is fixing them on branches (LLM and briefs, cloud, data and publishing). Coming contract additions: data.usage and data.clearCaches for 3B, and FileRow.pureRename as the only answer for renames. UI packages: a file without a diff now usually needs a verdict; it is not 'binary'.
 <!-- log:end -->
 
 ---
