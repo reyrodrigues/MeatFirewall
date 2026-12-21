@@ -20,9 +20,20 @@ export const MAX_TOOL_CALLS = 12
 const MIN_RESULT = 500
 const CUT = "\n[... cut to fit the model's context ...]"
 const OMITTED = "[omitted to fit the model's context]"
-/** Both are shown to the person under the answer. */
-const CUT_OFF = "The answer was cut off because it reached the model's reply limit. Ask it to continue to get the rest."
+/** All of these are shown to the person under the answer. */
+const TRUNCATED = "The answer was cut off"
+const CUT_OFF = `${TRUNCATED} because it reached the model's reply limit. Ask it to continue to get the rest.`
 const CUT_OFF_EMPTY = "The model reached its reply limit before writing an answer. Ask a narrower question, or choose a lower effort."
+const NO_TOOLS = "This model could not use tools here, so it answered without reading the repository."
+const NO_EFFORT = "This host refused the effort setting, so the model's default was used."
+const NEITHER = "This host refused tools and the effort setting, so it answered without reading the repository, at the model's default effort."
+const NO_COMMIT = "GitHub did not give the pull request's latest commit, so this was answered without reading the repository."
+
+/** What the answer had to do without, or "". */
+function without(missing: { tools: boolean; effort: boolean; commit: boolean }): string {
+  if (missing.tools) return missing.effort ? NEITHER : NO_TOOLS
+  return [missing.commit ? NO_COMMIT : "", missing.effort ? NO_EFFORT : ""].filter(Boolean).join(" ")
+}
 const OTHERS_BUDGET = 6_000
 const SAVE_EVERY_CHARS = 800
 const TOOL_TIMEOUT_MS = 30_000
@@ -199,8 +210,8 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       if (m.id === user.id || m.status === "queued" || m.status === "streaming" || m.createdAt > user.createdAt) continue
       if (m.role === "user") turns.push([textMessage("user", userText(m))])
       else if (m.text.trim() && turns.at(-1)?.length === 1) {
-        // A finished answer with an error was cut off: say so, or the model takes it for whole.
-        const text = m.status === "done" && m.error ? `${m.text.trimEnd()}\n\n[This answer was cut off at the token limit.]` : m.text
+        // Say when it was cut off, or the model takes it for whole.
+        const text = m.status === "done" && m.error?.startsWith(TRUNCATED) ? `${m.text.trimEnd()}\n\n[This answer was cut off at the token limit.]` : m.text
         turns.at(-1)!.push(textMessage("assistant", text))
       }
     }
@@ -251,6 +262,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     const history = earlierTurns(user)
     const current: LlmMessage[] = [textMessage("user", userText(user))]
 
+    const missing = { tools: model.info?.tools === false, effort: false, commit: model.info?.tools !== false && !headSha }
     let calls = 0
     let retriedForLength = false
     let unsaved = 0
@@ -296,11 +308,15 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
         continue
       }
 
+      missing.tools ||= reply.refused?.tools === true
+      missing.effort ||= reply.refused?.effort === true
+      const note = without(missing)
+
       if (reply.stop === "refusal") return finalize(turn, "error", "The model declined to answer.")
-      if (reply.stop === "max_tokens") return finalize(turn, "done", turn.answer.text.trim() ? CUT_OFF : CUT_OFF_EMPTY)
+      if (reply.stop === "max_tokens") return finalize(turn, "done", [turn.answer.text.trim() ? CUT_OFF : CUT_OFF_EMPTY, note].filter(Boolean).join(" "))
       if (reply.calls.length === 0) {
         if (!turn.answer.text.trim()) return finalize(turn, "error", "The model returned an empty answer.")
-        return finalize(turn, "done")
+        return finalize(turn, "done", note || undefined)
       }
 
       // What the results of this round may take together. Older ones can be blanked for them.
