@@ -1,0 +1,6 @@
+{
+  "at": 1,
+  "data": {
+    "src/greet.ts": "diff --git a/src/greet.ts b/src/greet.ts\nindex 1111111..2222222 100644\n--- a/src/greet.ts\n+++ b/src/greet.ts\n@@ -1,2 +1,2 @@\n-export const greet = () => 'hi'\n+export const greet = () => 'hello'\n // one\n@@ -10,1 +10,2 @@\n // ten\n+// eleven\n"
+  }
+}
