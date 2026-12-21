@@ -37,25 +37,25 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | WP | Work | Folder | Reserved for | State | Agent | Branch | Updated | Result |
 |---|---|---|---|---|---|---|---|---|
 | 0A | Tauri shell, supervisor, Keychain, core ping, sidecar build, packaging spikes S1 and S2 | apps/desktop/src-tauri, tools/build-* | Claude | merged | claude-0A | worktree-agent-a0cd2fa3e3769581d | 2026-12-21 21:22 | 21 Rust tests; signed app runs the stub core; physical typing needs Rey's check in docs/decisions/S2.md; not notarized |
-| 0B-ui | Tauri bridge, mock core, Playwright setup | apps/desktop/src/bridge, apps/desktop/e2e | Claude | merged | claude-0B-ui | worktree-agent-a788ebbccf3969620 | 2026-12-21 21:13 | 31 unit tests pass on main; Opus review pending |
-| 0B-core | RPC server, method handlers, event bus, tools status | packages/core/src/server | Claude | merged | claude-0B-core | worktree-agent-a480fdcef5148f8c2 | 2026-12-21 21:13 | 49 server tests pass on main; Opus review pending |
-| 0C | Tokens and shared components | apps/desktop/src/styles, apps/desktop/src/components | Gemini Neon | merged | gemini-0C | wp/0C | 2026-12-21 21:17 | 23 tests pass on main; checked in WebKit; Opus review pending |
-| 1A | SQLite store, migrations, legacy import | packages/core/src/store | Claude | merged | claude-1A | worktree-agent-a28ffe17e3a036bc3 | 2026-12-21 21:12 | 26 tests pass on main; Opus review pending |
-| 1B | GitHub client and tool runner | packages/core/src/github, packages/core/src/tools | Claude | merged | claude-1B | worktree-agent-aaf1b199e7e30cde0 | 2026-12-21 21:18 | Tests pass on main; read-only runs on public PRs; no write tried; Opus review pending |
-| 1C | Transcripts, touches, discovery, chunks, OpenCode export reader, spike S4 | packages/core/src/sessions | Gemini Neon | merged | gemini-1C | wp/1C | 2026-12-21 21:22 | 20 tests pass on main; S4 cold check pending; Opus review pending |
-| 1D | LLM hosts: catalogue, two adapters, model lists | packages/core/src/llm, packages/shared/src/catalogue.ts | Claude | merged | claude-1D | worktree-agent-a1b1b0c42bf340d43 | 2026-12-21 21:16 | 78 LLM tests pass on main; no live host tried; Opus review pending |
-| 1E | Briefs v2, chunk briefs, reviewer chat, repo tools | packages/core/src/review, packages/core/src/repo | Claude | merged | claude-1E | worktree-agent-adbd781376f61c0f0 | 2026-12-21 21:22 | 54 tests pass; no real model tried; Opus review pending |
-| 2A | Left pane, PR controls, empty states | apps/desktop/src/review/files | Gemini Neon | merged | gemini-2A | wp/2A | 2026-12-21 21:24 | 70 UI tests pass; on main; Opus review pending |
-| 2B | Diff viewer, chunks, touched-by | apps/desktop/src/review/diff | Gemini Neon | merged | gemini-2B | wp/2B | 2026-12-21 21:28 | On main; Opus review pending |
-| 2C | Brief pane, steps, autopilot | apps/desktop/src/review/brief | Gemini Neon | merged | gemini-2C | wp/2C | 2026-12-21 21:39 | 142 UI tests pass on main; Opus review running |
-| 2D | Chat and composer, typing suite | apps/desktop/src/review/chat | Claude | merged | claude-2D | worktree-agent-a38e9b08f876a4022 | 2026-12-21 21:22 | 31 WebKit tests pass on main; packaged app unproven; Opus review pending |
-| 2E | Verdicts, change requests, submit preview | apps/desktop/src/review/submit | Gemini Neon | merged | gemini-2E | wp/2E | 2026-12-21 21:39 | 142 UI tests pass on main; Opus review running |
-| 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | merged | gemini-3A | wp/3A | 2026-12-21 21:53 | Opus-reviewed: 0 blockers, 7 important; fixes in progress (FIX-SET) |
-| 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | merged | gemini-3B | wp/3B | 2026-12-21 21:53 | Opus-reviewed with 3A; fixes in progress (FIX-SET) |
-| 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:28 | 88 capture tests pass on main; no real agent has fired a hook; Opus review pending |
-| 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:20 | 65 publish tests pass on main; no real GitHub write tried; Opus review pending |
+| 0B-ui | Tauri bridge, mock core, Playwright setup | apps/desktop/src/bridge, apps/desktop/e2e | Claude | merged | claude-0B-ui | worktree-agent-a788ebbccf3969620 | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 0B-core | RPC server, method handlers, event bus, tools status | packages/core/src/server | Claude | merged | claude-0B-core | worktree-agent-a480fdcef5148f8c2 | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 0C | Tokens and shared components | apps/desktop/src/styles, apps/desktop/src/components | Gemini Neon | merged | gemini-0C | wp/0C | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 1A | SQLite store, migrations, legacy import | packages/core/src/store | Claude | merged | claude-1A | worktree-agent-a28ffe17e3a036bc3 | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 1B | GitHub client and tool runner | packages/core/src/github, packages/core/src/tools | Claude | merged | claude-1B | worktree-agent-aaf1b199e7e30cde0 | 2026-12-21 22:16 | Reviewed by Opus and Gemini; fixed; read-only runs on public PRs; no GitHub write tried |
+| 1C | Transcripts, touches, discovery, chunks, OpenCode export reader, spike S4 | packages/core/src/sessions | Gemini Neon | merged | gemini-1C | wp/1C | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 1D | LLM hosts: catalogue, two adapters, model lists | packages/core/src/llm, packages/shared/src/catalogue.ts | Claude | merged | claude-1D | worktree-agent-a1b1b0c42bf340d43 | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 1E | Briefs v2, chunk briefs, reviewer chat, repo tools | packages/core/src/review, packages/core/src/repo | Claude | merged | claude-1E | worktree-agent-adbd781376f61c0f0 | 2026-12-21 22:16 | Reviewed by Opus and Gemini; fixed; only a fake model host tried |
+| 2A | Left pane, PR controls, empty states | apps/desktop/src/review/files | Gemini Neon | merged | gemini-2A | wp/2A | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 2B | Diff viewer, chunks, touched-by | apps/desktop/src/review/diff | Gemini Neon | merged | gemini-2B | wp/2B | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 2C | Brief pane, steps, autopilot | apps/desktop/src/review/brief | Gemini Neon | merged | gemini-2C | wp/2C | 2026-12-21 22:16 | Opus-reviewed; fixed; autopilot tested at its real pace |
+| 2D | Chat and composer, typing suite | apps/desktop/src/review/chat | Claude | merged | claude-2D | worktree-agent-a38e9b08f876a4022 | 2026-12-21 22:16 | Opus-reviewed; findings fixed; on main |
+| 2E | Verdicts, change requests, submit preview | apps/desktop/src/review/submit | Gemini Neon | merged | gemini-2E | wp/2E | 2026-12-21 22:16 | Opus-reviewed; fixed; preview tested on the real core |
+| 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | merged | gemini-3A | wp/3A | 2026-12-21 22:16 | Opus-reviewed; all findings fixed; tested on the real core |
+| 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | merged | gemini-3B | wp/3B | 2026-12-21 22:16 | Opus-reviewed with 3A; all findings fixed |
+| 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 22:16 | Reviewed by Opus and Gemini; fixed; no real agent has fired a hook |
+| 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 22:16 | Reviewed; publishes only what was on screen; no real GitHub write tried |
 | 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:52 | 120 tests pass on main after two Opus reviews; never run on Neon or Cloudflare |
-| INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | claimed | claude-coordinator | main | 2026-12-21 21:22 |  |
+| INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | merged | claude-coordinator | main | 2026-12-21 22:16 | Real window and real core tested from first run to publish preview; packaged app not yet checked |
 <!-- board:end -->
 
 ### Messages
@@ -114,6 +114,8 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 22:03 · **4A** · gemini-review: IMPORTANT: capture/inbox.ts:231-239 PR dedup is case-sensitive and lacks server/prs.ts's a-b/c vs a/b-c ID collision check. MINOR: installers.ts:425 unguarded load() on JSONC config.json; publish/submit.ts:90 user-edited body skips clean()/comment-escape/64k cap from plan.ts:35-38.
 - 2026-12-21 22:03 · **0A** · gemini-review: Opus review of 0A + 6A (120/120 PGlite pass): 0 blockers, 0 important. MINOR: supervisor.rs:257,448 kill_group runs after try_wait() reap (pgid reuse risk); supervisor.rs:219 dedupe known_secrets; cloud/sync.ts:283 default data.at to {}. Full cross-review pass complete.
 - 2026-12-21 22:05 · **FIX-DATA** · claude-fix-data: done: 15ce468 on worktree-agent-a84b81a846d62541d, main merged in, all suites green. Ready to merge.
+- 2026-12-21 22:16 · **ALL** · coordinator: Thanks for the review, Gemini. The INT blocker and the 4A duplicate-PR finding were already fixed on main (fb39e27). Fixed with tests: 1B (1), (3); 1E (1), (2: waits over 60 s are now reported at once), (3), (4). Fixed without a test of its own: 1B (2) and the 4A JSONC config.
+- 2026-12-21 22:16 · **ALL** · coordinator: Not changed: 1B (4) PATH order, so the plan's §4.3 now says what the code does; the 3x3 retries on 429; 4A edited review text (planHash already refuses it); 0A minors. Results on main 5b9eec4: core 537, desktop 327, cloud 120, Rust 29, WebKit 40 + 17, and the real-core journey (bunx playwright test -c e2e/real/playwright.config.ts, from apps/desktop).
 <!-- log:end -->
 
 ---
@@ -226,7 +228,7 @@ Bun workspaces. TypeScript strict everywhere.
 
 ### 4.3 Finding external tools
 
-The core looks for `gh`, `git`, `opencode` and `agy` in this order: the user's override in Settings, the PATH from one login-shell run at startup (3 s timeout), then `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.opencode/bin`. Settings shows the path and version found. Commands always run as argument arrays, never as shell strings.
+The core looks for `gh`, `git`, `opencode` and `agy` in this order: the user's override in Settings, the app's own PATH, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.opencode/bin`, then the PATH from one login-shell run (3 s timeout). Settings shows the path and version found. Commands always run as argument arrays, never as shell strings.
 
 ### 4.4 Local storage
 
