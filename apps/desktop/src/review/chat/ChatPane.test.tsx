@@ -93,4 +93,54 @@ describe("ChatPane", () => {
     await settle()
     expect(screen.queryByRole("button", { name: "Stop the reviewer" })).toBeNull()
   })
+
+  it("shows the error text of an answer that is otherwise done", async () => {
+    const core = new ScriptedCore()
+    core.add({ prId: "p", path: "a.ts", role: "assistant", text: "The bug is that", status: "done", error: "The answer was cut off at the token limit." })
+    render(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    expect(screen.getByText("The answer was cut off at the token limit.")).toBeTruthy()
+  })
+
+  const stored = () => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join("")
+  const send = (text: string) => {
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: text } })
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" })
+  }
+
+  it("keeps a question in storage until the core has accepted it", async () => {
+    const core = new ScriptedCore()
+    core.holdSends = true
+    render(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    send("a long question")
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("")
+    expect(stored()).toContain("a long question")
+    core.release()
+    await settle()
+    expect(stored()).not.toContain("a long question")
+  })
+
+  const unfinished = (text: string) => localStorage.setItem("mf.sending:p\u0000a.ts", JSON.stringify([{ id: "from-last-run", text, typed: text, at: Date.now() - 1000 }]))
+
+  it("gives back a question the core never received, without sending it", async () => {
+    unfinished("never arrived")
+    const core = new ScriptedCore()
+    core.add({ prId: "p", path: "a.ts", role: "user", text: "never arrived", status: "done", createdAt: Date.now() - 3_600_000 })
+    render(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("never arrived")
+    expect(localStorage.getItem("mf.sending:p\u0000a.ts")).toBeNull()
+    expect(core.calls.filter((c) => c.method === "chat.send")).toEqual([])
+  })
+
+  it("does not give back a question that did arrive", async () => {
+    unfinished("it arrived")
+    const core = new ScriptedCore()
+    core.add({ prId: "p", path: "a.ts", role: "user", text: "it arrived", status: "done" })
+    render(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("")
+    expect(localStorage.getItem("mf.sending:p\u0000a.ts")).toBeNull()
+  })
 })

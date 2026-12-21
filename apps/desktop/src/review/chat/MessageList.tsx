@@ -38,7 +38,7 @@ const Row = memo(function Row({ message: m, retryable, onRetry, onOpenFile, onOp
           : m.status === "streaming" ? <div className="mfc-state">Thinking…</div> : null}
       {m.status === "queued" ? <div className="mfc-state">Queued</div> : null}
       {m.status === "stopped" ? <div className="mfc-state">Stopped</div> : null}
-      {m.status === "error" ? <div className="mfc-state mfc-error">{m.error ?? "The answer failed."}</div> : null}
+      {m.error || m.status === "error" ? <div className="mfc-state mfc-error">{m.error || "The answer failed."}</div> : null}
       {retryable ? <button type="button" className="mfc-small" onClick={() => onRetry(m)}>Retry</button> : null}
     </article>
   )
