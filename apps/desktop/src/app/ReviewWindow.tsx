@@ -92,6 +92,13 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
   const fileBrief: Brief | null = (path && briefs?.briefs.find((b) => b.path === path && b.chunkIndex === undefined)) || null
   const chunkQuery = useQuery("briefs.chunk", { prId: prId ?? "", path: path ?? "", chunkIndex: chunkIndex ?? 0 }, { enabled: Boolean(prId && path && chunkIndex !== undefined) })
   const brief = chunkIndex === undefined ? fileBrief : (chunkQuery.data?.brief ?? null)
+  // A chunk brief belongs to one diff: ask again when the file changes under it.
+  const briefedDiff = useRef({ key, diffHash: file?.diffHash })
+  useEffect(() => {
+    const before = briefedDiff.current
+    briefedDiff.current = { key, diffHash: file?.diffHash }
+    if (chunkIndex !== undefined && before.key === key && before.diffHash !== file?.diffHash) void chunkQuery.refetch()
+  }, [key, file?.diffHash])
 
   const startBriefs = useCallback(
     async (id: string, force: boolean) => {
@@ -116,10 +123,11 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
     void startBriefs(prId, false)
   }, [prId, headSha, model, settings?.prereview.auto, view?.stale, startBriefs])
 
-  // What is really on screen. Not ready while the diff is loading, failed or missing.
+  // What is really on screen, for autopilot. Not ready while the diff is loading, failed or missing.
+  // (Spread, so that these pass whether or not the pane declares them yet.)
   const seen = {
-    shown: { path, chunkIndex, diffHash, ready: diffHash !== undefined },
-    chunkBriefError: chunkIndex !== undefined ? chunkQuery.error?.message : undefined,
+    shown: path ? { path, chunkIndex, diffHash: diffHash ?? "", ready: diffHash !== undefined } : null,
+    chunkBriefError: chunkIndex !== undefined ? (chunkQuery.error?.message ?? null) : null,
   }
 
   // ------------------------------------------------------------------ autopilot
@@ -388,7 +396,12 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
                   activeStepIndex={stepIndex}
                   onSelectStep={selectStep}
                   onRebrief={() => (model ? void startBriefs(prId, true) : onOpenSettings("models"))}
-                  onRetry={chunkIndex !== undefined ? () => void chunkQuery.refetch() : () => void startBriefs(prId, true)}
+                  // Neither retrying nor generating forces: only the confirmed "Re-brief all" pays again.
+                  onRetry={chunkIndex !== undefined ? () => void chunkQuery.refetch() : () => void startBriefs(prId, false)}
+                  {...{
+                    loading: briefsQuery.loading && !briefs,
+                    onGenerate: () => (!model ? onOpenSettings("models") : chunkIndex !== undefined ? void chunkQuery.refetch() : void startBriefs(prId, false)),
+                  }}
                   onOpenExternalUrl={openExternal}
                 />
               </div>
@@ -422,8 +435,8 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
           onClose={() => setSubmitOpen(false)}
           onReviewPublished={() => void viewQuery.refetch()}
           onContextPublished={() => void viewQuery.refetch()}
-          // The head of the PR on screen, not of the plan the dialog fetches.
-          {...{ shownHeadSha: headSha }}
+          // The head and files of the PR on screen, not of the plan the dialog fetches.
+          {...{ shownHeadSha: headSha, shownFiles: view?.files }}
         />
       )}
       <Toasts />
