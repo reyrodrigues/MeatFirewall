@@ -53,17 +53,6 @@
   text-transform: uppercase;
 }
 
-.mf-onboarding-logo {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  background: linear-gradient(145deg, #f0a468, #c76e3f);
-  display: grid;
-  place-items: center;
-  color: var(--accent-ink);
-  flex: none;
-}
-
 .mf-onboarding-head h1 {
   margin: 0;
   font-size: 19px;

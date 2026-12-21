@@ -4,6 +4,7 @@ import { Button, IconButton, SegmentedControl, SplitButton } from "./Button"
 import { Checkbox, FieldRow, RadioGroup, Stepper, Toggle } from "./Controls"
 import { EmptyState, ErrorBanner, NoticeBanner } from "./Feedback"
 import { Input, SearchInput, Select, Textarea } from "./Input"
+import { Logo } from "./Logo"
 import { MarkdownView } from "./MarkdownView"
 import { Modal } from "./Modal"
 import { SidebarNav, Tabs } from "./Navigation"
@@ -59,11 +60,7 @@ export function ComponentShowcase() {
     <div className="mf-showcase" data-testid="component-showcase">
       <header className="block">
         <div className="block-head">
-          <span className="logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2c1 4-1 5-3 7S5 13 5 16a7 7 0 0 0 14 0c0-3-2-5-4-7-1 1-2 1-2 1 1-2 1-5-1-8Z" />
-            </svg>
-          </span>
+          <Logo />
           <h3>MeatFirewall Component Showcase</h3>
           <span className="sub">WP 0C · Dark theme tokens &amp; primitives</span>
           <span className="spacer" />

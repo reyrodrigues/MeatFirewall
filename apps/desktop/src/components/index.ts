@@ -1,6 +1,7 @@
 import "../styles/index.css"
 
 export { cx } from "./cx"
+export { Logo } from "./Logo"
 export {
   Button,
   IconButton,
