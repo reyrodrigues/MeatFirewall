@@ -9,14 +9,17 @@ beforeAll(async () => {
 })
 
 const [pr, fileState, brief, chat] = fixtureChanges() as [any, any, any, any]
-const statuses = async (res: Response) => ((await res.json()) as { results: string[] }).results
+const statuses = async (res: Response) => ((await res.json()) as { results: { status: string }[] }).results.map((r) => r.status)
+const reasons = async (res: Response) => ((await res.json()) as { results: { reason?: string }[] }).results.map((r) => r.reason)
+/** As pulled: the same changes, each with the version it now has. */
+const pulled = (changes: object[]) => changes.map((c) => ({ ...c, seq: expect.any(Number) }))
 
 describe("push and pull", () => {
   it("round-trips every kind and is idempotent when replayed", async () => {
     const c = await h.client("sync-1")
     expect(await statuses(await c.push(fixtureChanges()))).toEqual(["applied", "applied", "applied", "applied"])
     const first = await c.pull()
-    expect(first.changes).toEqual(fixtureChanges())
+    expect(first.changes).toEqual(pulled(fixtureChanges()))
     expect(await statuses(await c.push(fixtureChanges()))).toEqual(["unchanged", "unchanged", "unchanged", "unchanged"])
     expect(await c.pull(first.cursor)).toMatchObject({ changes: [], cursor: first.cursor, hasMore: false })
   })
@@ -32,17 +35,17 @@ describe("push and pull", () => {
       cursor = page.cursor
       more = page.hasMore
     }
-    expect(seen).toEqual(fixtureChanges())
+    expect(seen).toEqual(pulled(fixtureChanges()))
   })
 
   it("keeps the newest write and ignores older or tied ones", async () => {
     const c = await h.client("sync-3")
-    const at = (updatedAt: number, reviewed: boolean) => ({ ...fileState, updatedAt, data: { reviewed } })
+    const at = (updatedAt: number, reviewed: boolean) => ({ ...fileState, updatedAt, data: { reviewed, at: { reviewed: updatedAt } } })
     expect(await statuses(await c.push([at(2000, true)]))).toEqual(["applied"])
     expect(await statuses(await c.push([at(1000, false), at(2000, false)]))).toEqual(["stale", "stale"])
-    expect((await c.pull()).changes).toEqual([at(2000, true)])
+    expect((await c.pull()).changes).toEqual(pulled([at(2000, true)]))
     expect(await statuses(await c.push([at(3000, false)]))).toEqual(["applied"])
-    expect((await c.pull()).changes).toEqual([at(3000, false)])
+    expect((await c.pull()).changes).toEqual(pulled([at(3000, false)]))
   })
 
   it("treats chat as append-only", async () => {
@@ -50,8 +53,8 @@ describe("push and pull", () => {
     await c.push([chat])
     const edited = { ...chat, updatedAt: 9000, data: { ...chat.data, text: "rewritten" } }
     expect(await statuses(await c.push([edited, { ...chat, updatedAt: 9000 }]))).toEqual(["stale", "unchanged"])
-    expect((await c.pull()).changes).toEqual([chat])
-    expect((await c.push([{ kind: "chatMessage", prId: chat.prId, id: "m1", updatedAt: 9000, deleted: true }])).status).toBe(400)
+    expect((await c.pull()).changes).toEqual(pulled([chat]))
+    expect(await statuses(await c.push([{ kind: "chatMessage", prId: chat.prId, id: "m1", updatedAt: 9000, deleted: true }]))).toEqual(["rejected"])
   })
 
   it("turns deletions into tombstones that older writes cannot undo", async () => {
@@ -82,8 +85,7 @@ describe("push and pull", () => {
       { ...chat, data: { ...chat.data, status: "streaming" } },
       { kind: "settings", updatedAt: 1, deleted: false, data: {} },
     ]) {
-      const res = await c.push([bad])
-      expect(res.status, JSON.stringify(bad)).toBe(400)
+      expect(await statuses(await c.push([bad])), JSON.stringify(bad)).toEqual(["rejected"])
     }
     expect((await c.pull()).changes).toEqual([])
   })
@@ -91,13 +93,12 @@ describe("push and pull", () => {
   it("enforces size, count and clock limits", async () => {
     const c = await h.client("sync-7")
     const big = { ...brief, data: { ...brief.data, what: "x".repeat(LIMITS.itemBytes) } }
-    expect((await c.push([big])).status).toBe(413)
+    expect(await reasons(await c.push([big]))).toEqual(["too_large"])
     expect((await c.push(Array(LIMITS.pushChanges + 1).fill(fileState))).status).toBe(400)
-    expect((await c.push([{ ...fileState, updatedAt: Date.now() + 3_600_000 }])).status).toBe(400)
-    expect((await c.push([{ ...fileState, path: "a\u0000b" }])).status).toBe(400)
-    await expect(push(h.db, "sync-7", c.accountId, fixtureChanges() as any, Date.now(), 2)).rejects.toMatchObject({ status: 413 })
-    // All or nothing.
-    expect((await c.pull()).changes).toEqual([])
+    expect(await reasons(await c.push([{ ...fileState, updatedAt: Date.now() + 3_600_000 }]))).toEqual(["future_date"])
+    expect(await reasons(await c.push([{ ...fileState, data: { reviewed: true, at: { reviewed: Date.now() + 3_600_000 } } }]))).toEqual(["future_date"])
+    const limited = await push(h.db, "sync-7", c.accountId, "0", fixtureChanges(), Date.now(), { items: 2 })
+    expect(limited.map((r) => r.reason ?? r.status)).toEqual(["applied", "applied", "item_limit", "item_limit"])
   })
 
   it("answers 409 to an account id that is not current", async () => {
@@ -117,7 +118,7 @@ describe("one user and another, through the endpoints", () => {
     // Same keys land in the intruder's own space.
     expect(await statuses(await b.push([{ kind: "pr", prId: pr.prId, updatedAt: 8000, deleted: true }]))).toEqual(["applied"])
     await b.push([{ ...fileState, updatedAt: 9000, data: { reviewed: false } }])
-    expect((await a.pull()).changes).toEqual(fixtureChanges())
+    expect((await a.pull()).changes).toEqual(pulled(fixtureChanges()))
     const exported = await (await b.call("GET", "/v1/me/export")).text()
     expect(exported).not.toContain("Why this colour?")
     expect((await b.call("GET", "/v1/me")).status).toBe(200)

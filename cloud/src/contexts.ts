@@ -2,7 +2,7 @@
  * Full review contexts and the links that open them. A link token is 256 random bits, shown once
  * and stored only as a SHA-256 hash. Anyone holding a live link can read its context.
  */
-import type { Db } from "./db.ts"
+import type { Db, Query } from "./db.ts"
 import { asLinkHolder, asUser } from "./db.ts"
 import { notFound, tooLarge } from "./errors.ts"
 import { LIMITS } from "./schema.ts"
@@ -35,6 +35,7 @@ export async function publish(
 
   return asUser(db, userId, async (q) => {
     await lockAccount(q, userId, input.accountId) // also serialises the quota checks
+    await removeExpired(q, userId)
     let snapshotId = (await q<{ id: string }>(
       "select id from context_snapshots where user_id = $1 and content_sha256 = $2 and pr_id = $3 limit 1",
       [userId, hash, input.prId],
@@ -51,10 +52,33 @@ export async function publish(
       )).rows[0]!.id
     }
     const link = (await q<{ id: string }>(
-      "insert into context_links (user_id, snapshot_id, token_hash, expires_at) values ($1, $2, $3, $4) returning id",
-      [userId, snapshotId, tokenHash, expiresAt.toISOString()],
+      "insert into context_links (user_id, pr_id, snapshot_id, token_hash, expires_at) values ($1, $2, $3, $4, $5) returning id",
+      [userId, input.prId, snapshotId, tokenHash, expiresAt.toISOString()],
     )).rows[0]!
     return { id: link.id, token, expiresAt: expiresAt.toISOString() }
+  })
+}
+
+/** Expired links open nothing, so they and the contexts only they pointed at count for nothing. */
+async function removeExpired(q: Query, userId: string): Promise<void> {
+  await q("delete from context_links where user_id = $1 and expires_at <= now()", [userId])
+  await q(
+    `delete from context_snapshots s where s.user_id = $1
+       and not exists (select 1 from context_links l where l.user_id = $1 and l.snapshot_id = s.id)`,
+    [userId],
+  )
+}
+
+/** Every link that has not been cleared away, live ones first. Tokens cannot be shown again. */
+export async function list(db: Db, userId: string) {
+  return asUser(db, userId, async (q) => {
+    const { rows } = await q<{ id: string; pr_id: string; created_at: Date | string; expires_at: Date | string; revoked_at: Date | string | null }>(
+      `select id, pr_id, created_at, expires_at, revoked_at from context_links where user_id = $1
+       order by (revoked_at is not null), created_at, id limit $2`,
+      [userId, LIMITS.linksListed],
+    )
+    const iso = (d: Date | string) => new Date(d).toISOString()
+    return rows.map((r) => ({ id: r.id, prId: r.pr_id, createdAt: iso(r.created_at), expiresAt: iso(r.expires_at), revokedAt: r.revoked_at ? iso(r.revoked_at) : null }))
   })
 }
 

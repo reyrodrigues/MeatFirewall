@@ -19,7 +19,7 @@ import { memoryLimiter } from "../src/ratelimit.ts"
 const dir = fileURLToPath(new URL("../migrations", import.meta.url))
 export const migrations = () => readdirSync(dir).filter((f) => f.endsWith(".sql")).map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") }))
 export const TABLES = ["accounts", "prs", "file_states", "briefs", "chat_messages", "context_snapshots", "context_links"]
-export const fixtureChanges = () => JSON.parse(readFileSync(fileURLToPath(new URL("../../fixtures/6A/changes.json", import.meta.url)), "utf8")) as Record<string, any>[]
+export const fixtureChanges = () => JSON.parse(readFileSync(fileURLToPath(new URL("./changes.json", import.meta.url)), "utf8")) as Record<string, any>[]
 
 export async function testDb() {
   const pglite = new PGlite()
@@ -73,6 +73,7 @@ export const config: Config = {
   apiResource: "https://cloud.test/v1",
   clientId: "desktop-client",
   redirectUris: ["http://127.0.0.1:47831/callback", "http://127.0.0.1:47832/callback"],
+  syncBytes: 100 * 1024 * 1024,
 }
 export const rules = { issuer: config.authBaseUrl, audience: config.apiResource, clientId: config.clientId }
 
@@ -92,12 +93,12 @@ export const sign = (key: CryptoKey | Uint8Array, sub: string, o: TokenOptions =
     .setExpirationTime(o.exp ?? Math.floor(Date.now() / 1000) + 3600)
     .sign(key)
 
-export async function harness(overrides: Partial<Deps> = {}) {
+export async function harness(overrides: Partial<Deps> = {}, settings: Partial<Config> = {}) {
   const database = await testDb()
   const key = await signer()
   const logs: LogEntry[] = []
   const app = createApp({
-    config,
+    config: { ...config, ...settings },
     db: database.db,
     verifyToken: tokenVerifier(rules, createLocalJWKSet({ keys: [key.jwk] })),
     userLimit: memoryLimiter(100_000),
@@ -120,8 +121,8 @@ export async function harness(overrides: Partial<Deps> = {}) {
     const accountId = await account()
     return {
       token, call, accountId, account,
-      push: (changes: unknown[], id = accountId) => call("POST", "/v1/sync/push", { accountId: id, changes }),
-      pull: async (cursor = "0", limit = 200) => (await (await call("GET", `/v1/sync/pull?cursor=${cursor}&limit=${limit}`)).json()) as { changes: Record<string, any>[]; cursor: string; hasMore: boolean; accountId: string },
+      push: (changes: unknown[], id = accountId, cursor = "0") => call("POST", "/v1/sync/push", { accountId: id, cursor, changes }),
+      pull: async (cursor = "0", limit = 200, id = accountId) => (await (await call("GET", `/v1/sync/pull?accountId=${id}&cursor=${cursor}&limit=${limit}`)).json()) as { changes: Record<string, any>[]; cursor: string; hasMore: boolean; accountId: string },
       publish: async (context: Record<string, unknown> = { v: 1, note: `context of ${userId}` }, id = accountId) =>
         (await (await call("POST", "/v1/contexts", { accountId: id, prId: "acme-widgets-7", context })).json()) as { id: string; token: string; expiresAt: string },
     }
