@@ -1,0 +1,397 @@
+/** The prs.*, files.* and verdicts.set methods. */
+import { AppError, isLargeFile, isPureRename, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef } from "@meatfirewall/shared"
+import { keyedQueue, singleFlight } from "./async.ts"
+import type { ServerDeps } from "./deps.ts"
+import type { Handlers } from "./dispatch.ts"
+import { errorInfo, safeError } from "./errors.ts"
+import { lowTouchReason } from "./lowtouch.ts"
+import { orderFiles } from "./order.ts"
+
+type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set">
+
+/** GitHub was not reached, so a failed diff says nothing about whether GitHub has one. */
+const UNREACHABLE: ReadonlySet<ErrorCode> = new Set(["offline", "network", "timeout", "tool_missing", "gh_unauthenticated", "aborted"])
+
+type Settled<T> = { ok: true; data: T; stale: boolean } | { ok: false; error: { code: ErrorCode; message: string } }
+
+const sessionKey = (s: Pick<SessionRef, "agent" | "sessionId">) => `${s.agent}:${s.sessionId}`
+const fileKey = (prId: string, path: string) => `${prId}\0${path}`
+
+export function parsePRUrl(url: string): { owner: string; repo: string; number: number; url: string } | undefined {
+  let parsed: URL
+  try {
+    parsed = new URL(url.trim())
+  } catch {
+    return undefined
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined
+  if (parsed.hostname !== "github.com" && parsed.hostname !== "www.github.com") return undefined
+  const m = parsed.pathname.match(/^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9]\d{0,9})(?:\/.*)?$/)
+  if (!m) return undefined
+  const [, owner, repo, number] = m as unknown as [string, string, string, string]
+  if (/^\.+$/.test(owner) || /^\.+$/.test(repo)) return undefined
+  return { owner, repo, number: Number(number), url: `https://github.com/${owner}/${repo}/pull/${number}` }
+}
+
+export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, PrMethods>; idle(): Promise<void> } {
+  const { store, github, sessions, diff: diffTools, logger, events, clock } = deps
+
+  const flights = singleFlight()
+  const discoveries = singleFlight()
+  const writes = keyedQueue()
+  const background = new Set<Promise<unknown>>()
+  /** Hash of each file's diff as last sent by files.diff, and by prs.get. */
+  const viewed = new Map<string, string>()
+  const listed = new Map<string, string>()
+  const lastDetails = new Map<string, PRDetails>()
+
+  const requirePR = (prId: string): PRRecord => {
+    const pr = store.getPR(prId)
+    if (!pr) throw new AppError("not_found", "That pull request is not in MeatFirewall")
+    return pr
+  }
+
+  // A forced fetch may stand in for an unforced one, never the other way round.
+  function shared<T>(kind: string, pr: PRRecord, force: boolean, fetch: () => Promise<T>): Promise<T> {
+    const forced = `${kind}:${pr.id}:force`
+    const key = force || flights.has(forced) ? forced : `${kind}:${pr.id}`
+    return flights.run(key, fetch)
+  }
+  const details = (pr: PRRecord, force = false) => shared("details", pr, force, () => github.details(pr, { force }))
+  const files = (pr: PRRecord, force = false) => shared("files", pr, force, () => github.files(pr, { force }))
+  const diffs = (pr: PRRecord, force = false) => shared("diffs", pr, force, () => github.diffs(pr, { force }))
+  const viewer = () => flights.run("viewer", () => github.viewer()).catch(() => undefined)
+
+  const settle = <T>(p: Promise<{ data: T; stale: boolean }>): Promise<Settled<T>> =>
+    p.then(
+      (r) => ({ ok: true as const, ...r }),
+      (err) => ({ ok: false as const, error: safeError(err) }),
+    )
+
+  async function optional<T>(what: string, work: () => Promise<T> | T): Promise<T | undefined> {
+    try {
+      return await work()
+    } catch (err) {
+      logger.warn(`${what} failed`, errorInfo(err))
+      return undefined
+    }
+  }
+
+  function track(work: Promise<unknown>): void {
+    const task: Promise<unknown> = work.catch((err) => logger.warn("background task failed", errorInfo(err))).finally(() => background.delete(task))
+    background.add(task)
+  }
+
+  /** One file's diff and hash. Throws when GitHub cannot be reached and nothing is cached. */
+  async function fileDiffOf(pr: PRRecord, path: string) {
+    const [list, byFile] = await Promise.all([files(pr), settle(diffs(pr))])
+    const file = list.data.find((f) => f.path === path)
+    if (!file) throw new AppError("not_found", "That file is not part of the pull request")
+    if (!byFile.ok && UNREACHABLE.has(byFile.error.code)) throw new AppError(byFile.error.code, byFile.error.message)
+    const text = diffTools.fileDiff(file, byFile.ok ? byFile.data : {})
+    return { file, diff: text, hash: diffTools.diffHash(file, text) }
+  }
+
+  const chunksOf = (file: PRFile, text: string | undefined): DiffChunk[] => (isLargeFile(file) && text ? diffTools.chunkDiff(text).chunks : [])
+
+  /** Saved progress only means something while the file splits into the same number of chunks. */
+  const currentProgress = (saved: ChunkProgress | undefined, total: number): ChunkProgress =>
+    saved && saved.total === total ? saved : { current: 0, reviewed: [], total }
+
+  // -------------------------------------------------------------- discovery
+
+  function discover(prId: string, force = false): void {
+    const pr = store.getPR(prId)
+    if (!pr || (pr.discoveredAt && !force)) return
+    track(
+      discoveries.run(prId, async () => {
+        const list = await files(pr)
+        const info = await details(pr).catch(() => undefined)
+        const found = await sessions.discover(pr, list.data, info?.data)
+        let changed = false
+        const saved = store.updatePR(prId, (fresh) => {
+          const known = new Set(fresh.sessions.map(sessionKey))
+          const added = found.sessions.filter((s) => !known.has(sessionKey(s)) && known.add(sessionKey(s)))
+          const directory = fresh.directory ?? found.directory
+          changed = added.length > 0 || directory !== fresh.directory
+          return { ...fresh, sessions: [...fresh.sessions, ...added], directory, discoveredAt: clock.now(), updatedAt: clock.now() }
+        })
+        if (saved && changed) {
+          events.emit("pr.updated", { prId })
+          events.emit("prs.changed", {})
+        }
+      }),
+    )
+  }
+
+  // -------------------------------------------------------------- prs.get
+
+  async function view(prId: string, force: boolean): Promise<PRView> {
+    const pr = requirePR(prId)
+    const [info, list, byFile, login] = await Promise.all([settle(details(pr, force)), settle(files(pr, force)), settle(diffs(pr, force)), viewer()])
+    const fileList = list.ok ? list.data : []
+    const [map, transcripts] = await Promise.all([
+      optional("mapping files to sessions", () => sessions.fileMap(pr, fileList)),
+      optional("reading transcripts", () => sessions.transcripts(pr)),
+    ])
+
+    // Read local state after the slow work, so writes made meanwhile are included.
+    const record = requirePR(prId)
+    if (info.ok) lastDetails.set(prId, info.data)
+    const patterns = store.getSettings().lowTouchPatterns
+    const states = new Map<string, FileState>(store.listFileStates(prId).map((s) => [s.path, s]))
+    const briefs = store.listBriefs(prId)
+    const briefByPath = new Map(briefs.map((b) => [b.path, b]))
+    const diffText = byFile.ok ? byFile.data : {}
+    const unverifiable = !byFile.ok && UNREACHABLE.has(byFile.error.code)
+
+    const rows = fileList.map((f) => {
+      const text = diffTools.fileDiff(f, diffText)
+      const hash = diffTools.diffHash(f, text)
+      if (!unverifiable) listed.set(fileKey(prId, f.path), hash)
+      const state = states.get(f.path)
+      const brief = briefByPath.get(f.path)
+      const ruled = lowTouchReason(f, text, patterns)
+      const briefed = brief?.lowTouch && brief.diffHash === hash ? (brief.lowTouchReason ?? "Low-touch change.") : undefined
+      const reason = ruled ?? briefed
+      const chunks = chunksOf(f, text)
+      return {
+        path: f.path,
+        previousPath: f.previousPath ?? null,
+        status: f.status,
+        additions: f.additions,
+        deletions: f.deletions,
+        hasDiff: Boolean(text),
+        sessionCount: map?.byFile[f.path]?.length ?? 0,
+        large: isLargeFile(f),
+        pureRename: isPureRename(f),
+        lowTouch: reason !== undefined,
+        lowTouchReason: reason ?? null,
+        diffHash: hash,
+        reviewed: state?.reviewed ?? false,
+        verdict: state?.verdict ?? null,
+        verdictStale: Boolean(state?.verdict) && (unverifiable || state!.verdict!.diffHash !== hash),
+        progress: chunks.length ? currentProgress(state?.progress, chunks.length) : null,
+      }
+    })
+
+    const remote = store.getRemoteContext(prId)
+    let remoteContext: PRView["remoteContext"] = null
+    if (remote) {
+      const context = remote.context as { files?: Record<string, unknown>; sessions?: unknown[] } | null
+      remoteContext = {
+        url: remote.url,
+        author: remote.author,
+        updatedAt: remote.updatedAt,
+        files: Object.keys(context?.files ?? {}).length,
+        sessions: context?.sessions?.length ?? 0,
+        reusedBriefs: rows.filter((r) => deps.remoteContext.brief(prId, r.path, r.diffHash)).length,
+      }
+    }
+
+    const results = [info, list, byFile]
+    const stale = results.some((r) => r.ok && r.stale)
+    // A diff GitHub refuses (too large) is covered by the per-file patches, so it is not an error.
+    const failed = [info, list, byFile].find((r): r is Extract<Settled<never>, { ok: false }> => !r.ok && (r !== byFile || unverifiable))
+    let error = failed?.error ?? null
+    if (!error && stale) {
+      error = (await optional("looking for gh", () => deps.tools.resolve("gh")))
+        ? { code: "offline", message: "GitHub could not be reached. Showing saved data." }
+        : { code: "tool_missing", message: "The GitHub CLI (gh) was not found. Showing saved data." }
+    }
+
+    return {
+      pr: record,
+      details: info.ok ? info.data : null,
+      files: rows,
+      order: orderFiles(rows, briefs),
+      sessions: record.sessions.map((s) => ({
+        agent: s.agent,
+        sessionId: s.sessionId,
+        touchedFiles: map?.sessionHits[sessionKey(s)] ?? 0,
+        evidence: s.evidence ?? [],
+        firstAsk:
+          transcripts?.find((t) => sessionKey(t.ref) === sessionKey(s))?.messages.find((m) => m.role === "user" && m.text.trim())?.text.trim().slice(0, 300) ?? null,
+      })),
+      viewer: login ? { login, isAuthor: info.ok && info.data.author.toLowerCase() === login.toLowerCase() } : null,
+      remoteContext,
+      stale,
+      error,
+    }
+  }
+
+  // -------------------------------------------------------------- prs.list
+
+  /** Details for the list: whatever arrives within the budget, else the last ones seen. */
+  async function listDetails(pr: PRRecord): Promise<PRDetails | undefined> {
+    const budget = deps.listBudgetMs ?? 3000
+    let late = false
+    const fetch = details(pr).then(
+      (r) => {
+        lastDetails.set(pr.id, r.data)
+        if (late) events.emit("prs.changed", {})
+        return r.data
+      },
+      () => undefined,
+    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => {
+        late = true
+        resolve(undefined)
+      }, budget)
+    })
+    const data = await Promise.race([fetch, timeout])
+    clearTimeout(timer)
+    return data ?? lastDetails.get(pr.id)
+  }
+
+  async function list(): Promise<PRSummary[]> {
+    const prs = store.listPRs().sort((a, b) => b.createdAt - a.createdAt)
+    const found: (PRDetails | undefined)[] = new Array(prs.length)
+    let next = 0
+    await Promise.all(
+      Array.from({ length: Math.min(6, prs.length) }, async () => {
+        while (next < prs.length) {
+          const i = next++
+          found[i] = await listDetails(prs[i]!)
+        }
+      }),
+    )
+    return prs.map((pr, i) => ({
+      id: pr.id,
+      url: pr.url,
+      owner: pr.owner,
+      repo: pr.repo,
+      number: pr.number,
+      title: found[i]?.title ?? null,
+      author: found[i]?.author ?? null,
+      agent: pr.agent,
+      sessionCount: pr.sessions.length,
+      files: found[i]?.changedFiles ?? null,
+      additions: found[i]?.additions ?? null,
+      deletions: found[i]?.deletions ?? null,
+      createdAt: pr.createdAt,
+    }))
+  }
+
+  // -------------------------------------------------------------- handlers
+
+  const handlers: Pick<Handlers, PrMethods> = {
+    "prs.list": async () => ({ prs: await list() }),
+
+    "prs.get": async ({ prId }) => {
+      const result = await view(prId, false)
+      discover(prId)
+      return result
+    },
+
+    "prs.add": ({ url }) => {
+      const parsed = parsePRUrl(url)
+      if (!parsed) throw new AppError("invalid_url", "That is not a GitHub pull request URL")
+      const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+      let pr = store.listPRs().find((p) => p.number === parsed.number && same(p.owner, parsed.owner) && same(p.repo, parsed.repo))
+      if (!pr) {
+        const now = clock.now()
+        pr = { id: `${parsed.owner}-${parsed.repo}-${parsed.number}`, ...parsed, agent: "manual", sessions: [], createdAt: now, updatedAt: now }
+        // `a-b/c` and `a/b-c` share an id: never overwrite a different PR.
+        if (store.getPR(pr.id)) throw new AppError("conflict", "Another pull request already uses this name")
+        store.putPR(pr)
+        events.emit("prs.changed", {})
+      }
+      const added = pr
+      // So the list shows the title without waiting to be asked twice.
+      track(details(added).then((r) => (lastDetails.set(added.id, r.data), events.emit("prs.changed", {}))))
+      discover(added.id)
+      return { prId: added.id }
+    },
+
+    "prs.remove": async ({ prId }) => {
+      await optional("stopping reviews", () => deps.reviews.forget(prId))
+      store.deletePR(prId)
+      lastDetails.delete(prId)
+      for (const map of [viewed, listed]) for (const key of map.keys()) if (key.startsWith(`${prId}\0`)) map.delete(key)
+      events.emit("prs.changed", {})
+      return { ok: true }
+    },
+
+    "prs.refresh": async ({ prId }) => {
+      const result = await view(prId, true)
+      discover(prId, true)
+      events.emit("prs.changed", {})
+      return result
+    },
+
+    "files.diff": async ({ prId, path }) => {
+      const pr = requirePR(prId)
+      const { file, diff, hash } = await fileDiffOf(pr, path)
+      viewed.set(fileKey(prId, path), hash)
+      const chunks = chunksOf(file, diff)
+      let progress: ChunkProgress | null = null
+      if (chunks.length) {
+        requirePR(prId)
+        progress = store.updateFileState(prId, path, (s) => ({ ...s, progress: currentProgress(s.progress, chunks.length) })).progress ?? null
+      }
+      return { diff: diff ?? null, large: isLargeFile(file), chunks, progress }
+    },
+
+    "files.sessions": async ({ prId, path }) => {
+      const pr = requirePR(prId)
+      const list = await files(pr)
+      const map = await sessions.fileMap(pr, list.data)
+      return { sessions: map.byFile[path] ?? [] }
+    },
+
+    "files.focus": ({ prId, path, chunkIndex, markReviewed }) =>
+      writes(fileKey(prId, path), async () => {
+        const pr = requirePR(prId)
+        store.updatePR(prId, (p) => ({ ...p, autopilotPath: path, updatedAt: clock.now() }))
+        // Offline with nothing cached: the position is saved, there is just no chunk progress.
+        const loaded = await optional("loading a focused file", () => fileDiffOf(pr, path))
+        const total = loaded ? chunksOf(loaded.file, loaded.diff).length : 0
+        if (!total) return { progress: null }
+        requirePR(prId)
+        const inRange = (i: number) => i >= 0 && i < total
+        const state = store.updateFileState(prId, path, (s) => {
+          const before = currentProgress(s.progress, total)
+          const reviewed = new Set(before.reviewed)
+          if (markReviewed !== undefined && inRange(markReviewed)) reviewed.add(markReviewed)
+          const current = chunkIndex === undefined ? before.current : Math.min(Math.max(0, chunkIndex), total - 1)
+          return { ...s, progress: { current, total, reviewed: [...reviewed].sort((a, b) => a - b) } }
+        })
+        return { progress: state.progress ?? null }
+      }),
+
+    "files.setReviewed": ({ prId, path, reviewed }) =>
+      writes(fileKey(prId, path), async () => {
+        requirePR(prId)
+        store.updateFileState(prId, path, (s) => ({ ...s, reviewed }))
+        return { ok: true as const }
+      }),
+
+    // Queued per file, so that quick changes of mind land in the order they were made.
+    "verdicts.set": ({ prId, path, verdict, note }) =>
+      writes(fileKey(prId, path), async () => {
+        const pr = requirePR(prId)
+        if (verdict === "none") {
+          store.updateFileState(prId, path, (s) => ({ ...s, verdict: undefined }))
+          return { verdict: null }
+        }
+        // The verdict is for what the person was shown, not for whatever was pushed since.
+        const key = fileKey(prId, path)
+        const diffHash = viewed.get(key) ?? listed.get(key) ?? (await fileDiffOf(pr, path)).hash
+        requirePR(prId)
+        const trimmed = note?.trim()
+        const value = { verdict, at: clock.now(), diffHash, ...(trimmed ? { note: trimmed } : {}) }
+        store.updateFileState(prId, path, (s) => ({ ...s, verdict: value }))
+        return { verdict: value }
+      }),
+  }
+
+  return {
+    handlers,
+    async idle() {
+      while (background.size) await Promise.all(background)
+    },
+  }
+}
