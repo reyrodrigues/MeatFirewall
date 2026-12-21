@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { Brief, BriefsState, BriefStep, CoreClient, DiffChunk, FileRow } from "@meatfirewall/shared"
 import {
   computeChunkDurationsMs,
@@ -8,6 +8,19 @@ import {
 } from "./timing.ts"
 
 export const AUTOPILOT_TICK_MS = 250
+/** A longer gap between ticks means the machine slept or the timer was suspended: it is not counted. */
+const MAX_TICK_GAP_MS = 2_000
+
+/** What the diff pane has on screen. Autopilot only runs, and only marks, what this says is shown. */
+export interface ShownDiff {
+  path: string
+  /** For a large file, the chunk on screen. */
+  chunkIndex?: number
+  /** The `diffHash` that `files.diff` returned for what is on screen. */
+  diffHash: string
+  /** False while the diff is loading or cannot be shown. */
+  ready: boolean
+}
 
 export type AutopilotStatus = "idle" | "playing" | "paused" | "waiting"
 
@@ -18,6 +31,8 @@ export type AutopilotPauseReason =
   | "submit"
   | "model-picker"
   | "waiting-brief"
+  | "waiting-diff"
+  | "hidden"
 
 export interface AutopilotExternalPauses {
   chat?: boolean
@@ -52,9 +67,9 @@ export interface AutopilotState {
   currentStep: BriefStep | null
 }
 
-/** Returns true when a file is already reviewed or has a fresh (non-stale) verdict. */
+/** Returns true when a file is reviewed or has a verdict, and has not changed since that verdict. */
 export function isFileReviewedForAutopilot(file: Pick<FileRow, "reviewed" | "verdict" | "verdictStale">): boolean {
-  return file.reviewed || (file.verdict !== null && !file.verdictStale)
+  return !file.verdictStale && (file.reviewed || file.verdict !== null)
 }
 
 /**
@@ -79,12 +94,14 @@ export function findNextUnreviewedFile(
 /**
  * Returns the ordered list of files autopilot may visit:
  * - Follows `order` (least severe first).
- * - Never includes `lowTouch` or `pureRename` files (§5.2).
+ * - Never includes `lowTouch` or `pureRename` files (§5.2), or files with no diff to show:
+ *   those need the person's verdict.
  */
 export function getReviewableFiles(files: readonly FileRow[], order: readonly string[]): FileRow[] {
+  const walkable = (f: FileRow) => !f.lowTouch && !f.pureRename && f.hasDiff
   const byPath = new Map<string, FileRow>()
   for (const f of files) {
-    if (!f.lowTouch && !f.pureRename) byPath.set(f.path, f)
+    if (walkable(f)) byPath.set(f.path, f)
   }
   const result: FileRow[] = []
   const seen = new Set<string>()
@@ -96,7 +113,7 @@ export function getReviewableFiles(files: readonly FileRow[], order: readonly st
     }
   }
   for (const f of files) {
-    if (!f.lowTouch && !f.pureRename && !seen.has(f.path)) {
+    if (walkable(f) && !seen.has(f.path)) {
       seen.add(f.path)
       result.push(f)
     }
@@ -121,6 +138,10 @@ export interface UseAutopilotOptions {
   briefsStatus?: BriefsState["status"]
   /** Explicitly marks the current brief (e.g. chunk brief) as loading/pending. */
   briefPending?: boolean
+  /** What the diff pane is showing. Without it autopilot waits and marks nothing. */
+  shown?: ShownDiff | null
+  /** Set when the active chunk brief failed: autopilot goes on without steps. */
+  chunkBriefError?: string | null
   /** Diff chunks for the current file when it is large. */
   chunks?: readonly DiffChunk[]
   /** User timing settings from `Settings.autopilot`. */
@@ -163,6 +184,24 @@ function initialFileFor(
   return reviewable[0] ?? null
 }
 
+function firstOpenChunk(file: FileRow): number {
+  const done = new Set(file.progress?.reviewed ?? [])
+  const total = file.progress?.total ?? 0
+  for (let i = 0; i < total; i++) if (!done.has(i)) return i
+  return 0
+}
+
+function useDocumentVisible(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      document.addEventListener("visibilitychange", changed)
+      return () => document.removeEventListener("visibilitychange", changed)
+    },
+    () => document.visibilityState !== "hidden",
+    () => true,
+  )
+}
+
 function initialChunkFor(file: FileRow | null, activeChunkIndex?: number): number | undefined {
   if (!file || !file.large) return undefined
   if (activeChunkIndex !== undefined && activeChunkIndex >= 0) return activeChunkIndex
@@ -182,6 +221,8 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
     currentBrief,
     briefsStatus,
     briefPending: explicitBriefPending,
+    shown,
+    chunkBriefError,
     chunks = [],
     config,
     pausedBy: externalPauses,
@@ -192,6 +233,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   } = options
 
   const reviewable = useMemo(() => getReviewableFiles(files, order), [files, order])
+  const visible = useDocumentVisible()
 
   const [running, setRunning] = useState(autoStart)
   const [manualPauseReason, setManualPauseReason] = useState<AutopilotPauseReason>("manual")
@@ -203,9 +245,17 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   )
   const [stepIndex, setStepIndex] = useState(0)
   const [stepElapsedMs, setStepElapsedMs] = useState(0)
-  const [allReviewed, setAllReviewed] = useState(false)
+  /** True after autopilot finished the last unreviewed file, until something else is selected. */
+  const [finished, setFinished] = useState(false)
+  /** The PR the position above belongs to. */
+  const [ownerPr, setOwnerPr] = useState(prId)
   const elapsedRef = useRef(0)
+  /** Files finished here, as `path\0diffHash`, until the core's rows say so too. */
   const locallyReviewedRef = useRef<Set<string>>(new Set())
+  /** Steps the timer ran on, or the person moved past with Next, per file (or chunk) and diff. */
+  const visitedRef = useRef<Map<string, Set<number>>>(new Map())
+  const doneUnitsRef = useRef<Set<string>>(new Set())
+  const announcedRef = useRef<string | null>(null)
 
   const resetElapsed = useCallback(() => {
     elapsedRef.current = 0
@@ -213,7 +263,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   }, [])
 
   const isFileDone = useCallback(
-    (file: FileRow) => isFileReviewedForAutopilot(file) || locallyReviewedRef.current.has(file.path),
+    (file: FileRow) => isFileReviewedForAutopilot(file) || locallyReviewedRef.current.has(`${file.path}\0${file.diffHash}`),
     [],
   )
 
@@ -221,80 +271,103 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   const callbacksRef = useRef({ onSelectFile, onSelectChunk, onSelectStep })
   callbacksRef.current = { onSelectFile, onSelectChunk, onSelectStep }
 
-  // Sync controlled activePath / initialPath when PR or reviewable list changes.
-  const prevPrIdRef = useRef(prId)
+  // The file and chunk the person has open. `shown` stands in when the host does not control selection.
+  const followPath = activePath ?? shown?.path
+  const followChunk = activeChunkIndex ?? (shown && shown.path === internalPath ? shown.chunkIndex : undefined)
+  const prevFollowPathRef = useRef(followPath)
+  const prevFollowChunkRef = useRef(followChunk)
+
+  // A new PR starts clean and stopped. This comes first: the new file list may still be empty.
   useEffect(() => {
-    const prChanged = prevPrIdRef.current !== prId
-    prevPrIdRef.current = prId
-
-    if (reviewable.length === 0) {
-      setInternalPath(null)
-      setInternalChunkIndex(undefined)
-      setStepIndex(0)
-      setStepElapsedMs(0)
-      return
-    }
-
-    if (prChanged) {
-      locallyReviewedRef.current = new Set()
-      setAllReviewed(false)
-      const target = initialFileFor(reviewable, activePath, initialPath)
-      setInternalPath(target?.path ?? null)
-      setInternalChunkIndex(initialChunkFor(target, activeChunkIndex))
-      setStepIndex(0)
-      resetElapsed()
-      return
-    }
-
-    // If current path is not set or no longer in reviewable (e.g. files just loaded), pick initialPath or first.
-    if (!internalPath || !reviewable.some((f) => f.path === internalPath)) {
-      const target = initialFileFor(reviewable, activePath, initialPath)
-      setInternalPath(target?.path ?? null)
-      setInternalChunkIndex(initialChunkFor(target, activeChunkIndex))
-      setStepIndex(0)
-      resetElapsed()
-    }
-  }, [prId, reviewable, activePath, initialPath, activeChunkIndex, internalPath, resetElapsed])
-
-  // Follow controlled activePath only when the prop itself changes (never fight internal navigation).
-  const prevActivePathRef = useRef(activePath)
-  useEffect(() => {
-    if (activePath === prevActivePathRef.current) return
-    prevActivePathRef.current = activePath
-    if (!activePath) return
-    const target = reviewable.find((f) => f.path === activePath)
-    if (!target) return
-    setInternalPath(target.path)
+    if (ownerPr === prId) return
+    setOwnerPr(prId)
+    locallyReviewedRef.current = new Set()
+    visitedRef.current = new Map()
+    doneUnitsRef.current = new Set()
+    announcedRef.current = null
+    prevFollowPathRef.current = followPath
+    prevFollowChunkRef.current = undefined
+    setRunning(false)
+    setManualPauseReason("manual")
+    setFinished(false)
+    const target = initialFileFor(reviewable, activePath, initialPath)
+    setInternalPath(target?.path ?? null)
     setInternalChunkIndex(initialChunkFor(target, activeChunkIndex))
     setStepIndex(0)
     resetElapsed()
-  }, [activePath, activeChunkIndex, reviewable, resetElapsed])
+  }, [prId, ownerPr, reviewable, followPath, activePath, initialPath, activeChunkIndex, resetElapsed])
 
-  // Follow controlled activeChunkIndex only when the prop itself changes.
-  const prevActiveChunkRef = useRef(activeChunkIndex)
+  // If current path is not set or no longer in reviewable (e.g. files just loaded), pick initialPath or first.
   useEffect(() => {
-    if (activeChunkIndex === prevActiveChunkRef.current) return
-    prevActiveChunkRef.current = activeChunkIndex
-    if (activeChunkIndex === undefined) return
-    setInternalChunkIndex(activeChunkIndex)
+    if (ownerPr !== prId) return
+    if (internalPath && reviewable.some((f) => f.path === internalPath)) return
+    const target = initialFileFor(reviewable, activePath, initialPath)
+    if ((target?.path ?? null) === internalPath) return
+    setInternalPath(target?.path ?? null)
+    setInternalChunkIndex(initialChunkFor(target, activeChunkIndex))
     setStepIndex(0)
     resetElapsed()
-  }, [activeChunkIndex, resetElapsed])
+  }, [prId, ownerPr, reviewable, activePath, initialPath, activeChunkIndex, internalPath, resetElapsed])
+
+  // Follow the person only when what they have open changes (never fight internal navigation).
+  useEffect(() => {
+    const previous = prevFollowPathRef.current
+    if (followPath === previous) return
+    prevFollowPathRef.current = followPath
+    // The first thing a pane shows is not a choice the person made.
+    if (!followPath || (activePath === undefined && previous === undefined)) return
+    if (followPath === internalPath) return
+    const target = reviewable.find((f) => f.path === followPath)
+    if (!target) return
+    setInternalPath(target.path)
+    setInternalChunkIndex(initialChunkFor(target, activeChunkIndex ?? shown?.chunkIndex))
+    setStepIndex(0)
+    setFinished(false)
+    resetElapsed()
+  }, [followPath, activePath, activeChunkIndex, shown, internalPath, reviewable, resetElapsed])
+
+  useEffect(() => {
+    const previous = prevFollowChunkRef.current
+    if (followChunk === previous) return
+    prevFollowChunkRef.current = followChunk
+    if (followChunk === undefined || followChunk === internalChunkIndex) return
+    if (activeChunkIndex === undefined && previous === undefined) return
+    setInternalChunkIndex(followChunk)
+    setStepIndex(0)
+    resetElapsed()
+  }, [followChunk, activeChunkIndex, internalChunkIndex, resetElapsed])
 
   const currentFileIndex = useMemo(
     () => (internalPath ? reviewable.findIndex((f) => f.path === internalPath) : -1),
     [reviewable, internalPath],
   )
-  const currentFile = currentFileIndex >= 0 ? reviewable[currentFileIndex]! : null
+  const currentFile = ownerPr === prId && currentFileIndex >= 0 ? reviewable[currentFileIndex]! : null
   const isLarge = Boolean(currentFile?.large)
   const chunkCount = isLarge
     ? Math.max(chunks.length, currentFile?.progress?.total ?? 0, currentBrief?.chunkTitles?.length ?? 0)
     : 0
   const effectiveChunkIndex = isLarge ? (internalChunkIndex ?? currentFile?.progress?.current ?? 0) : undefined
 
-  const steps = currentBrief?.steps ?? []
+  // Only a brief written for what is current counts. A chunk brief's hash is of the chunk, not the file.
+  const chunkFailed = isLarge && Boolean(chunkBriefError)
+  const briefMatches = Boolean(
+    currentFile &&
+      currentBrief &&
+      currentBrief.path === currentFile.path &&
+      (isLarge
+        ? currentBrief.chunkIndex === effectiveChunkIndex
+        : currentBrief.chunkIndex === undefined && currentBrief.diffHash === currentFile.diffHash),
+  )
+  const brief = briefMatches && !chunkFailed ? currentBrief! : null
+  const steps = useMemo(() => brief?.steps ?? [], [brief])
   const stepCount = steps.length
   const safeStepIndex = stepCount > 0 ? Math.min(stepIndex, stepCount - 1) : 0
+
+  const unitKey = useCallback(
+    (chunk: number | undefined) =>
+      currentFile ? `${currentFile.path}\0${currentFile.diffHash}\0${chunk ?? ""}` : "",
+    [currentFile],
+  )
 
   // Compute durations for the active file or chunk and its steps.
   const { fileDurationMs, stepDurations } = useMemo(() => {
@@ -330,14 +403,22 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
     return sum
   }, [stepDurations, safeStepIndex])
 
-  // Determine whether current brief is pending.
-  const isBriefPending = useMemo(() => {
-    if (explicitBriefPending) return true
-    if (!currentFile) return false
-    if (currentBrief) return false
-    // No brief yet and the job hasn't failed -> wait cleanly before advancing.
-    return briefsStatus !== "error"
-  }, [explicitBriefPending, currentFile, currentBrief, briefsStatus])
+  // No brief for this diff yet and the job hasn't failed -> wait cleanly before advancing.
+  const isBriefPending = Boolean(
+    currentFile && !chunkFailed && (explicitBriefPending || (!brief && briefsStatus !== "error")),
+  )
+
+  const isOnScreen = Boolean(
+    currentFile &&
+      shown?.ready &&
+      shown.path === currentFile.path &&
+      shown.diffHash === currentFile.diffHash &&
+      (!isLarge || (chunkCount > 0 && shown.chunkIndex === effectiveChunkIndex)),
+  )
+
+  const externallyPaused = Boolean(
+    externalPauses?.chat || externalPauses?.changeRequest || externalPauses?.submit || externalPauses?.modelPicker,
+  )
 
   // Collect active pause reasons.
   const activePauseReasons = useMemo<AutopilotPauseReason[]>(() => {
@@ -348,60 +429,105 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
     if (externalPauses?.modelPicker) reasons.push("model-picker")
     if (!running) {
       if (!reasons.includes(manualPauseReason)) reasons.push(manualPauseReason)
-    } else if (reasons.length === 0 && isBriefPending) {
-      reasons.push("waiting-brief")
+    } else if (!visible) {
+      reasons.push("hidden")
+    } else if (reasons.length === 0) {
+      if (!isOnScreen) reasons.push("waiting-diff")
+      if (isBriefPending) reasons.push("waiting-brief")
     }
     return reasons
-  }, [externalPauses, running, manualPauseReason, isBriefPending])
+  }, [externalPauses, running, manualPauseReason, visible, isOnScreen, isBriefPending])
 
-  const status: AutopilotStatus = useMemo(() => {
-    if (!currentFile || (allReviewed && !running)) return "idle"
-    if (
-      !running ||
-      externalPauses?.chat ||
-      externalPauses?.changeRequest ||
-      externalPauses?.submit ||
-      externalPauses?.modelPicker
-    ) {
-      return "paused"
+  const allDone = finished && reviewable.every(isFileDone)
+  const status: AutopilotStatus = !currentFile || (!running && allDone)
+    ? "idle"
+    : !running || externallyPaused || !visible
+      ? "paused"
+      : !isOnScreen || isBriefPending
+        ? "waiting"
+        : "playing"
+
+  // A row the core reports as reviewed needs no local memory: its answer wins from now on.
+  useEffect(() => {
+    for (const f of reviewable) {
+      if (f.reviewed && !f.verdictStale) locallyReviewedRef.current.delete(`${f.path}\0${f.diffHash}`)
     }
-    if (isBriefPending) return "waiting"
-    return "playing"
-  }, [currentFile, allReviewed, running, externalPauses, isBriefPending])
+  }, [reviewable])
+
+  const recordVisit = useCallback(() => {
+    if (!currentFile || !isOnScreen || !visible || isBriefPending) return
+    const key = unitKey(effectiveChunkIndex)
+    const seen = visitedRef.current.get(key) ?? new Set<number>()
+    visitedRef.current.set(key, seen.add(safeStepIndex))
+    for (let i = 0; i < Math.max(1, stepCount); i++) if (!seen.has(i)) return
+    doneUnitsRef.current.add(key)
+  }, [currentFile, isOnScreen, visible, isBriefPending, unitKey, effectiveChunkIndex, safeStepIndex, stepCount])
+
+  // A new diff for the same file starts again from its first step.
+  const prevDiffRef = useRef({ path: currentFile?.path, diffHash: currentFile?.diffHash })
+  useEffect(() => {
+    const previous = prevDiffRef.current
+    prevDiffRef.current = { path: currentFile?.path, diffHash: currentFile?.diffHash }
+    if (previous.path !== currentFile?.path || previous.diffHash === currentFile?.diffHash) return
+    setStepIndex(0)
+    resetElapsed()
+  }, [currentFile?.path, currentFile?.diffHash, resetElapsed])
+
+  const announce = useCallback(
+    (index: number, step: BriefStep) => {
+      announcedRef.current = unitKey(effectiveChunkIndex)
+      callbacksRef.current.onSelectStep?.(index, step)
+    },
+    [unitKey, effectiveChunkIndex],
+  )
+
+  // Announce the step on screen when autopilot reaches a new file or chunk.
+  useEffect(() => {
+    if (status !== "playing" || announcedRef.current === unitKey(effectiveChunkIndex)) return
+    const step = steps[safeStepIndex]
+    if (step) announce(safeStepIndex, step)
+  }, [status, unitKey, effectiveChunkIndex, steps, safeStepIndex, announce])
+
+  // One write at a time, so a slow earlier write never moves the resume point back.
+  const writesRef = useRef<Promise<unknown> | null>(null)
+  const persist = useCallback((write: () => Promise<unknown>) => {
+    // A failed write is not fatal: the UI keeps navigating.
+    const next: Promise<unknown> = (writesRef.current ? writesRef.current.then(write) : write())
+      .catch(() => {})
+      .then(() => {
+        if (writesRef.current === next) writesRef.current = null
+      })
+    writesRef.current = next
+  }, [])
 
   const persistFocus = useCallback(
     (path: string, chunkIdx?: number, markReviewed?: number) => {
       if (!prId) return
-      void core
-        .call("files.focus", {
+      persist(() =>
+        core.call("files.focus", {
           prId,
           path,
           ...(chunkIdx !== undefined ? { chunkIndex: chunkIdx } : {}),
           ...(markReviewed !== undefined ? { markReviewed } : {}),
-        })
-        .catch(() => {
-          // Non-fatal: UI keeps navigating even if focus persistence fails transiently.
-        })
+        }),
+      )
     },
-    [core, prId],
+    [core, prId, persist],
   )
 
   const persistFileReviewed = useCallback(
     (path: string) => {
       if (!prId) return
-      void core
-        .call("files.setReviewed", { prId, path, reviewed: true })
-        .catch(() => {
-          // Non-fatal: keep autopilot state consistent even if RPC fails transiently.
-        })
+      persist(() => core.call("files.setReviewed", { prId, path, reviewed: true }))
     },
-    [core, prId],
+    [core, prId, persist],
   )
 
   const goToFile = useCallback(
     (file: FileRow, chunkIdx?: number, markPrevChunk?: { path: string; chunk: number }) => {
       const targetChunk = file.large ? (chunkIdx ?? file.progress?.current ?? 0) : undefined
-      setAllReviewed(false)
+      announcedRef.current = null
+      setFinished(false)
       setInternalPath(file.path)
       setInternalChunkIndex(targetChunk)
       setStepIndex(0)
@@ -420,62 +546,93 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
     [persistFocus, resetElapsed],
   )
 
+  const goToStep = useCallback(
+    (index: number) => {
+      setStepIndex(index)
+      resetElapsed()
+      const step = steps[index]
+      if (step) announce(index, step)
+    },
+    [steps, announce, resetElapsed],
+  )
+
+  const goToChunk = useCallback(
+    (path: string, chunk: number, markReviewed?: number) => {
+      announcedRef.current = null
+      setInternalChunkIndex(chunk)
+      setStepIndex(0)
+      resetElapsed()
+      persistFocus(path, chunk, markReviewed)
+      callbacksRef.current.onSelectChunk?.(path, chunk)
+    },
+    [persistFocus, resetElapsed],
+  )
+
+  /** `timedOut`: the step's time ran out on screen. Otherwise the person skipped on. */
   const advance = useCallback(
-    (markFinished = false) => {
+    (timedOut = false) => {
       if (!currentFile || reviewable.length === 0) return
+      recordVisit()
+      const unit = unitKey(effectiveChunkIndex)
+      const seen = visitedRef.current.get(unit)
 
-      // 1. Next step within current brief.
-      if (stepCount > 0 && safeStepIndex + 1 < stepCount) {
-        const nextIdx = safeStepIndex + 1
-        setStepIndex(nextIdx)
-        resetElapsed()
-        const nextStep = steps[nextIdx]
-        if (nextStep) callbacksRef.current.onSelectStep?.(nextIdx, nextStep)
-        return
+      // 1. Next step within current brief, or one that was jumped over.
+      if (stepCount > 0 && safeStepIndex + 1 < stepCount) return goToStep(safeStepIndex + 1)
+      if (timedOut) {
+        const missed = steps.findIndex((_, i) => !seen?.has(i))
+        if (missed >= 0) return goToStep(missed)
       }
 
-      // 2. Next chunk within current large file.
-      if (isLarge && chunkCount > 0 && effectiveChunkIndex !== undefined && effectiveChunkIndex + 1 < chunkCount) {
-        const nextChunk = effectiveChunkIndex + 1
-        setInternalChunkIndex(nextChunk)
-        setStepIndex(0)
-        resetElapsed()
-        persistFocus(currentFile.path, nextChunk, effectiveChunkIndex)
-        callbacksRef.current.onSelectChunk?.(currentFile.path, nextChunk)
-        return
+      // 2. Next chunk within current large file, or one that was jumped over.
+      const chunkDone = (i: number) =>
+        Boolean(currentFile.progress?.reviewed.includes(i)) || doneUnitsRef.current.has(unitKey(i))
+      let markLast: { path: string; chunk: number } | undefined
+      if (effectiveChunkIndex !== undefined && chunkCount > 0) {
+        const mark = doneUnitsRef.current.has(unit) ? effectiveChunkIndex : undefined
+        const open = Array.from({ length: chunkCount }, (_, i) => i).filter((i) => i !== effectiveChunkIndex && !chunkDone(i))
+        // On its own, autopilot goes to what is still to be seen. Next, and a replay, go in order.
+        const next =
+          timedOut && open.length > 0
+            ? (open.find((i) => i > effectiveChunkIndex) ?? open[0])
+            : effectiveChunkIndex + 1 < chunkCount && (!timedOut || isFileDone(currentFile))
+              ? effectiveChunkIndex + 1
+              : undefined
+        if (next !== undefined) return goToChunk(currentFile.path, next, mark)
+        if (mark !== undefined) markLast = { path: currentFile.path, chunk: mark }
       }
 
-      // 3. Finishing the file: mark reviewed on timeout (plugin finishFile parity), then jump to next unreviewed file.
-      const markLast =
-        isLarge && effectiveChunkIndex !== undefined
-          ? { path: currentFile.path, chunk: effectiveChunkIndex }
-          : undefined
-
-      if (markFinished) {
-        locallyReviewedRef.current.add(currentFile.path)
-        persistFileReviewed(currentFile.path)
+      // 3. Finishing the file: mark it reviewed (plugin finishFile parity), then jump to the next unreviewed one.
+      if (timedOut) {
+        const allSeen = isLarge
+          ? Array.from({ length: chunkCount }, (_, i) => i).every(chunkDone)
+          : doneUnitsRef.current.has(unit)
+        if (allSeen) {
+          locallyReviewedRef.current.add(`${currentFile.path}\0${currentFile.diffHash}`)
+          persistFileReviewed(currentFile.path)
+        }
         if (markLast) persistFocus(markLast.path, undefined, markLast.chunk)
 
         const nextUnreviewed = findNextUnreviewedFile(reviewable, currentFileIndex, isFileDone)
         if (!nextUnreviewed) {
           setRunning(false)
-          setAllReviewed(true)
+          setFinished(true)
           resetElapsed()
           return
         }
-        goToFile(nextUnreviewed, nextUnreviewed.large ? 0 : undefined)
-        return
+        return goToFile(nextUnreviewed, nextUnreviewed.large ? firstOpenChunk(nextUnreviewed) : undefined)
       }
 
       // Manual skip: prefer next unreviewed file, falling back to wrapping to the next reviewable file.
       const nextTarget =
         findNextUnreviewedFile(reviewable, currentFileIndex, isFileDone) ??
         reviewable[(currentFileIndex + 1) % reviewable.length]!
-      goToFile(nextTarget, nextTarget.large ? 0 : undefined, markLast)
+      goToFile(nextTarget, nextTarget.large ? firstOpenChunk(nextTarget) : undefined, markLast)
     },
     [
       currentFile,
       reviewable,
+      recordVisit,
+      unitKey,
       stepCount,
       safeStepIndex,
       steps,
@@ -486,6 +643,8 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
       isFileDone,
       persistFocus,
       persistFileReviewed,
+      goToStep,
+      goToChunk,
       goToFile,
       resetElapsed,
     ],
@@ -495,52 +654,32 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
     if (!currentFile || reviewable.length === 0) return
 
     // 1. Previous step within current brief.
-    if (stepCount > 0 && safeStepIndex > 0) {
-      const prevIdx = safeStepIndex - 1
-      setStepIndex(prevIdx)
-      resetElapsed()
-      const prevStep = steps[prevIdx]
-      if (prevStep) callbacksRef.current.onSelectStep?.(prevIdx, prevStep)
-      return
-    }
+    if (stepCount > 0 && safeStepIndex > 0) return goToStep(safeStepIndex - 1)
 
     // 2. Previous chunk within current large file.
     if (isLarge && effectiveChunkIndex !== undefined && effectiveChunkIndex > 0) {
-      const prevChunk = effectiveChunkIndex - 1
-      setInternalChunkIndex(prevChunk)
-      setStepIndex(0)
-      resetElapsed()
-      persistFocus(currentFile.path, prevChunk)
-      callbacksRef.current.onSelectChunk?.(currentFile.path, prevChunk)
-      return
+      return goToChunk(currentFile.path, effectiveChunkIndex - 1)
     }
 
     // 3. Previous reviewable file (wraps to bottom from index 0).
     const prevFileIndex = (currentFileIndex - 1 + reviewable.length) % reviewable.length
-    const prevFile = reviewable[prevFileIndex]!
-    goToFile(prevFile)
-  }, [
-    currentFile,
-    reviewable,
-    stepCount,
-    safeStepIndex,
-    steps,
-    isLarge,
-    effectiveChunkIndex,
-    currentFileIndex,
-    persistFocus,
-    goToFile,
-    resetElapsed,
-  ])
+    goToFile(reviewable[prevFileIndex]!)
+  }, [currentFile, reviewable, stepCount, safeStepIndex, isLarge, effectiveChunkIndex, currentFileIndex, goToStep, goToChunk, goToFile])
 
   // Keep latest advance/duration in a ref for the interval tick.
-  const tickRef = useRef({ advance, currentStepDurationMs })
-  tickRef.current = { advance, currentStepDurationMs }
+  const tickRef = useRef({ advance, recordVisit, currentStepDurationMs })
+  tickRef.current = { advance, recordVisit, currentStepDurationMs }
 
   useEffect(() => {
     if (status !== "playing") return
+    let last = Date.now()
     const timer = setInterval(() => {
-      const next = elapsedRef.current + AUTOPILOT_TICK_MS
+      const now = Date.now()
+      const passed = now - last
+      last = now
+      if (document.visibilityState === "hidden" || passed <= 0 || passed > MAX_TICK_GAP_MS) return
+      tickRef.current.recordVisit()
+      const next = elapsedRef.current + passed
       if (next >= tickRef.current.currentStepDurationMs && tickRef.current.currentStepDurationMs > 0) {
         elapsedRef.current = 0
         setStepElapsedMs(0)
@@ -554,10 +693,20 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   }, [status])
 
   const play = useCallback(() => {
-    setAllReviewed(false)
     setRunning(true)
     setManualPauseReason("manual")
-  }, [])
+    // After finishing, move on to whatever has turned up since.
+    if (finished && currentFile && isFileDone(currentFile)) {
+      const next = findNextUnreviewedFile(reviewable, currentFileIndex, isFileDone)
+      if (next) return goToFile(next, next.large ? firstOpenChunk(next) : undefined)
+    }
+    setFinished(false)
+    // Bring autopilot's place back on screen if something else was opened meanwhile.
+    if (currentFile && !isOnScreen) {
+      callbacksRef.current.onSelectFile?.(currentFile.path)
+      if (effectiveChunkIndex !== undefined) callbacksRef.current.onSelectChunk?.(currentFile.path, effectiveChunkIndex)
+    }
+  }, [finished, currentFile, isFileDone, reviewable, currentFileIndex, goToFile, isOnScreen, effectiveChunkIndex])
 
   const pause = useCallback((reason: AutopilotPauseReason = "manual") => {
     setRunning(false)
@@ -565,30 +714,18 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   }, [])
 
   const toggle = useCallback(() => {
-    setAllReviewed(false)
-    setRunning((r) => {
-      if (r) setManualPauseReason("manual")
-      return !r
-    })
-  }, [])
+    if (running) pause("manual")
+    else play()
+  }, [running, pause, play])
 
-  const restartFile = useCallback(() => {
-    setStepIndex(0)
-    resetElapsed()
-    const first = steps[0]
-    if (first) callbacksRef.current.onSelectStep?.(0, first)
-  }, [steps, resetElapsed])
+  const restartFile = useCallback(() => goToStep(0), [goToStep])
 
   const selectStep = useCallback(
     (index: number) => {
       if (steps.length === 0) return
-      const clamped = Math.max(0, Math.min(index, steps.length - 1))
-      setStepIndex(clamped)
-      resetElapsed()
-      const step = steps[clamped]
-      if (step) callbacksRef.current.onSelectStep?.(clamped, step)
+      goToStep(Math.max(0, Math.min(index, steps.length - 1)))
     },
-    [steps, resetElapsed],
+    [steps, goToStep],
   )
 
   const selectFile = useCallback(

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { StrictMode, type ReactNode } from "react"
+import { StrictMode, useEffect, useState, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react"
 import type { Brief, DiffChunk, FileRow } from "@meatfirewall/shared"
 import { createMockCore } from "../../bridge/mock/index.ts"
 import { AutopilotBar } from "./AutopilotBar.tsx"
-import { getReviewableFiles, useAutopilot, type AutopilotExternalPauses } from "./autopilot.ts"
+import { getReviewableFiles, useAutopilot, type AutopilotExternalPauses, type ShownDiff } from "./autopilot.ts"
 
 function makeFile(overrides: Partial<FileRow> & { path: string }): FileRow {
   return {
@@ -26,6 +26,20 @@ function makeFile(overrides: Partial<FileRow> & { path: string }): FileRow {
     progress: null,
     ...overrides,
   }
+}
+
+const shownAt = (path: string, chunkIndex?: number) => ({ path, chunkIndex, diffHash: "hash-" + path, ready: true })
+
+/** Stands in for a diff pane that shows whatever autopilot is on. */
+function useShownAutopilot(options: Parameters<typeof useAutopilot>[0]) {
+  const [shown, setShown] = useState<ShownDiff>()
+  const result = useAutopilot({ ...options, shown })
+  const { currentPath, currentChunkIndex } = result.state
+  const diffHash = options.files.find((f) => f.path === currentPath)?.diffHash
+  useEffect(() => {
+    if (currentPath && diffHash) setShown({ path: currentPath, chunkIndex: currentChunkIndex, diffHash, ready: true })
+  }, [currentPath, currentChunkIndex, diffHash])
+  return result
 }
 
 function makeBrief(path: string, steps: Brief["steps"], extra: Partial<Brief> = {}): Brief {
@@ -110,7 +124,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     const { result, rerender } = renderHook(
       ({ activePath }: { activePath?: string }) => {
         const currentPath = activePath ?? "src/detect.ts"
-        return useAutopilot({
+        return useShownAutopilot({
           core,
           prId: "acme-meatfirewall-1",
           files,
@@ -138,7 +152,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     })
     expect(result.current.state.stepIndex).toBe(1)
     expect(result.current.state.stepDurationMs).toBe(18_000)
-    expect(selectedSteps).toEqual([1])
+    expect(selectedSteps).toEqual([0, 1])
 
     // Advance 18s -> finishes src/detect.ts, marks reviewed, skips reviewed context.ts & fresh-verdict prereview.ts -> reviewer.ts
     await act(async () => {
@@ -191,7 +205,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     const wrapper = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>
     const { result } = renderHook(
       () =>
-        useAutopilot({
+        useShownAutopilot({
           core,
           prId: "acme-meatfirewall-1",
           files,
@@ -212,13 +226,13 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     })
     // Must advance to step 1 (NOT skip to step 2!)
     expect(result.current.state.stepIndex).toBe(1)
-    expect(selectedSteps).toEqual([1])
+    expect(selectedSteps).toEqual([0, 1])
 
     await act(async () => {
       vi.advanceTimersByTime(10_000)
     })
     expect(result.current.state.stepIndex).toBe(2)
-    expect(selectedSteps).toEqual([1, 2])
+    expect(selectedSteps).toEqual([0, 1, 2])
   })
 
   it("pauses automatically on chat, change-request, submit, and model-picker", async () => {
@@ -228,7 +242,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
 
     const { result, rerender } = renderHook(
       ({ pausedBy }: { pausedBy: AutopilotExternalPauses }) =>
-        useAutopilot({
+        useShownAutopilot({
           core,
           prId: "acme-meatfirewall-1",
           files,
@@ -288,7 +302,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
 
     const { result, rerender } = renderHook(
       ({ currentBrief }: { currentBrief: Brief | null }) =>
-        useAutopilot({
+        useShownAutopilot({
           core,
           prId: "acme-meatfirewall-1",
           files,
@@ -341,7 +355,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     const onSelectChunk = vi.fn()
 
     const { result } = renderHook(() =>
-      useAutopilot({
+      useShownAutopilot({
         core,
         prId: "acme-meatfirewall-1",
         files,
@@ -380,7 +394,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     const byPath = new Map(briefsState.briefs.map((b) => [b.path, b]))
 
     const { result, unmount } = renderHook(() =>
-      useAutopilot({
+      useShownAutopilot({
         core,
         prId: prView.pr.id,
         files: prView.files,
@@ -411,7 +425,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     expect(reloaded.pr.autopilotPath).toBe(nextTarget)
 
     const { result: restored } = renderHook(() =>
-      useAutopilot({
+      useShownAutopilot({
         core,
         prId: reloaded.pr.id,
         files: reloaded.files,

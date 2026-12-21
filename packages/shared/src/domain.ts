@@ -61,7 +61,13 @@ export const verdict = z.object({
 })
 export type Verdict = z.infer<typeof verdict>
 
-export const chunkProgress = z.object({ current: z.number().int(), reviewed: z.array(z.number().int()), total: z.number().int() })
+export const chunkProgress = z.object({
+  current: z.number().int(),
+  reviewed: z.array(z.number().int()),
+  total: z.number().int(),
+  /** Content key of each entry in `reviewed`, in the same order. An entry without one is not trusted. */
+  keys: z.array(z.string()).optional(),
+})
 export type ChunkProgress = z.infer<typeof chunkProgress>
 
 export const contextCommentRef = z.object({ id: z.number(), url: z.string(), at: z.number(), resolved: z.boolean() })
@@ -92,6 +98,8 @@ export type PRRecord = z.infer<typeof prRecord>
 export const fileState = z.object({
   path: z.string(),
   reviewed: z.boolean(),
+  /** The diff that was marked as reviewed. Another diff is not reviewed. */
+  reviewedHash: z.string().optional(),
   verdict: verdict.optional(),
   progress: chunkProgress.optional(),
 })
@@ -204,8 +212,12 @@ export type ChatMessage = z.infer<typeof chatMessage>
 
 export const LARGE_FILE_LINES = 1000
 export const isLargeFile = (f: Pick<PRFile, "additions" | "deletions">): boolean => f.additions + f.deletions > LARGE_FILE_LINES
-export const isPureRename = (f: Pick<PRFile, "status" | "additions" | "deletions"> | undefined): boolean =>
-  Boolean(f && f.status === "renamed" && f.additions === 0 && f.deletions === 0)
+/**
+ * Moved and nothing else. The counts cannot prove it: GitHub also reports 0/0 for a binary file that
+ * changed, and for any file past its diff limits. Only the diff can, so without one it is not a move.
+ */
+export const isPureRename = (f: Pick<PRFile, "status" | "additions" | "deletions"> | undefined, diff?: string): boolean =>
+  Boolean(f && f.status === "renamed" && f.additions === 0 && f.deletions === 0 && diff && /^similarity index 100%$/m.test(diff))
 
 /** Severity words in the app. Published comments keep the original words ("medium" for 3). */
 export const SEVERITY_LABELS = ["Low touch", "Trivial", "Low", "Moderate", "High", "Critical"] as const

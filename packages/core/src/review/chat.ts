@@ -145,7 +145,10 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     return out.trim()
   }
 
-  /** Stable parts first. `scale` shrinks the sections for small context windows. */
+  /**
+   * Our instructions, then what others wrote (the PR, the sessions, the code), stable parts first.
+   * `scale` shrinks the sections for small context windows.
+   */
   function systemParts(pr: PRRecord, data: PRData, history: History, path: string, chunkIndex: number | undefined, scale: number): LlmRequest["system"] {
     const file = data.files.find((f) => f.path === path)
     if (!file) throw new AppError("not_found", "That file is not part of the pull request.")
@@ -220,6 +223,14 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
 
   // ------------------------------------------------------------ one turn
 
+  /** Only the instructions are the system prompt. The rest leads the first user message. */
+  function assemble(parts: LlmRequest["system"], messages: LlmMessage[]): Pick<LlmRequest, "system" | "messages"> {
+    const [instructions, ...context] = parts
+    const [first, ...rest] = messages
+    const blocks = context.map((p): LlmContent => ({ type: "text", text: p.text, cache: p.cache }))
+    return { system: [instructions!], messages: [{ role: "user", content: [...blocks, ...first!.content] }, ...rest] }
+  }
+
   async function runTool(repo: RepoTools, name: string, input: unknown, signal: AbortSignal): Promise<ToolResult> {
     const limited = AbortSignal.any([signal, AbortSignal.timeout(TOOL_TIMEOUT_MS)])
     try {
@@ -285,7 +296,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       let separator = turn.answer.text ? "\n\n" : ""
       let reply: Reply
       try {
-        const request: LlmRequest = { modelId: model.ref.modelId, effort: model.ref.effort, system: parts, messages, tools: repo?.definitions, maxTokens }
+        const request: LlmRequest = { modelId: model.ref.modelId, effort: model.ref.effort, ...assemble(parts, messages), tools: repo?.definitions, maxTokens }
         const onText = (delta: string) => {
           if (!delta) return
           emitted = true
@@ -293,7 +304,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
           separator = ""
         }
         reply = await withBackoff(
-          () => deps.llm.limit(model.ref.connectionId, () => callModel(model.client, request, { signal, idleMs, onText }), signal),
+          () => deps.llm.limit(model.ref.connectionId, () => callModel(model.client, request, { signal, idleMs, quietMs: deps.quietTimeoutMs, onText }), signal),
           signal,
           sleep,
           () => !emitted,

@@ -19,6 +19,8 @@ export interface ServeOptions {
   highWaterChars?: number
   /** How long to wait for running requests once the input ends or close() is called. */
   drainTimeoutMs?: number
+  /** The same, while a `submit.*` request is running: cutting one off leaves GitHub in doubt. */
+  submitDrainTimeoutMs?: number
 }
 
 export interface Server {
@@ -29,8 +31,11 @@ export interface Server {
 
 type Id = string | number | null
 
-/** Publishing has effects on GitHub, so it is never reported as timed out while it may still land. */
-const NO_TIMEOUT = /^submit\./
+/**
+ * Publishing has effects on GitHub, so it is never reported as timed out while it may still land.
+ * A chunk brief is a model call, which may rightly take longer too.
+ */
+const NO_TIMEOUT = /^(submit\.|briefs\.chunk$)/
 
 export function serve(opts: ServeOptions): Server {
   const { output, dispatch, logger } = opts
@@ -39,6 +44,7 @@ export function serve(opts: ServeOptions): Server {
   const highWater = opts.highWaterChars ?? 8 * 1024 * 1024
   const writer = createWriter(output, logger)
   const running = new Set<Promise<void>>()
+  const publishing = new Set<Promise<unknown>>()
 
   const respond = (id: Id, body: { result: unknown } | { error: unknown }) => writer.send({ jsonrpc: "2.0", id, ...body })
   const fail = (id: Id, rpcCode: number, code: string, message: string) => respond(id, { error: { code: rpcCode, message, data: { code } } })
@@ -60,6 +66,10 @@ export function serve(opts: ServeOptions): Server {
     const method = req.method
     try {
       const work = dispatch(method, req.params)
+      if (/^submit\./.test(method)) {
+        const held: Promise<unknown> = work.catch(() => {}).finally(() => publishing.delete(held))
+        publishing.add(held)
+      }
       const result = NO_TIMEOUT.test(method) ? await work : await withTimeout(work, timeoutMs)
       if (hasId) respond(id, { result })
     } catch (err) {
@@ -102,7 +112,9 @@ export function serve(opts: ServeOptions): Server {
     } catch (err) {
       logger.error("input failed", errorInfo(err))
     }
-    const drainMs = opts.drainTimeoutMs ?? 5000
+    // The host kills the core 3 s after closing its input, so leave time to close the store.
+    const drainMs = opts.drainTimeoutMs ?? 1000
+    if (publishing.size) await withTimeout(Promise.all(publishing), opts.submitDrainTimeoutMs ?? 90_000).catch(() => logger.warn("gave up waiting for a publish"))
     await withTimeout(Promise.all(running), drainMs).catch(() => logger.warn("gave up waiting for requests"))
     opts.events?.flush()
     unsubscribe?.()

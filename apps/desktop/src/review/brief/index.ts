@@ -24,6 +24,7 @@ export {
   findNextUnreviewedFile,
   AUTOPILOT_TICK_MS,
   type AutopilotState,
+  type ShownDiff,
   type AutopilotStatus,
   type AutopilotPauseReason,
   type AutopilotExternalPauses,

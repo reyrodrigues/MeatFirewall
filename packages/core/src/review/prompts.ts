@@ -149,16 +149,28 @@ export function chunkBriefPrompt(c: BriefContext, diff: string, rows: number[], 
   return { prompt, shown }
 }
 
-export function overviewPrompt(c: BriefContext, diff: string, chunks: DiffChunk[], budgets: Budgets): string {
+export function overviewPrompt(c: BriefContext, diff: string, chunks: DiffChunk[], budgets: Budgets): { prompt: string; seen: { shown: number; total: number } } {
   const lines = diff.split("\n")
   const each = Math.floor(budgets.diff / Math.max(1, chunks.length))
-  const listing = chunks
-    .map((chunk) => {
-      const changed = chunk.ranges.flatMap(([s, e]) => lines.slice(s, e)).filter((l) => l.startsWith("+") || l.startsWith("-"))
-      return `### Chunk ${chunk.index + 1}: ${chunk.header} (+${chunk.additions}/-${chunk.deletions})\n${cut(changed.join("\n"), each)}`
-    })
-    .join("\n\n")
-  return [...head(c, budgets), `## The file's ${chunks.length} chunks (excerpts)`, c.wrap("diff", cut(listing, Math.floor(budgets.diff * 1.15))), overviewFormat(chunks.length)].join("\n\n")
+  const most = Math.floor(budgets.diff * 1.15)
+  let listing = ""
+  let shown = 0
+  let total = 0
+  for (const chunk of chunks) {
+    const changed = chunk.ranges.flatMap(([s, e]) => lines.slice(s, e)).filter((l) => l.startsWith("+") || l.startsWith("-"))
+    listing += `${listing ? "\n\n" : ""}### Chunk ${chunk.index + 1}: ${chunk.header} (+${chunk.additions}/-${chunk.deletions})\n`
+    // Where the excerpt ends, counting the cut of the whole listing too.
+    const end = Math.min(each, most - listing.length)
+    let used = -1
+    for (const line of changed) {
+      used += line.length + 1
+      total++
+      if (used <= end) shown++
+    }
+    listing += cut(changed.join("\n"), each)
+  }
+  const prompt = [...head(c, budgets), `## The file's ${chunks.length} chunks (excerpts)`, c.wrap("diff", cut(listing, most)), overviewFormat(chunks.length)].join("\n\n")
+  return { prompt, seen: { shown, total } }
 }
 
 export function renderBrief(b: Brief): string {

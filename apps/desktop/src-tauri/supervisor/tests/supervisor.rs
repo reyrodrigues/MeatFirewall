@@ -13,6 +13,7 @@ struct Seen {
     states: Vec<State>,
     logs: Vec<String>,
     keys: Vec<(String, String)>,
+    forgotten: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -30,6 +31,12 @@ impl Host for TestHost {
     }
     fn secrets(&self) -> Result<Vec<(String, String)>, AppError> {
         Ok(self.0.lock().unwrap().keys.clone())
+    }
+    fn forget_secret(&self, connection_id: &str) -> Result<(), AppError> {
+        let mut seen = self.0.lock().unwrap();
+        seen.keys.retain(|(id, _)| id != connection_id);
+        seen.forgotten.push(connection_id.into());
+        Ok(())
     }
 }
 
@@ -298,4 +305,79 @@ fn notices_a_crash_even_when_a_helper_still_holds_stdout() {
     cfg.max_restarts = 0;
     let c = start(TestHost::default(), cfg);
     wait_until("failure", || c.0.status().state == State::Failed);
+}
+
+#[test]
+fn replays_saved_keys_as_such_and_forgets_the_refused_ones() {
+    let host = TestHost::default();
+    host.0.lock().unwrap().keys = vec![
+        ("conn-a".into(), "test-key-aaaa".into()),
+        ("gone-b".into(), "test-key-bbbb".into()),
+    ];
+    let c = start(host, config("../fixtures/stub-core.ts"));
+    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!(["conn-a"]));
+    assert_eq!(c.1 .0.lock().unwrap().forgotten, ["gone-b"]);
+    assert_eq!(
+        c.0.call("test.received", json!({})).unwrap(),
+        json!([{ "id": "conn-a", "replay": true }, { "id": "gone-b", "replay": true }])
+    );
+    // A key entered now is not a replay.
+    c.0.set_secret("conn-c", Some("test-key-cccc"), || Ok(())).unwrap();
+    assert_eq!(c.0.call("test.received", json!({})).unwrap()[2], json!({ "id": "conn-c", "replay": false }));
+}
+
+#[test]
+fn a_key_entered_while_the_core_was_down_is_not_a_replay() {
+    let host = TestHost::default();
+    let sup = Supervisor::new(config("../fixtures/stub-core.ts"), host.clone());
+    let saved = host.clone();
+    sup.set_secret("gone-new", Some("test-key-dddd"), move || {
+        saved.0.lock().unwrap().keys.push(("gone-new".into(), "test-key-dddd".into()));
+        Ok(())
+    })
+    .unwrap();
+    sup.start();
+    let c = Running(sup, host);
+    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!(["gone-new"]));
+    assert!(c.1 .0.lock().unwrap().forgotten.is_empty());
+}
+
+#[test]
+fn publishing_and_chunk_briefs_are_not_timed_out() {
+    let mut cfg = config("../fixtures/stub-core.ts");
+    cfg.call_timeout = Duration::from_millis(1500);
+    let c = start(TestHost::default(), cfg);
+    for method in ["submit.review", "briefs.chunk"] {
+        assert_eq!(c.0.call(method, json!({ "ms": 2500 })).unwrap(), json!({ "ok": true }), "{method}");
+    }
+}
+
+#[test]
+fn shutdown_waits_longer_for_a_publish_in_flight() {
+    let mut cfg = config("../fixtures/stub-core.ts");
+    cfg.shutdown_grace = Duration::from_millis(100);
+    let c = start(TestHost::default(), cfg);
+    c.0.call("test.echo", json!({})).unwrap();
+    let publishing = {
+        let sup = c.0.clone();
+        thread::spawn(move || sup.call("submit.review", json!({ "ms": 800 })))
+    };
+    thread::sleep(Duration::from_millis(100));
+    // The stub exits on host.shutdown unless it is publishing.
+    c.0.shutdown();
+    assert_eq!(publishing.join().unwrap().unwrap(), json!({ "ok": true }));
+}
+
+#[test]
+fn a_core_that_never_says_hello_ends_in_failed_however_slowly_it_fails() {
+    let mut cfg = config("unused");
+    cfg.program = "/bin/sh".into();
+    cfg.args = vec!["-c".into(), "sleep 30".into()];
+    cfg.hello_timeout = Duration::from_millis(150);
+    // Every attempt falls out of the window before the next one fails.
+    cfg.restart_window = Duration::from_millis(1);
+    let c = start(TestHost::default(), cfg);
+    wait_until("failure", || c.0.status().state == State::Failed);
+    let restarting = c.1 .0.lock().unwrap().states.iter().filter(|s| **s == State::Restarting).count();
+    assert_eq!(restarting, 3);
 }

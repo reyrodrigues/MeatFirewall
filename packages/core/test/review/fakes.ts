@@ -124,6 +124,12 @@ export const systemOf = (req: LlmRequest): string => req.system.map((s) => s.tex
 export const sizeOf = (req: LlmRequest): number =>
   systemOf(req).length + req.messages.flatMap((m) => m.content).reduce((n, c) => n + (c.type === "text" ? c.text.length : c.type === "tool_result" ? c.content.length : 0), 0)
 
+/** The cacheable context blocks that lead the first user message. */
+export const contextOf = (req: LlmRequest, i: number): string => {
+  const block = req.messages[0]!.content[i]
+  return block?.type === "text" ? block.text : ""
+}
+
 export const fileInPrompt = (req: LlmRequest): string => /kind="file name">\n([^\s]+)/.exec(promptOf(req))?.[1] ?? ""
 
 export const noGit: ToolRunner = { resolve: async () => undefined, reset: () => {}, run: async () => Promise.reject(new AppError("tool_missing", "no git")) }
@@ -152,12 +158,12 @@ export function harness(opts: { files?: PRFile[]; script?: Script; directory?: s
   } as unknown as GitHub
 
   const calls: LlmRequest[] = []
-  const llmState = { script: opts.script ?? ((() => say(reply())) as Script), maxParallel: undefined as number | undefined }
+  const llmState = { script: opts.script ?? ((() => say(reply())) as Script), maxParallel: undefined as number | undefined, baseUrl: "http://host.test/v1" }
   const llm: Llm = {
     client(connectionId) {
       if (connectionId !== "c") throw new AppError("no_model", "That connection is gone.")
       return {
-        connection: { id: "c", maxParallel: llmState.maxParallel } as Connection,
+        connection: { id: "c", maxParallel: llmState.maxParallel, baseUrl: llmState.baseUrl } as Connection,
         listModels: async () => [],
         test: async () => ({ ok: true, latencyMs: 1 }),
         stream(req, signal) {

@@ -50,7 +50,8 @@
 }
 
 .mf-verdicts__btns > .mf-btn {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .mf-verdicts__btn-active {
@@ -107,9 +108,16 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* The whole path stays readable in the 286 px pane. */
+.mf-change-composer__banner-title > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mf-change-composer__banner-title > svg {
+  flex: none;
 }
 
 .mf-change-composer__field {
@@ -136,6 +144,7 @@
 
 .mf-change-composer__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -153,11 +162,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 
 /* ---------- Submit readiness footer ---------- */
 .mf-submit-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -176,9 +187,12 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow-y: auto;
-  max-height: 62vh;
-  padding-right: 2px;
+}
+
+/* The dialog's body scrolls. Nothing in it gives up height, so the exact text stays readable. */
+.mf-submit-body,
+.mf-submit-body > * {
+  flex-shrink: 0;
 }
 
 .mf-submit-eyebrow {
@@ -283,6 +297,15 @@
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
+}
+
+.mf-preview-box--stale {
+  opacity: 0.55;
+}
+
+.mf-preview-box--added {
+  max-height: 140px;
+  margin-top: 4px;
 }
 
 .mf-dest-card {

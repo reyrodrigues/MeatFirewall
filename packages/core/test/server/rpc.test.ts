@@ -220,7 +220,7 @@ describe("dispatch", () => {
     expect((await t.call("agents.status")).agents).toHaveLength(1)
     expect((await t.call("agents.install", { agent: "opencode" })).status.installed).toBe("yes")
     expect(await t.call("agents.testCapture")).toEqual({ received: true })
-    expect(await t.call("submit.review", { prId: "p", event: "APPROVE", body: "", expectedHeadSha: "h" })).toEqual({ ok: true })
+    expect(await t.call("submit.review", { prId: "p", event: "APPROVE", body: "", expectedHeadSha: "h", planHash: "x" })).toEqual({ ok: true })
     expect(t.serviceCalls.map((c) => c.split(" ")[0])).toEqual(["getBriefs", "stop", "listMessages", "status", "install", "testCapture", "submitReview"])
     expect(Object.keys(t.handlers).sort()).toEqual(Object.keys(methods).sort())
   })

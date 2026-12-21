@@ -71,7 +71,8 @@ describe("opening", () => {
     expect(appError(() => open(home)).code).toBe("internal")
   })
 
-  const v2: Migration = { version: 2, up: (db) => void db.exec("CREATE TABLE extra (x)") }
+  const latest = MIGRATIONS.at(-1)!.version
+  const extra: Migration = { version: latest + 1, up: (db) => void db.exec("CREATE TABLE extra (x)") }
 
   test("backs up an existing database before migrating, but not a new one", () => {
     const home = tempHome()
@@ -79,16 +80,16 @@ describe("opening", () => {
     store.putPR(pr())
     store.close()
     expect(readdirSync(home).filter((f) => f.endsWith(".bak"))).toEqual([])
-    open(home, { migrations: [...MIGRATIONS, v2] }).close()
+    open(home, { migrations: [...MIGRATIONS, extra] }).close()
     const backups = readdirSync(home).filter((f) => f.endsWith(".bak"))
     expect(backups).toHaveLength(1)
     const backup = path.join(home, backups[0]!)
     expect(mode(backup)).toBe(0o600)
     const db = new Database(backup)
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 1 })
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: latest })
     expect(db.query("SELECT id FROM prs").all()).toEqual([{ id: "o-r-1" }])
     db.close()
-    expect(raw(home, "PRAGMA user_version")[0]).toEqual({ user_version: 2 })
+    expect(raw(home, "PRAGMA user_version")[0]).toEqual({ user_version: latest + 1 })
   })
 
   test("a failing migration leaves the old schema and data", () => {
@@ -96,9 +97,9 @@ describe("opening", () => {
     const store = open(home)
     store.putPR(pr())
     store.close()
-    const broken: Migration = { version: 3, up: () => { throw new Error("boom") } }
-    expect(appError(() => open(home, { migrations: [...MIGRATIONS, v2, broken] })).message).toContain("boom")
-    expect(raw(home, "PRAGMA user_version")[0]).toEqual({ user_version: 1 })
+    const broken: Migration = { version: latest + 2, up: () => { throw new Error("boom") } }
+    expect(appError(() => open(home, { migrations: [...MIGRATIONS, extra, broken] })).message).toContain("boom")
+    expect(raw(home, "PRAGMA user_version")[0]).toEqual({ user_version: latest })
     expect(raw(home, "SELECT name FROM sqlite_master WHERE name = 'extra'")).toEqual([])
     const again = open(home)
     expect(again.getPR("o-r-1")).toBeDefined()
