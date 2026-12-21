@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toAppError, type AppError, type Brief, type BriefsState, type ModelRef } from "@meatfirewall/shared"
-import { useCore, useEvent } from "../../bridge/index.tsx"
+import { onCoreRestarted, useCore, useEvent } from "../../bridge/index.tsx"
 
 export interface UseBriefsResult {
   state: BriefsState | null
@@ -60,6 +60,17 @@ export function useBriefs(prId: string | null): UseBriefsResult {
       seq.current++
     }
   }, [refetch])
+
+  // A core that came back may hold something else, and calls made while it was down failed.
+  useEffect(
+    () =>
+      onCoreRestarted(core, () => {
+        if (!prId) return
+        update(prId, () => ({ startError: null }))
+        void refetch()
+      }),
+    [core, prId, update, refetch],
+  )
 
   useEvent("briefs.progress", (payload) => {
     if (!prId || payload.prId !== prId) return
@@ -208,6 +219,8 @@ export function useChunkBrief(
     cacheRef.current.clear()
     void load("revalidate")
   }, [load])
+
+  useEffect(() => onCoreRestarted(core, invalidate), [core, invalidate])
 
   useEvent("pr.updated", (payload) => {
     if (!prId || payload.prId !== prId) return

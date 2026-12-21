@@ -53,6 +53,7 @@ describe("NormalSubmitDialog (WP 2E)", () => {
           summary: "1 file needs changes.",
           body: `1 file needs changes.\n- \`src/queue.ts\`: Guard against duplicate deliveries. (${kept ? "ghp_REALTOKEN123" : "[redacted]"})`,
           headSha: "deadbeef1234",
+          planHash: kept ? "plan-kept" : "plan-redacted",
           secrets: [
             {
               id: secretId,
@@ -120,6 +121,7 @@ describe("NormalSubmitDialog (WP 2E)", () => {
           event: "REQUEST_CHANGES",
           keepSecrets: [secretId],
           expectedHeadSha: "deadbeef1234",
+          planHash: "plan-kept",
         }),
       })
     })
@@ -146,6 +148,7 @@ describe("NormalSubmitDialog (WP 2E)", () => {
         summary: "Looks good.",
         body: "Looks good.",
         headSha: moved ? "newsha999999" : "oldsha111111",
+        planHash: moved ? "plan-new" : "plan-old",
         secrets: [],
         unseen: [],
       }),

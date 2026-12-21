@@ -187,9 +187,12 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow-y: auto;
-  max-height: 62vh;
-  padding-right: 2px;
+}
+
+/* The dialog's body scrolls. Nothing in it gives up height, so the exact text stays readable. */
+.mf-submit-body,
+.mf-submit-body > * {
+  flex-shrink: 0;
 }
 
 .mf-submit-eyebrow {
@@ -294,6 +297,15 @@
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
+}
+
+.mf-preview-box--stale {
+  opacity: 0.55;
+}
+
+.mf-preview-box--added {
+  max-height: 140px;
+  margin-top: 4px;
 }
 
 .mf-dest-card {
