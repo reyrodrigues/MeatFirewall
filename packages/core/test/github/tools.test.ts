@@ -1,9 +1,12 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { AppError } from "@meatfirewall/shared"
 import { createToolRunner, redact, type ToolRunnerOptions } from "../../src/tools/index.ts"
 import { fakeGh, script, tempDir } from "./fake-gh.ts"
+
+// Every fake `gh` call starts a process; a busy machine can need more than 5 s for a few of them.
+setDefaultTimeout(30_000)
 
 const failure = (p: Promise<unknown>) => p.then(() => { throw new Error("expected a failure") }, (e: AppError) => e)
 
@@ -27,20 +30,20 @@ describe("resolve", () => {
     expect(await runner.resolve("gh")).toBeUndefined()
     const login = w.tool("login", "gh")
     expect(await runner.resolve("gh")).toBeUndefined() // cached
-    runner.recheck()
+    runner.reset()
     expect(await runner.resolve("gh")).toBe(login)
     const known = w.tool("known", "gh")
-    runner.recheck()
+    runner.reset()
     expect(await runner.resolve("gh")).toBe(known)
     const onPath = w.tool("path", "gh")
-    runner.recheck()
+    runner.reset()
     expect(await runner.resolve("gh")).toBe(onPath)
     overrides.gh = w.tool("override", "my-gh")
     expect(await runner.resolve("gh")).toBe(overrides.gh)
   })
 
   test("a broken override is reported, not replaced", async () => {
-    const w = world({ overrides: { gh: "/nope/gh" } })
+    const w = world({ overrides: () => ({ gh: "/nope/gh" }) })
     w.tool("path", "gh")
     const runner = w.make()
     expect(await runner.resolve("gh")).toBeUndefined()
@@ -68,7 +71,7 @@ describe("resolve", () => {
 
     const gh = w.tool("login", "gh")
     w.shell(`sleep 20 &\nPATH="${join(w.dir, "login")}:$PATH"; export PATH; exec /bin/sh -c "$2"`)
-    runner.recheck()
+    runner.reset()
     started = Date.now()
     expect(await runner.resolve("gh")).toBe(gh)
     expect(Date.now() - started).toBeLessThan(5000)

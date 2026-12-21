@@ -49,7 +49,7 @@ export function fakeGh() {
   writeFileSync(join(dir, "rules.json"), "[]")
   writeFileSync(join(dir, "calls.jsonl"), "")
   const gh = script(join(dir, "gh"), `#!/bin/sh\nexec "${process.execPath}" "${join(dir, "fake.ts")}" "${dir}" "$@"\n`)
-  const tools = createToolRunner({ overrides: { gh }, home, env: { PATH: "/usr/bin:/bin", HOME: home, SHELL: "/bin/sh" }, wellKnownDirs: [] })
+  const tools = createToolRunner({ overrides: () => ({ gh }), home, env: { PATH: "/usr/bin:/bin", HOME: home, SHELL: "/bin/sh" }, wellKnownDirs: [] })
   return {
     dir,
     home,

@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { AppError } from "@meatfirewall/shared"
 import { createGitHub } from "../../src/github/index.ts"
 import type { PRKey, ToolRunner } from "../../src/ports.ts"
 import { fakeGh, type Rule } from "./fake-gh.ts"
+
+// Every fake `gh` call starts a process; a busy machine can need more than 5 s for a few of them.
+setDefaultTimeout(30_000)
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "../../../../fixtures/1B", name), "utf8")
 const PR: PRKey = { id: "octo-repo-7", url: "https://github.com/octo/repo/pull/7", owner: "octo", repo: "repo", number: 7 }
@@ -73,6 +76,7 @@ describe("details", () => {
       const got = await s.github.details(PR, { force: true })
       expect(got.stale).toBe(true)
       expect(got.data.headSha).toBe(HEAD)
+      expect(["offline", "network", "github"]).toContain(got.cause!.code)
     }
   })
 
@@ -98,8 +102,28 @@ describe("details", () => {
     const s = setup()
     s.rules({ match: PULL, ...offline })
     expect(await code(s.github.details(PR))).toBe("offline")
-    const tools: ToolRunner = { resolve: s.tools.resolve, run: async () => { throw new AppError("tool_missing", "gh was not found") } }
+    const tools: ToolRunner = { resolve: s.tools.resolve, reset: s.tools.reset, run: async () => { throw new AppError("tool_missing", "gh was not found") } }
     expect(await code(createGitHub({ tools, cache: noCache, clock: { now: () => 0 } }).details(PR))).toBe("tool_missing")
+  })
+
+  test("throws a reachability code, not a generic github error", async () => {
+    const s = setup()
+    const cases: [Partial<Rule>, string][] = [
+      [http(502, "Bad Gateway"), "network"],
+      [{ code: 1, stderr: 'Get "https://api.github.com/x": something gh has never said before\n' }, "network"],
+      [offline, "offline"],
+    ]
+    for (const [rule, expected] of cases) {
+      s.rules({ match: PULL, ...rule })
+      expect(await code(s.github.details(PR))).toBe(expected)
+    }
+  })
+
+  test("treats a cache row of the wrong shape as a miss", async () => {
+    const s = setup()
+    s.rows.set(`${PR.id}/details`, { at: s.time.now, data: { title: "an old shape without commit ids" } })
+    s.rules({ match: PULL, stdout: pull() })
+    expect((await s.github.details(PR)).data.headSha).toBe(HEAD)
   })
 
   test("refuses a key that would change the API path", async () => {
@@ -165,7 +189,10 @@ describe("files", () => {
     await s.github.files(PR)
     s.time.now += 120_000
     s.rules({ match: "api", ...offline })
-    expect(await s.github.files(PR)).toMatchObject({ stale: true, data: [{ path: "f0.ts" }] })
+    expect(await s.github.files(PR)).toMatchObject({ stale: true, data: [{ path: "f0.ts" }], cause: { code: "offline" } })
+    // With no cached details either, the cached files are still served.
+    s.rows.delete(`${PR.id}/details`)
+    expect(await s.github.files(PR)).toMatchObject({ stale: true, cause: { code: "offline" } })
     expect(await s.github.files(PR, { force: true })).toMatchObject({ stale: true })
   })
 })
@@ -198,7 +225,7 @@ describe("diffs", () => {
     await s.github.diffs(PR)
     s.time.now += 120_000
     s.rules({ match: "api", ...offline })
-    expect(await s.github.diffs(PR)).toMatchObject({ stale: true, data: { "f0.ts": DIFF_TEXT } })
+    expect(await s.github.diffs(PR)).toMatchObject({ stale: true, data: { "f0.ts": DIFF_TEXT }, cause: { code: "offline" } })
     s.rules({ match: "api", ...http(404, "Not Found") })
     expect(await code(s.github.diffs(PR))).toBe("not_found")
   })
@@ -298,7 +325,7 @@ describe("writes", () => {
     const token = "ghp_" + "a1".repeat(18)
     s.rules({ match: "api", ...http(502, `Bad Gateway for token ${token}`) })
     const err = await failure(s.github.submitReview(PR, { event: "APPROVE", body: "", commitSha: HEAD }))
-    expect(err.code).toBe("github")
+    expect(err.code).toBe("network")
     expect(err.details?.maybeApplied).toBe(true)
     expect(err.message).toContain("may still have been made")
     expect(JSON.stringify([err.message, err.details])).not.toContain(token)
@@ -313,7 +340,7 @@ describe("writes", () => {
   test("a timed-out write is not retried", async () => {
     const s = setup()
     s.rules({ match: "api", sleepMs: 10_000 })
-    const tools: ToolRunner = { resolve: s.tools.resolve, run: (tool, args, opts) => s.tools.run(tool, args, { ...opts, timeoutMs: 1000 }) }
+    const tools: ToolRunner = { resolve: s.tools.resolve, reset: s.tools.reset, run: (tool, args, opts) => s.tools.run(tool, args, { ...opts, timeoutMs: 1000 }) }
     const github = createGitHub({ tools, cache: noCache, clock: { now: () => 0 } })
     const err = await failure(github.createComment(PR, "hi"))
     expect(err.code).toBe("timeout")

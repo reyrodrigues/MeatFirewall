@@ -4,7 +4,7 @@ import {
   AppError, prDetails, prFile, reviewEvent,
   type PRDetails, type PRFile,
 } from "@meatfirewall/shared"
-import type { Clock, GitHub, IssueComment, PRKey, Store, ToolRunner } from "../ports.ts"
+import type { Clock, Fetched, GitHub, IssueComment, PRKey, Store, ToolRunner } from "../ports.ts"
 import { diffFromPatch, splitDiff } from "./diff.ts"
 import { classifyGh, isTransient } from "./errors.ts"
 import { assertPRKey } from "./url.ts"
@@ -15,9 +15,7 @@ export interface GitHubOptions {
   clock: Clock
 }
 
-export interface DiffsResult {
-  data: Record<string, string>
-  stale: boolean
+export interface DiffsResult extends Fetched<Record<string, string>> {
   /** GitHub refused the whole diff as too large, so these were rebuilt from per-file patches. */
   fromPatches?: boolean
   /** Changed files GitHub gave no diff text for (binary or too large). */
@@ -109,9 +107,10 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     } catch (err) {
       const e = classifyGh(err)
       const unsure = e.code === "timeout" || e.code === "aborted" || e.code === "network" || e.code === "internal"
-        || (e.code === "github" && (Number(e.details?.status) >= 500 || e.details?.reason === "bad_response"))
+        || (e.code === "github" && e.details?.reason === "bad_response")
       if (!unsure) throw e
-      throw new AppError(e.code, `${e.message.replace(/\.?$/, ".")} The change may still have been made: check the pull request before trying again.`, { ...e.details, maybeApplied: true })
+      // Not "internal": the server replaces those messages, and the warning must reach the person.
+      throw new AppError(e.code === "internal" ? "github" : e.code, `${e.message.replace(/\.?$/, ".")} The change may still have been made: check the pull request before trying again.`, { ...e.details, maybeApplied: true })
     }
   }
 
@@ -123,7 +122,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     force: boolean,
     current: (entry: E) => boolean,
     fetch: () => Promise<E>,
-  ): Promise<{ entry: E; stale: boolean }> {
+  ): Promise<{ entry: E; stale: boolean; cause?: AppError }> {
     let hit: { at: number; entry: E } | undefined
     try {
       const row = cache.getCache<unknown>(pr.id, kind)
@@ -139,7 +138,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
       return { entry, stale: false }
     } catch (err) {
       const e = classifyGh(err)
-      if (hit && isTransient(e)) return { entry: hit.entry, stale: true }
+      if (hit && isTransient(e)) return { entry: hit.entry, stale: true, cause: e }
       throw e
     }
   }
@@ -170,11 +169,13 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     }
   }
 
-  function details(pr: PRKey, opts: { force?: boolean } = {}): Promise<{ data: PRDetails; stale: boolean }> {
+  const fetched = <T>(data: T, stale: boolean, cause?: AppError): Fetched<T> => ({ data, stale, ...(cause ? { cause } : {}) })
+
+  function details(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<PRDetails>> {
     const force = opts.force === true
     return shared(pr, "details", force, async () => {
-      const { entry, stale } = await cached(pr, "details", prDetails, force, () => true, () => fetchDetails(pr))
-      return { data: entry, stale }
+      const { entry, stale, cause } = await cached(pr, "details", prDetails, force, () => true, () => fetchDetails(pr))
+      return fetched(entry, stale, cause)
     })
   }
 
@@ -206,7 +207,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     for (let attempt = 0; attempt < 2; attempt++) {
       const d = await details(pr, { force: force || attempt > 0 })
       // Offline: fail here so that the caller falls back to its own cache.
-      if (d.stale) throw new AppError("network", "The connection to GitHub failed.")
+      if (d.stale) throw d.cause ?? new AppError("network", "The connection to GitHub failed.")
       const value = await fetch(d.data)
       if ((await headSha(pr)) !== d.data.headSha) continue
       const incomplete = complete(value, d.data)
@@ -218,15 +219,21 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
 
   /** A cached entry is only current while the PR still points at the commit it was read from. */
   async function headCheck(pr: PRKey, force: boolean): Promise<(entry: { head: string }) => boolean> {
-    const d = await details(pr, { force })
-    return (entry) => d.stale || entry.head === d.data.headSha
+    try {
+      const d = await details(pr, { force })
+      return (entry) => d.stale || entry.head === d.data.headSha
+    } catch (err) {
+      // Unreachable and no cached details: let the fetch fail, so this request's own cache is served.
+      if (!isTransient(classifyGh(err))) throw err
+      return () => false
+    }
   }
 
-  function files(pr: PRKey, opts: { force?: boolean } = {}): Promise<{ data: PRFile[]; stale: boolean }> {
+  function files(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<PRFile[]>> {
     const force = opts.force === true
     return shared(pr, "files", force, async () => {
       const current = await headCheck(pr, force)
-      const { entry, stale } = await cached(pr, "files", filesEntry, force, current, async () => {
+      const { entry, stale, cause } = await cached(pr, "files", filesEntry, force, current, async () => {
         const { head, value } = await atStableHead(pr, false, () => listFiles(pr), (list, d) => {
           if (list.length >= d.changedFiles) return undefined
           return list.length >= MAX_LISTED_FILES
@@ -235,7 +242,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
         })
         return { head, files: value }
       })
-      return { data: entry.files, stale }
+      return fetched(entry.files, stale, cause)
     })
   }
 
@@ -254,14 +261,14 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     const force = opts.force === true
     return shared(pr, "diffs", force, async () => {
       const current = await headCheck(pr, force)
-      let listStale = false
-      const { entry, stale } = await cached(pr, "diffs", diffsEntry, force, current, async () => {
+      let listFailure: AppError | undefined
+      const { entry, stale, cause } = await cached(pr, "diffs", diffsEntry, force, current, async () => {
         const { head, value } = await atStableHead(pr, false, async (d) => {
           const text = await wholeDiff(pr)
           const split = text === undefined ? {} : splitDiff(text)
           if (text !== undefined && Object.keys(split).length >= d.changedFiles) return { diffs: split }
           const list = await files(pr)
-          listStale = list.stale
+          if (list.stale) listFailure = list.cause ?? new AppError("network", "The connection to GitHub failed.")
           const all = new Map(Object.entries(split))
           const missing: string[] = []
           for (const file of list.data) {
@@ -271,12 +278,11 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
             else if (file.additions + file.deletions > 0 || file.status !== "renamed") missing.push(file.path)
           }
           return { diffs: Object.fromEntries(all), fromPatches: true, missing }
-        }, () => (listStale ? new AppError("network", "The connection to GitHub failed.") : undefined))
+        }, () => listFailure)
         return { head, ...value }
       })
       return {
-        data: entry.diffs,
-        stale,
+        ...fetched(entry.diffs, stale, cause),
         ...(entry.fromPatches ? { fromPatches: true } : {}),
         ...(entry.missing?.length ? { missing: entry.missing } : {}),
       }

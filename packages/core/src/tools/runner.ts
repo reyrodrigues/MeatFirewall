@@ -5,19 +5,19 @@
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { delimiter, dirname, isAbsolute, join } from "node:path"
-import { AppError, type Output } from "@meatfirewall/shared"
+import { AppError, type Output, type Settings } from "@meatfirewall/shared"
 import type { ToolRunner } from "../ports.ts"
 import { classifyGh } from "../github/errors.ts"
 import { exec } from "./exec.ts"
 import { redact } from "./redact.ts"
 
 export type Tool = Parameters<ToolRunner["resolve"]>[0]
-export type ToolOverrides = Partial<Record<Tool, string>>
+export type ToolOverrides = Settings["toolPaths"]
 export type ToolsStatus = Output<"tools.status">
 
 export interface ToolRunnerOptions {
-  /** Settings.toolPaths. Pass a function to pick up changes without rebuilding the runner. */
-  overrides?: ToolOverrides | (() => ToolOverrides)
+  /** Settings.toolPaths, read on every resolve. */
+  overrides?: () => ToolOverrides
   home?: string
   env?: Record<string, string | undefined>
   loginShellTimeoutMs?: number
@@ -28,8 +28,6 @@ export interface ToolRunnerOptions {
 }
 
 export interface MeatToolRunner extends ToolRunner {
-  /** Forget cached locations, so a tool installed since startup is found. */
-  recheck(): void
   /** The `tools.status` answer: path, version and, for gh, the signed-in login. */
   status(opts?: { recheck?: boolean }): Promise<ToolsStatus>
 }
@@ -64,8 +62,7 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
   const stubs = options.stubPaths ?? ["/usr/bin/git"]
   const xcodeSelect = options.xcodeSelect ?? "/usr/bin/xcode-select"
   const overrideOf = (tool: Tool): string | undefined => {
-    const all = typeof options.overrides === "function" ? options.overrides() : options.overrides
-    const value = all?.[tool]?.trim()
+    const value = options.overrides?.()[tool]?.trim()
     return value ? value.replace(/^~(?=\/|$)/, home) : undefined
   }
 
@@ -193,14 +190,14 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     return { stdout: result.stdout, stderr: result.stderr }
   }
 
-  function recheck(): void {
+  function reset(): void {
     found.clear()
     loginDirs = undefined
     devTools = undefined
   }
 
   async function status(opts: { recheck?: boolean } = {}): Promise<ToolsStatus> {
-    if (opts.recheck) recheck()
+    if (opts.recheck) reset()
     let ghLogin: string | null = null
     const tools = await Promise.all(TOOLS.map(async (name): Promise<ToolsStatus["tools"][number]> => {
       const path = (await resolve(name)) ?? null
@@ -231,5 +228,5 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     return { tools, ghLogin }
   }
 
-  return { resolve, run, recheck, status }
+  return { resolve, run, reset, status }
 }

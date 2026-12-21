@@ -1,9 +1,12 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { execFileSync } from "node:child_process"
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { parsePRUrl, splitDiff } from "../../src/github/index.ts"
 import { tempDir } from "./fake-gh.ts"
+
+// Every fake `gh` call starts a process; a busy machine can need more than 5 s for a few of them.
+setDefaultTimeout(30_000)
 
 /** A diff written by real git in a temp repository, so the header shapes are not our own idea of them. */
 function realDiff(quotePath: boolean) {

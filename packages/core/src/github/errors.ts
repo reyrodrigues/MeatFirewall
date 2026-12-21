@@ -4,6 +4,8 @@ import { redact } from "../tools/redact.ts"
 
 const OFFLINE = /no such host|network is unreachable|no route to host|dial tcp: lookup|error connecting to|check your internet connection/i
 const NETWORK = /dial tcp|connection refused|connection reset|i\/o timeout|TLS handshake|x509:|\bEOF\b|proxyconnect|context deadline exceeded|Client\.Timeout|broken pipe|stream error|server closed|operation timed out/i
+/** How gh reports a request that never got an HTTP answer. */
+const NO_ANSWER = /^(Get|Post|Patch|Put|Delete) "https:\/\//m
 const SIGNED_OUT = /gh auth login|not logged in|bad credentials|GH_TOKEN environment variable/i
 
 /**
@@ -28,14 +30,16 @@ export function classifyGh(err: unknown): AppError {
     return new AppError("github", "GitHub's rate limit was reached. Try again later.", { ...details, rateLimited: true })
   if (!status) {
     if (OFFLINE.test(stderr)) return new AppError("offline", "Cannot reach GitHub. Check your internet connection.", details)
-    if (NETWORK.test(stderr)) return new AppError("network", "The connection to GitHub failed.", details)
+    if (NETWORK.test(stderr) || NO_ANSWER.test(stderr)) return new AppError("network", "The connection to GitHub failed.", details)
   }
+  // A gateway or server error means GitHub cannot be reached, whatever the body says.
+  if (status && status >= 500)
+    return new AppError("network", `GitHub is not responding (HTTP ${status}).`, details)
   return new AppError("github", said ? `GitHub: ${said}` : "GitHub request failed.", details)
 }
 
 /** Failures where showing cached data is better than showing nothing. */
 export function isTransient(err: AppError): boolean {
   if (err.code === "network" || err.code === "offline" || err.code === "timeout") return true
-  if (err.code !== "github") return false
-  return err.details?.rateLimited === true || Number(err.details?.status) >= 500
+  return err.code === "github" && err.details?.rateLimited === true
 }
