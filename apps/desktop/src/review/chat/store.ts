@@ -115,11 +115,11 @@ export class ChatStore {
   }
 
   /** False when the core did not accept the question; the caller then gives the text back. */
-  async send(input: { prId: string; path: string; text: string; chunkIndex?: number; model?: ModelRef }): Promise<boolean> {
+  async send(input: { prId: string; path: string; text: string; chunkIndex?: number; model?: ModelRef; mayMove?: boolean }): Promise<boolean> {
     const key = threadKey(input.prId, input.path)
     const out: Outgoing = { id: `out-${++this.sent}`, text: input.text, chunkIndex: input.chunkIndex }
     this.update(key, (t) => ({ ...t, outbox: [...t.outbox, out], actionError: null }))
-    const request = { prId: input.prId, path: input.path, text: input.text, ...(input.chunkIndex === undefined ? {} : { chunkIndex: input.chunkIndex }), ...(input.model ? { model: input.model } : {}) }
+    const request = { prId: input.prId, path: input.path, text: input.text, ...(input.chunkIndex === undefined ? {} : { chunkIndex: input.chunkIndex }), ...(input.model ? { model: input.model } : {}), ...(input.mayMove ? { mayMove: true } : {}) }
     try {
       const { message } = await this.core.call("chat.send", request)
       this.update(key, (t) => {

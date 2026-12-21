@@ -11,6 +11,7 @@ import { createRepoTools, type RepoTools, type ToolResult } from "../repo/tools.
 import { diffOf, fileHistory, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
 import { awaitSessions, bounded, callModel, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { resolveModel, type Model } from "./models.ts"
+import { MOVE_TOOL, moveLabel, parseMove, withoutMoveLabel } from "./move.ts"
 import { CHARS_PER_TOKEN, CHAT_SYSTEM, cut, fileList, prHeader, renderBrief } from "./prompts.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
@@ -38,7 +39,7 @@ const OTHERS_BUDGET = 6_000
 const SAVE_EVERY_CHARS = 800
 const TOOL_TIMEOUT_MS = 30_000
 
-interface Item { user: ChatMessage; model: Model }
+interface Item { user: ChatMessage; model: Model; mayMove: boolean }
 interface Turn {
   item: Item
   answer: ChatMessage
@@ -213,8 +214,14 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       if (m.id === user.id || m.status === "queued" || m.status === "streaming" || m.createdAt > user.createdAt) continue
       if (m.role === "user") turns.push([textMessage("user", userText(m))])
       else if (m.text.trim() && turns.at(-1)?.length === 1) {
+        // Shown a move as text, the model writes one instead of calling the tool.
+        const said = withoutMoveLabel(m.text)
+        if (!said) {
+          turns.pop()
+          continue
+        }
         // Say when it was cut off, or the model takes it for whole.
-        const text = m.status === "done" && m.error?.startsWith(TRUNCATED) ? `${m.text.trimEnd()}\n\n[This answer was cut off at the token limit.]` : m.text
+        const text = m.status === "done" && m.error?.startsWith(TRUNCATED) ? `${m.text.trimEnd()}\n\n[This answer was cut off at the token limit.]` : said
         turns.at(-1)!.push(textMessage("assistant", text))
       }
     }
@@ -259,7 +266,9 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     if (window) maxTokens = Math.min(maxTokens, Math.max(1024, Math.floor(window / 3)))
     // Characters left for system and messages. Unbounded when the host does not say.
     let budget = window ? Math.max(4000, (window - maxTokens - 1000) * CHARS_PER_TOKEN) : Infinity
-    const toolsSize = repo ? JSON.stringify(repo.definitions).length : 0
+    const mayMove = turn.item.mayMove && model.info?.tools !== false
+    const tools = [...(repo?.definitions ?? []), ...(mayMove ? [MOVE_TOOL] : [])]
+    const toolsSize = tools.length ? JSON.stringify(tools).length : 0
     const systemSize = (s: LlmRequest["system"]) => s.reduce((n, p) => n + p.text.length, 0)
 
     // Once per answer: reading the sessions is the slow part.
@@ -299,7 +308,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       let separator = turn.answer.text ? "\n\n" : ""
       let reply: Reply
       try {
-        const request: LlmRequest = { modelId: model.ref.modelId, effort: model.ref.effort, ...assemble(parts, messages), tools: repo?.definitions, maxTokens }
+        const request: LlmRequest = { modelId: model.ref.modelId, effort: model.ref.effort, ...assemble(parts, messages), tools: tools.length ? tools : undefined, maxTokens }
         const onText = (delta: string) => {
           if (!delta) return
           emitted = true
@@ -340,7 +349,16 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       const results: LlmContent[] = []
       for (const call of reply.calls) {
         calls++
-        const result = !repo
+        const move = mayMove && call.name === MOVE_TOOL.name ? parseMove(call.input, data.files) : undefined
+        if (typeof move === "object") {
+          // Moving ends the answer: what follows belongs to the new place.
+          if (turn.finished) return
+          append(`${turn.answer.text ? "\n\n" : ""}${moveLabel(move)}`)
+          finalize(turn, "done", note || undefined)
+          deps.events.emit("review.move", { prId: user.prId, path: user.path, chunkIndex: user.chunkIndex, move })
+          return
+        }
+        const result = move ? { content: move, isError: true } : !repo
           ? { content: "No tools are available.", isError: true }
           : calls > MAX_TOOL_CALLS
             ? { content: "The tool limit for this answer is reached. Answer with what you have.", isError: true }
@@ -417,7 +435,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     }
     deps.store.putMessage({ ...user })
     deps.events.emit("chat.updated", { prId: pr.id, message: { ...user } })
-    const item: Item = { user, model }
+    const item: Item = { user, model, mayMove: input.mayMove === true }
     if (busy) thread.queue.push(item)
     else begin(thread, item)
     return { message: user }

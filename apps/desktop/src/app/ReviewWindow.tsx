@@ -1,5 +1,5 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
-import type { Brief, BriefStep, FileRow, ModelRef, PRView, Settings } from "@meatfirewall/shared"
+import type { Brief, BriefStep, FileRow, ModelRef, PRView, ReviewMove, Settings } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { CoreProvider, onCoreRestarted, useCore, useEvent, useQuery } from "../bridge/index.tsx"
 import { Button, EmptyState, NoticeBanner } from "../components/index.ts"
@@ -13,6 +13,7 @@ import { useChatBusy } from "./chatBusy.ts"
 import { watchDiff } from "./client.ts"
 import { useCommands } from "./commands.ts"
 import { openExternal } from "./external.ts"
+import { destination, nextUndecided, parseCommand, type Place } from "./moves.ts"
 import { fileKey, initialReviewState, reviewReducer, shownFor, type ShownDiff } from "./reviewState.ts"
 import { isTextEntry } from "./textEntry.ts"
 import { Titlebar, Toasts } from "./Titlebar.tsx"
@@ -24,17 +25,6 @@ export interface ReviewWindowProps {
   /** Settings, first run or the core-failed screen is on top. */
   covered: boolean
   reconnecting: boolean
-}
-
-/** The next file without a fresh verdict, after `path` in review order, then from the top. */
-export function nextUndecided(files: readonly FileRow[], order: readonly string[], path: string): string | null {
-  const at = order.indexOf(path)
-  const rotated = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))]
-  const byPath = new Map(files.map((f) => [f.path, f]))
-  return rotated.find((p) => {
-    const f = byPath.get(p)
-    return p !== path && f && !f.lowTouch && !f.pureRename && (!f.verdict || f.verdictStale)
-  }) ?? null
 }
 
 export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered, reconnecting }: ReviewWindowProps) {
@@ -282,6 +272,78 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
     if (!field.value) document.execCommand?.("insertText", false, `Why did the agent change ${asked}?`)
   }
 
+  // ------------------------------------------------------------------ moving by chat
+
+  const [notice, setNotice] = useState<{ key: string; text: string; action?: { label: string; run(): void } } | null>(null)
+  const [ask, setAsk] = useState<{ id: number; path: string; text: string } | null>(null)
+  const [cameFrom, setCameFrom] = useState<(Place & { prId: string }) | null>(null)
+  const placeKey = (p: string, chunk?: number) => `${prId}\u0000${p}\u0000${chunk ?? ""}`
+  const here = placeKey(path ?? "", chunkIndex)
+
+  const goTo = (to: Place) => {
+    if (!prId || !path) return
+    if (to.path !== path) selectFile(to.path)
+    const large = files.find((f) => f.path === to.path)?.large
+    if (large && to.chunk !== undefined) {
+      const chunk = to.chunk
+      dispatch({ type: "setChunk", prId, path: to.path, chunk })
+      // The diff pane holds its own place once clicked in; start it again from ours.
+      if (clickedChunk.current && to.path === path) dispatch({ type: "reloadDiff" })
+      clickedChunk.current = false
+      void core.call("files.focus", { prId, path: to.path, chunkIndex: chunk }).catch(() => {})
+    }
+    setCameFrom({ prId, path, chunk: chunkIndex })
+  }
+
+  /** Does what was asked in the chat, and says so there. */
+  const move = (m: ReviewMove) => {
+    const say = (text: string) => setNotice({ key: here, text })
+    if (!prId || !path) return
+    if (m.action === "pause") {
+      autopilot.pause()
+      return say("Autopilot is paused.")
+    }
+    if (m.action === "play") {
+      if (!autopilot.state.running) toggleAutopilot()
+      return say("Autopilot is on. Typing pauses it.")
+    }
+    if (m.action === "next_step" || m.action === "previous_step") {
+      const count = brief?.steps.length ?? 0
+      const next = stepIndex + (m.action === "next_step" ? 1 : -1)
+      if (next < 0 || next >= count) return say(!count ? "This brief has no steps yet." : next < 0 ? "This is the first step." : "This is the last step.")
+      selectStep(next)
+      return say(`Step ${next + 1} of ${count}.`)
+    }
+    const to = destination(m, { files, order, path, chunk: chunkIndex, chunkCount: shown?.chunks.length ?? file?.progress?.total ?? 0, previous: cameFrom?.prId === prId ? cameFrom : null })
+    if (typeof to === "string") return say(to)
+    goTo(to)
+    const target = files.find((f) => f.path === to.path)
+    const chunk = target?.large ? (to.chunk ?? state.chunks[fileKey(prId, to.path)] ?? target.progress?.current ?? 0) : undefined
+    const undecided = to.path !== path && file && !file.lowTouch && !file.pureRename && (!file.verdict || file.verdictStale)
+    setNotice({
+      key: placeKey(to.path, chunk),
+      text: to.path === path ? `Chunk ${chunk! + 1}.` : undecided ? `Left ${path} undecided.` : `Moved here from ${path}.`,
+      action: { label: "Go back", run: () => latestMove.current({ action: "back" }) },
+    })
+    if (m.thenAsk) setAsk((a) => ({ id: (a?.id ?? 0) + 1, path: to.path, text: m.thenAsk! }))
+  }
+  const latestMove = useRef(move)
+  latestMove.current = move
+
+  useEvent("review.move", (e) => {
+    // Only from the place it was asked in: the person may have gone elsewhere while waiting.
+    if (e.prId !== prId || e.path !== path || e.chunkIndex !== chunkIndex) return
+    const typing = Boolean(document.querySelector<HTMLTextAreaElement>(".app-chat .mfc-input")?.value.trim())
+    if (!typing && !composerOpen && !submitOpen && !covered) return move(e.move)
+    setNotice({ key: here, text: "Ready to move when you are done here.", action: { label: "Go now", run: () => latestMove.current(e.move) } })
+  })
+  const onCommand = (text: string) => {
+    const m = parseCommand(text, files)
+    if (m) move(m)
+    else setNotice(null)
+    return m !== null
+  }
+
   const empty = prs !== undefined && prs.length === 0 && !prId
   const startMessage = startError && startError.prId === prId ? startError.message : null
 
@@ -417,6 +479,9 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, covered,
                   onOpenFile={(p) => files.some((f) => f.path === p) && selectFile(p)}
                   onOpenLink={openExternal}
                   onSend={() => autopilot.pause("chat")}
+                  onCommand={onCommand}
+                  ask={ask}
+                  notice={notice?.key === here ? notice : null}
                   status={autopilot.state.pausedBy.includes("chat") ? "Paused" : undefined}
                   hint={playing ? "Sending pauses autopilot" : undefined}
                 />

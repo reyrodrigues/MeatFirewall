@@ -118,6 +118,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 22:16 · **ALL** · coordinator: Not changed: 1B (4) PATH order, so the plan's §4.3 now says what the code does; the 3x3 retries on 429; 4A edited review text (planHash already refuses it); 0A minors. Results on main 5b9eec4: core 537, desktop 327, cloud 120, Rust 29, WebKit 40 + 17, and the real-core journey (bunx playwright test -c e2e/real/playwright.config.ts, from apps/desktop).
 - 2026-12-21 22:41 · **ALL** · coordinator: First real model host: Qwen Token Plan at token-plan.maas.qwencloudapi.com, on a real private PR, read-only, through the real core and window. All 7 briefs worked: deepseek-v4.1-flash-1214 in 33 s, glm-5.4 in 263 s (it cannot turn thinking off). Chat with code search works. Fixed: chat now waits for the checkout search; the catalogue knows the new address (cb480df and the commit after it).
 - 2026-12-21 22:48 · **ALL** · coordinator: Rey chose the logo (D10): a burning ground beef wall, once, in the title bar (16c0d41). UI packages: use Logo from src/components, and add no logo to panes or dialogs, whatever docs/design shows. §11 now lists only what is still open; Gate 1 has the first real-model results.
+- 2026-12-21 22:56 · **ALL** · coordinator: Contract change: chat.send takes mayMove, and there is a new event review.move (type ReviewMove). The chat can now move the review (D11, §4.7). Anything new that changes file or chunk should go through goTo/move in ReviewWindow.
 <!-- log:end -->
 
 ---
@@ -165,6 +166,7 @@ GitLab and local-branch review, realtime collaboration, team workspaces, Windows
 | D8 | Undesigned screens are composed from `docs/design/styles.css` and reviewed as screenshots at each gate | Rey |
 | D9 | One data home, `~/.local/share/meatfirewall/`, still overridable with `MEATFIREWALL_HOME` | §4.4 |
 | D10 | The logo is a burning wall of ground beef. It appears once in the window, in the title bar, and never in panes or dialogs. This overrides the logos drawn in `docs/design`. Use `Logo` from `src/components` in the app; `src-tauri/icons/icon.svg` is the source of the Mac icon | Rey |
+| D11 | The chat also moves the review: skip a file, next chunk, open a file, go back, start or pause autopilot (§4.7). It never approves, requests changes or submits | Rey; the limit is ours |
 
 ---
 
@@ -325,6 +327,8 @@ An in-process conversation that replaces the OpenCode session.
 - Models without tool support still work, without repo access.
 - **Stop** aborts the request and keeps the partial answer. Messages sent while one is running are queued.
 - **An answer waits for session discovery**, for up to 20 s, as briefs do. A question asked right after adding a PR would otherwise get no code search or history.
+- **The chat moves the review.** A message that is only an instruction ("skip", "next chunk", "chunk 3", "open chat.ts", "go back", "pause") is handled in the window at once, without the model (`src/app/moves.ts`). Any other wording goes to the model, which has one more tool, `move_review`; the core checks it and emits `review.move`. A question about the new place ("go to the sitemap and tell me what to look for") is asked there after the move.
+- Limits on moving: the tool is offered only for a message the person typed (`mayMove`), it is ignored if they have left that file or chunk, and it waits for a click while they are typing. Moving records no verdict and marks nothing reviewed. Skipping leaves the file undecided, so it comes round again.
 
 ### 4.8 Untrusted content
 

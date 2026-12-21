@@ -57,6 +57,8 @@ function Pending({ out, path }: { out: Outgoing; path: string }) {
 export interface MessageListProps {
   path: string
   thread: Thread
+  /** The chat also takes instructions to the app. */
+  commands?: boolean
   onRetry: (message: ChatMessage) => void
   onReload: () => void
   onSuggest: (question: string) => void
@@ -65,7 +67,7 @@ export interface MessageListProps {
 }
 
 /** Give one per thread (by React key): scroll position starts fresh for each. */
-export function MessageList({ path, thread, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
+export function MessageList({ path, thread, commands, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -120,6 +122,7 @@ export function MessageList({ path, thread, onRetry, onReload, onSuggest, onOpen
           {empty ? (
             <div className="mfc-empty">
               <p>Ask the reviewer about this file.</p>
+              {commands ? <p>You can also tell it where to go: “skip”, “next chunk”, “go back”, “open” and a file name.</p> : null}
               {SUGGESTIONS.map((q) => <button type="button" key={q} className="mfc-suggest" onClick={() => onSuggest(q)}>{q}</button>)}
             </div>
           ) : null}

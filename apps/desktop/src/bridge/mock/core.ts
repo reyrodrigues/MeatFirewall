@@ -33,7 +33,7 @@ interface PRData {
   /** The review last posted from here: only a repeat of that one is a duplicate. */
   lastReview?: string
   job: { status: BriefsState["status"]; done: number; total: number; error: string | null }
-  chat: { queue: ChatMessage[]; running?: AbortController; models: Map<string, ModelRef> }
+  chat: { queue: ChatMessage[]; running?: AbortController; models: Map<string, ModelRef>; mayMove: Set<string> }
 }
 
 type Handlers = { [M in Method]: (input: Input<M>) => Output<M> | Promise<Output<M>> }
@@ -113,7 +113,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       files,
       messages: [],
       job: { status: "idle", done: 0, total: files.size, error: null },
-      chat: { queue: [], models: new Map() },
+      chat: { queue: [], models: new Map(), mayMove: new Set() },
       record: {
         id: source.id, url: `https://github.com/${source.owner}/${source.repo}/pull/${source.number}`,
         owner: source.owner, repo: source.repo, number: source.number, agent: source.agent,
@@ -400,6 +400,17 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       }
       pr.messages.push(reply)
       update(reply)
+      // Stands in for the model's move_review tool.
+      const asked = pr.chat.mayMove.has(question.id) ? /\b(?:skip|next)\b.*?\bfile\b(?:.*?\band (.+))?/i.exec(question.text) : null
+      if (asked) {
+        await sleep(latencyMs)
+        reply.text = "\u2192 Next file"
+        reply.status = "done"
+        pr.chat.running = undefined
+        update(reply)
+        emit("review.move", { prId, path: question.path, chunkIndex: question.chunkIndex, move: { action: "next_file", ...(asked[1] ? { thenAsk: asked[1] } : {}) } })
+        return pumpChat(pr)
+      }
       const pieces = answerFor(getFile(pr, question.path), question.text).match(/\S+\s*/g) ?? []
       let failure = broken ? "The model host rejected the request (401). Check the API key." : offline ? "Can't reach the model host. Check your connection." : undefined
       for (const [i, delta] of pieces.entries()) {
@@ -550,7 +561,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     },
 
     "chat.list": ({ prId, path }) => ({ messages: getPR(prId).messages.filter((m) => m.path === path) }),
-    "chat.send": ({ prId, path, text, chunkIndex, model: override }) => {
+    "chat.send": ({ prId, path, text, chunkIndex, model: override, mayMove }) => {
       const pr = getPR(prId)
       getFile(pr, path)
       const ref = requireModel(override ?? pr.record.reviewModel)
@@ -561,6 +572,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       pr.messages.push(message)
       pr.chat.queue.push(message)
       pr.chat.models.set(message.id, ref)
+      if (mayMove) pr.chat.mayMove.add(message.id)
       // Copied now: the status may change before the caller sees the answer.
       const sent = { ...message }
       pumpChat(pr)

@@ -123,6 +123,64 @@ test("typing goes on uninterrupted while events arrive, and the file never moves
   await expect(approve(page)).toBeEnabled()
 })
 
+test("the chat takes instructions: skip, chunks, back, and a request with a question", async ({ page }) => {
+  const errors = await open(page)
+  const say = async (text: string) => {
+    await page.keyboard.type(text)
+    await page.keyboard.press("Enter")
+  }
+  const notice = page.locator(".mfc-notice")
+  const calls = () => page.locator(".mfc-user").count()
+  const at = (path: string) => expect(header(page)).toContainText(path)
+  await chat(page).click()
+
+  // Into the large file and through its chunks, without leaving the keyboard or calling the model.
+  await say("open chunks.ts")
+  await at("src/chunks.ts")
+  await expect(notice).toContainText("Left src/reviewer.ts undecided.")
+  await expect(chat(page)).toBeFocused()
+  await say("chunk 2")
+  await expect(chat(page)).toHaveAccessibleName(/chunk 2 of/)
+  await expect(page.getByTestId("diff-pane")).toContainText(/chunk 2/i)
+  await say("next chunk")
+  await expect(chat(page)).toHaveAccessibleName(/chunk 3 of/)
+  // A chunk clicked in the diff pane does not hold on against the next instruction.
+  await say("previous chunk")
+  await expect(chat(page)).toHaveAccessibleName(/chunk 2 of/)
+  await say("chunk 99")
+  await expect(notice).toContainText(/has \d+ chunks/)
+  await say("skip")
+  await expect(header(page)).not.toContainText("src/chunks.ts")
+  await notice.getByRole("button", { name: "Go back" }).click()
+  await at("src/chunks.ts")
+  await expect(chat(page)).toHaveAccessibleName(/chunk 2 of/)
+  expect(await calls()).toBe(0)
+
+  // Said another way, the model does it, and the question goes to the new file.
+  await chat(page).click()
+  await say("I have seen enough, take me to the next file and explain what changed")
+  await expect(header(page)).not.toContainText("src/chunks.ts")
+  await expect(page.locator(".mfc-user").last()).toContainText("explain what changed")
+  // Nothing was decided along the way.
+  expect((await stored(page)).filter((f) => f.verdict === "approve" && !f.matches)).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("a move that arrives while the person is typing waits for them", async ({ page }) => {
+  await page.goto("/?mock=default&latency=400")
+  await expect(approve(page)).toBeEnabled()
+  await chat(page).click()
+  await page.keyboard.type("please take me to the next file now")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("wait")
+  const before = "src/reviewer.ts"
+  const go = page.locator(".mfc-notice").getByRole("button", { name: "Go now" })
+  await expect(go).toBeVisible()
+  await expect(header(page)).toContainText(before)
+  await go.click()
+  await expect(header(page)).not.toContainText(before)
+})
+
 test("a change note survives switching file and back", async ({ page }) => {
   await open(page)
   await verdicts(page).getByRole("button", { name: "Request changes" }).click()

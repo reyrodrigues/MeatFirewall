@@ -217,6 +217,36 @@ describe("chat", () => {
     expect(promptOf(h.calls[1]!)).toContain("const x = 1")
   })
 
+  test("asked to move, the model moves the review and the answer ends there", async () => {
+    const h = harness({ files: [prFile("a.ts"), prFile("src/b.ts")] })
+    h.llm.script = () => callTool("t", "move_review", { action: "open_file", path: "b.ts", then_ask: "Why?" })
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "open b and tell me why", mayMove: true })
+    await h.runtime.idle()
+    expect(h.calls).toHaveLength(1)
+    expect(h.calls[0]!.tools?.map((t) => t.name)).toContain("move_review")
+    expect(h.of("review.move")).toEqual([{ prId: h.prId, path: "a.ts", chunkIndex: undefined, move: { action: "open_file", path: "src/b.ts", thenAsk: "Why?" } }])
+    expect(brief(await list(h)).at(-1)).toEqual(["assistant", "\u2192 Open src/b.ts", "done"])
+
+    // Later questions do not show the model a move written as text.
+    h.llm.script = () => say("ok")
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "and this?", mayMove: true })
+    await h.runtime.idle()
+    expect(promptOf(h.calls[1]!)).not.toContain("tell me why")
+  })
+
+  test("the model cannot move the review unless the person typed the message, and never out of the PR", async () => {
+    let n = 0
+    const h = harness({ script: () => (n++ % 2 ? say("Stayed.") : callTool("t", "move_review", { action: "open_file", path: "../.env" })) })
+    await send(h, "q")
+    await h.runtime.idle()
+    expect(h.calls[0]!.tools?.map((t) => t.name)).not.toContain("move_review")
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "open the env file", mayMove: true })
+    await h.runtime.idle()
+    expect(promptOf(h.calls[3]!)).toContain("not one of the changed files")
+    expect(h.of("review.move")).toEqual([])
+    expect((await list(h)).at(-1)).toMatchObject({ text: "Stayed.", status: "done" })
+  })
+
   test("a model without tool support gets none", async () => {
     const h = harness({ script: () => say("ok") })
     h.store.models = model(200_000, false)

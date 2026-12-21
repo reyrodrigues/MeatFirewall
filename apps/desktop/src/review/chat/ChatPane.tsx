@@ -21,6 +21,12 @@ export interface ChatPaneProps {
   onOpenLink?: (url: string) => void
   /** A question is about to be sent, e.g. to pause autopilot. */
   onSend?: () => void
+  /** Typed text goes here first. True when it was an instruction to the app, so nothing is sent. */
+  onCommand?: (text: string) => boolean
+  /** A question to send for the person after a move they asked for. Sent once per id. */
+  ask?: { id: number; path: string; text: string } | null
+  /** What the last instruction did, with one thing to do about it. */
+  notice?: { text: string; action?: { label: string; run(): void } } | null
   /** Right side of the heading, e.g. "Paused". */
   status?: string
   /** Next to the send button, e.g. "Sending pauses autopilot". */
@@ -60,7 +66,7 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, status, hint }: ChatPaneProps) {
+export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, ask, notice, status, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
@@ -80,11 +86,18 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
   const running = isRunning(thread)
   const announcement = useAnnouncement(key, thread)
 
-  const send = (text: string, chunk = chunkIndex) => {
+  const send = (text: string, chunk = chunkIndex, mayMove = false) => {
     // The field is already empty here: a throwing parent must not cost the question.
     try { onSend?.() } catch (error) { console.error(error) }
-    return store.send({ prId, path, text, chunkIndex: chunk, model })
+    return store.send({ prId, path, text, chunkIndex: chunk, model, mayMove })
   }
+  const submit = (text: string) => (onCommand?.(text) ? Promise.resolve(true) : send(text, chunkIndex, Boolean(onCommand)))
+  const asked = useRef(0)
+  useEffect(() => {
+    if (!ask || ask.id <= asked.current) return
+    asked.current = ask.id
+    if (ask.path === path) void send(ask.text)
+  }, [ask, path])
   const retry = useStable((message: ChatMessage) => {
     const messages = store.get(prId, path).messages
     const question = questionFor(messages, messages.findIndex((m) => m.id === message.id))
@@ -111,6 +124,7 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
         key={key}
         path={path}
         thread={thread}
+        commands={Boolean(onCommand)}
         onRetry={retry}
         onReload={() => void store.load(prId, path)}
         onSuggest={(q) => {
@@ -121,6 +135,10 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
         onOpenLink={openLink}
       />
       <div className="mfc-sr" role="status" aria-live="polite">{announcement}</div>
+      <div className="mfc-notice" role="status">
+        {notice ? <span>{notice.text}</span> : null}
+        {notice?.action ? <button type="button" className="mfc-small" onClick={notice.action.run}>{notice.action.label}</button> : null}
+      </div>
       {thread.actionError ? <div className="mfc-action-error" role="alert">{thread.actionError}</div> : null}
       <Composer
         handle={composer}
@@ -132,7 +150,7 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
         running={running}
         modelLabel={model ? [model.modelId, model.effort].filter(Boolean).join(" · ") : "Choose a model"}
         hint={hint}
-        onSend={send}
+        onSend={submit}
         onStop={stop}
         onOpenModelPicker={onOpenModelPicker}
       />

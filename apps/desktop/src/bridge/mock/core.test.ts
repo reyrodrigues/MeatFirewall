@@ -59,6 +59,7 @@ test("every method and event satisfies the contract", async () => {
   await core.idle()
 
   await call("chat.send", { prId: MAIN, path: "src/detect.ts", text: "Why?" })
+  await call("chat.send", { prId: MAIN, path: "src/detect.ts", text: "Skip to the next file", mayMove: true })
   await core.idle()
   await call("chat.list", { prId: MAIN, path: "src/detect.ts" })
   await call("chat.stop", { prId: MAIN })
