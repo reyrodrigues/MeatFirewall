@@ -19,7 +19,7 @@ describe("prs.get", () => {
       file("big.ts", { additions: 900, deletions: 101 }),
       file("moved.ts", { status: "renamed", previousPath: "old.ts", additions: 0, deletions: 0 }),
       file("bun.lock"),
-      file("img.png", { patch: undefined }),
+      file("img.png", { patch: undefined, additions: 0, deletions: 0 }),
     ]
     t.github.diff = { "big.ts": big("big.ts", 25) }
     t.sessions.map = { byFile: { "big.ts": [{ agent: "claude-code", sessionId: "s1", edits: 2, shellMentions: 0, touches: [] }] }, sessionHits: { "claude-code:s1": 1 } }

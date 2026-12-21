@@ -73,6 +73,30 @@ describe("plan", () => {
     expect(body).toContain("see src/a.ts and ~/x")
     for (const leak of ["zzauthor", "/home/bob", FAKE.github]) expect(body).not.toContain(leak)
   })
+
+  test("secrets in the body are listed, and kept only when the person says so", async () => {
+    const w = other()
+    w.verdict("src/a.ts", "changes", `key ${FAKE.github}`)
+    const plan = await w.publish.plan(w.input)
+    expect(plan.secrets).toHaveLength(1)
+    expect(JSON.stringify(plan.secrets)).not.toContain(FAKE.github)
+    const keepSecrets = plan.secrets.map((f) => f.id)
+    const kept = await w.publish.plan({ ...w.input, keepSecrets })
+    expect(kept.body).toContain(FAKE.github)
+    const review = { ...w.input, event: "REQUEST_CHANGES" as const, body: kept.body, expectedHeadSha: HEAD }
+    await fails(w.publish.submitReview(review), "invalid_input")
+    await w.publish.submitReview({ ...review, keepSecrets })
+    expect(w.github.reviews).toHaveLength(1)
+  })
+
+  test("changed code without a diff needs a verdict; a binary only gets a mention", async () => {
+    const w = other()
+    w.github.fileList.push(
+      { path: "huge.ts", status: "modified", additions: 9000, deletions: 1, sha: "1" },
+      { path: "logo.png", status: "modified", additions: 0, deletions: 0, sha: "2" },
+    )
+    expect(await w.publish.plan(w.input)).toMatchObject({ ready: false, total: 2, unseen: ["huge.ts", "logo.png"] })
+  })
 })
 
 describe("submitReview", () => {

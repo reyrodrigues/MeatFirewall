@@ -53,16 +53,20 @@ export const briefsState = z.object({
 })
 export type BriefsState = z.infer<typeof briefsState>
 
+export const secretFinding = z.object({ id: z.string(), kind: z.string(), where: z.string(), preview: z.string() })
 export const submitPlan = z.object({
   /** CONTEXT: a fully approved self-review, published as a context comment. */
   event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]),
   self: z.boolean(), ready: z.boolean(), decided: z.number(), total: z.number(),
   approved: z.array(z.string()), changes: z.array(z.object({ path: z.string(), note: z.string() })),
   stale: z.array(z.string()), summary: z.string(), body: z.string(), headSha: z.string(),
+  /** What looks like a secret in the body. Replaced there unless its id is in keepSecrets. */
+  secrets: z.array(secretFinding),
+  /** Files the app could not show and that have no verdict. Say so before publishing. */
+  unseen: z.array(z.string()),
 })
 export type SubmitPlan = z.infer<typeof submitPlan>
 
-export const secretFinding = z.object({ id: z.string(), kind: z.string(), where: z.string(), preview: z.string() })
 export const contextPreview = z.object({
   body: z.string(), chars: z.number(), limit: z.number(), dropped: z.array(z.string()),
   counts: z.object({ sessions: z.number(), prompts: z.number(), briefs: z.number(), edits: z.number(), verdicts: z.number(), qa: z.number() }),
@@ -108,9 +112,9 @@ export const methods = {
 
   /** `diffHash` is the one files.diff returned for what is on screen. The UI must send it, so unseen code is never approved. */
   "verdicts.set": m(prPath.extend({ diffHash: z.string().optional(), verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),
-  "submit.plan": m(pr.extend({ summary: z.string().optional() }), submitPlan),
+  "submit.plan": m(pr.extend({ summary: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), submitPlan),
   /** Fails with head_moved when the PR changed since expectedHeadSha. */
-  "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), expectedHeadSha: z.string() }), ok),
+  "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string() }), ok),
   "submit.contextPreview": m(pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), contextPreview),
   "submit.context": m(
     pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string() }),
