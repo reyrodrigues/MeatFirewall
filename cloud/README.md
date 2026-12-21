@@ -138,6 +138,16 @@ A change whose `base` equals the stored `seq` wins whatever the clocks say (the 
 moved past the old one). Otherwise the newer time wins and ties keep what is stored. A tombstone
 must be newer than the newest time in the record. Chat is append-only.
 
+**What the app must do**, since a Mac's clock may be behind. `base` alone does not cover two edits
+made before the next sync, or another Mac changing a different field in between:
+
+- The time of a new edit is `max(now, t + 1)`, where `t` is the newest time this Mac has seen for
+  that field, pulled or its own. The same goes for `updatedAt` of briefs, PR records and deletions
+  (for a deletion, `t` is the newest time in the record).
+- When a pull brings a field this Mac has edited but not yet pushed, keep the local value and give it
+  a new time by the same rule.
+- Push a PR before the changes under it.
+
 **Results.** `{ status, seq?, reason?, fields? }`:
 
 - `applied`: something was stored. `unchanged`: nothing new. `stale`: something in it lost, nothing stored.
@@ -148,10 +158,10 @@ must be newer than the newest time in the record. Chat is append-only.
 | `reason` | | Retry |
 |---|---|---|
 | `invalid` | Wrong shape or path (`fields` names them) | No |
-| `too_large` | `data` over 128 KB | No |
+| `too_large` | `data` over 128 KB, or the stored record would be once this is merged in | No |
 | `future_date` | A time more than 5 minutes ahead | After fixing the clock or the time |
 | `pr_id_taken` | `prId` belongs to another owner/repo (`a-b/c#7` and `a/b-c#7`). Also its other changes in this push. Stop syncing that PR | No |
-| `quota`, `item_limit` | Over `syncBytesLimit`, or 100,000 records | After deleting something |
+| `quota`, `item_limit` | Over `syncBytesLimit`, or 100,000 live records (200,000 with tombstones) | After deleting something |
 
 NUL and unpaired surrogates in synced text are stored as U+FFFD. Contexts are kept byte for byte.
 A push is at most 200 changes and 2 MB; split by size too.
@@ -178,8 +188,8 @@ finished pull once anything has been purged.
 
 ### Limits
 
-Synced data: `SYNC_BYTES_PER_USER` (default 100 MB, keys plus data) and 100,000 records, tombstones
-included until purged. Contexts: 5 MB each, 200 snapshots, 200 MB compressed, 20 links per snapshot.
+Synced data: `SYNC_BYTES_PER_USER` (default 100 MB, keys plus data) and 100,000 live records
+(200,000 counting tombstones until they are purged). Contexts: 5 MB each, 200 snapshots, 200 MB compressed, 20 links per snapshot.
 Expired links and their contexts are removed at the next publish.
 
 ### Sign-in pages

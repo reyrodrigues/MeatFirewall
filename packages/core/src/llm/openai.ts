@@ -1,6 +1,6 @@
 /** OpenAI-compatible chat completions over fetch, for every host that is not Anthropic's API. */
 import { AppError, type LlmContent, type LlmEvent, type LlmRequest, type ModelInfo } from "@meatfirewall/shared"
-import { assistant, count, parseData, sortEfforts, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
+import { assistant, count, HEARTBEAT, parseData, sortEfforts, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { hostFailure, type Optional } from "./errors.ts"
 
 /** What this adapter keeps in a `native` block: the parts of a turn the neutral shape cannot hold. */
@@ -161,7 +161,7 @@ export const openaiCompatible: Adapter = {
 
     if (req.tools?.length && (usedTools || !dropped.has("tools"))) {
       body.tools = req.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }))
-      if (!usedTools) optional.push({ id: "tools", names: [], pattern: /(does not|doesn't) support (tool|function)|(tools?|function calling|tool (use|calling|choice))[^.]{0,20}(is|are)? ?not (supported|enabled)/ })
+      if (!usedTools) optional.push({ id: "tools", names: [], pattern: /function tools with reasoning_effort are not supported|(does not|doesn't) support (tool|function)|(tools?|function calling|tool (use|calling|choice))[^.]{0,20}(is|are)? ?not (supported|enabled)/ })
     }
     return { url: `${t.baseUrl}/chat/completions`, body, optional }
   },
@@ -190,7 +190,11 @@ export const openaiCompatible: Adapter = {
 
     for await (const event of sse) {
       if (event.data.trim() === "[DONE]") break
-      if (!event.data.trim()) continue
+      // Comments (": keep-alive") and empty data lines.
+      if (!event.data.trim()) {
+        yield HEARTBEAT
+        continue
+      }
       const data = parseData(event, host)
       if (!data) continue
       if (data.error || event.event === "error") throw hostFailure(0, data)
@@ -198,6 +202,7 @@ export const openaiCompatible: Adapter = {
       const choice = data.choices?.find((c: any) => (c.index ?? 0) === 0)
       if (!choice) continue
       const delta = choice.delta ?? {}
+      if (!delta.content && !delta.reasoning_content && !delta.reasoning && !delta.reasoning_details && !delta.refusal && !choice.finish_reason) yield HEARTBEAT
 
       const field = typeof delta.reasoning_content === "string" ? "reasoning_content" : typeof delta.reasoning === "string" ? "reasoning" : undefined
       if (field && delta[field]) {

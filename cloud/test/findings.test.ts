@@ -355,3 +355,49 @@ describe("12. after a restore", () => {
     expect(forced).toEqual([{ forced: true }])
   })
 })
+
+describe("second review", () => {
+  it("applies every queued edit of a slow clock when times follow the README's rule", async () => {
+    const c = await h.client("s2-a")
+    const note = (n: string, t: number) => file(t, { verdict: { ...verdict, note: n }, at: { verdict: t } })
+    await c.push([note("A", 100_000)])
+    // This Mac's clock says 99,000; it has seen 100,000.
+    expect(await statuses(await c.push([note("first", 100_001), note("second", 100_002)]))).toEqual(["applied", "applied"])
+    expect((await c.pull()).changes[0]!.data).toMatchObject({ verdict: { note: "second" } })
+  })
+
+  it("makes room at the item limit when something is deleted, but caps tombstones", async () => {
+    const c = await h.client("s2-b")
+    const send = async (...changes: object[]) => (await push(h.db, "s2-b", c.accountId, "0", changes, Date.now(), { items: 3 })).map((r) => r.reason ?? r.status)
+    const at = (path: string, t = 5) => file(t, { reviewed: true, at: { reviewed: t } }, { path })
+    const gone = (path: string, t = 9) => ({ kind: "fileState", prId: pr.prId, path, updatedAt: t, deleted: true })
+    expect(await send(prAt(1), at("a"), at("b"), at("c"))).toEqual(["applied", "applied", "applied", "item_limit"])
+    expect(await send(gone("a"), at("c"), at("d"))).toEqual(["applied", "applied", "item_limit"])
+    // Bringing back a deleted record needs room as well.
+    expect(await send(at("a", 20))).toEqual(["item_limit"])
+    expect(await send(gone("b"), at("d"), gone("c"), at("e"), gone("d"), at("f"))).toEqual(["applied", "applied", "applied", "applied", "applied", "item_limit"])
+    expect(await send(gonePr(50), prAt(60, {}))).toEqual(["applied", "applied"])
+    expect(await send(at("a", 70), at("b", 70), at("c", 70))).toEqual(["applied", "applied", "item_limit"])
+  })
+
+  it("stores nothing under another repository's PR, even ahead of the PR in the push", async () => {
+    const c = await h.client("s2-c")
+    await c.push([prAt(1, { owner: "a-b", repo: "c" })])
+    const f = (path: string) => file(5, { reviewed: true, at: { reviewed: 5 } }, { path })
+    const res = await results(await c.push([f("x"), prAt(2, { owner: "a", repo: "b-c" }), f("y")]))
+    expect(res.map((r) => r.reason)).toEqual(["pr_id_taken", "pr_id_taken", "pr_id_taken"])
+    expect((await c.pull()).changes).toHaveLength(1)
+    // Once the first PR is deleted, the id is free.
+    expect(await statuses(await c.push([gonePr(3), prAt(4, { owner: "a", repo: "b-c" })]))).toEqual(["applied", "applied"])
+  })
+
+  it("never stores a merged record too large to send back", async () => {
+    const c = await h.client("s2-d")
+    await c.push([file(10, { verdict: { ...verdict, note: "n".repeat(100_000) }, at: { verdict: 10 } })])
+    const big = file(20, { progress: { reviewed: Array.from({ length: 9000 }, (_, i) => i), total: 9000 }, at: { progress: 20 } })
+    expect((await results(await c.push([big]))).map((r) => r.reason)).toEqual(["too_large"])
+    const { seq, ...stored } = (await c.pull()).changes[0] as any
+    const again = { ...stored, base: seq, data: { ...stored.data, reviewed: true, at: { ...stored.data.at, reviewed: 30 } } }
+    expect(await statuses(await c.push([again]))).toEqual(["applied"])
+  })
+})
