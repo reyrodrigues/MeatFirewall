@@ -92,6 +92,12 @@ try {
   await step("verdicts.set", () => call("verdicts.set", { prId, path, verdict: "changes", note: "Look here", diffHash: file.diffHash }), (v) => v.verdict.verdict)
   await step("submit.plan", () => call("submit.plan", { prId }), (v) => ({ event: v.event, self: v.self, ready: v.ready, decided: v.decided, total: v.total }))
   console.log(`LLM calls: ${calls}`)
+  await step("agents.testCapture", () => call("agents.testCapture"), (v) => v.received)
+  await step("agents.status", () => call("agents.status"), (v) => {
+    const outside = v.agents.filter((a: any) => a.configPath && !a.configPath.startsWith(home))
+    if (outside.length) throw new Error(`capture looks outside the test home: ${outside[0].configPath}`)
+    return v.agents.map((a: any) => `${a.agent}:${a.installed}`).join(" ")
+  })
   core.stdin.end()
   await step("exits when stdin closes", () => core.exited, (c) => `code ${c}`)
 } catch (err) {
