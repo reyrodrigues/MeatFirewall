@@ -107,7 +107,7 @@ context too large, or too many contexts or links, 415 not JSON, 429 slow down.
 
 ### Changes
 
-`schema.ts` is exact; `test/changes.json` has one of each as pushed. Objects are strict.
+`schema.ts` is exact; `fixtures/6A/changes.json` has one of each as pushed. Objects are strict.
 
 | Field | |
 |---|---|

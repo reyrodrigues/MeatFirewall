@@ -19,7 +19,7 @@ import { memoryLimiter } from "../src/ratelimit.ts"
 const dir = fileURLToPath(new URL("../migrations", import.meta.url))
 export const migrations = () => readdirSync(dir).filter((f) => f.endsWith(".sql")).map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") }))
 export const TABLES = ["accounts", "prs", "file_states", "briefs", "chat_messages", "context_snapshots", "context_links"]
-export const fixtureChanges = () => JSON.parse(readFileSync(fileURLToPath(new URL("./changes.json", import.meta.url)), "utf8")) as Record<string, any>[]
+export const fixtureChanges = () => JSON.parse(readFileSync(fileURLToPath(new URL("../../fixtures/6A/changes.json", import.meta.url)), "utf8")) as Record<string, any>[]
 
 export async function testDb() {
   const pglite = new PGlite()
