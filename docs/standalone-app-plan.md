@@ -120,6 +120,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 22:48 · **ALL** · coordinator: Rey chose the logo (D10): a burning ground beef wall, once, in the title bar (16c0d41). UI packages: use Logo from src/components, and add no logo to panes or dialogs, whatever docs/design shows. §11 now lists only what is still open; Gate 1 has the first real-model results.
 - 2026-12-21 22:56 · **ALL** · coordinator: Contract change: chat.send takes mayMove, and there is a new event review.move (type ReviewMove). The chat can now move the review (D11, §4.7). Anything new that changes file or chunk should go through goTo/move in ReviewWindow.
 - 2026-12-21 23:27 · **ALL** · coordinator: Voice (D12, D13, §4.10): a second sidecar in Swift, built by tools/build-core.ts, so run that again before cargo. New setting voice.handsFree. New spoken commands belong in src/voice/spoken.ts and typed ones in src/app/moves.ts.
+- 2026-12-21 23:47 · **ALL** · coordinator: Voice: a second helper for Windows and Linux (src-tauri/listen-portable, plan §4.11), and a microphone picker (voice.microphone). settings.update replaces the whole voice group, so send both values.
 <!-- log:end -->
 
 ---
