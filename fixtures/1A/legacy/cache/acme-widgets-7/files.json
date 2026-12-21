@@ -1,0 +1,11 @@
+{
+  "at": 1,
+  "data": [
+    {
+      "path": "src/greet.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1
+    }
+  ]
+}
