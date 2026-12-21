@@ -234,6 +234,16 @@ describe("file briefs", () => {
     expect(brief.steps[0]!.title).toBe("Change 1")
   })
 
+  test("changed lines without a diff are flagged without asking the model", async () => {
+    const h = harness({ files: [prFile("huge.ts", { patch: undefined, additions: 5000, deletions: 0 })] })
+    await run(h)
+    const brief = h.store.getBrief(h.prId, "huge.ts")!
+    expect(brief).toMatchObject({ lowTouch: false, title: "No diff available for this change" })
+    expect(brief.concerns[0]).toContain("has not seen")
+    expect((await h.service.chunkBrief({ prId: h.prId, path: "huge.ts", chunkIndex: 0 })).brief.title).toBe(brief.title)
+    expect(h.calls).toHaveLength(0)
+  })
+
   test("briefs ask for no tools, and a tool call instead of JSON is repaired", async () => {
     const h = harness()
     let n = 0
