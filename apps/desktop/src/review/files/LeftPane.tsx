@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import { useCore, useEvent, useQuery } from "../../bridge"
 import { ErrorBanner } from "../../components"
 import { FileList } from "./FileList"
@@ -6,6 +6,14 @@ import { computeFileCounts } from "./ordering"
 import { PrPicker } from "./PrPicker"
 import { CoreStoppedState, EmptyPrsState, GhStatusState, LeftPaneLoadingState, OfflineBanner } from "./States"
 import "./files.css"
+
+/** The pane's keyboard actions, for native menu items that call them. */
+export interface LeftPaneHandle {
+  /** Opens the Add PR form and focuses its field. */
+  openAddPr(): void
+  /** Focuses the file filter and selects what is in it. Does nothing without a file list. */
+  focusFilter(): void
+}
 
 export interface LeftPaneProps {
   /** Controlled selected PR id. If omitted, LeftPane manages selection internally. */
@@ -25,6 +33,9 @@ export interface LeftPaneProps {
   /** Optional footer slot (e.g. WP 2E verdict buttons bar). */
   footer?: ReactNode
   className?: string
+  /** False switches off the window's ⌘N and ⌘F listeners, for when menu items own them. */
+  shortcuts?: boolean
+  ref?: Ref<LeftPaneHandle>
 }
 
 export function LeftPane({
@@ -40,6 +51,8 @@ export function LeftPane({
   onOpenSettings,
   footer,
   className,
+  shortcuts = true,
+  ref,
 }: LeftPaneProps) {
   const core = useCore()
   const [uncontrolledPrId, setUncontrolledPrId] = useState<string | null>(null)
@@ -53,11 +66,22 @@ export function LeftPane({
   const prsQuery = useQuery("prs.list", {}, { enabled: !coreStopped })
   const prs = prsQuery.data?.prs ?? []
 
-  const selectedPrId = useMemo(() => {
-    const candidate = controlledPrId !== undefined ? controlledPrId : uncontrolledPrId
-    if (candidate && prs.some((p) => p.id === candidate)) return candidate
-    return prs[0]?.id ?? null
-  }, [controlledPrId, uncontrolledPrId, prs])
+  const wantedPrId = controlledPrId !== undefined ? controlledPrId : uncontrolledPrId
+  const listed = prsQuery.data !== undefined
+  const wantedMissing = listed && Boolean(wantedPrId) && !prs.some((p) => p.id === wantedPrId)
+  // A PR missing from the list may only be newer than it, so the list is asked once more first.
+  const [recheckedPr, setRecheckedPr] = useState<string | null>(null)
+  const gone = wantedMissing && recheckedPr === wantedPrId && !prsQuery.loading
+  const selectedPrId = !listed ? null : wantedPrId && !gone ? wantedPrId : (prs[0]?.id ?? null)
+
+  useEffect(() => {
+    if (!wantedMissing) {
+      if (listed) setRecheckedPr(null)
+    } else if (!prsQuery.loading && recheckedPr !== wantedPrId) {
+      setRecheckedPr(wantedPrId)
+      void prsQuery.refetch()
+    }
+  }, [wantedMissing, listed, wantedPrId, recheckedPr, prsQuery.loading, prsQuery.refetch])
 
   const selectPr = useCallback(
     (nextId: string | null) => {
@@ -90,46 +114,89 @@ export function LeftPane({
     [controlledFilePath, onSelectFile],
   )
 
-  // Live updates from core events
-  useEvent("prs.changed", () => {
-    void prsQuery.refetch()
-  })
-  useEvent("capture.received", () => {
-    void prsQuery.refetch()
-  })
-  useEvent("pr.updated", ({ prId }) => {
-    if (prId === selectedPrId) {
-      void prViewQuery.refetch()
-      void briefsQuery.refetch()
+  // A choice made here is told to the parent, or the other panes would show something else.
+  const reportedPr = useRef<string | null>(null)
+  useEffect(() => {
+    if (!listed || prsQuery.loading) return
+    if (selectedPrId === wantedPrId) {
+      reportedPr.current = null
+      return
     }
+    const report = `${wantedPrId}>${selectedPrId}`
+    if (reportedPr.current === report) return
+    reportedPr.current = report
+    selectPr(selectedPrId)
+  }, [listed, prsQuery.loading, selectedPrId, wantedPrId, selectPr])
+
+  const wantedFilePath = controlledFilePath !== undefined ? controlledFilePath : uncontrolledFilePath
+  const viewSettled = prView !== undefined && !prViewQuery.loading
+  const reportedFile = useRef<string | null>(null)
+  useEffect(() => {
+    if (!viewSettled || !selectedFilePath) return
+    if (selectedFilePath === wantedFilePath) {
+      reportedFile.current = null
+      return
+    }
+    const report = `${selectedPrId}|${wantedFilePath}>${selectedFilePath}`
+    if (reportedFile.current === report) return
+    reportedFile.current = report
+    selectFile(selectedFilePath)
+  }, [viewSettled, selectedPrId, selectedFilePath, wantedFilePath, selectFile])
+
+  // Live updates from core events. One change often arrives as several events at once, so
+  // what they ask for is collected and fetched once. useQuery drops answers that are overtaken.
+  const due = useRef(new Set<() => Promise<void>>())
+  const refetch = (...queries: { refetch: () => Promise<void> }[]) => {
+    if (due.current.size === 0) {
+      queueMicrotask(() => {
+        const run = [...due.current]
+        due.current.clear()
+        for (const one of run) void one()
+      })
+    }
+    for (const q of queries) due.current.add(q.refetch)
+  }
+  const shown = selectedPrId ? [prViewQuery, briefsQuery] : []
+  useEvent("prs.changed", () => refetch(prsQuery, ...shown))
+  useEvent("capture.received", () => refetch(prsQuery))
+  useEvent("pr.updated", ({ prId }) => {
+    if (prId === selectedPrId) refetch(...shown)
   })
   useEvent("brief.updated", ({ prId }) => {
-    if (prId === selectedPrId) void briefsQuery.refetch()
+    if (prId === selectedPrId) refetch(briefsQuery)
   })
   useEvent("briefs.progress", ({ prId }) => {
-    if (prId === selectedPrId) void briefsQuery.refetch()
+    if (prId === selectedPrId) refetch(briefsQuery)
   })
 
-  // Keyboard shortcuts (§7.2): ⌘N add PR, ⌘F filter files
+  const openAddPr = useCallback(() => {
+    setAddOpen(true)
+    requestAnimationFrame(() => addInputRef.current?.focus())
+  }, [])
+  const focusFilter = useCallback(() => {
+    filterInputRef.current?.focus()
+    filterInputRef.current?.select()
+  }, [])
+  useImperativeHandle(ref, () => ({ openAddPr, focusFilter }), [openAddPr, focusFilter])
+
+  // Keyboard shortcuts (§7.2): ⌘N add PR, ⌘F filter files. Never Ctrl: Ctrl+N and Ctrl+F move
+  // the caret in every macOS text field.
   useEffect(() => {
+    if (!shortcuts || coreStopped) return
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return
       const key = e.key.toLowerCase()
-      if (key === "n" && !e.shiftKey) {
+      if (key === "n") {
         e.preventDefault()
-        setAddOpen(true)
-        requestAnimationFrame(() => addInputRef.current?.focus())
-      } else if (key === "f" && !e.shiftKey) {
-        if (filterInputRef.current) {
-          e.preventDefault()
-          filterInputRef.current.focus()
-          filterInputRef.current.select()
-        }
+        openAddPr()
+      } else if (key === "f" && filterInputRef.current) {
+        e.preventDefault()
+        focusFilter()
       }
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [])
+  }, [shortcuts, coreStopped, openAddPr, focusFilter])
 
   const handleAddPr = useCallback(
     async (url: string) => {
@@ -226,10 +293,7 @@ export function LeftPane({
         </div>
       ) : prs.length === 0 ? (
         <EmptyPrsState
-          onAddPr={() => {
-            setAddOpen(true)
-            requestAnimationFrame(() => addInputRef.current?.focus())
-          }}
+          onAddPr={openAddPr}
           onOpenSettings={onOpenSettings}
         />
       ) : (
