@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react"
 import type { Brief, DiffChunk, FileRow } from "@meatfirewall/shared"
@@ -68,25 +69,38 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     expect(reviewable.map((f) => f.path)).toEqual(["a.ts", "b.ts"])
   })
 
-  it("progresses through steps proportionally, advances files, skips low-touch, and wraps to top", async () => {
+  it("marks finished files reviewed, skips reviewed/verdict files, wraps to earlier unreviewed, and stops when all reviewed", async () => {
     const core = createMockCore({ latencyMs: 0 })
+    const callSpy = vi.spyOn(core, "call")
     const files = [
-      makeFile({ path: "src/detect.ts", additions: 20, deletions: 10 }), // 30 lines -> 30s
-      makeFile({ path: "src/reviewer.ts", additions: 20, deletions: 10 }), // 30 lines -> 30s
+      makeFile({ path: "scripts/simulate-hook.mjs", additions: 20, deletions: 10 }), // unreviewed (earlier)
+      makeFile({ path: "src/detect.ts", additions: 20, deletions: 10 }), // start here (30s)
+      makeFile({ path: "src/context.ts", reviewed: true }), // already reviewed -> skip
+      makeFile({
+        path: "src/prereview.ts",
+        verdict: { verdict: "approved", at: 1, diffHash: "hash-src/prereview.ts" },
+        verdictStale: false,
+      }), // fresh verdict -> skip
+      makeFile({ path: "src/reviewer.ts", additions: 20, deletions: 10 }), // unreviewed (after)
       makeFile({ path: "bun.lock", lowTouch: true, lowTouchReason: "lockfile" }),
     ]
-    const order = ["src/detect.ts", "src/reviewer.ts", "bun.lock"]
+    const order = files.map((f) => f.path)
     const briefs = new Map<string, Brief>([
       [
         "src/detect.ts",
+        // 30s with 6s floor per step: remaining = 18s shared 1/3 and 2/3 => 12s and 18s
         makeBrief("src/detect.ts", [
-          { title: "Step 1", note: "First third", rows: [[0, 9]] }, // 10 rows -> 10s
-          { title: "Step 2", note: "Remaining two thirds", rows: [[10, 29]] }, // 20 rows -> 20s
+          { title: "Step 1", note: "First third", rows: [[0, 9]] },
+          { title: "Step 2", note: "Remaining two thirds", rows: [[10, 29]] },
         ]),
       ],
       [
         "src/reviewer.ts",
-        makeBrief("src/reviewer.ts", [{ title: "Only step", note: "All rows", rows: [[0, 14]] }]), // 30s
+        makeBrief("src/reviewer.ts", [{ title: "Only step", note: "All rows", rows: [[0, 14]] }]),
+      ],
+      [
+        "scripts/simulate-hook.mjs",
+        makeBrief("scripts/simulate-hook.mjs", [{ title: "Wrap step", note: "All rows", rows: [[0, 14]] }]),
       ],
     ])
 
@@ -101,6 +115,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
           prId: "acme-meatfirewall-1",
           files,
           order,
+          initialPath: "src/detect.ts",
           activePath,
           currentBrief: briefs.get(currentPath) ?? null,
           briefsStatus: "done",
@@ -115,43 +130,95 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     expect(result.current.state.status).toBe("playing")
     expect(result.current.state.currentPath).toBe("src/detect.ts")
     expect(result.current.state.stepIndex).toBe(0)
-    expect(result.current.state.stepDurationMs).toBe(10_000)
+    expect(result.current.state.stepDurationMs).toBe(12_000)
 
-    // Advance 9.5s: still on step 0
+    // Advance 12s -> step 1 (18s)
     await act(async () => {
-      vi.advanceTimersByTime(9_500)
-    })
-    expect(result.current.state.stepIndex).toBe(0)
-
-    // Advance another 500ms -> hits 10s -> moves to step 1
-    await act(async () => {
-      vi.advanceTimersByTime(500)
-      await Promise.resolve()
+      vi.advanceTimersByTime(12_000)
     })
     expect(result.current.state.stepIndex).toBe(1)
-    expect(result.current.state.stepDurationMs).toBe(20_000)
+    expect(result.current.state.stepDurationMs).toBe(18_000)
     expect(selectedSteps).toEqual([1])
 
-    // Advance 20s -> moves to src/reviewer.ts
+    // Advance 18s -> finishes src/detect.ts, marks reviewed, skips reviewed context.ts & fresh-verdict prereview.ts -> reviewer.ts
     await act(async () => {
-      vi.advanceTimersByTime(20_000)
-      await Promise.resolve()
+      vi.advanceTimersByTime(18_000)
+    })
+    expect(callSpy).toHaveBeenCalledWith("files.setReviewed", {
+      prId: "acme-meatfirewall-1",
+      path: "src/detect.ts",
+      reviewed: true,
     })
     expect(result.current.state.currentPath).toBe("src/reviewer.ts")
     expect(selectedFiles).toEqual(["src/reviewer.ts"])
 
-    // Rerender with src/reviewer.ts brief active
+    // Rerender with src/reviewer.ts brief active; advance 30s -> wraps past bun.lock to earlier unreviewed simulate-hook.mjs
     rerender({ activePath: "src/reviewer.ts" })
-    expect(result.current.state.stepIndex).toBe(0)
-    expect(result.current.state.stepDurationMs).toBe(30_000)
-
-    // Advance 30s -> skips bun.lock (low-touch) and wraps to top (src/detect.ts)
     await act(async () => {
       vi.advanceTimersByTime(30_000)
-      await Promise.resolve()
     })
-    expect(result.current.state.currentPath).toBe("src/detect.ts")
-    expect(selectedFiles).toEqual(["src/reviewer.ts", "src/detect.ts"])
+    expect(callSpy).toHaveBeenCalledWith("files.setReviewed", {
+      prId: "acme-meatfirewall-1",
+      path: "src/reviewer.ts",
+      reviewed: true,
+    })
+    expect(result.current.state.currentPath).toBe("scripts/simulate-hook.mjs")
+
+    // Finish the last unreviewed file -> marks reviewed and stops (status idle, running false)
+    rerender({ activePath: "scripts/simulate-hook.mjs" })
+    await act(async () => {
+      vi.advanceTimersByTime(30_000)
+    })
+    expect(callSpy).toHaveBeenCalledWith("files.setReviewed", {
+      prId: "acme-meatfirewall-1",
+      path: "scripts/simulate-hook.mjs",
+      reviewed: true,
+    })
+    expect(result.current.state.status).toBe("idle")
+    expect(result.current.state.running).toBe(false)
+  })
+
+  it("advances exactly one step per duration under React StrictMode (no double-advance)", async () => {
+    const core = createMockCore({ latencyMs: 0 })
+    const files = [makeFile({ path: "src/detect.ts", additions: 20, deletions: 10 })] // 30s
+    const brief = makeBrief("src/detect.ts", [
+      { title: "Step 1", note: "", rows: [[0, 9]] }, // 10s
+      { title: "Step 2", note: "", rows: [[10, 19]] }, // 10s
+      { title: "Step 3", note: "", rows: [[20, 29]] }, // 10s
+    ])
+    const selectedSteps: number[] = []
+
+    const wrapper = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>
+    const { result } = renderHook(
+      () =>
+        useAutopilot({
+          core,
+          prId: "acme-meatfirewall-1",
+          files,
+          order: ["src/detect.ts"],
+          currentBrief: brief,
+          briefsStatus: "done",
+          autoStart: true,
+          onSelectStep: (idx) => selectedSteps.push(idx),
+        }),
+      { wrapper },
+    )
+
+    expect(result.current.state.stepIndex).toBe(0)
+    expect(result.current.state.stepDurationMs).toBe(10_000)
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    // Must advance to step 1 (NOT skip to step 2!)
+    expect(result.current.state.stepIndex).toBe(1)
+    expect(selectedSteps).toEqual([1])
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(result.current.state.stepIndex).toBe(2)
+    expect(selectedSteps).toEqual([1, 2])
   })
 
   it("pauses automatically on chat, change-request, submit, and model-picker", async () => {

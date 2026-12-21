@@ -120,9 +120,10 @@ export function BriefPane({
               loading={briefsStatus === "running"}
               disabled={isRunning}
               onClick={onRebrief}
-              aria-label="Re-brief"
+              title="Re-brief every file in this PR"
+              aria-label="Re-brief every file"
             >
-              Re-brief
+              Re-brief all
             </Button>
           )}
         </div>

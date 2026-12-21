@@ -82,7 +82,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     expect(onSelectStep).toHaveBeenCalledWith(2, SAMPLE_BRIEF.steps[2])
 
     // Re-brief button
-    fireEvent.click(screen.getByRole("button", { name: "Re-brief" }))
+    fireEvent.click(screen.getByRole("button", { name: "Re-brief every file" }))
     expect(onRebrief).toHaveBeenCalledTimes(1)
   })
 
@@ -166,7 +166,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
       expect(screen.getByRole("heading", { level: 2 })).toBeTruthy()
     })
 
-    fireEvent.click(screen.getByRole("button", { name: "Re-brief" }))
+    fireEvent.click(screen.getByRole("button", { name: "Re-brief every file" }))
     await waitFor(() => {
       expect(callSpy).toHaveBeenCalledWith("briefs.start", {
         prId: "acme-meatfirewall-1",

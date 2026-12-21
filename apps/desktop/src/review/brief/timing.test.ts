@@ -73,14 +73,29 @@ describe("autopilot timing math (§5.2)", () => {
     expect(countStepRows({ rows: [[0, 4], [10, 14]] })).toBe(10)
   })
 
-  it("shares file duration across steps proportionally by changed rows with exact sum", () => {
+  it("gives each step a 6s floor (or duration/n) and shares remaining time proportionally by rows", () => {
+    // 1-row step vs 499-row step in a 90s file: small step must get >= 6s floor, never ~180ms
+    const skewed = [
+      { rows: [[0, 0]] as [number, number][] }, // 1 row
+      { rows: [[1, 499]] as [number, number][] }, // 499 rows
+    ]
+    const skewedDurations = distributeStepDurationsMs(skewed, 90_000)
+    expect(skewedDurations[0]!).toBeGreaterThanOrEqual(6_000)
+    expect(skewedDurations[1]!).toBeGreaterThan(skewedDurations[0]!)
+    expect(skewedDurations[0]! + skewedDurations[1]!).toBe(90_000)
+
+    // 3 steps in 40s: floor = 6s * 3 = 18s; remaining = 22s shared 25% / 50% / 25% => 11.5s / 17s / 11.5s
     const steps = [
       { rows: [[0, 9]] as [number, number][] }, // 10 rows (25%)
       { rows: [[10, 29]] as [number, number][] }, // 20 rows (50%)
       { rows: [[30, 39]] as [number, number][] }, // 10 rows (25%)
     ]
     const durations = distributeStepDurationsMs(steps, 40_000)
-    expect(durations).toEqual([10_000, 20_000, 10_000])
+    expect(durations).toEqual([11_500, 17_000, 11_500])
+
+    // When duration / n < 6s (e.g. 6 steps in 30s -> floor = 5s each)
+    const manySteps = Array.from({ length: 6 }, (_, i) => ({ rows: [[i, i]] as [number, number][] }))
+    expect(distributeStepDurationsMs(manySteps, 30_000)).toEqual([5_000, 5_000, 5_000, 5_000, 5_000, 5_000])
 
     // Non-divisible total preserves exact sum
     const oddDurations = distributeStepDurationsMs(steps, 30_001)

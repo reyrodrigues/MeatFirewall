@@ -20,6 +20,8 @@ export {
 export {
   useAutopilot,
   getReviewableFiles,
+  isFileReviewedForAutopilot,
+  findNextUnreviewedFile,
   AUTOPILOT_TICK_MS,
   type AutopilotState,
   type AutopilotStatus,
@@ -30,6 +32,7 @@ export {
 } from "./autopilot.ts"
 export {
   DEFAULT_AUTOPILOT_CONFIG,
+  STEP_MIN_MS,
   resolveAutopilotConfig,
   computeFileDurationMs,
   computeChunkDurationsMs,

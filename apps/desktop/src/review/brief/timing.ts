@@ -86,28 +86,39 @@ export function countStepRows(step: Pick<BriefStep, "rows">): number {
   return Math.max(1, total)
 }
 
+export const STEP_MIN_MS = 6_000
+
 /**
- * Shares a file or chunk duration across walkthrough steps proportionally by changed rows (§5.2).
+ * Shares a file or chunk duration across walkthrough steps (§5.2):
+ * each step gets `floor = min(6s, duration / n)`, and the remaining budget is shared
+ * proportionally by changed rows (matching the original plugin's `planSteps`).
  * Exact sum of returned durations equals `totalDurationMs`.
  */
 export function distributeStepDurationsMs(
   steps: ReadonlyArray<Pick<BriefStep, "rows">>,
   totalDurationMs: number,
+  minStepMs: number = STEP_MIN_MS,
 ): number[] {
   if (steps.length === 0) return []
   const budget = Math.max(0, Math.round(totalDurationMs))
   if (steps.length === 1) return [budget]
 
+  const floorMs = Math.min(Math.max(0, Math.round(minStepMs)), Math.floor(budget / steps.length))
+  const remaining = Math.max(0, budget - floorMs * steps.length)
+
   const weights = steps.map((s) => countStepRows(s))
   const totalWeight = weights.reduce((sum, w) => sum + w, 0)
 
-  const durations = weights.map((w) => Math.floor((budget * w) / totalWeight))
-  let allocated = durations.reduce((sum, d) => sum + d, 0)
+  const durations = weights.map((w) => floorMs + Math.floor((remaining * w) / totalWeight))
+  const allocated = durations.reduce((sum, d) => sum + d, 0)
   let remainder = budget - allocated
 
   // Distribute rounding remainder to steps with the largest fractional parts.
   const fractionals = weights
-    .map((w, i) => ({ i, frac: (budget * w) / totalWeight - (durations[i] ?? 0) }))
+    .map((w, i) => ({
+      i,
+      frac: (remaining * w) / totalWeight - Math.floor((remaining * w) / totalWeight),
+    }))
     .sort((a, b) => b.frac - a.frac)
 
   for (let k = 0; k < fractionals.length && remainder > 0; k++) {
