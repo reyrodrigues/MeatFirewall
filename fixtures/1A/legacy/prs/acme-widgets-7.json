@@ -1,0 +1,73 @@
+{
+  "id": "acme-widgets-7",
+  "url": "https://github.com/acme/widgets/pull/7",
+  "owner": "acme",
+  "repo": "widgets",
+  "number": 7,
+  "agent": "claude-code",
+  "directory": "/work/widgets",
+  "branch": "feature/hello",
+  "sessions": [
+    {
+      "agent": "claude-code",
+      "sessionId": "11111111-aaaa-bbbb-cccc-000000000001",
+      "transcriptPath": "/nowhere/synthetic.jsonl",
+      "cwd": "/work/widgets",
+      "recordedAt": 1000
+    },
+    {
+      "agent": "opencode",
+      "sessionId": "ses_reviewer",
+      "recordedAt": 1100
+    },
+    {
+      "agent": "claude-code"
+    }
+  ],
+  "reviewSessionId": "ses_reviewer",
+  "reviewModel": {
+    "providerID": "example",
+    "id": "model-1",
+    "variant": "high"
+  },
+  "discoveredAt": 1200,
+  "progress": {
+    "src/big.ts": {
+      "current": 1,
+      "reviewed": [
+        0
+      ],
+      "total": 3
+    },
+    "src/odd.ts": {
+      "current": "one"
+    }
+  },
+  "verdicts": {
+    "src/greet.ts": {
+      "verdict": "approved",
+      "at": 2000
+    },
+    "src/big.ts": {
+      "verdict": "changes",
+      "note": "Split this.",
+      "at": 2001
+    },
+    "src/odd.ts": {
+      "verdict": "maybe",
+      "at": 1
+    }
+  },
+  "contextComment": {
+    "id": 99,
+    "url": "https://github.com/acme/widgets/pull/7#issuecomment-99",
+    "at": 2100,
+    "resolved": false
+  },
+  "submittedReview": {
+    "event": "COMMENT",
+    "at": 2200
+  },
+  "createdAt": 900,
+  "updatedAt": 2300
+}

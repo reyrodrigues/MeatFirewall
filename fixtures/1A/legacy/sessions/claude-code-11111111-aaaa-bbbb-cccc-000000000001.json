@@ -1,0 +1,7 @@
+{
+  "agent": "claude-code",
+  "sessionId": "11111111-aaaa-bbbb-cccc-000000000001",
+  "transcriptPath": "/nowhere/synthetic.jsonl",
+  "cwd": "/work/widgets",
+  "recordedAt": 1000
+}
