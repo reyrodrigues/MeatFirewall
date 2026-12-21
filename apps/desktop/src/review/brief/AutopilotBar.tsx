@@ -1,0 +1,183 @@
+import { cx } from "../../components/index.ts"
+import type { AutopilotPauseReason, AutopilotState } from "./autopilot.ts"
+import { formatCountdown } from "./timing.ts"
+import "./brief.css"
+
+export interface AutopilotBarProps {
+  state: AutopilotState
+  onToggle: () => void
+  onPrev: () => void
+  onNext: () => void
+  onRestart: () => void
+  className?: string
+}
+
+const RING_RADIUS = 14.5
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+
+const PAUSE_LABELS: Record<AutopilotPauseReason, string> = {
+  manual: "Paused",
+  chat: "Paused · Chat",
+  "change-request": "Paused · Change request",
+  submit: "Paused · Submit",
+  "model-picker": "Paused · Model picker",
+  "waiting-brief": "Waiting for brief",
+}
+
+function statusHeading(state: AutopilotState): string {
+  if (state.status === "idle") return "Autopilot · No files"
+  if (state.status === "waiting") return "Autopilot · Waiting for brief"
+  if (state.status === "paused") {
+    const primary = state.pausedBy[0] ?? "manual"
+    return PAUSE_LABELS[primary]
+  }
+  const parts = ["Autopilot"]
+  if (state.currentChunkIndex !== undefined && state.chunkCount > 0) {
+    parts.push(`Chunk ${state.currentChunkIndex + 1} of ${state.chunkCount}`)
+  }
+  if (state.stepCount > 0) {
+    parts.push(`Step ${state.stepIndex + 1} of ${state.stepCount}`)
+  }
+  return parts.join(" · ")
+}
+
+function statusSubtitle(state: AutopilotState): string {
+  if (state.status === "idle") return "Nothing left to review"
+  if (state.status === "waiting") {
+    return state.currentPath ? `Briefing ${state.currentPath}…` : "Waiting for brief…"
+  }
+  if (state.currentStep?.title) return state.currentStep.title
+  return state.currentPath ?? "Ready"
+}
+
+export function AutopilotBar({
+  state,
+  onToggle,
+  onPrev,
+  onNext,
+  onRestart,
+  className,
+}: AutopilotBarProps) {
+  const isPlaying = state.status === "playing"
+  const isWaiting = state.status === "waiting"
+  const isIdle = state.status === "idle"
+  const progressPct = Math.round(state.fileProgress * 100)
+  const dashOffset = RING_CIRCUMFERENCE * (1 - state.fileProgress)
+  const isChunked = state.currentChunkIndex !== undefined && state.chunkCount > 0
+
+  return (
+    <div
+      className={cx("mfb-autopilot", isWaiting && "mfb-autopilot--waiting", className)}
+      role="region"
+      aria-label="Autopilot controls"
+    >
+      <button
+        type="button"
+        className="mfb-autopilot__btn"
+        title={isChunked ? "Previous step or chunk" : "Previous step"}
+        aria-label="Previous step"
+        disabled={isIdle}
+        onClick={onPrev}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M6 5h2v14H6zM20 5v14l-10-7z" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        className="mfb-autopilot__btn mfb-autopilot__btn--play"
+        title={isPlaying ? "Pause autopilot" : "Play autopilot"}
+        aria-label={isPlaying ? "Pause autopilot" : "Play autopilot"}
+        aria-pressed={isPlaying}
+        disabled={isIdle}
+        onClick={onToggle}
+      >
+        {isPlaying ? (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M7 5h4v14H7zM13 5h4v14h-4z" />
+          </svg>
+        ) : (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M7 5v14l11-7z" />
+          </svg>
+        )}
+      </button>
+
+      <button
+        type="button"
+        className="mfb-autopilot__btn"
+        title={isChunked ? "Restart chunk" : "Restart file"}
+        aria-label={isChunked ? "Restart chunk" : "Restart file"}
+        disabled={isIdle}
+        onClick={onRestart}
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden="true"
+        >
+          <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        className="mfb-autopilot__btn"
+        title={isChunked ? "Next step or chunk" : "Next step"}
+        aria-label="Next step"
+        disabled={isIdle}
+        onClick={onNext}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M16 5h2v14h-2zM4 5v14l10-7z" />
+        </svg>
+      </button>
+
+      <span className="mfb-autopilot__divider" aria-hidden="true" />
+
+      <div className="mfb-autopilot__label">
+        <span className="mfb-autopilot__k">{statusHeading(state)}</span>
+        <span className="mfb-autopilot__v" title={statusSubtitle(state)}>
+          {statusSubtitle(state)}
+        </span>
+      </div>
+
+      <div
+        className="mfb-autopilot__ring"
+        role="progressbar"
+        aria-label="Autopilot progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progressPct}
+      >
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+          <circle
+            cx="17"
+            cy="17"
+            r={RING_RADIUS}
+            fill="none"
+            stroke="#2f2d2a"
+            strokeWidth="2.5"
+          />
+          <circle
+            cx="17"
+            cy="17"
+            r={RING_RADIUS}
+            fill="none"
+            stroke={isWaiting ? "var(--yellow)" : "var(--accent)"}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray={RING_CIRCUMFERENCE.toFixed(1)}
+            strokeDashoffset={dashOffset.toFixed(1)}
+          />
+        </svg>
+        <span className="mfb-autopilot__time">{formatCountdown(state.remainingMs)}</span>
+      </div>
+    </div>
+  )
+}

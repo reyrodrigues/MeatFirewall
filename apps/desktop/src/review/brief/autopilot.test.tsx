@@ -1,0 +1,410 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react"
+import type { Brief, DiffChunk, FileRow } from "@meatfirewall/shared"
+import { createMockCore } from "../../bridge/mock/index.ts"
+import { AutopilotBar } from "./AutopilotBar.tsx"
+import { getReviewableFiles, useAutopilot, type AutopilotExternalPauses } from "./autopilot.ts"
+
+function makeFile(overrides: Partial<FileRow> & { path: string }): FileRow {
+  return {
+    previousPath: null,
+    status: "modified",
+    additions: 20,
+    deletions: 10,
+    hasDiff: true,
+    sessionCount: 1,
+    large: false,
+    pureRename: false,
+    lowTouch: false,
+    lowTouchReason: null,
+    diffHash: "hash-" + overrides.path,
+    reviewed: false,
+    verdict: null,
+    verdictStale: false,
+    progress: null,
+    ...overrides,
+  }
+}
+
+function makeBrief(path: string, steps: Brief["steps"], extra: Partial<Brief> = {}): Brief {
+  return {
+    v: 2,
+    path,
+    lowTouch: false,
+    severity: 3,
+    title: `Title for ${path}`,
+    what: "Changed lines",
+    why: "Needed for feature",
+    intent: "matches",
+    concerns: [],
+    steps,
+    sessions: ["ses-1"],
+    diffHash: "hash-" + path,
+    origin: "local",
+    createdAt: 1_700_000_000_000,
+    ...extra,
+  }
+}
+
+describe("useAutopilot state machine (§5.2, §6 #14)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
+
+  it("filters out low-touch and pure-rename files from reviewable order", () => {
+    const files = [
+      makeFile({ path: "a.ts" }),
+      makeFile({ path: "lock.json", lowTouch: true, lowTouchReason: "lockfile" }),
+      makeFile({ path: "moved.ts", pureRename: true, additions: 0, deletions: 0 }),
+      makeFile({ path: "b.ts" }),
+    ]
+    const reviewable = getReviewableFiles(files, ["a.ts", "lock.json", "moved.ts", "b.ts"])
+    expect(reviewable.map((f) => f.path)).toEqual(["a.ts", "b.ts"])
+  })
+
+  it("progresses through steps proportionally, advances files, skips low-touch, and wraps to top", async () => {
+    const core = createMockCore({ latencyMs: 0 })
+    const files = [
+      makeFile({ path: "src/detect.ts", additions: 20, deletions: 10 }), // 30 lines -> 30s
+      makeFile({ path: "src/reviewer.ts", additions: 20, deletions: 10 }), // 30 lines -> 30s
+      makeFile({ path: "bun.lock", lowTouch: true, lowTouchReason: "lockfile" }),
+    ]
+    const order = ["src/detect.ts", "src/reviewer.ts", "bun.lock"]
+    const briefs = new Map<string, Brief>([
+      [
+        "src/detect.ts",
+        makeBrief("src/detect.ts", [
+          { title: "Step 1", note: "First third", rows: [[0, 9]] }, // 10 rows -> 10s
+          { title: "Step 2", note: "Remaining two thirds", rows: [[10, 29]] }, // 20 rows -> 20s
+        ]),
+      ],
+      [
+        "src/reviewer.ts",
+        makeBrief("src/reviewer.ts", [{ title: "Only step", note: "All rows", rows: [[0, 14]] }]), // 30s
+      ],
+    ])
+
+    const selectedFiles: string[] = []
+    const selectedSteps: number[] = []
+
+    const { result, rerender } = renderHook(
+      ({ activePath }: { activePath?: string }) => {
+        const currentPath = activePath ?? "src/detect.ts"
+        return useAutopilot({
+          core,
+          prId: "acme-meatfirewall-1",
+          files,
+          order,
+          activePath,
+          currentBrief: briefs.get(currentPath) ?? null,
+          briefsStatus: "done",
+          autoStart: true,
+          onSelectFile: (p) => selectedFiles.push(p),
+          onSelectStep: (idx) => selectedSteps.push(idx),
+        })
+      },
+      { initialProps: { activePath: undefined as string | undefined } },
+    )
+
+    expect(result.current.state.status).toBe("playing")
+    expect(result.current.state.currentPath).toBe("src/detect.ts")
+    expect(result.current.state.stepIndex).toBe(0)
+    expect(result.current.state.stepDurationMs).toBe(10_000)
+
+    // Advance 9.5s: still on step 0
+    await act(async () => {
+      vi.advanceTimersByTime(9_500)
+    })
+    expect(result.current.state.stepIndex).toBe(0)
+
+    // Advance another 500ms -> hits 10s -> moves to step 1
+    await act(async () => {
+      vi.advanceTimersByTime(500)
+      await Promise.resolve()
+    })
+    expect(result.current.state.stepIndex).toBe(1)
+    expect(result.current.state.stepDurationMs).toBe(20_000)
+    expect(selectedSteps).toEqual([1])
+
+    // Advance 20s -> moves to src/reviewer.ts
+    await act(async () => {
+      vi.advanceTimersByTime(20_000)
+      await Promise.resolve()
+    })
+    expect(result.current.state.currentPath).toBe("src/reviewer.ts")
+    expect(selectedFiles).toEqual(["src/reviewer.ts"])
+
+    // Rerender with src/reviewer.ts brief active
+    rerender({ activePath: "src/reviewer.ts" })
+    expect(result.current.state.stepIndex).toBe(0)
+    expect(result.current.state.stepDurationMs).toBe(30_000)
+
+    // Advance 30s -> skips bun.lock (low-touch) and wraps to top (src/detect.ts)
+    await act(async () => {
+      vi.advanceTimersByTime(30_000)
+      await Promise.resolve()
+    })
+    expect(result.current.state.currentPath).toBe("src/detect.ts")
+    expect(selectedFiles).toEqual(["src/reviewer.ts", "src/detect.ts"])
+  })
+
+  it("pauses automatically on chat, change-request, submit, and model-picker", async () => {
+    const core = createMockCore({ latencyMs: 0 })
+    const files = [makeFile({ path: "src/detect.ts" })]
+    const brief = makeBrief("src/detect.ts", [{ title: "Step 1", note: "", rows: [[0, 9]] }])
+
+    const { result, rerender } = renderHook(
+      ({ pausedBy }: { pausedBy: AutopilotExternalPauses }) =>
+        useAutopilot({
+          core,
+          prId: "acme-meatfirewall-1",
+          files,
+          order: ["src/detect.ts"],
+          currentBrief: brief,
+          briefsStatus: "done",
+          pausedBy,
+          autoStart: true,
+        }),
+      { initialProps: { pausedBy: {} as AutopilotExternalPauses } },
+    )
+
+    expect(result.current.state.status).toBe("playing")
+    await act(async () => {
+      vi.advanceTimersByTime(2_000)
+    })
+    expect(result.current.state.stepElapsedMs).toBe(2_000)
+
+    const cases: Array<[AutopilotExternalPauses, string]> = [
+      [{ chat: true }, "chat"],
+      [{ changeRequest: true }, "change-request"],
+      [{ submit: true }, "submit"],
+      [{ modelPicker: true }, "model-picker"],
+    ]
+
+    for (const [flags, expectedReason] of cases) {
+      rerender({ pausedBy: flags })
+      expect(result.current.state.status).toBe("paused")
+      expect(result.current.state.pausedBy).toContain(expectedReason)
+      const before = result.current.state.stepElapsedMs
+      await act(async () => {
+        vi.advanceTimersByTime(5_000)
+      })
+      expect(result.current.state.stepElapsedMs).toBe(before)
+    }
+
+    // Clearing external pauses resumes playing
+    rerender({ pausedBy: {} })
+    expect(result.current.state.status).toBe("playing")
+    await act(async () => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(result.current.state.stepElapsedMs).toBe(3_000)
+
+    // Imperative pause("chat") stays paused until play()
+    act(() => {
+      result.current.pause("chat")
+    })
+    expect(result.current.state.status).toBe("paused")
+    expect(result.current.state.pausedBy).toEqual(["chat"])
+  })
+
+  it("waits cleanly when a brief is pending and resumes once it arrives", async () => {
+    const core = createMockCore({ latencyMs: 0 })
+    const files = [makeFile({ path: "src/detect.ts" }), makeFile({ path: "src/reviewer.ts" })]
+    const brief = makeBrief("src/detect.ts", [{ title: "Step 1", note: "", rows: [[0, 9]] }])
+
+    const { result, rerender } = renderHook(
+      ({ currentBrief }: { currentBrief: Brief | null }) =>
+        useAutopilot({
+          core,
+          prId: "acme-meatfirewall-1",
+          files,
+          order: ["src/detect.ts", "src/reviewer.ts"],
+          currentBrief,
+          briefsStatus: currentBrief ? "done" : "running",
+          autoStart: true,
+        }),
+      { initialProps: { currentBrief: null as Brief | null } },
+    )
+
+    expect(result.current.state.status).toBe("waiting")
+    expect(result.current.state.pausedBy).toContain("waiting-brief")
+
+    // Advancing 60s must NOT advance past unbriefed file
+    await act(async () => {
+      vi.advanceTimersByTime(60_000)
+      await Promise.resolve()
+    })
+    expect(result.current.state.currentPath).toBe("src/detect.ts")
+    expect(result.current.state.stepElapsedMs).toBe(0)
+
+    // Brief arrives -> starts ticking cleanly
+    rerender({ currentBrief: brief })
+    expect(result.current.state.status).toBe("playing")
+    await act(async () => {
+      vi.advanceTimersByTime(5_000)
+    })
+    expect(result.current.state.stepElapsedMs).toBe(5_000)
+  })
+
+  it("advances through large file chunks and marks completed chunks reviewed", async () => {
+    const core = createMockCore({ latencyMs: 0 })
+    const focusSpy = vi.spyOn(core, "call")
+    const chunks: DiffChunk[] = [
+      { index: 0, ranges: [[0, 49]], startLine: 0, endLine: 50, header: "@@ -1,50 +1,50 @@", oldStart: 1, newStart: 1, additions: 500, deletions: 100 },
+      { index: 1, ranges: [[50, 99]], startLine: 50, endLine: 100, header: "@@ -51,50 +51,50 @@", oldStart: 51, newStart: 51, additions: 500, deletions: 100 },
+    ]
+    const files = [
+      makeFile({
+        path: "src/chunks.ts",
+        additions: 1000,
+        deletions: 200,
+        large: true,
+        progress: { current: 0, reviewed: [], total: 2 },
+      }),
+      makeFile({ path: "src/detect.ts" }),
+    ]
+    const chunkBrief0 = makeBrief("src/chunks.ts", [{ title: "Chunk 0 step", note: "", rows: [[0, 49]] }], { chunkIndex: 0 })
+    const onSelectChunk = vi.fn()
+
+    const { result } = renderHook(() =>
+      useAutopilot({
+        core,
+        prId: "acme-meatfirewall-1",
+        files,
+        order: ["src/chunks.ts", "src/detect.ts"],
+        currentBrief: chunkBrief0,
+        briefsStatus: "done",
+        chunks,
+        autoStart: true,
+        onSelectChunk,
+      }),
+    )
+
+    expect(result.current.state.currentChunkIndex).toBe(0)
+    const duration = result.current.state.stepDurationMs
+    expect(duration).toBeGreaterThanOrEqual(20_000)
+
+    await act(async () => {
+      vi.advanceTimersByTime(duration)
+      await Promise.resolve()
+    })
+
+    expect(result.current.state.currentChunkIndex).toBe(1)
+    expect(onSelectChunk).toHaveBeenCalledWith("src/chunks.ts", 1)
+    expect(focusSpy).toHaveBeenCalledWith("files.focus", {
+      prId: "acme-meatfirewall-1",
+      path: "src/chunks.ts",
+      chunkIndex: 1,
+      markReviewed: 0,
+    })
+  })
+
+  it("persists autopilot position via files.focus and restores it across remount", async () => {
+    const core = createMockCore({ latencyMs: 0 })
+    const prView = await core.call("prs.get", { prId: "acme-meatfirewall-1" })
+    const briefsState = await core.call("briefs.get", { prId: "acme-meatfirewall-1" })
+    const byPath = new Map(briefsState.briefs.map((b) => [b.path, b]))
+
+    const { result, unmount } = renderHook(() =>
+      useAutopilot({
+        core,
+        prId: prView.pr.id,
+        files: prView.files,
+        order: prView.order,
+        initialPath: prView.pr.autopilotPath,
+        currentBrief: byPath.get(prView.pr.autopilotPath ?? "") ?? null,
+        briefsStatus: "done",
+      }),
+    )
+
+    // Initial position restored from mock PR's autopilotPath
+    expect(result.current.state.currentPath).toBe("src/reviewer.ts")
+
+    const nextTarget = prView.files.find(
+      (f) => !f.lowTouch && !f.pureRename && f.path !== prView.pr.autopilotPath,
+    )!.path
+
+    // Move to another reviewable file
+    await act(async () => {
+      result.current.selectFile(nextTarget)
+      await Promise.resolve()
+    })
+    expect(result.current.state.currentPath).toBe(nextTarget)
+
+    // Unmount and re-fetch PR from core (simulating app restart)
+    unmount()
+    const reloaded = await core.call("prs.get", { prId: "acme-meatfirewall-1" })
+    expect(reloaded.pr.autopilotPath).toBe(nextTarget)
+
+    const { result: restored } = renderHook(() =>
+      useAutopilot({
+        core,
+        prId: reloaded.pr.id,
+        files: reloaded.files,
+        order: reloaded.order,
+        initialPath: reloaded.pr.autopilotPath,
+        currentBrief: byPath.get(reloaded.pr.autopilotPath ?? "") ?? null,
+        briefsStatus: "done",
+      }),
+    )
+    expect(restored.current.state.currentPath).toBe(nextTarget)
+  })
+
+  it("renders AutopilotBar controls and wires play/pause/prev/next/restart", () => {
+    const onToggle = vi.fn()
+    const onPrev = vi.fn()
+    const onNext = vi.fn()
+    const onRestart = vi.fn()
+
+    render(
+      <AutopilotBar
+        state={{
+          status: "playing",
+          running: true,
+          pausedBy: [],
+          currentPath: "src/reviewer.ts",
+          currentFileIndex: 1,
+          reviewableCount: 4,
+          currentChunkIndex: undefined,
+          chunkCount: 0,
+          stepIndex: 1,
+          stepCount: 4,
+          stepElapsedMs: 5_000,
+          stepDurationMs: 10_000,
+          fileElapsedMs: 12_000,
+          fileDurationMs: 30_000,
+          stepProgress: 0.5,
+          fileProgress: 0.4,
+          remainingMs: 18_000,
+          currentStep: { title: "Guard model switch", note: "", rows: [[1, 5]] },
+        }}
+        onToggle={onToggle}
+        onPrev={onPrev}
+        onNext={onNext}
+        onRestart={onRestart}
+      />,
+    )
+
+    expect(screen.getByText("Autopilot · Step 2 of 4")).toBeTruthy()
+    expect(screen.getByText("Guard model switch")).toBeTruthy()
+    expect(screen.getByText("00:18")).toBeTruthy()
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40")
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause autopilot" }))
+    fireEvent.click(screen.getByRole("button", { name: "Previous step" }))
+    fireEvent.click(screen.getByRole("button", { name: "Next step" }))
+    fireEvent.click(screen.getByRole("button", { name: "Restart file" }))
+
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(onPrev).toHaveBeenCalledTimes(1)
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(onRestart).toHaveBeenCalledTimes(1)
+  })
+})
