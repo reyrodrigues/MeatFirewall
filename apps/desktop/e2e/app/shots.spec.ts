@@ -46,3 +46,23 @@ test("empty", async ({ page }) => {
   await page.getByText("Review your first pull request").waitFor()
   await page.screenshot({ path: `${dir}/empty.png` })
 })
+
+test("design 03: settings", async ({ page }) => {
+  await page.goto("/?mock=default&latency=0")
+  await page.getByRole("option", { name: /src\/reviewer\.ts/ }).waitFor()
+  await page.keyboard.press("Meta+,")
+  const nav = page.getByRole("navigation", { name: "Settings sections" })
+  await nav.waitFor()
+  for (const name of ["Models", "Agents"]) {
+    await nav.getByText(name, { exact: false }).first().click()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `${dir}/03-settings-${name.toLowerCase()}.png` })
+  }
+})
+
+test("design 06: someone else's pull request", async ({ page }) => {
+  await page.goto("/?mock=third-party&latency=0")
+  await page.getByTestId("verdict-bar").waitFor()
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${dir}/06-external.png` })
+})

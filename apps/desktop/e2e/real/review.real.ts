@@ -43,6 +43,8 @@ test("from first run to the publish preview, and back after a restart of the win
     await expect(page.getByText("This is the answer from the model.")).toBeVisible()
     await expect(chat(page)).toBeFocused()
 
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/real-review.png` })
+
     // Approve what is on screen until nothing is left; each verdict is for the diff shown.
     for (let left = 4; left > 0; left--) {
       await expect(page.getByTestId("verdict-bar")).toContainText(`Reviewed ${4 - left} of 4`)
@@ -56,6 +58,7 @@ test("from first run to the publish preview, and back after a restart of the win
     await page.getByRole("button", { name: "Submit review…" }).click()
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByRole("button", { name: "Publish approval" })).toBeEnabled({ timeout: 30_000 })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/real-submit.png` })
     await dialog.getByRole("button", { name: "Cancel" }).click()
     expect(host.calls.map((c) => c.method).filter((m) => ["submit.review", "submit.context", "submit.comment"].includes(m))).toEqual([])
 

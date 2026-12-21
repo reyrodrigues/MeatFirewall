@@ -8,7 +8,8 @@
 .app-autopilot { position: absolute; left: 286px; right: 372px; bottom: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
 .app-autopilot > * { pointer-events: auto; }
 .app-diff .diff-scroll, .app-diff .chunk-stack { scroll-padding-bottom: 76px; }
-.app-diff .chunk-stack { padding-bottom: 76px; }
+/* So the last lines can be scrolled clear of it. */
+.app-diff .diff-scroll, .app-diff .chunk-stack { padding-bottom: 76px; }
 
 .app-brief { flex: 0 1 auto; max-height: 62%; min-height: 0; overflow-y: auto; border-bottom: 1px solid var(--border); }
 .app-brief > .mfb-pane { border-bottom: 0; }

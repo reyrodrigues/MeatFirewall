@@ -252,3 +252,17 @@ test("autopilot walks every file that needs review, at its real pace, and marks 
   // Each file it marked was on screen.
   for (const f of after.filter((a) => a.reviewed && !before.find((b) => b.path === a.path)!.reviewed)) expect([...seen].some((h) => h.includes(f.path))).toBe(true)
 })
+
+test("the last line of a diff can be scrolled clear of the autopilot bar", async ({ page }) => {
+  await page.goto("/?mock=default&latency=0")
+  await expect(approve(page)).toBeEnabled()
+  const scroller = page.locator(".app-diff .diff-scroll")
+  await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await page.waitForTimeout(200)
+  const last = await scroller.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return Math.max(...[...range.getClientRects()].map((r) => r.bottom))
+  })
+  expect(last).toBeLessThanOrEqual((await autopilot(page).boundingBox())!.y)
+})
