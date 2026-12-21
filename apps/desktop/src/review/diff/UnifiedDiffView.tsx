@@ -93,11 +93,14 @@ export function UnifiedDiffView({
   }, [])
 
   const stepKey = activeStep ? `${activeStep.title}:${JSON.stringify(activeStep.rows)}` : ""
+  const activeStepRef = useRef(activeStep)
+  activeStepRef.current = activeStep
 
-  // Scroll to the first row of the active walkthrough step whenever the step changes (§5.1).
+  // Scroll to the first row of the active walkthrough step only when the step value actually changes (§5.1).
   useEffect(() => {
-    if (!activeStep || activeStep.rows.length === 0 || rows.length === 0) return
-    const firstDisplayIdx = rows.findIndex((r) => isRowInRanges(r.rowIndex, activeStep.rows))
+    const step = activeStepRef.current
+    if (!step || step.rows.length === 0 || rows.length === 0) return
+    const firstDisplayIdx = rows.findIndex((r) => isRowInRanges(r.rowIndex, step.rows))
     if (firstDisplayIdx < 0) return
 
     const targetY = Math.max(0, (offsets[firstDisplayIdx] ?? 0) - LINE_HEIGHT * 2)
@@ -110,7 +113,7 @@ export function UnifiedDiffView({
         rowEl.scrollIntoView({ block: "nearest" })
       }
     }
-  }, [stepKey, rows, offsets, activeStep])
+  }, [stepKey, rows, offsets])
 
   const { startIdx, endIdx } = useMemo(() => {
     if (rows.length === 0) return { startIdx: 0, endIdx: 0 }

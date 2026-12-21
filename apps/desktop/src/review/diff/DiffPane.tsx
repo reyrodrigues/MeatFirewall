@@ -136,35 +136,43 @@ export function DiffPane({
     controlledChunkIndex ??
     (userChunk && userChunk.path === filePath ? userChunk.index : (effectiveProgress?.current ?? 0))
 
+  const onChunkBriefLoadedRef = useRef(onChunkBriefLoaded)
+  onChunkBriefLoadedRef.current = onChunkBriefLoaded
+  const onPrefetchChunkRef = useRef(onPrefetchChunk)
+  onPrefetchChunkRef.current = onPrefetchChunk
+
+  const chunkTotal = diffData?.chunks.length ?? 0
+
   // Request chunk brief & notify next-chunk prefetch when focusing a chunk in a large file (§5.3).
   const focusedKeyRef = useRef<string>("")
   useEffect(() => {
-    if (!prId || !file || !isLargeChunked || !diffData) return
-    const total = diffData.chunks.length
-    if (activeChunk < 0 || activeChunk >= total) return
+    if (!prId || !filePath || !isLargeChunked || chunkTotal === 0) return
+    if (activeChunk < 0 || activeChunk >= chunkTotal) return
 
-    const key = `${prId}:${file.path}:${activeChunk}`
+    const key = `${prId}:${filePath}:${activeChunk}`
     if (focusedKeyRef.current === key) return
     focusedKeyRef.current = key
 
     let cancelled = false
     void client
-      .call("briefs.chunk", { prId, path: file.path, chunkIndex: activeChunk })
+      .call("briefs.chunk", { prId, path: filePath, chunkIndex: activeChunk })
       .then((res) => {
-        if (!cancelled) onChunkBriefLoaded?.(activeChunk, res.brief)
+        if (!cancelled && focusedKeyRef.current === key) {
+          onChunkBriefLoadedRef.current?.(activeChunk, res.brief)
+        }
       })
       .catch(() => {
-        // Chunk brief errors are handled by the Brief pane / error banner; keep diff usable.
+        if (focusedKeyRef.current === key) focusedKeyRef.current = ""
       })
 
-    if (activeChunk + 1 < total) {
-      onPrefetchChunk?.(activeChunk + 1)
+    if (activeChunk + 1 < chunkTotal) {
+      onPrefetchChunkRef.current?.(activeChunk + 1)
     }
 
     return () => {
       cancelled = true
     }
-  }, [prId, file, isLargeChunked, diffData, activeChunk, client, onChunkBriefLoaded, onPrefetchChunk])
+  }, [prId, filePath, isLargeChunked, chunkTotal, activeChunk, client])
 
   const handleSelectChunk = useCallback(
     (chunkIndex: number) => {

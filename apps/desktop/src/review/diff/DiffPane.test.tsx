@@ -295,4 +295,85 @@ describe("DiffPane", () => {
     const viewport = await screen.findByTestId("unified-diff-viewport")
     expect(viewport.textContent).toContain("ensureReviewSessionInner")
   })
+
+  it("delivers in-flight chunk brief even when parent rerenders with a new inline callback", async () => {
+    const base = createMockCore({ latencyMs: 0 })
+    const { file, brief } = await loadFileAndBrief(base, "src/chunks.ts")
+
+    let resolveChunkBrief!: (res: { brief: Brief }) => void
+    const pendingClient: CoreClient = {
+      call: ((method, input) => {
+        if (method === "briefs.chunk") {
+          return new Promise((resolve) => {
+            resolveChunkBrief = resolve as (res: { brief: Brief }) => void
+          })
+        }
+        return base.call(method, input)
+      }) as CoreClient["call"],
+      on: base.on.bind(base),
+      setConnectionKey: base.setConnectionKey.bind(base),
+    }
+
+    const firstCb = vi.fn()
+    const secondCb = vi.fn()
+
+    const { rerender } = render(
+      <CoreProvider client={pendingClient}>
+        <DiffPane prId={PR_ID} file={file} brief={brief} onChunkBriefLoaded={firstCb} />
+      </CoreProvider>,
+    )
+
+    await screen.findByTestId("chunked-diff-view")
+    await waitFor(() => {
+      expect(resolveChunkBrief).toBeDefined()
+    })
+
+    // Parent rerenders with a brand-new inline callback while briefs.chunk is still in flight.
+    rerender(
+      <CoreProvider client={pendingClient}>
+        <DiffPane prId={PR_ID} file={{ ...file }} brief={brief} onChunkBriefLoaded={secondCb} />
+      </CoreProvider>,
+    )
+
+    const resolvedBrief = (await base.call("briefs.chunk", { prId: PR_ID, path: file.path, chunkIndex: 3 })).brief
+    resolveChunkBrief({ brief: resolvedBrief })
+
+    await waitFor(() => {
+      expect(secondCb).toHaveBeenCalledTimes(1)
+      expect(secondCb).toHaveBeenCalledWith(3, expect.objectContaining({ chunkIndex: 3 }))
+    })
+    expect(firstCb).not.toHaveBeenCalled()
+  })
+
+  it("does not yank scrollTop when rerendered with a structurally equal new activeStep object", async () => {
+    const client = createMockCore({ latencyMs: 0 })
+    const { file, brief } = await loadFileAndBrief(client, "src/reviewer.ts")
+    const step0 = brief!.steps[0]!
+
+    const { rerender } = render(
+      <CoreProvider client={client}>
+        <DiffPane prId={PR_ID} file={file} brief={brief} activeStep={step0} />
+      </CoreProvider>,
+    )
+
+    const viewport = await screen.findByTestId("unified-diff-viewport")
+    // User manually scrolls away from the step's first row.
+    viewport.scrollTop = 260
+    fireEvent.scroll(viewport)
+    expect(viewport.scrollTop).toBe(260)
+
+    // Rerender with a fresh object that has the exact same step title and rows.
+    const clonedStep = {
+      title: step0.title,
+      note: step0.note,
+      rows: step0.rows.map(([a, b]) => [a, b] as [number, number]),
+    }
+    rerender(
+      <CoreProvider client={client}>
+        <DiffPane prId={PR_ID} file={file} brief={brief} activeStep={clonedStep} />
+      </CoreProvider>,
+    )
+
+    expect(viewport.scrollTop).toBe(260)
+  })
 })
