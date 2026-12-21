@@ -76,3 +76,14 @@ await new Promise((r) => setTimeout(r, 40_000))
 console.log("8. old refresh token after 40 s (expect refusal):", (await refresh(first.json.refresh_token)).status)
 console.log("9. newest refresh token after that reuse (tells whether reuse revokes the family):", (await refresh(second.json.refresh_token)).status)
 server.close()
+
+// 10. A burst of sign-ins. Neon sees them all from the Worker; does it count them as one visitor?
+const page = await fetch(`${origin}/auth/sign-in?${authorize.search.slice(1)}`)
+const csrfCookie = page.headers.getSetCookie().find((c) => c.startsWith("__Host-mf_csrf="))?.split(";")[0]
+if (!csrfCookie) throw new Error(`10. no sign-in page to start from: ${page.status}`)
+const form = new URLSearchParams({ csrf: csrfCookie.slice(csrfCookie.indexOf("=") + 1), oauth_query: authorize.search.slice(1) }).toString()
+const burst = await Promise.all(Array.from({ length: 30 }, async () => {
+  const res = await fetch(`${origin}/auth/github`, { method: "POST", redirect: "manual", headers: { origin, cookie: csrfCookie, "content-type": "application/x-www-form-urlencoded" }, body: form })
+  return `${res.status}${res.status === 429 ? ` retry-after ${res.headers.get("retry-after")}` : ""}`
+}))
+console.log("10. 30 sign-ins at once (303 is a redirect to GitHub):", Object.fromEntries([...new Set(burst)].map((s) => [s, burst.filter((b) => b === s).length])))

@@ -1,0 +1,333 @@
+/* WP 3B — Settings sections & Menu/Tray styles. Uses design tokens from styles/tokens.css. */
+
+.settings-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-elev);
+  color: var(--text);
+}
+
+.settings-shell__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+  width: 100%;
+}
+
+.settings-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+/* TextField integration inside settings */
+.settings-textfield {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+  resize: none;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.settings-textfield::placeholder {
+  color: var(--faint);
+  font-family: var(--sans);
+}
+
+.settings-textfield:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.settings-textfield:focus-visible {
+  border-color: var(--accent-border);
+  box-shadow: var(--focus-ring);
+}
+
+.settings-inline-form {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-inline-form__field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Low-touch pattern list */
+.settings-pattern-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-pattern-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+
+.settings-pattern-item code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+  word-break: break-all;
+}
+
+/* Agent & tool rows */
+.settings-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settings-item-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-item-card__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-item-card__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-item-card__meta {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.settings-item-card__meta code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.settings-item-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* Failed inbox items */
+.settings-failed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-failed-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--red-soft);
+  border: 1px solid var(--red-border);
+  border-radius: var(--radius-xs);
+  font-size: 11.5px;
+}
+
+.settings-failed-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-failed-item__file {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.settings-failed-item__reason {
+  color: var(--text-2);
+}
+
+/* Storage / data matrix */
+.settings-storage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.settings-storage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settings-storage-col h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.settings-storage-col ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.settings-danger-block {
+  border-color: var(--red-border);
+}
+
+/* Menu & Tray popover */
+.mf-tray-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mf-tray-panel {
+  width: 268px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mf-tray-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.mf-tray-header__title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.mf-tray-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+
+.mf-tray-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mf-tray-cmd {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.mf-tray-cmd:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.mf-tray-cmd:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mf-tray-cmd--danger:hover:not(:disabled) {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.mf-tray-cmd:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mf-tray-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+@media (max-width: 720px) {
+  .settings-storage-grid {
+    grid-template-columns: 1fr;
+  }
+}

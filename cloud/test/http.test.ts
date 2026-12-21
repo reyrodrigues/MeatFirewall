@@ -36,9 +36,11 @@ describe("responses", () => {
   it("use one error shape, with field names but no values", async () => {
     const c = await h.client("http-2")
     const res = await c.push([{ ...fixtureChanges()[0], data: { secret: "very-private-value" } }])
-    const text = await res.text()
+    const rejected = await res.text()
+    expect(JSON.parse(rejected)).toMatchObject({ results: [{ status: "rejected", reason: "invalid", fields: expect.arrayContaining(["data.url"]) }] })
+    const text = await (await c.call("POST", "/v1/sync/push", { secret: "very-private-value" })).text()
     expect(JSON.parse(text)).toMatchObject({ error: { code: "invalid_input", message: expect.any(String) } })
-    expect(text).not.toContain("very-private-value")
+    expect(rejected + text).not.toContain("very-private-value")
     expect(await (await h.app.request("https://cloud.test/nope")).json()).toMatchObject({ error: { code: "not_found" } })
   })
 
