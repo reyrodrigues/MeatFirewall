@@ -54,7 +54,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | merged | gemini-3B | wp/3B | 2026-12-21 21:45 | On main; Opus review running |
 | 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:28 | 88 capture tests pass on main; no real agent has fired a hook; Opus review pending |
 | 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:20 | 65 publish tests pass on main; no real GitHub write tried; Opus review pending |
-| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:46 | 116 tests pass on main after 12 review fixes; never run on Neon or Cloudflare; Opus is verifying the fixes |
+| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:52 | 120 tests pass on main after two Opus reviews; never run on Neon or Cloudflare |
 | INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | claimed | claude-coordinator | main | 2026-12-21 21:22 |  |
 <!-- board:end -->
 
@@ -338,11 +338,14 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 | Route | Purpose |
 |---|---|
 | `GET /v1/me`, `DELETE /v1/me` | Account; delete the account and all its data |
-| `POST /v1/sync/push`, `GET /v1/sync/pull?cursor=` | Batched changes, resumable |
-| `POST /v1/contexts`, `DELETE /v1/contexts/:id` | Publish and revoke a full context |
+| `POST /v1/sync/push`, `GET /v1/sync/pull?accountId=&cursor=` | Batched changes, resumable |
+| `POST /v1/contexts`, `GET /v1/contexts`, `DELETE /v1/contexts/:id` | Publish, list and revoke full contexts |
 | `GET /v1/contexts/resolve` | Fetch by link token, sent in a header |
 
-- **Conflicts:** newest write wins per file verdict and per brief. Chat is append-only. Autopilot position is not synced.
+- **Exact API:** `cloud/README.md`.
+- **Conflicts:** newest write wins per field (verdict, reviewed, chunk progress, submitted review, context comment) and per brief. Chat is append-only. Autopilot position is not synced. Clocks can be wrong, so the time of an edit is `max(now, newest time seen for that field + 1)`, and unsent edits are kept over pulled values.
+- **What the local store needs for sync (6B):** a time per field, the server's `seq` per record, deletions that are remembered until sent, and the pull cursor.
+- **Limits:** 100 MB and 100,000 records per person; deletion records are kept 180 days; Neon's history window is set to 1 day. Defaults, to be confirmed by Rey.
 - **Never synced:** keys, transcripts, raw diffs, local paths.
 - **Links** use a 256-bit random token stored only as a hash. Anyone holding the link can read that context, which matches who can already read the PR comment it sits in. The dialog says so.
 - **Privacy statement:** data is encrypted in transit and at rest, but the service can technically read it. It is not end-to-end encrypted.
