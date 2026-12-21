@@ -170,11 +170,15 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
       if (!parsed.success) throw new AppError("invalid_input", `Invalid setting: ${parsed.error.issues.map((i) => i.path.join(".")).slice(0, 5).join(", ")}`)
       const next = Object.fromEntries(keys.map((k) => [k, parsed.data[k as keyof Settings]])) as Partial<Settings>
       const saved = store.updateSettings(next)
-      if (keys.includes("toolPaths")) toolCache = undefined
+      if (keys.includes("toolPaths")) {
+        tools.reset()
+        toolCache = undefined
+      }
       return { settings: saved }
     },
 
     "tools.status": async ({ recheck }) => {
+      if (recheck) tools.reset()
       if (recheck || !toolCache) toolCache = await flights.run("tools", toolStatus)
       return toolCache
     },

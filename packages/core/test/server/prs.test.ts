@@ -156,6 +156,16 @@ describe("verdicts and staleness", () => {
     expect(row(await t.call("prs.get", PR), "a.ts").verdictStale).toBe(false)
   })
 
+  test("an explicit diffHash wins, so another window showing newer code cannot approve it by accident", async () => {
+    const t = setup()
+    t.addPR()
+    const old = await t.call("files.diff", { ...PR, path: "a.ts" })
+    t.github.diff["a.ts"] = diffOf("a.ts", "+pushed meanwhile")
+    await t.call("files.diff", { ...PR, path: "a.ts" })
+    await t.call("verdicts.set", { ...PR, path: "a.ts", verdict: "approved", diffHash: old.diffHash })
+    expect(row(await t.call("prs.get", PR), "a.ts").verdictStale).toBe(true)
+  })
+
   test("offline: verdicts cannot be confirmed, and new ones need a diff", async () => {
     const t = setup()
     t.addPR()

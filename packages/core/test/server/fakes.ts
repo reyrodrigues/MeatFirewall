@@ -185,6 +185,8 @@ export class FakeLlm implements Llm {
 export class FakeTools implements ToolRunner {
   paths: Partial<Record<string, string>> = { gh: "/bin/gh", git: "/bin/git" }
   runs = 0
+  resets = 0
+  reset() { this.resets++ }
   async resolve(tool: string) { return this.paths[tool] }
   async run(tool: string) {
     this.runs++

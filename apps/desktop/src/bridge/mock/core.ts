@@ -469,7 +469,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
     "files.diff": ({ prId, path }) => {
       const f = getFile(getPR(prId), path)
-      return { diff: f.diff, large: large(f), chunks: chunksOf(f), progress: f.state.progress ?? null }
+      return { diff: f.diff, diffHash: diffHashOf(f), large: large(f), chunks: chunksOf(f), progress: f.state.progress ?? null }
     },
     "files.sessions": ({ prId, path }) => ({ sessions: getFile(getPR(prId), path).links }),
     "files.focus": ({ prId, path, chunkIndex, markReviewed }) => {
@@ -559,11 +559,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       return { ok: true }
     },
 
-    "verdicts.set": ({ prId, path, verdict, note }) => {
+    "verdicts.set": ({ prId, path, verdict, note, diffHash }) => {
       const pr = getPR(prId)
       const f = getFile(pr, path)
       if (verdict === "none") f.state = { ...f.state, reviewed: false, verdict: undefined }
-      else setVerdict(f, verdict, note)
+      else setVerdict(f, verdict, note, diffHash)
       touch(pr)
       return { verdict: f.state.verdict ?? null }
     },

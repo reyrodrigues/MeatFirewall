@@ -88,7 +88,7 @@ export const methods = {
   "prs.remove": m(pr, ok),
   "prs.refresh": m(pr, prView),
 
-  "files.diff": m(prPath, z.object({ diff: z.string().nullable(), large: z.boolean(), chunks: z.array(diffChunk), progress: chunkProgress.nullable() })),
+  "files.diff": m(prPath, z.object({ diff: z.string().nullable(), diffHash: z.string(), large: z.boolean(), chunks: z.array(diffChunk), progress: chunkProgress.nullable() })),
   "files.sessions": m(prPath, z.object({ sessions: z.array(fileSessionLink) })),
   /** Remember where the reviewer is. For large files, also moves the chunk pointer. */
   "files.focus": m(prPath.extend({ chunkIndex: z.number().int().optional(), markReviewed: z.number().int().optional() }), z.object({ progress: chunkProgress.nullable() })),
@@ -101,11 +101,13 @@ export const methods = {
   "briefs.chunk": m(prPath.extend({ chunkIndex: z.number().int() }), z.object({ brief: brief })),
 
   "chat.list": m(prPath, z.object({ messages: z.array(chatMessage) })),
-  /** Resolves once stored. The answer arrives through chat.delta and chat.updated. */
+  /** Resolves with the person's message once stored. The answer arrives through chat.delta and chat.updated. */
   "chat.send": m(prPath.extend({ text: z.string().min(1), chunkIndex: z.number().int().optional(), model: modelRef.optional() }), z.object({ message: chatMessage })),
+  /** Stops the running answer. Queued messages still run. */
   "chat.stop": m(pr, ok),
 
-  "verdicts.set": m(prPath.extend({ verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),
+  /** `diffHash` is the one files.diff returned for what is on screen. The UI must send it, so unseen code is never approved. */
+  "verdicts.set": m(prPath.extend({ diffHash: z.string().optional(), verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),
   "submit.plan": m(pr.extend({ summary: z.string().optional() }), submitPlan),
   /** Fails with head_moved when the PR changed since expectedHeadSha. */
   "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), expectedHeadSha: z.string() }), ok),

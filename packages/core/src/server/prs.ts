@@ -4,6 +4,7 @@ import { keyedQueue, singleFlight } from "./async.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers } from "./dispatch.ts"
 import { errorInfo, safeError } from "./errors.ts"
+import type { Fetched } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
 
@@ -12,7 +13,7 @@ type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "
 /** GitHub was not reached, so a failed diff says nothing about whether GitHub has one. */
 const UNREACHABLE: ReadonlySet<ErrorCode> = new Set(["offline", "network", "timeout", "tool_missing", "gh_unauthenticated", "aborted"])
 
-type Settled<T> = { ok: true; data: T; stale: boolean } | { ok: false; error: { code: ErrorCode; message: string } }
+type Settled<T> = ({ ok: true } & Fetched<T>) | { ok: false; error: { code: ErrorCode; message: string } }
 
 const sessionKey = (s: Pick<SessionRef, "agent" | "sessionId">) => `${s.agent}:${s.sessionId}`
 const fileKey = (prId: string, path: string) => `${prId}\0${path}`
@@ -62,7 +63,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
   const diffs = (pr: PRRecord, force = false) => shared("diffs", pr, force, () => github.diffs(pr, { force }))
   const viewer = () => flights.run("viewer", () => github.viewer()).catch(() => undefined)
 
-  const settle = <T>(p: Promise<{ data: T; stale: boolean }>): Promise<Settled<T>> =>
+  const settle = <T>(p: Promise<Fetched<T>>): Promise<Settled<T>> =>
     p.then(
       (r) => ({ ok: true as const, ...r }),
       (err) => ({ ok: false as const, error: safeError(err) }),
@@ -194,6 +195,8 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
     // A diff GitHub refuses (too large) is covered by the per-file patches, so it is not an error.
     const failed = [info, list, byFile].find((r): r is Extract<Settled<never>, { ok: false }> => !r.ok && (r !== byFile || unverifiable))
     let error = failed?.error ?? null
+    const cause = results.flatMap((r) => (r.ok && r.stale && r.cause ? [r.cause] : []))[0]
+    if (!error && cause) error = safeError(cause)
     if (!error && stale) {
       error = (await optional("looking for gh", () => deps.tools.resolve("gh")))
         ? { code: "offline", message: "GitHub could not be reached. Showing saved data." }
@@ -332,7 +335,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         requirePR(prId)
         progress = store.updateFileState(prId, path, (s) => ({ ...s, progress: currentProgress(s.progress, chunks.length) })).progress ?? null
       }
-      return { diff: diff ?? null, large: isLargeFile(file), chunks, progress }
+      return { diff: diff ?? null, diffHash: hash, large: isLargeFile(file), chunks, progress }
     },
 
     "files.sessions": async ({ prId, path }) => {
@@ -370,7 +373,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
       }),
 
     // Queued per file, so that quick changes of mind land in the order they were made.
-    "verdicts.set": ({ prId, path, verdict, note }) =>
+    "verdicts.set": ({ prId, path, verdict, note, diffHash: shown }) =>
       writes(fileKey(prId, path), async () => {
         const pr = requirePR(prId)
         if (verdict === "none") {
@@ -379,7 +382,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         }
         // The verdict is for what the person was shown, not for whatever was pushed since.
         const key = fileKey(prId, path)
-        const diffHash = viewed.get(key) ?? listed.get(key) ?? (await fileDiffOf(pr, path)).hash
+        const diffHash = shown ?? viewed.get(key) ?? listed.get(key) ?? (await fileDiffOf(pr, path)).hash
         requirePR(prId)
         const trimmed = note?.trim()
         const value = { verdict, at: clock.now(), diffHash, ...(trimmed ? { note: trimmed } : {}) }
