@@ -5,84 +5,125 @@ import { useCore, useQuery } from "../bridge/index.tsx"
 export type SettingsPatchInput = Partial<Settings> | ((prev: Settings) => Partial<Settings>)
 
 export interface UseSettingsResult {
+  /** What is stored, with the changes still on their way applied. */
   settings: Settings | undefined
   loading: boolean
   saving: boolean
   saved: boolean
+  /** The oldest change that could not be saved, or why the settings could not be loaded. */
   error: AppError | undefined
+  /** Resolves with the stored settings, or undefined when the change was not saved. */
   update: (patch: SettingsPatchInput) => Promise<Settings | undefined>
+  /** Sends the failed changes again (or reloads). True when everything was saved. */
+  retry: () => Promise<boolean>
+  /** Gives up on the failed changes. */
+  dismissError: () => void
   refetch: () => Promise<void>
+}
+
+interface Change {
+  input: SettingsPatchInput
+}
+interface Failure extends Change {
+  /** What the change touched, so a later save of the same thing drops it. */
+  touched: string[]
+  error: AppError
+}
+
+const apply = (base: Settings, input: SettingsPatchInput): Settings => ({
+  ...base,
+  ...(typeof input === "function" ? input(base) : input),
+})
+
+/** Names the values that differ; a list is compared item by item. */
+function touchedBy(before: unknown, after: unknown, path = ""): string[] {
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const items = [...before, ...after].filter((item) => before.includes(item) !== after.includes(item))
+    return items.map((item) => `${path}[${JSON.stringify(item)}]`)
+  }
+  if (before && after && typeof before === "object" && typeof after === "object") {
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+    return [...keys].flatMap((k) => touchedBy((before as Record<string, unknown>)[k], (after as Record<string, unknown>)[k], `${path}.${k}`))
+  }
+  return Object.is(before, after) ? [] : [path]
 }
 
 export function useSettings(): UseSettingsResult {
   const client = useCore()
   const query = useQuery("settings.get", {})
-  const [localSettings, setLocalSettings] = useState<Settings | undefined>(undefined)
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [saveError, setSaveError] = useState<AppError | undefined>(undefined)
-  const mounted = useRef(true)
-  const latestSettingsRef = useRef<Settings | undefined>(undefined)
-  const latestReqId = useRef(0)
+  const [stored, setStoredState] = useState<Settings | undefined>(undefined)
+  const [pending, setPendingState] = useState<Change[]>([])
+  const [failed, setFailedState] = useState<Failure[]>([])
+  const [savedOnce, setSavedOnce] = useState(false)
+  // The refs are what the queued saves read; the state is what is rendered.
+  const storedRef = useRef(stored)
+  const pendingRef = useRef(pending)
+  const failedRef = useRef(failed)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+
+  const setStored = (next: Settings) => setStoredState((storedRef.current = next))
+  const setPending = (next: Change[]) => setPendingState((pendingRef.current = next))
+  const setFailed = (next: Failure[]) => setFailedState((failedRef.current = next))
 
   useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (query.data?.settings && latestReqId.current === 0) {
-      latestSettingsRef.current = query.data.settings
-      setLocalSettings(query.data.settings)
-    }
+    // While a save is on its way its answer is newer than anything read before it.
+    if (query.data && pendingRef.current.length === 0) setStored(query.data.settings)
   }, [query.data])
 
+  /** One save at a time: each patch is built on what is really stored, never on a change that failed. */
   const update = useCallback(
-    async (patchInput: SettingsPatchInput): Promise<Settings | undefined> => {
-      const base = latestSettingsRef.current ?? query.data?.settings
-      const patch = typeof patchInput === "function"
-        ? (base ? patchInput(base) : {})
-        : patchInput
-
-      if (base) {
-        const optimistic: Settings = { ...base, ...patch }
-        latestSettingsRef.current = optimistic
-        setLocalSettings(optimistic)
-      }
-
-      const reqId = ++latestReqId.current
-      setSaving(true)
-      setSaveError(undefined)
-      try {
-        const res = await client.call("settings.update", { patch: patch as Record<string, unknown> })
-        if (mounted.current && reqId === latestReqId.current) {
-          latestSettingsRef.current = res.settings
-          setLocalSettings(res.settings)
-          setSaved(true)
-          setSaving(false)
+    (input: SettingsPatchInput): Promise<Settings | undefined> => {
+      const change: Change = { input }
+      setPending([...pendingRef.current, change])
+      const next = queue.current.then(async () => {
+        let touched: string[] = []
+        try {
+          const base = storedRef.current ?? (await client.call("settings.get", {})).settings
+          const patch = typeof input === "function" ? input(base) : input
+          touched = touchedBy(base, { ...base, ...patch })
+          const { settings } = await client.call("settings.update", { patch: patch as Record<string, unknown> })
+          setStored(settings)
+          setSavedOnce(true)
+          setFailed(failedRef.current.filter((f) => !f.touched.every((t) => touched.includes(t))))
+          return settings
+        } catch (err) {
+          setFailed([...failedRef.current, { input, touched, error: toAppError(err) }])
+          return undefined
+        } finally {
+          setPending(pendingRef.current.filter((c) => c !== change))
         }
-        return res.settings
-      } catch (err) {
-        if (mounted.current && reqId === latestReqId.current) {
-          setSaveError(toAppError(err))
-          setSaving(false)
-        }
-        return undefined
-      }
+      })
+      queue.current = next
+      return next
     },
-    [client, query.data?.settings],
+    [client],
   )
 
+  const refetch = query.refetch
+  const retry = useCallback(async () => {
+    const again = failedRef.current
+    setFailed([])
+    if (again.length === 0) {
+      await refetch()
+      return true
+    }
+    const results = await Promise.all(again.map((f) => update(f.input)))
+    return results.every(Boolean)
+  }, [update, refetch])
+
+  const dismissError = useCallback(() => setFailed([]), [])
+
+  const base = stored ?? query.data?.settings
   return {
-    settings: localSettings ?? query.data?.settings,
-    loading: query.loading && !localSettings,
-    saving,
-    saved,
-    error: saveError ?? query.error,
+    settings: base && pending.reduce((s, c) => apply(s, c.input), base),
+    loading: query.loading && !base,
+    saving: pending.length > 0,
+    saved: savedOnce && pending.length === 0 && failed.length === 0,
+    error: failed[0]?.error ?? query.error,
     update,
-    refetch: query.refetch,
+    retry,
+    dismissError,
+    refetch,
   }
 }
 

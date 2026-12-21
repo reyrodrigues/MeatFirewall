@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { toAppError, type ModelRef } from "@meatfirewall/shared"
 import { useCore, useEvent, useQuery } from "../bridge/index.tsx"
 import { Button, ErrorBanner } from "../components/index.ts"
-import { ModelListPicker } from "../model-picker/index.ts"
+import { ModelListPicker, modelRefFor, resolveEffort } from "../model-picker/index.ts"
 import { OnboardingCard } from "./OnboardingCard.tsx"
 
 export interface OnboardingStep2ModelProps {
@@ -28,6 +28,20 @@ export function OnboardingStep2Model({ onBack, onNext }: OnboardingStep2ModelPro
   const connections = connQuery.data?.connections ?? []
   const models = modelsQuery.data?.models ?? []
   const errors = modelsQuery.data?.errors ?? []
+  const loadError = connQuery.error ?? modelsQuery.error
+  const [retrying, setRetrying] = useState(false)
+
+  const retry = async () => {
+    setRetrying(true)
+    setError(null)
+    try {
+      await client.call("models.list", { refresh: true })
+    } catch (err) {
+      setError(toAppError(err).message)
+    }
+    await Promise.all([connQuery.refetch(), modelsQuery.refetch()])
+    setRetrying(false)
+  }
 
   // Pre-populate only if settings already has a valid reviewerModel matching a live model.
   // Never auto-pick a model on the user's behalf (§6 #11: model choice required before any briefing).
@@ -35,10 +49,8 @@ export function OnboardingStep2Model({ onBack, onNext }: OnboardingStep2ModelPro
     if (selected !== null) return
     const saved = settingsQuery.data?.settings.reviewerModel
     if (!saved) return
-    const exists = models.some(
-      (m) => m.connectionId === saved.connectionId && m.id === saved.modelId,
-    )
-    if (exists) setSelected(saved)
+    const model = models.find((m) => m.connectionId === saved.connectionId && m.id === saved.modelId)
+    if (model) setSelected(modelRefFor(model, resolveEffort(model, saved.effort)))
   }, [models, selected, settingsQuery.data])
 
   const sourceLabel =
@@ -76,7 +88,7 @@ export function OnboardingStep2Model({ onBack, onNext }: OnboardingStep2ModelPro
           <span className="mf-onboarding-source">{sourceLabel}</span>
           <Button
             variant="primary"
-            disabled={selected === null}
+            disabled={!selected || !models.some((m) => m.connectionId === selected.connectionId && m.id === selected.modelId)}
             loading={saving}
             onClick={() => void handleContinue()}
           >
@@ -86,6 +98,15 @@ export function OnboardingStep2Model({ onBack, onNext }: OnboardingStep2ModelPro
       }
     >
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+
+      {loadError && <ErrorBanner title="Could not load models" message={loadError.message} />}
+      {(loadError || errors.length > 0) && (
+        <div>
+          <Button size="sm" variant="outline" loading={retrying} onClick={() => void retry()}>
+            Retry
+          </Button>
+        </div>
+      )}
 
       <ModelListPicker
         models={models}

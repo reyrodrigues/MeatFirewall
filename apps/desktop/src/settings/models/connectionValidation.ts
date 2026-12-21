@@ -1,5 +1,6 @@
-import type { Connection, ErrorCode } from "@meatfirewall/shared"
+import type { Connection, ConnectionKind, ErrorCode } from "@meatfirewall/shared"
 import {
+  PROVIDER_PRESETS,
   baseUrlFields,
   checkBaseUrl,
   resolveBaseUrl,
@@ -65,18 +66,54 @@ export interface ConnectionFormValues {
   placeholderValues: Record<string, string>
   apiKey: string
   termsAccepted: boolean
+  /** The API format chosen. A changed one needs the key again, like a changed address. */
+  kind?: ConnectionKind
 }
 
 export interface ConnectionValidationResult {
   valid: boolean
   normalizedUrl?: string
   baseUrlChanged: boolean
+  kindChanged: boolean
   errors: {
     name?: string
     baseUrl?: string
     apiKey?: string
     terms?: string
   }
+}
+
+/** Printable ASCII without spaces: what can travel in an HTTP header. */
+const API_KEY = /^[\x21-\x7e]+$/
+
+function hostAndPath(address: string): { host: string; path: string } | undefined {
+  try {
+    const url = new URL(address)
+    return { host: url.hostname.replace(/\.$/, ""), path: url.pathname.toLowerCase().replace(/\/+$/, "") }
+  } catch {
+    return undefined
+  }
+}
+
+const addresses = (p: ProviderPreset) => [p.baseUrl, ...(p.regions ?? []).map((r) => r.baseUrl)]
+
+/**
+ * The preset whose terms warning applies to this address, whatever host was picked in the form.
+ * A host that also serves a preset without a warning is told apart by the path.
+ */
+export function termsWarningFor(address: string): ProviderPreset | undefined {
+  const target = hostAndPath(address)
+  if (!target) return undefined
+  return PROVIDER_PRESETS.find(
+    (p) =>
+      p.termsWarning &&
+      addresses(p).some((a) => {
+        const warned = hostAndPath(a)
+        if (warned?.host !== target.host) return false
+        const shared = PROVIDER_PRESETS.some((o) => !o.termsWarning && addresses(o).some((b) => hostAndPath(b)?.host === target.host))
+        return !shared || target.path === warned.path || target.path.startsWith(`${warned.path}/`)
+      }),
+  )
 }
 
 /**
@@ -114,11 +151,15 @@ export function validateConnectionForm(
         (normalizedUrl === undefined && candidateUrl !== existing.baseUrl)),
   )
 
-  const hasEnteredKey = values.apiKey.trim().length > 0
+  const kindChanged = Boolean(existing && values.kind && values.kind !== existing.kind)
+  const key = values.apiKey.trim()
+  const hasEnteredKey = key.length > 0
 
-  if (existing) {
-    if (baseUrlChanged && (preset.keyRequired || existing.hasKey) && !hasEnteredKey) {
-      errors.apiKey = "Changing the address requires entering the API key again."
+  if (hasEnteredKey && !API_KEY.test(key)) {
+    errors.apiKey = "An API key has no spaces or special characters. Check what you pasted."
+  } else if (existing) {
+    if ((baseUrlChanged || kindChanged) && (preset.keyRequired || existing.hasKey) && !hasEnteredKey) {
+      errors.apiKey = `Changing the ${baseUrlChanged ? "address" : "API format"} requires entering the API key again.`
     } else if (preset.keyRequired && !existing.hasKey && !hasEnteredKey) {
       errors.apiKey = "An API key is required for this host."
     }
@@ -126,7 +167,7 @@ export function validateConnectionForm(
     errors.apiKey = "An API key is required for this host."
   }
 
-  if (preset.termsWarning && !values.termsAccepted) {
+  if ((preset.termsWarning || termsWarningFor(normalizedUrl ?? "")) && !values.termsAccepted) {
     errors.terms = "Confirm that you have read the terms warning before enabling this host."
   }
 
@@ -134,6 +175,7 @@ export function validateConnectionForm(
     valid: Object.keys(errors).length === 0,
     normalizedUrl,
     baseUrlChanged,
+    kindChanged,
     errors,
   }
 }

@@ -75,7 +75,7 @@ describe("ReviewSettings (WP 3B)", () => {
 
     render(
       <CoreProvider client={client}>
-        <ReviewSettings />
+        <ReviewSettings capabilities={{ captureNotifications: true, briefNotifications: true }} />
       </CoreProvider>,
     )
 
@@ -132,7 +132,7 @@ describe("ReviewSettings (WP 3B)", () => {
 
     render(
       <CoreProvider client={client}>
-        <ReviewSettings />
+        <ReviewSettings capabilities={{ captureNotifications: true, briefNotifications: true }} />
       </CoreProvider>,
     )
 

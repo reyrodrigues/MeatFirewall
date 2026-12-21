@@ -4,11 +4,12 @@ import { Badge, NoticeBanner, SearchInput, SegmentedControl, cx } from "../compo
 import {
   connectionMonogram,
   filterModels,
+  effortOptions,
   formatContextWindow,
-  formatEffortLabel,
   formatToolsCapability,
   groupModelsByConnection,
   isSameModelRef,
+  modelRefFor,
   resolveEffort,
 } from "./modelUtils.ts"
 import "./model-picker.css"
@@ -57,17 +58,22 @@ export function ModelListPicker({
 
   const connMap = useMemo(() => new Map(connections.map((c) => [c.id, c])), [connections])
 
-  const selectModel = (model: ModelInfo, activate = false) => {
+  /** Where the arrow keys went. Moving there does not choose it. */
+  const [focusedKey, setFocusedKey] = useState<string | null>(null)
+  const keyOf = (m: ModelInfo) => `${m.connectionId}:${m.id}`
+  // The one row Tab reaches: where the arrows are, else the chosen one, else the first.
+  const tabStop =
+    flatModels.find((m) => keyOf(m) === focusedKey) ??
+    flatModels.find((m) => isSameModelRef(value, { connectionId: m.connectionId, modelId: m.id })) ??
+    flatModels[0]
+
+  const selectModel = (model: ModelInfo) => {
     const keepEffort = isSameModelRef(value, { connectionId: model.connectionId, modelId: model.id })
       ? value?.effort
       : undefined
-    const next: ModelRef = {
-      connectionId: model.connectionId,
-      modelId: model.id,
-      effort: resolveEffort(model, keepEffort),
-    }
+    const next = modelRefFor(model, resolveEffort(model, keepEffort))
     onChange(next)
-    if (activate) onActivateModel?.(next)
+    onActivateModel?.(next)
   }
 
   const handleRowKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -80,12 +86,8 @@ export function ModelListPicker({
 
     if (nextIndex !== -1) {
       e.preventDefault()
-      const target = flatModels[nextIndex]
-      if (target) {
-        selectModel(target, false)
-        const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>('button[role="radio"]')
-        buttons?.[nextIndex]?.focus()
-      }
+      const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>("button.mf-mp-row")
+      buttons?.[nextIndex]?.focus()
     }
   }
 
@@ -118,6 +120,9 @@ export function ModelListPicker({
         role="radiogroup"
         aria-label={ariaLabel}
         className="mf-mp-scroll"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setFocusedKey(null)
+        }}
         style={maxListHeight ? { maxHeight: `${maxListHeight}px` } : undefined}
       >
         {loading && flatModels.length === 0 ? (
@@ -136,8 +141,7 @@ export function ModelListPicker({
                 const selected = isSameModelRef(value, { connectionId: model.connectionId, modelId: model.id })
                 const contextText = formatContextWindow(model.contextWindow)
                 const toolsText = formatToolsCapability(model.tools)
-                const activeEffort = selected ? resolveEffort(model, value?.effort) : undefined
-                const tabIndex = selected || (value === null && currentIdx === 0) ? 0 : -1
+                const tabIndex = model === tabStop ? 0 : -1
 
                 return (
                   <div key={`${model.connectionId}:${model.id}`}>
@@ -147,7 +151,8 @@ export function ModelListPicker({
                       aria-checked={selected}
                       tabIndex={tabIndex}
                       className={cx("mf-mp-row", selected && "is-selected")}
-                      onClick={() => selectModel(model, true)}
+                      onClick={() => selectModel(model)}
+                      onFocus={() => setFocusedKey(keyOf(model))}
                       onKeyDown={(e) => handleRowKeyDown(e, currentIdx)}
                     >
                       <span className="mf-mp-icon" aria-hidden="true">
@@ -165,23 +170,14 @@ export function ModelListPicker({
                       <span className="mf-mp-radio" aria-hidden="true" />
                     </button>
 
-                    {selected && model.efforts.length > 0 && activeEffort && (
+                    {selected && model.efforts.length > 0 && (
                       <div className="mf-mp-effort">
                         <span className="mf-mp-effort__label">Effort</span>
                         <SegmentedControl
                           aria-label={`Effort level for ${model.name}`}
-                          value={activeEffort}
-                          options={model.efforts.map((level) => ({
-                            value: level,
-                            label: formatEffortLabel(level),
-                          }))}
-                          onChange={(nextEffort) =>
-                            onChange({
-                              connectionId: model.connectionId,
-                              modelId: model.id,
-                              effort: nextEffort,
-                            })
-                          }
+                          value={resolveEffort(model, value?.effort) ?? ""}
+                          options={effortOptions(model)}
+                          onChange={(effort) => onChange(modelRefFor(model, effort))}
                         />
                       </div>
                     )}

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react"
-import { toAppError, type Connection, type ModelInfo, type ModelRef } from "@meatfirewall/shared"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { toAppError, type Connection, type ModelInfo, type ModelRef, type Settings } from "@meatfirewall/shared"
 import { useCore, useEvent, useQuery } from "../../bridge/index.tsx"
 import {
   Badge,
@@ -18,15 +18,18 @@ import {
 import {
   ModelPickerPopover,
   connectionMonogram,
+  effortOptions,
   filterModels,
   formatContextWindow,
-  formatEffortLabel,
   formatToolsCapability,
   groupModelsByConnection,
   isSameModelRef,
+  modelRefFor,
   resolveEffort,
 } from "../../model-picker/index.ts"
+import { formatRelativeTime, useSettings } from "../useSettings.ts"
 import { ConnectionForm } from "./ConnectionForm.tsx"
+import { cleanUpTempConnections, isUnsavedConnection } from "./tempConnections.ts"
 import "./models-settings.css"
 
 export interface ModelsSettingsPageProps {
@@ -44,12 +47,13 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   const client = useCore()
   const connQuery = useQuery("connections.list", {})
   const modelsQuery = useQuery("models.list", {})
-  const settingsQuery = useQuery("settings.get", {})
+  const { settings, saved, error: settingsError, update, retry, dismissError, refetch: refetchSettings } = useSettings()
 
   const [refreshingAll, setRefreshingAll] = useState(false)
   const [catalogueFilter, setCatalogueFilter] = useState("")
-  const [savedNotice, setSavedNotice] = useState(false)
-  const [settingsError, setSettingsError] = useState<string | null>(null)
+  const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const filterRef = useRef<HTMLInputElement>(null)
   const [testByConn, setTestByConn] = useState<Record<string, InlineTestStatus>>({})
 
   const [modalMode, setModalMode] = useState<"closed" | "add" | "edit">("closed")
@@ -58,20 +62,32 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   const [deleting, setDeleting] = useState(false)
 
   const refetchAll = useCallback(async () => {
-    await Promise.all([connQuery.refetch(), modelsQuery.refetch(), settingsQuery.refetch()])
-  }, [connQuery, modelsQuery, settingsQuery])
+    await Promise.all([connQuery.refetch(), modelsQuery.refetch(), refetchSettings()])
+  }, [connQuery, modelsQuery, refetchSettings])
 
-  useEvent("models.changed", () => {
-    void connQuery.refetch()
-    void modelsQuery.refetch()
-    void settingsQuery.refetch()
-  })
+  useEvent("models.changed", () => void refetchAll())
 
-  const connections = connQuery.data?.connections ?? []
-  const models = modelsQuery.data?.models ?? []
-  const modelErrors = modelsQuery.data?.errors ?? []
-  const settings = settingsQuery.data?.settings
+  useEffect(() => {
+    void cleanUpTempConnections(client)
+  }, [client])
 
+  const modalOpen = modalMode !== "closed" || deletingConn !== null
+  useEffect(() => {
+    if (modalOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      // ⌘ only: Ctrl+F moves the caret in a macOS text field.
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return
+      e.preventDefault()
+      filterRef.current?.focus()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [modalOpen])
+
+  // What a form is still trying out is not a connection yet.
+  const connections = (connQuery.data?.connections ?? []).filter((c) => !isUnsavedConnection(c.id))
+  const models = (modelsQuery.data?.models ?? []).filter((m) => !isUnsavedConnection(m.connectionId))
+  const modelErrors = (modelsQuery.data?.errors ?? []).filter((e) => !isUnsavedConnection(e.connectionId))
   const reviewerModel = settings?.reviewerModel ?? null
   const selectedModelInfo: ModelInfo | undefined = useMemo(
     () =>
@@ -100,27 +116,26 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     [filteredCatalogue, connections],
   )
 
-  const updateSettings = async (patch: Record<string, unknown>) => {
-    setSettingsError(null)
-    try {
-      await client.call("settings.update", { patch })
-      await settingsQuery.refetch()
-      setSavedNotice(true)
-    } catch (err) {
-      setSettingsError(toAppError(err).message)
-    }
+  const handleSelectReviewerModel = (next: ModelRef) => {
+    void update({ reviewerModel: next })
   }
 
-  const handleSelectReviewerModel = (next: ModelRef) => {
-    void updateSettings({ reviewerModel: next })
+  const updatePrereview = (patch: Partial<Settings["prereview"]>) => {
+    void update((prev) => ({ prereview: { ...prev.prereview, ...patch } }))
   }
+
+  const prereview = settings?.prereview
+  const unknown = !settings
 
   const handleRefreshAll = async () => {
     setRefreshingAll(true)
+    setRefreshError(null)
     try {
       await client.call("models.list", { refresh: true })
-      await refetchAll()
+    } catch (err) {
+      setRefreshError(toAppError(err).message)
     } finally {
+      await refetchAll()
       setRefreshingAll(false)
     }
   }
@@ -150,13 +165,14 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   const handleConfirmDelete = async () => {
     if (!deletingConn) return
     setDeleting(true)
+    setDeleteError(null)
     try {
       await client.setConnectionKey(deletingConn.id, null)
       await client.call("connections.delete", { id: deletingConn.id })
       setDeletingConn(null)
       await refetchAll()
     } catch (err) {
-      setSettingsError(toAppError(err).message)
+      setDeleteError(toAppError(err).message)
     } finally {
       setDeleting(false)
     }
@@ -167,7 +183,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     : undefined
 
   return (
-    <div className={cx("settings-main", className)}>
+    <div className={cx("mf-models-page", className)}>
       <div className="page-head">
         <h1>Models</h1>
         <p>
@@ -178,17 +194,20 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
 
       {settingsError && (
         <ErrorBanner
-          message={settingsError}
-          onDismiss={() => setSettingsError(null)}
+          title={settings ? "Could not save" : "Could not load settings"}
+          message={settingsError.message}
+          onRetry={() => void retry()}
+          onDismiss={settings ? dismissError : undefined}
         />
       )}
+      {refreshError && <ErrorBanner message={refreshError} onDismiss={() => setRefreshError(null)} />}
 
       <div className="settings-cols">
         <div className="settings-left">
           <section className="block" aria-label="Model connections">
             <div className="block-head">
               <h3>Model connections</h3>
-              <span className="sub">{connections.length} configured</span>
+              {connQuery.data && <span className="sub">{connections.length} configured</span>}
               <span className="spacer" />
               <Button
                 size="sm"
@@ -200,7 +219,17 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
               </Button>
             </div>
 
-            {connections.length === 0 ? (
+            {connQuery.error && (
+              <ErrorBanner
+                title="Could not load connections"
+                message={connQuery.error.message}
+                onRetry={() => void connQuery.refetch()}
+              />
+            )}
+
+            {!connQuery.data ? (
+              !connQuery.error && <div className="mf-mp-empty">Loading connections…</div>
+            ) : connections.length === 0 ? (
               <EmptyState
                 title="No model hosts connected"
                 description="Add a connection to fetch models and choose a reviewer."
@@ -236,6 +265,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
                             {count} {count === 1 ? "model" : "models"}
                             {testOk === true && latencyMs !== undefined ? ` · ${latencyMs} ms` : ""}
                             {testOk === undefined ? " · not tested" : ""}
+                            {conn.lastTest ? ` · tested ${formatRelativeTime(conn.lastTest.at)}` : ""}
                           </div>
                         </div>
                         <div className="mf-conn__actions">
@@ -296,45 +326,47 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             <div className="block-head">
               <h3>Reviewer defaults</h3>
               <span className="spacer" />
-              {savedNotice && <Badge variant="green">Saved</Badge>}
+              {saved && <Badge variant="green">Saved</Badge>}
             </div>
 
             <FieldRow
               label="Reviewer model"
               help="Used for pre-review briefs and chat. Each PR remembers its own model."
             >
-              <ModelPickerPopover
-                value={reviewerModel}
-                connections={connections}
-                models={models}
-                placement="bottom"
-                align="end"
-                onChange={handleSelectReviewerModel}
-              />
+              {settings ? (
+                <ModelPickerPopover
+                  value={reviewerModel}
+                  connections={connections}
+                  models={models}
+                  placement="bottom"
+                  align="end"
+                  onChange={handleSelectReviewerModel}
+                />
+              ) : (
+                <span className="mf-muted-note">{settingsError ? "Not loaded" : "Loading…"}</span>
+              )}
             </FieldRow>
 
             <FieldRow
               label="Effort level"
               help="Built from the selected model's own effort levels. Higher effort spends more reasoning tokens."
             >
-              {selectedModelInfo && selectedModelInfo.efforts.length > 0 && activeEffort && reviewerModel ? (
+              {selectedModelInfo && selectedModelInfo.efforts.length > 0 && reviewerModel ? (
                 <SegmentedControl
                   aria-label="Default effort level"
-                  value={activeEffort}
-                  options={selectedModelInfo.efforts.map((level) => ({
-                    value: level,
-                    label: formatEffortLabel(level),
-                  }))}
-                  onChange={(effort) =>
-                    handleSelectReviewerModel({
-                      ...reviewerModel,
-                      effort,
-                    })
-                  }
+                  value={resolveEffort(selectedModelInfo, reviewerModel.effort) ?? ""}
+                  options={effortOptions(selectedModelInfo)}
+                  onChange={(effort) => handleSelectReviewerModel(modelRefFor(selectedModelInfo, effort))}
                 />
               ) : (
                 <span className="mf-muted-note">
-                  {reviewerModel ? "No effort levels reported by this model" : "Choose a model first"}
+                  {!settings
+                    ? "—"
+                    : !reviewerModel
+                      ? "Choose a model first"
+                      : selectedModelInfo
+                        ? "No effort levels reported by this model"
+                        : "This model is not in the list"}
                 </span>
               )}
             </FieldRow>
@@ -347,12 +379,9 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             >
               <Toggle
                 aria-label="Run pre-review when a PR is opened"
-                checked={settings?.prereview.auto ?? true}
-                onChange={(auto) =>
-                  void updateSettings({
-                    prereview: { ...(settings?.prereview ?? { concurrency: 3, maxBriefTokens: 16000 }), auto },
-                  })
-                }
+                disabled={unknown}
+                checked={prereview?.auto ?? false}
+                onChange={(auto) => updatePrereview({ auto })}
               />
             </FieldRow>
 
@@ -362,14 +391,12 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             >
               <Stepper
                 aria-label="Parallel brief calls"
-                value={settings?.prereview.concurrency ?? 3}
+                disabled={unknown}
+                value={prereview?.concurrency ?? 3}
+                formatValue={(v) => (unknown ? "—" : String(v))}
                 min={1}
                 max={8}
-                onChange={(concurrency) =>
-                  void updateSettings({
-                    prereview: { ...(settings?.prereview ?? { auto: true, maxBriefTokens: 16000 }), concurrency },
-                  })
-                }
+                onChange={(concurrency) => updatePrereview({ concurrency })}
               />
             </FieldRow>
 
@@ -379,16 +406,13 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             >
               <Stepper
                 aria-label="Max tokens per brief"
-                value={settings?.prereview.maxBriefTokens ?? 16000}
+                disabled={unknown}
+                value={prereview?.maxBriefTokens ?? 16000}
                 min={2000}
                 max={128000}
                 step={2000}
-                formatValue={(v) => v.toLocaleString()}
-                onChange={(maxBriefTokens) =>
-                  void updateSettings({
-                    prereview: { ...(settings?.prereview ?? { auto: true, concurrency: 3 }), maxBriefTokens },
-                  })
-                }
+                formatValue={(v) => (unknown ? "—" : v.toLocaleString())}
+                onChange={(maxBriefTokens) => updatePrereview({ maxBriefTokens })}
               />
             </FieldRow>
           </section>
@@ -399,16 +423,25 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             <div className="block-head">
               <h3>Model catalogue</h3>
               <span className="spacer" />
-              <Badge>{models.length} {models.length === 1 ? "model" : "models"}</Badge>
+              {modelsQuery.data && <Badge>{models.length} {models.length === 1 ? "model" : "models"}</Badge>}
             </div>
 
             <SearchInput
+              ref={filterRef}
               value={catalogueFilter}
               onValueChange={setCatalogueFilter}
               placeholder="Filter models…"
               aria-label="Filter models"
               shortcut="⌘F"
             />
+
+            {modelsQuery.error && (
+              <ErrorBanner
+                title="Could not load models"
+                message={modelsQuery.error.message}
+                onRetry={() => void modelsQuery.refetch()}
+              />
+            )}
 
             {modelErrors.length > 0 && (
               <div className="mf-mp-errors">
@@ -426,9 +459,15 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             <div className="mf-catalogue-list">
               {catalogueGroups.length === 0 ? (
                 <div className="mf-mp-empty">
-                  {catalogueFilter.trim()
-                    ? `No models match “${catalogueFilter.trim()}”.`
-                    : "Connect a host to load models."}
+                  {!modelsQuery.data
+                    ? modelsQuery.error
+                      ? null
+                      : "Loading models…"
+                    : catalogueFilter.trim()
+                      ? `No models match “${catalogueFilter.trim()}”.`
+                      : connQuery.data && connections.length === 0
+                        ? "Connect a host to load models."
+                        : "No models returned by your hosts."}
                 </div>
               ) : (
                 catalogueGroups.map((group) => (
@@ -447,12 +486,11 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
                           key={`${m.connectionId}:${m.id}`}
                           type="button"
                           className={cx("mf-model-row", isReviewer && "is-reviewer")}
+                          disabled={unknown}
                           onClick={() =>
-                            handleSelectReviewerModel({
-                              connectionId: m.connectionId,
-                              modelId: m.id,
-                              effort: resolveEffort(m, isReviewer ? reviewerModel?.effort : undefined),
-                            })
+                            handleSelectReviewerModel(
+                              modelRefFor(m, resolveEffort(m, isReviewer ? reviewerModel?.effort : undefined)),
+                            )
                           }
                         >
                           <span className="mf-model-row__name">{m.name}</span>
@@ -513,6 +551,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
           </>
         }
       >
+        {deleteError && <ErrorBanner message={deleteError} />}
         {deletingConn && reviewerModel?.connectionId === deletingConn.id ? (
           <NoticeBanner variant="warn">
             This connection provides your current reviewer model. Deleting it will clear the default

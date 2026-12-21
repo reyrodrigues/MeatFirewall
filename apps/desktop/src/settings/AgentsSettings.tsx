@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { toAppError, type AppError, type Output } from "@meatfirewall/shared"
 import { useCore, useEvent, useQuery } from "../bridge/index.tsx"
-import { Badge, Button, ErrorBanner, NoticeBanner, type BadgeVariant } from "../components/index.ts"
+import { Badge, Button, ErrorBanner, Modal, NoticeBanner, type BadgeVariant } from "../components/index.ts"
 import type { FailedInboxItem, SettingsHostActions } from "./types.ts"
 import { formatRelativeTime } from "./useSettings.ts"
 
@@ -23,6 +23,18 @@ const AGENT_META: Record<AgentName, { label: string; description: string }> = {
   },
 }
 
+/** What installing over the old plugin's hook takes out, per agent. */
+function legacyRemoval(agent: AgentName): string {
+  switch (agent) {
+    case "claude-code":
+      return "The old MeatFirewall hook entries in your Claude Code settings are removed."
+    case "opencode":
+      return "The old MeatFirewall entry in the plugins list of your OpenCode config is removed, including the model option stored in it."
+    case "antigravity":
+      return "The old MeatFirewall hook entries in your Antigravity plugin are removed."
+  }
+}
+
 function statusBadge(installed: AgentStatus["installed"]): { label: string; variant: BadgeVariant } {
   switch (installed) {
     case "yes":
@@ -41,7 +53,7 @@ export interface AgentsSettingsProps {
   hostActions?: SettingsHostActions
 }
 
-export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSettingsProps) {
+export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettingsProps) {
   const client = useCore()
   const agentsQuery = useQuery("agents.status", {})
   const helloQuery = useQuery("core.hello", {})
@@ -52,9 +64,11 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
   const [lastCapture, setLastCapture] = useState<{ prId: string; title: string | null; agent: string } | null>(null)
   const [actionError, setActionError] = useState<AppError | null>(null)
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(new Set())
+  const [replacing, setReplacing] = useState<AgentName | null>(null)
 
   useEvent("capture.received", (payload) => {
     setLastCapture({ prId: payload.prId, title: payload.title, agent: payload.agent })
+    void agentsQuery.refetch()
   })
 
   const handleInstall = async (agent: AgentName) => {
@@ -91,8 +105,12 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
       const res = await client.call("agents.testCapture", {})
       setTestResult(
         res.received
-          ? { ok: true, message: "Test capture event received by the core inbox." }
-          : { ok: false, message: "No capture hook responded. Install at least one agent hook and try again." },
+          ? {
+              ok: true,
+              message:
+                "MeatFirewall's own hook script wrote a test event and the inbox read it. This does not show that any agent has the hook or runs it.",
+            }
+          : { ok: false, message: "MeatFirewall's own hook script ran, but the inbox did not read its test event." },
       )
     } catch (err) {
       setActionError(toAppError(err))
@@ -110,7 +128,8 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
 
   const homeDir = helloQuery.data?.home ?? "~/.local/share/meatfirewall"
   const failedDir = `${homeDir.replace(/\/$/, "")}/inbox/failed/`
-  const visibleFailed = failedInboxItems.filter((item) => !dismissedIds.has(item.id))
+  /** Undefined when nobody has listed the folder: then nothing is claimed about it. */
+  const visibleFailed = failedInboxItems?.filter((item) => !dismissedIds.has(item.id))
   const agents = agentsQuery.data?.agents ?? []
 
   return (
@@ -132,7 +151,9 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
       <div className="block">
         <div className="block-head">
           <h3>Agent capture hooks</h3>
-          <span className="sub">{agents.filter((a) => a.installed === "yes").length} of {agents.length || 3} active</span>
+          {agentsQuery.data && (
+            <span className="sub">{agents.filter((a) => a.installed === "yes").length} of {agents.length} active</span>
+          )}
           <span className="spacer" />
           <Button
             variant="secondary"
@@ -196,7 +217,9 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
                         variant="primary"
                         size="sm"
                         loading={isBusy}
-                        onClick={() => void handleInstall(agent.agent)}
+                        onClick={() =>
+                          agent.installed === "legacy" ? setReplacing(agent.agent) : void handleInstall(agent.agent)
+                        }
                       >
                         Upgrade hook
                       </Button>
@@ -210,7 +233,7 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
                         Install hook
                       </Button>
                     ) : null}
-                    {agent.installed !== "no" && (
+                    {agent.installed !== "no" && agent.installed !== "legacy" && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -223,6 +246,12 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
                   </div>
                 </div>
                 <div className="mf-field-row__help">{meta.description}</div>
+                {agent.installed === "legacy" && (
+                  <div className="mf-field-row__help">
+                    This is the hook of the old MeatFirewall plugin. Remove cannot delete the old hook; Upgrade hook replaces it,
+                    after asking.
+                  </div>
+                )}
                 {agent.error && (
                   <ErrorBanner message={agent.error} />
                 )}
@@ -235,7 +264,7 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
       <div className="block">
         <div className="block-head">
           <h3>Failed inbox items</h3>
-          <span className="sub">{visibleFailed.length} failed</span>
+          {visibleFailed && <span className="sub">{visibleFailed.length} failed</span>}
         </div>
 
         <div className="disclosure">
@@ -243,7 +272,11 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
           <code>{failedDir}</code>
         </div>
 
-        {visibleFailed.length === 0 ? (
+        {!visibleFailed ? (
+          <p className="mf-field-row__help">
+            This screen cannot list the folder. Open it to check for events that could not be read.
+          </p>
+        ) : visibleFailed.length === 0 ? (
           <p className="mf-field-row__help">
             No failed capture events in the inbox. Malformed or unreadable hook payloads will appear here for inspection.
           </p>
@@ -287,6 +320,39 @@ export function AgentsSettings({ failedInboxItems = [], hostActions }: AgentsSet
           </ul>
         )}
       </div>
+
+      <Modal
+        open={replacing !== null}
+        onClose={() => setReplacing(null)}
+        title={replacing ? `Replace the old ${AGENT_META[replacing].label} hook?` : ""}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setReplacing(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const agent = replacing!
+                setReplacing(null)
+                void handleInstall(agent)
+              }}
+            >
+              Replace old hook
+            </Button>
+          </>
+        }
+      >
+        {replacing && (
+          <>
+            <p className="mf-field-row__help">{legacyRemoval(replacing)}</p>
+            <p className="mf-field-row__help">
+              The new hook is installed in its place. Other hooks are not touched, and a backup of each changed file is kept in{" "}
+              <code>{`${homeDir.replace(/\/$/, "")}/backups/${replacing}/`}</code>.
+            </p>
+          </>
+        )}
+      </Modal>
     </section>
   )
 }

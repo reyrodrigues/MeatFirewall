@@ -30,9 +30,14 @@ import {
   classifyTestErrorField,
   groupedVisiblePresets,
   parseManualModels,
+  termsWarningFor,
   validateConnectionForm,
 } from "./connectionValidation.ts"
+import { adoptConnection, rememberTempConnection, removeTempConnection } from "./tempConnections.ts"
 import "./models-settings.css"
+
+/** Storing the key failed: shown under the key, whatever the error code. */
+class KeyStoreError extends Error {}
 
 export interface ConnectionFormProps {
   /** Existing connection when editing; omit when adding a new connection. */
@@ -72,50 +77,53 @@ export function ConnectionForm({
   const [apiKey, setApiKey] = useState("")
   const [zdrOnly, setZdrOnly] = useState(existing?.zdrOnly ?? false)
   const [maxParallel, setMaxParallel] = useState(existing?.maxParallel ?? initialPreset?.defaultParallel ?? 3)
-  const [termsAccepted, setTermsAccepted] = useState(Boolean(existing))
+  /** The preset whose terms warning was accepted. Another warning needs its own acceptance. */
+  const [acceptedTerms, setAcceptedTerms] = useState<string | null>(() =>
+    existing ? ((initialPreset?.termsWarning ? initialPreset : termsWarningFor(existing.baseUrl))?.id ?? null) : null,
+  )
   const [manualModelsText, setManualModelsText] = useState((existing?.manualModels ?? []).join("\n"))
   const manualModelsRef = useRef<TextFieldHandle>(null)
 
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [keyError, setKeyError] = useState<string | null>(null)
   const [testState, setTestState] = useState<TestState>({ status: "idle" })
-  // If the user tests a brand-new connection before clicking Save, track its id so Save updates it
-  // and Cancel / unmount cleans it up.
-  const [tempCreatedId, setTempCreatedId] = useState<string | null>(null)
-  const uncommittedTempIdRef = useRef<string | null>(null)
-  uncommittedTempIdRef.current = tempCreatedId
 
-  const cleanupTempConnection = async (id: string) => {
-    if (uncommittedTempIdRef.current === id) {
-      uncommittedTempIdRef.current = null
-    }
-    try {
-      await client.setConnectionKey(id, null)
-    } catch {
-      // Ignore cleanup failure
-    }
-    try {
-      await client.call("connections.delete", { id })
-    } catch {
-      // Ignore cleanup failure
-    }
+  /** The connection saved so the person's entries can be tested, until they save or leave. */
+  const tempIdRef = useRef<string | null>(null)
+  /** Saving and deleting run one after another, so a late answer cannot undo a clean-up. */
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve())
+  const mountedRef = useRef(true)
+  /** Goes up whenever what was tested changes, so an old answer is not shown. */
+  const testRun = useRef(0)
+
+  const queued = <T,>(job: () => Promise<T>): Promise<T> => {
+    const next = queueRef.current.catch(() => {}).then(job)
+    queueRef.current = next
+    return next
   }
 
+  const discardTemp = () =>
+    queued(async () => {
+      const id = tempIdRef.current
+      if (!id) return
+      tempIdRef.current = null
+      await removeTempConnection(client, id)
+    })
+
   useEffect(() => {
+    mountedRef.current = true
     return () => {
-      const id = uncommittedTempIdRef.current
-      if (id) {
-        uncommittedTempIdRef.current = null
-        void client
-          .setConnectionKey(id, null)
-          .catch(() => {})
-          .finally(() => {
-            void client.call("connections.delete", { id }).catch(() => {})
-          })
-      }
+      mountedRef.current = false
+      void discardTemp()
     }
   }, [client])
+
+  const resetTest = () => {
+    testRun.current++
+    setTestState({ status: "idle" })
+  }
 
   const selectPreset = (preset: ProviderPreset) => {
     setSelectedPreset(preset)
@@ -126,32 +134,26 @@ export function ConnectionForm({
     setApiKey("")
     setZdrOnly(false)
     setMaxParallel(preset.defaultParallel)
-    setTermsAccepted(false)
+    setAcceptedTerms(null)
     setManualModelsText("")
     setSubmitted(false)
     setSaveError(null)
-    setTestState({ status: "idle" })
+    setKeyError(null)
+    resetTest()
     onPresetSelected?.(preset)
   }
 
-  const handleBackToPicker = async () => {
-    if (tempCreatedId) {
-      const id = tempCreatedId
-      setTempCreatedId(null)
-      await cleanupTempConnection(id)
-    }
+  const handleBackToPicker = () => {
+    void discardTemp()
     setSelectedPreset(null)
-    setTestState({ status: "idle" })
+    resetTest()
     setSaveError(null)
+    setKeyError(null)
     onPresetSelected?.(null)
   }
 
-  const handleCancel = async () => {
-    if (tempCreatedId) {
-      const id = tempCreatedId
-      setTempCreatedId(null)
-      await cleanupTempConnection(id)
-    }
+  const handleCancel = () => {
+    void discardTemp()
     onCancel?.()
   }
 
@@ -194,23 +196,34 @@ export function ConnectionForm({
   }
 
   const templateFields = baseUrlFields(selectedPreset.baseUrl)
-  const validation = validateConnectionForm(
-    selectedPreset,
-    { name, baseUrl, placeholderValues, apiKey, termsAccepted },
-    existing,
-  )
+  const values = { name, baseUrl, placeholderValues, apiKey, kind, termsAccepted: false }
+  // The address decides which terms apply, so it is normalised before asking.
+  const address = validateConnectionForm(selectedPreset, values, existing).normalizedUrl
+  const warned = selectedPreset.termsWarning ? selectedPreset : termsWarningFor(address ?? "")
+  const termsAccepted = warned !== undefined && acceptedTerms === warned.id
+  const validation = validateConnectionForm(selectedPreset, { ...values, termsAccepted }, existing)
+  const moved = validation.baseUrlChanged || validation.kindChanged
 
   const showManualModels =
     selectedPreset.modelListing === "manual" ||
     selectedPreset.id === "qwen-token-plan" ||
     selectedPreset.id === "custom"
 
-  const buildSavePayload = (targetId?: string) => {
+  /** Test can use the stored connection only while its address, format and key are unchanged. */
+  const testsSaved = Boolean(existing && !moved && !apiKey.trim())
+  const unsavedElsewhere =
+    existing !== undefined &&
+    testsSaved &&
+    (name.trim() !== existing.name ||
+      maxParallel !== existing.maxParallel ||
+      (Boolean(selectedPreset.zdrBody) && zdrOnly !== (existing.zdrOnly ?? false)) ||
+      (showManualModels && parseManualModels(manualModelsText).join("\n") !== (existing.manualModels ?? []).join("\n")))
+
+  const buildSavePayload = () => {
     const manualModels = showManualModels
       ? parseManualModels(manualModelsRef.current?.getValue() ?? manualModelsText)
       : undefined
     return {
-      id: targetId,
       name: name.trim(),
       kind,
       presetId: selectedPreset.id,
@@ -221,39 +234,51 @@ export function ConnectionForm({
     }
   }
 
-  const persistConnection = async (targetId?: string): Promise<Connection> => {
-    const { connection } = await client.call("connections.save", buildSavePayload(targetId))
-    const trimmedKey = apiKey.trim()
-    if (trimmedKey) {
-      await client.setConnectionKey(connection.id, trimmedKey)
-      return { ...connection, hasKey: true }
+  /**
+   * Saves the connection, then its key. Without an id it saves the temporary one, whose id is
+   * recorded before the key is stored, so a retry reuses it and leaving the form deletes it.
+   */
+  const persist = async (payload: ReturnType<typeof buildSavePayload>, id?: string): Promise<Connection> => {
+    const { connection } = await client.call("connections.save", { ...payload, id: id ?? tempIdRef.current ?? undefined })
+    if (!id) {
+      tempIdRef.current = connection.id
+      rememberTempConnection(connection.id)
     }
-    return connection
+    const key = apiKey.trim()
+    try {
+      if (key) await client.setConnectionKey(connection.id, key)
+      // A key tried earlier and since removed from the field must not stay behind.
+      else if (!id && connection.hasKey) await client.setConnectionKey(connection.id, null)
+    } catch (err) {
+      throw new KeyStoreError(toAppError(err).message)
+    }
+    return { ...connection, hasKey: Boolean(key) || (Boolean(id) && connection.hasKey) }
+  }
+
+  const startAttempt = () => {
+    setSubmitted(true)
+    setSaveError(null)
+    setKeyError(null)
+    return validation.valid
   }
 
   const handleTest = async () => {
-    setSubmitted(true)
-    setSaveError(null)
-    if (!validation.valid) return
-
+    if (!startAttempt()) return
+    const run = ++testRun.current
+    const current = () => mountedRef.current && run === testRun.current
     setTestState({ status: "testing" })
     try {
       let testId: string
-      if (existing && !validation.baseUrlChanged && !apiKey.trim()) {
-        // Existing connection with unchanged address and no new key: test directly without saving edits.
-        testId = existing.id
+      if (testsSaved) {
+        testId = existing!.id
       } else {
-        // New connection, or existing connection with modified URL/key: test via a temporary connection
-        // so Cancel never leaves mutated edits behind.
-        const temp = await persistConnection(tempCreatedId ?? undefined)
-        if (!tempCreatedId) {
-          uncommittedTempIdRef.current = temp.id
-          setTempCreatedId(temp.id)
-        }
-        testId = temp.id
+        const payload = buildSavePayload()
+        testId = (await queued(() => persist(payload))).id
       }
-
+      // Closed or changed while saving: there is nothing left to test.
+      if (!current()) return
       const res = await client.call("connections.test", { id: testId })
+      if (!current()) return
       if (res.ok) {
         setTestState({ status: "ok", latencyMs: res.latencyMs, model: res.model })
       } else {
@@ -264,53 +289,51 @@ export function ConnectionForm({
         })
       }
     } catch (err) {
+      if (!current()) return
+      if (err instanceof KeyStoreError) {
+        setTestState({ status: "idle" })
+        setKeyError(err.message)
+        return
+      }
       const appErr = toAppError(err)
-      setTestState({
-        status: "error",
-        field: classifyTestErrorField(appErr.code),
-        message: appErr.message,
-      })
+      setTestState({ status: "error", field: classifyTestErrorField(appErr.code), message: appErr.message })
     }
   }
 
   const handleSave = async () => {
-    setSubmitted(true)
-    setSaveError(null)
-    if (!validation.valid) return
-
+    if (!startAttempt()) return
     setSaving(true)
+    const payload = buildSavePayload()
     try {
-      if (existing) {
-        const saved = await persistConnection(existing.id)
-        if (tempCreatedId) {
-          const tempId = tempCreatedId
-          setTempCreatedId(null)
-          await cleanupTempConnection(tempId)
-        }
-        onSaved(saved)
-      } else {
-        const saved = await persistConnection(tempCreatedId ?? undefined)
-        uncommittedTempIdRef.current = null
-        setTempCreatedId(null)
-        onSaved(saved)
-      }
+      const saved = await queued(async () => {
+        const connection = await persist(payload, existing?.id)
+        const temp = tempIdRef.current
+        tempIdRef.current = null
+        if (temp === connection.id) adoptConnection(temp)
+        else if (temp) await removeTempConnection(client, temp)
+        return connection
+      })
+      if (mountedRef.current) onSaved(saved)
     } catch (err) {
-      setSaveError(toAppError(err).message)
+      if (!mountedRef.current) return
+      if (err instanceof KeyStoreError) setKeyError(err.message)
+      else setSaveError(toAppError(err).message)
     } finally {
-      setSaving(false)
+      if (mountedRef.current) setSaving(false)
     }
   }
+
+  const testing = testState.status === "testing"
 
   const baseUrlFieldError =
     (submitted ? validation.errors.baseUrl : undefined) ??
     (testState.status === "error" && testState.field === "baseUrl" ? testState.message : undefined)
 
   const apiKeyFieldError =
+    keyError ??
     (submitted ? validation.errors.apiKey : undefined) ??
     (testState.status === "error" && testState.field === "apiKey" ? testState.message : undefined) ??
-    (existing && validation.baseUrlChanged && (selectedPreset.keyRequired || existing.hasKey) && !apiKey.trim()
-      ? "Changing the address requires entering the API key again."
-      : undefined)
+    (moved && !apiKey.trim() ? validation.errors.apiKey : undefined)
 
   return (
     <div className="mf-conn-form" data-testid="connection-form">
@@ -320,25 +343,25 @@ export function ConnectionForm({
           <Badge>{PROVIDER_GROUP_LABELS[selectedPreset.group]}</Badge>
         </div>
         {!existing && (
-          <Button size="sm" variant="ghost" onClick={() => void handleBackToPicker()}>
+          <Button size="sm" variant="ghost" onClick={handleBackToPicker}>
             ← Choose another host
           </Button>
         )}
       </div>
 
-      {selectedPreset.termsWarning && (
+      {warned && (
         <div className="mf-terms-box">
           <NoticeBanner variant="warn" title="Terms warning">
-            {selectedPreset.termsWarning}
+            {warned.termsWarning}
           </NoticeBanner>
           <Checkbox
             card
             checked={termsAccepted}
             onChange={(checked) => {
-              setTermsAccepted(checked)
+              setAcceptedTerms(checked ? warned.id : null)
               if (checked) setSaveError(null)
             }}
-            label={`I have read the terms warning for ${selectedPreset.name} and want to connect it anyway`}
+            label={`I have read the terms warning for ${warned.name} and want to connect it anyway`}
           />
           {submitted && validation.errors.terms && (
             <span className="mf-field__error" role="alert">
@@ -383,7 +406,7 @@ export function ConnectionForm({
           }
           onChange={(e) => {
             setBaseUrl(e.target.value)
-            setTestState({ status: "idle" })
+            resetTest()
           }}
           options={selectedPreset.regions.map((r) => ({ value: r.baseUrl, label: r.label }))}
         />
@@ -398,7 +421,11 @@ export function ConnectionForm({
               { value: "openai-compatible", label: "OpenAI-compatible" },
               { value: "anthropic", label: "Anthropic" },
             ]}
-            onChange={setKind}
+            onChange={(next) => {
+              setKind(next)
+              setKeyError(null)
+              resetTest()
+            }}
           />
         </FieldRow>
       )}
@@ -415,7 +442,7 @@ export function ConnectionForm({
               setPlaceholderValues(nextValues)
               const resolved = resolveBaseUrl(selectedPreset.baseUrl, nextValues)
               if (resolved) setBaseUrl(resolved)
-              setTestState({ status: "idle" })
+              resetTest()
             }}
           />
         ))}
@@ -425,7 +452,7 @@ export function ConnectionForm({
         value={baseUrl}
         onChange={(e) => {
           setBaseUrl(e.target.value)
-          setTestState({ status: "idle" })
+          resetTest()
         }}
         placeholder="https://api.example.com/v1"
         error={baseUrlFieldError}
@@ -439,10 +466,11 @@ export function ConnectionForm({
         value={apiKey}
         onChange={(e) => {
           setApiKey(e.target.value)
-          setTestState({ status: "idle" })
+          setKeyError(null)
+          resetTest()
         }}
         placeholder={
-          existing?.hasKey && !validation.baseUrlChanged
+          existing?.hasKey && !moved
             ? "Saved in macOS Keychain — enter a new key to replace"
             : selectedPreset.keyRequired
               ? "Paste API key"
@@ -468,7 +496,10 @@ export function ConnectionForm({
       {selectedPreset.zdrBody && (
         <Checkbox
           checked={zdrOnly}
-          onChange={setZdrOnly}
+          onChange={(next) => {
+            setZdrOnly(next)
+            resetTest()
+          }}
           label="Zero data retention only"
           description="Route requests only to zero-data-retention endpoints and refuse providers that collect data."
         />
@@ -487,7 +518,11 @@ export function ConnectionForm({
             className="mf-textarea"
             rows={3}
             placeholder="One model or deployment ID per line"
-            onValueChange={setManualModelsText}
+            onValueChange={(text) => {
+              if (text === manualModelsText) return
+              setManualModelsText(text)
+              resetTest()
+            }}
           />
           <span className="mf-field__help">
             Enter model IDs separated by new lines or commas if this host does not list models automatically.
@@ -521,21 +556,26 @@ export function ConnectionForm({
 
       {saveError && <ErrorBanner title="Could not save connection" message={saveError} />}
 
+      {unsavedElsewhere && (
+        <span className="mf-muted-note">Test uses the saved settings. Save your changes to test them.</span>
+      )}
+
       <div className="mf-form-actions">
         <Button
           variant="outline"
-          loading={testState.status === "testing"}
+          disabled={saving}
+          loading={testing}
           onClick={() => void handleTest()}
         >
           Test connection
         </Button>
         <span className="mf-form-actions__spacer" />
         {showCancel && onCancel && (
-          <Button variant="ghost" onClick={() => void handleCancel()}>
+          <Button variant="ghost" onClick={handleCancel}>
             Cancel
           </Button>
         )}
-        <Button variant="primary" loading={saving} onClick={() => void handleSave()}>
+        <Button variant="primary" disabled={testing} loading={saving} onClick={() => void handleSave()}>
           {submitLabel ?? (existing ? "Save changes" : "Save connection")}
         </Button>
       </div>

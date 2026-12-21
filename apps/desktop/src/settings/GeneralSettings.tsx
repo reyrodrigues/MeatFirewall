@@ -1,9 +1,9 @@
 import { useRef, useState } from "react"
 import { toAppError, type AppError, type Output } from "@meatfirewall/shared"
-import { useCore, useQuery } from "../bridge/index.tsx"
+import { openLogs, useCore, useQuery } from "../bridge/index.tsx"
 import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner, Toggle } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
-import type { SettingsHostActions } from "./types.ts"
+import type { SettingsCapabilities, SettingsHostActions } from "./types.ts"
 import { useSettings } from "./useSettings.ts"
 
 type ToolName = Output<"tools.status">["tools"][number]["name"]
@@ -19,11 +19,13 @@ const TOOL_ORDER: ReadonlyArray<ToolName> = ["gh", "git", "opencode", "agy"]
 
 export interface GeneralSettingsProps {
   hostActions?: SettingsHostActions
+  capabilities?: SettingsCapabilities
 }
 
-export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
+export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSettingsProps) {
   const client = useCore()
-  const { settings, loading, saving, saved, error: settingsError, update } = useSettings()
+  const { settings, saving, saved, error: settingsError, update, retry, dismissError } = useSettings()
+  const application = capabilities.launchAtLogin || capabilities.menuBar || capabilities.autoUpdate
   const toolsQuery = useQuery("tools.status", {})
   const helloQuery = useQuery("core.hello", {})
 
@@ -85,28 +87,21 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
 
   const handleOpenLogs = async () => {
     setActionError(null)
-    if (hostActions?.onOpenLogs) {
-      try {
-        await hostActions.onOpenLogs(logsPath)
-      } catch (err) {
-        setActionError(toAppError(err))
-      }
-    } else {
-      setNotice(`Logs are written to ${logsPath} with secrets redacted. Wire hostActions.onOpenLogs to reveal in Finder.`)
+    try {
+      if (hostActions?.onOpenLogs) await hostActions.onOpenLogs(logsPath)
+      else await openLogs()
+    } catch (err) {
+      setActionError(toAppError(err))
     }
   }
 
   const handleCheckUpdates = async () => {
     setActionError(null)
-    if (hostActions?.onCheckForUpdates) {
-      try {
-        await hostActions.onCheckForUpdates()
-        setNotice("Checked for updates.")
-      } catch (err) {
-        setActionError(toAppError(err))
-      }
-    } else {
-      setNotice("Automatic updates are managed by the packaged macOS app updater.")
+    try {
+      await hostActions!.onCheckForUpdates!()
+      setNotice("Checked for updates.")
+    } catch (err) {
+      setActionError(toAppError(err))
     }
   }
 
@@ -114,24 +109,34 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
     setResetting(true)
     setActionError(null)
     try {
-      await update({ onboarded: false })
+      // Not saved: the dialog stays open and says why.
+      if (!(await update({ onboarded: false }))) return
       await hostActions?.onResetOnboarding?.()
       setResetOpen(false)
       setNotice("Onboarding reset. The setup flow will appear the next time onboarding is opened.")
     } catch (err) {
       setActionError(toAppError(err))
+      setResetOpen(false)
     } finally {
       setResetting(false)
     }
   }
 
-  if (loading || !settings) {
+  const closeReset = () => {
+    setResetOpen(false)
+    dismissError()
+  }
+
+  if (!settings) {
     return (
       <section className="settings-section" aria-label="General settings">
         <div className="page-head">
           <h1>General</h1>
-          <p>Loading general settings…</p>
+          {!settingsError && <p>Loading general settings…</p>}
         </div>
+        {settingsError && (
+          <ErrorBanner title="Could not load general settings" message={settingsError.message} onRetry={() => void retry()} />
+        )}
       </section>
     )
   }
@@ -146,7 +151,7 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
     <section className="settings-section" aria-label="General settings">
       <div className="page-head">
         <h1>General</h1>
-        <p>Startup behaviour, menu bar integration, external tool resolution, and diagnostics.</p>
+        <p>{application ? "Startup, menu bar and updates, external tools, and diagnostics." : "External tools and diagnostics."}</p>
       </div>
 
       {(actionError || settingsError || toolsQuery.error) && (
@@ -154,7 +159,7 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
           title="General settings error"
           message={(actionError ?? settingsError ?? toolsQuery.error)!.message}
           code={(actionError ?? settingsError ?? toolsQuery.error)!.code}
-          onRetry={() => void recheckTools()}
+          onRetry={() => void (settingsError ? retry().then((ok) => (ok ? recheckTools() : undefined)) : recheckTools())}
         />
       )}
 
@@ -164,55 +169,59 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
         </NoticeBanner>
       )}
 
-      <div className="block">
-        <div className="block-head">
-          <h3>Application</h3>
-          <span className="spacer" />
-          {saving ? (
-            <Badge variant="amber">Saving…</Badge>
-          ) : saved ? (
-            <Badge variant="green">Saved</Badge>
-          ) : null}
-        </div>
-
-        <FieldRow
-          label="Launch at login"
-          help="Start MeatFirewall in the background when you sign in to macOS."
-        >
-          <Toggle
-            aria-label="Launch at login"
-            checked={general.launchAtLogin}
-            onChange={(launchAtLogin) => updateGeneral({ launchAtLogin })}
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Show menu bar icon"
-          help="Keep a MeatFirewall icon in the macOS menu bar for quick access and capture counts."
-        >
-          <Toggle
-            aria-label="Show menu bar icon"
-            checked={general.menuBar}
-            onChange={(menuBar) => updateGeneral({ menuBar })}
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Automatic updates"
-          help="Check for signed MeatFirewall releases automatically."
-        >
-          <div className="settings-item-card__actions">
-            <Button variant="ghost" size="sm" onClick={() => void handleCheckUpdates()}>
-              Check now
-            </Button>
-            <Toggle
-              aria-label="Automatic updates"
-              checked={general.autoUpdate}
-              onChange={(autoUpdate) => updateGeneral({ autoUpdate })}
-            />
+      {application && (
+        <div className="block">
+          <div className="block-head">
+            <h3>Application</h3>
+            <span className="spacer" />
+            {saving ? (
+              <Badge variant="amber">Saving…</Badge>
+            ) : saved ? (
+              <Badge variant="green">Saved</Badge>
+            ) : null}
           </div>
-        </FieldRow>
-      </div>
+
+          {capabilities.launchAtLogin && (
+            <FieldRow label="Launch at login" help="Start MeatFirewall in the background when you sign in to macOS.">
+              <Toggle
+                aria-label="Launch at login"
+                checked={general.launchAtLogin}
+                onChange={(launchAtLogin) => updateGeneral({ launchAtLogin })}
+              />
+            </FieldRow>
+          )}
+
+          {capabilities.menuBar && (
+            <FieldRow
+              label="Show menu bar icon"
+              help="Keep a MeatFirewall icon in the macOS menu bar for quick access and capture counts."
+            >
+              <Toggle
+                aria-label="Show menu bar icon"
+                checked={general.menuBar}
+                onChange={(menuBar) => updateGeneral({ menuBar })}
+              />
+            </FieldRow>
+          )}
+
+          {capabilities.autoUpdate && (
+            <FieldRow label="Automatic updates" help="Check for signed MeatFirewall releases automatically.">
+              <div className="settings-item-card__actions">
+                {hostActions?.onCheckForUpdates && (
+                  <Button variant="ghost" size="sm" onClick={() => void handleCheckUpdates()}>
+                    Check now
+                  </Button>
+                )}
+                <Toggle
+                  aria-label="Automatic updates"
+                  checked={general.autoUpdate}
+                  onChange={(autoUpdate) => updateGeneral({ autoUpdate })}
+                />
+              </div>
+            </FieldRow>
+          )}
+        </div>
+      )}
 
       <div className="block">
         <div className="block-head">
@@ -316,7 +325,7 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
 
         <FieldRow
           label="Application logs"
-          help={`Rotating sidecar and shell logs stored at ${logsPath} with secrets redacted.`}
+          help={`Logs are kept in ${logsPath} with secrets removed.`}
         >
           <Button variant="secondary" size="sm" onClick={() => void handleOpenLogs()}>
             Open logs
@@ -337,12 +346,12 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
 
       <Modal
         open={resetOpen}
-        onClose={() => setResetOpen(false)}
+        onClose={closeReset}
         title="Reset onboarding?"
         description="MeatFirewall will mark onboarding as incomplete so you can walk through provider setup and hook installation again. None of your connections, keys, or review history will be deleted."
         footer={
           <>
-            <Button variant="ghost" size="md" onClick={() => setResetOpen(false)}>
+            <Button variant="ghost" size="md" onClick={closeReset}>
               Cancel
             </Button>
             <Button
@@ -359,6 +368,7 @@ export function GeneralSettings({ hostActions }: GeneralSettingsProps) {
         <p className="mf-field-row__help">
           Current onboarding state: <b>{settings.onboarded ? "Completed" : "Not completed"}</b>.
         </p>
+        {settingsError && <ErrorBanner title="Could not reset onboarding" message={settingsError.message} />}
       </Modal>
     </section>
   )

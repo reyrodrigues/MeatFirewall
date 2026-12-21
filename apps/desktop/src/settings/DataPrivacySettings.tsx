@@ -1,20 +1,40 @@
 import { useRef, useState } from "react"
 import { toAppError, type AppError } from "@meatfirewall/shared"
-import { useQuery } from "../bridge/index.tsx"
+import { useCore, useQuery } from "../bridge/index.tsx"
 import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
-import type { CloudAccountState, SettingsHostActions, StorageBreakdown } from "./types.ts"
+import type { CloudAccountState, SettingsCapabilities, SettingsHostActions, StorageBreakdown } from "./types.ts"
 import { formatBytes, useSettings } from "./useSettings.ts"
 
 export interface DataPrivacySettingsProps {
   storage?: StorageBreakdown | null
   cloudAccount?: CloudAccountState
   hostActions?: SettingsHostActions
+  capabilities?: SettingsCapabilities
 }
 
 const DELETE_CONFIRM_WORD = "DELETE"
 
-export function DataPrivacySettings({ storage, cloudAccount, hostActions }: DataPrivacySettingsProps) {
+export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostActions, capabilities = {} }: DataPrivacySettingsProps) {
+  const client = useCore()
+  const usageQuery = useQuery("data.usage", {})
+  const usage = usageQuery.data
+  // The caches are inside the database, so they are not added to the total.
+  const storage: StorageBreakdown | null =
+    givenStorage ??
+    (usage
+      ? {
+          totalBytes: usage.databaseBytes + usage.logsBytes + usage.legacyBytes,
+          appDbBytes: usage.databaseBytes,
+          cacheBytes: usage.cacheBytes,
+          logsBytes: usage.logsBytes,
+          legacyBytes: usage.legacyBytes,
+        }
+      : null)
+  const exportData = capabilities.exportData ? hostActions?.onExportData : undefined
+  const importData = capabilities.importData ? hostActions?.onImportData : undefined
+  const deleteCloud = capabilities.cloudAccount ? hostActions?.onDeleteCloudData : undefined
+  const cloud = Boolean(capabilities.cloudAccount || capabilities.cloudSync)
   const helloQuery = useQuery("core.hello", {})
   const { update } = useSettings()
 
@@ -26,23 +46,14 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
   const [confirmText, setConfirmText] = useState("")
   const confirmFieldRef = useRef<TextFieldHandle>(null)
 
-  const homePath = helloQuery.data?.home ?? "~/.local/share/meatfirewall/"
+  const homePath = usage?.home ?? helloQuery.data?.home ?? "~/.local/share/meatfirewall/"
 
-  const handleClearCaches = async () => {
-    setBusyAction("cache")
+  const run = async (action: "cache" | "export" | "import", job: () => Promise<string>) => {
+    setBusyAction(action)
     setActionError(null)
     setNotice(null)
     try {
-      if (hostActions?.onClearCaches) {
-        const res = await hostActions.onClearCaches()
-        const freed = res && typeof res.freedBytes === "number" ? ` (${formatBytes(res.freedBytes)} freed)` : ""
-        setNotice({ variant: "good", text: `Local GitHub and touch caches cleared${freed}.` })
-      } else {
-        setNotice({
-          variant: "info",
-          text: "Cache clearing is ready for host wiring (no storage.clearCaches RPC in contract yet).",
-        })
-      }
+      setNotice({ variant: "good", text: await job() })
     } catch (err) {
       setActionError(toAppError(err))
     } finally {
@@ -50,41 +61,16 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
     }
   }
 
-  const handleExport = async () => {
-    setBusyAction("export")
-    setActionError(null)
-    setNotice(null)
-    try {
-      if (hostActions?.onExportData) {
-        await hostActions.onExportData()
-        setNotice({ variant: "good", text: "Local review data exported." })
-      } else {
-        setNotice({ variant: "info", text: "Export dialog will open once wired to the Tauri host shell." })
-      }
-    } catch (err) {
-      setActionError(toAppError(err))
-    } finally {
-      setBusyAction(null)
-    }
-  }
+  const handleClearCaches = () =>
+    run("cache", async () => {
+      const res = hostActions?.onClearCaches ? await hostActions.onClearCaches() : await client.call("data.clearCaches", {})
+      await usageQuery.refetch()
+      const freed = res && typeof res.freedBytes === "number" ? ` (${formatBytes(res.freedBytes)} freed)` : ""
+      return `Local GitHub and touch caches cleared${freed}.`
+    })
 
-  const handleImport = async () => {
-    setBusyAction("import")
-    setActionError(null)
-    setNotice(null)
-    try {
-      if (hostActions?.onImportData) {
-        await hostActions.onImportData()
-        setNotice({ variant: "good", text: "Review data imported." })
-      } else {
-        setNotice({ variant: "info", text: "Import dialog will open once wired to the Tauri host shell." })
-      }
-    } catch (err) {
-      setActionError(toAppError(err))
-    } finally {
-      setBusyAction(null)
-    }
-  }
+  const handleExport = () => run("export", async () => (await exportData!(), "Local review data exported."))
+  const handleImport = () => run("import", async () => (await importData!(), "Review data imported."))
 
   const openDeleteModal = () => {
     setConfirmText("")
@@ -98,21 +84,18 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
   }
 
   const handleConfirmDelete = async () => {
-    if (confirmText.trim() !== DELETE_CONFIRM_WORD) return
+    if (confirmText.trim() !== DELETE_CONFIRM_WORD || !deleteCloud) return
     setBusyAction("delete")
     setActionError(null)
     try {
-      if (hostActions?.onDeleteCloudData) {
-        await hostActions.onDeleteCloudData()
-      }
-      await update({ cloud: { enabled: false } })
+      await deleteCloud()
+      const syncOff = await update({ cloud: { enabled: false } })
       closeDeleteModal()
-      setNotice({
-        variant: "good",
-        text: hostActions?.onDeleteCloudData
-          ? "Cloud account and synced data deleted. Cloud sync has been turned off."
-          : "Cloud sync turned off. Connect DELETE /v1/me in the host shell to remove remote records.",
-      })
+      setNotice(
+        syncOff
+          ? { variant: "good", text: "Cloud account and synced data deleted. Cloud sync has been turned off." }
+          : { variant: "warn", text: "Cloud account and synced data deleted, but cloud sync could not be turned off. Turn it off in GitHub & Account." },
+      )
     } catch (err) {
       setActionError(toAppError(err))
     } finally {
@@ -126,7 +109,7 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
     <section className="settings-section" aria-label="Data and Privacy settings">
       <div className="page-head">
         <h1>Data &amp; Privacy</h1>
-        <p>Inspect local storage, manage caches and backups, and review what stays on your Mac vs. what syncs.</p>
+        <p>{cloud ? "Where your data is kept, and what stays on your Mac and what syncs." : "Where your data is kept on this Mac."}</p>
       </div>
 
       {actionError && (
@@ -163,8 +146,6 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
         <div className="disclosure">
           <span>Data home</span>
           <code>{homePath}</code>
-          <span className="spacer" />
-          <span>Override with <code>MEATFIREWALL_HOME</code></span>
         </div>
 
         {storage ? (
@@ -175,7 +156,7 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
               <span className="v">{formatBytes(storage.appDbBytes)}</span>
             </div>
             <div className="kv">
-              <b>Caches (GitHub &amp; file touches)</b>
+              <b>of which caches</b>
               <span className="spacer" />
               <span className="v">{formatBytes(storage.cacheBytes)}</span>
             </div>
@@ -192,51 +173,46 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
               </div>
             )}
           </div>
+        ) : usageQuery.error ? (
+          <ErrorBanner title="Could not read the sizes" message={usageQuery.error.message} onRetry={() => void usageQuery.refetch()} />
         ) : (
-          <p className="mf-field-row__help">
-            Storage size breakdown will populate once the host storage inspection command is wired. Legacy plugin folders (<code>prs/</code>, <code>sessions/</code>, <code>cache/</code>, <code>touches/</code>) are read-only and never modified.
-          </p>
+          <p className="mf-field-row__help">Measuring…</p>
         )}
+
+        <p className="mf-field-row__help">
+          Folders from the old plugin (<code>prs/</code>, <code>sessions/</code>, <code>cache/</code>, <code>touches/</code>) are read and never modified.
+        </p>
 
         <div className="settings-divider" />
 
         <FieldRow
           label="Clear local caches"
-          help="Removes cached GitHub responses and computed file-touch indexes. Your verdicts, briefs, and chat history are kept."
+          help="Removes cached GitHub responses, model lists and file-touch indexes. Your verdicts, briefs, and chat history are kept."
         >
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={busyAction === "cache"}
-            onClick={() => void handleClearCaches()}
-          >
+          <Button variant="secondary" size="sm" loading={busyAction === "cache"} onClick={() => void handleClearCaches()}>
             Clear caches
           </Button>
         </FieldRow>
 
-        <FieldRow
-          label="Export &amp; import review data"
-          help="Back up or restore local PR reviews, verdicts, and settings. API keys in the macOS Keychain are never exported."
-        >
-          <div className="settings-item-card__actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={busyAction === "export"}
-              onClick={() => void handleExport()}
-            >
-              Export…
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={busyAction === "import"}
-              onClick={() => void handleImport()}
-            >
-              Import…
-            </Button>
-          </div>
-        </FieldRow>
+        {(exportData || importData) && (
+          <FieldRow
+            label="Back up review data"
+            help="PR reviews, verdicts and settings. API keys in the macOS Keychain are never exported."
+          >
+            <div className="settings-item-card__actions">
+              {exportData && (
+                <Button variant="secondary" size="sm" loading={busyAction === "export"} onClick={() => void handleExport()}>
+                  Export…
+                </Button>
+              )}
+              {importData && (
+                <Button variant="secondary" size="sm" loading={busyAction === "import"} onClick={() => void handleImport()}>
+                  Import…
+                </Button>
+              )}
+            </div>
+          </FieldRow>
+        )}
       </div>
 
       <div className="block">
@@ -255,6 +231,7 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
             </ul>
           </div>
 
+          {cloud && (
           <div className="settings-storage-col">
             <h4>Synced to Cloud (optional)</h4>
             <ul>
@@ -264,6 +241,7 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
               <li>Published full-context snapshots (when requested)</li>
             </ul>
           </div>
+          )}
 
           <div className="settings-storage-col">
             <h4>Never synced</h4>
@@ -277,6 +255,7 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
         </div>
       </div>
 
+      {deleteCloud && (
       <div className="block settings-danger-block">
         <div className="block-head">
           <h3>Delete cloud data &amp; account</h3>
@@ -287,13 +266,14 @@ export function DataPrivacySettings({ storage, cloudAccount, hostActions }: Data
 
         <FieldRow
           label="Permanently delete cloud data"
-          help="Deletes your MeatFirewall Cloud account, synced review state, and revokes all hosted context links (DELETE /v1/me). Local data on this Mac is not removed."
+          help="Deletes your MeatFirewall Cloud account, synced review state, and revokes all hosted context links. Local data on this Mac is not removed."
         >
           <Button variant="danger" size="sm" onClick={openDeleteModal}>
             Delete cloud data…
           </Button>
         </FieldRow>
       </div>
+      )}
 
       <Modal
         open={deleteOpen}

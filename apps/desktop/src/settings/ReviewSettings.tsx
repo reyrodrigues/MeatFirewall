@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { defaultSettings } from "@meatfirewall/shared"
 import { Badge, Button, ErrorBanner, FieldRow, NoticeBanner, Stepper, Toggle } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
+import type { SettingsCapabilities } from "./types.ts"
 import { useSettings } from "./useSettings.ts"
 
 function round2(n: number): number {
@@ -15,19 +16,25 @@ function formatDuration(seconds: number): string {
   return rem === 0 ? `${mins}m` : `${mins}m ${rem}s`
 }
 
-export function ReviewSettings() {
-  const { settings, loading, saving, saved, error, update, refetch } = useSettings()
+export interface ReviewSettingsProps {
+  capabilities?: SettingsCapabilities
+}
+
+export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
+  const { settings, saving, saved, error, update, retry } = useSettings()
+  const notify = capabilities.captureNotifications || capabilities.briefNotifications
   const patternFieldRef = useRef<TextFieldHandle>(null)
   const [patternDraft, setPatternDraft] = useState("")
   const [patternNotice, setPatternNotice] = useState<string | null>(null)
 
-  if (loading || !settings) {
+  if (!settings) {
     return (
       <section className="settings-section" aria-label="Review settings">
         <div className="page-head">
           <h1>Review</h1>
-          <p>Loading review preferences…</p>
+          {!error && <p>Loading review preferences…</p>}
         </div>
+        {error && <ErrorBanner title="Could not load review settings" message={error.message} onRetry={() => void retry()} />}
       </section>
     )
   }
@@ -68,7 +75,7 @@ export function ReviewSettings() {
     <section className="settings-section" aria-label="Review settings">
       <div className="page-head">
         <h1>Review</h1>
-        <p>Configure autopilot pacing, extra low-touch file patterns, and review notifications.</p>
+        <p>Configure autopilot pacing{notify ? ", extra low-touch file patterns, and review notifications" : " and extra low-touch file patterns"}.</p>
       </div>
 
       {error && (
@@ -76,7 +83,7 @@ export function ReviewSettings() {
           title="Could not save review settings"
           message={error.message}
           code={error.code}
-          onRetry={() => void refetch()}
+          onRetry={() => void retry()}
         />
       )}
 
@@ -249,33 +256,33 @@ export function ReviewSettings() {
         )}
       </div>
 
-      <div className="block">
-        <div className="block-head">
-          <h3>Notifications</h3>
+      {notify && (
+        <div className="block">
+          <div className="block-head">
+            <h3>Notifications</h3>
+          </div>
+
+          {capabilities.captureNotifications && (
+            <FieldRow label="PR captured" help="Show a notification when an agent hook captures a new pull request.">
+              <Toggle
+                aria-label="Notify when a PR is captured"
+                checked={notifications.capture}
+                onChange={(capture) => updateNotifications({ capture })}
+              />
+            </FieldRow>
+          )}
+
+          {capabilities.briefNotifications && (
+            <FieldRow label="Briefs ready" help="Show a notification when background pre-review briefs finish for a PR.">
+              <Toggle
+                aria-label="Notify when pre-review briefs finish"
+                checked={notifications.briefsDone}
+                onChange={(briefsDone) => updateNotifications({ briefsDone })}
+              />
+            </FieldRow>
+          )}
         </div>
-
-        <FieldRow
-          label="PR captured"
-          help="Show a notification when an agent hook captures a new pull request."
-        >
-          <Toggle
-            aria-label="Notify when a PR is captured"
-            checked={notifications.capture}
-            onChange={(capture) => updateNotifications({ capture })}
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Briefs ready"
-          help="Show a notification when background pre-review briefs finish for a PR."
-        >
-          <Toggle
-            aria-label="Notify when pre-review briefs finish"
-            checked={notifications.briefsDone}
-            onChange={(briefsDone) => updateNotifications({ briefsDone })}
-          />
-        </FieldRow>
-      </div>
+      )}
     </section>
   )
 }
