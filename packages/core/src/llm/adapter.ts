@@ -74,3 +74,11 @@ export function sortEfforts(levels: unknown): string[] {
  * It is one object so that the client can tell it apart: it must not stop a retry.
  */
 export const HEARTBEAT: Extract<LlmEvent, { type: "reasoning" }> = Object.freeze({ type: "reasoning" })
+
+/** What the request asked for that the host would not take. */
+export interface Refused { tools: boolean; effort: boolean }
+
+// Beside the `done` event rather than in it: the event's shape is the shared contract.
+const refusals = new WeakMap<LlmEvent, Refused>()
+export const noteRefused = (done: LlmEvent, refused: Refused): void => void refusals.set(done, refused)
+export const refusedBy = (done: LlmEvent): Refused | undefined => refusals.get(done)

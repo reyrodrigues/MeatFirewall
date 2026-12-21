@@ -2,7 +2,7 @@
 import { AppError, type Connection, type LlmClient, type LlmEvent, type LlmRequest, type LlmTestResult, type ModelInfo } from "@meatfirewall/shared"
 import { checkBaseUrl, presetFor } from "@meatfirewall/shared/catalogue"
 import type { Clock, Llm, Logger } from "../ports.ts"
-import { HEARTBEAT, parseData, unreadable, type Adapter, type Target } from "./adapter.ts"
+import { HEARTBEAT, noteRefused, parseData, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { anthropic } from "./anthropic.ts"
 import { appErrorFor, HostFailure, hostFailure, rejectedSetting, retryable } from "./errors.ts"
 import { exchange, type FetchLike } from "./http.ts"
@@ -204,6 +204,11 @@ export function createLlm(options: LlmOptions): Llm {
             if (event !== HEARTBEAT) shown = true
             if (event.type === "done") {
               limiter.succeeded(id)
+              // Also when the refusal is remembered from an earlier request.
+              noteRefused(event, {
+                tools: Boolean(req.tools?.length) && !("tools" in (prepared.body as object)),
+                effort: Boolean(req.effort) && dropped.has(`effort:${req.effort}`),
+              })
               // Remembered only once a request without it has worked. A broken history is about
               // this conversation, not about the model.
               const lasting = [...dropped].filter((s) => s !== "history_thinking")
