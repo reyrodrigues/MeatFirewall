@@ -1,0 +1,6 @@
+[
+  { "kind": "pr", "prId": "acme-widgets-7", "updatedAt": 1000, "deleted": false, "data": { "url": "https://github.com/acme/widgets/pull/7", "owner": "acme", "repo": "widgets", "number": 7, "agent": "claude-code", "branch": "feat/colour", "createdAt": 1000 } },
+  { "kind": "fileState", "prId": "acme-widgets-7", "path": "src/colour.ts", "updatedAt": 1000, "deleted": false, "data": { "reviewed": true, "verdict": { "verdict": "approved", "at": 1000, "diffHash": "abc" } } },
+  { "kind": "brief", "prId": "acme-widgets-7", "path": "src/colour.ts", "chunkKey": "", "updatedAt": 1000, "deleted": false, "data": { "v": 2, "path": "src/colour.ts", "lowTouch": false, "severity": 2, "title": "Adds a colour", "what": "A new constant.", "why": "Asked for.", "intent": "matches", "concerns": [], "steps": [], "sessions": ["s1"], "diffHash": "abc", "origin": "local", "createdAt": 1000 } },
+  { "kind": "chatMessage", "prId": "acme-widgets-7", "id": "m1", "updatedAt": 1000, "deleted": false, "data": { "id": "m1", "prId": "acme-widgets-7", "path": "src/colour.ts", "role": "user", "text": "Why this colour?", "status": "done", "createdAt": 1000 } }
+]
