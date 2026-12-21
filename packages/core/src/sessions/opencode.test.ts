@@ -18,6 +18,7 @@ describe("OpenCode export reader (ToolRunner)", () => {
       async resolve() {
         return "/opt/opencode/bin/opencode"
       },
+      reset() {},
       async run(tool, args, opts) {
         calls.push({ tool, args, cwd: opts?.cwd })
         return {
@@ -106,6 +107,7 @@ describe("OpenCode export reader (ToolRunner)", () => {
       async resolve() {
         return undefined
       },
+      reset() {},
       async run(tool) {
         if (tool === "opencode") throw new AppError("tool_missing", "opencode not found")
         if (tool === "git") return { stdout: "/repo\n", stderr: "" }

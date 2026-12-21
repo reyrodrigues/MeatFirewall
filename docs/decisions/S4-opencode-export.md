@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-21
 - **Work package:** 1C (`wp/1C`)
-- **Result:** **PASS** — no capture-time shim copy needed.
+- **Result:** **PASS (provisional — cold check pending)** — `--standalone` bypassed the background service and compaction preserves history; cold check with the service stopped is still pending.
 
 ## Question
 

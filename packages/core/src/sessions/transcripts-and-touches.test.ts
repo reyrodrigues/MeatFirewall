@@ -74,6 +74,7 @@ function makeGitToolRunner(roots: Record<string, string>): ToolRunner {
     async resolve(tool) {
       return tool === "git" ? "/usr/bin/git" : undefined
     },
+    reset() {},
     async run(tool, args, opts) {
       if (tool === "git" && args[0] === "rev-parse" && args[1] === "--show-toplevel") {
         const cwd = opts?.cwd ?? ""
@@ -352,6 +353,7 @@ describe("transcripts and touches parity with legacy src/", () => {
       async resolve() {
         return "/usr/bin/mock"
       },
+      reset() {},
       async run(tool, args) {
         if (tool === "git" && args[0] === "rev-parse") return { stdout: "/repo\n", stderr: "" }
         if (tool === "opencode" && args[0] === "session" && args[1] === "export") {

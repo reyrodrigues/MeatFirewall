@@ -287,7 +287,11 @@ export async function discoverSessions(
           touches = await opencodeTouchesCached(
             ref,
             String(knownUpdated),
-            async () => (await exportOpencodeSession(tools, ref.sessionId, logger))?.messages ?? [],
+            async () => {
+              const exported = await exportOpencodeSession(tools, ref.sessionId, logger)
+              if (!exported) throw new Error("opencode session export failed")
+              return exported.messages
+            },
             store,
           )
         } else {

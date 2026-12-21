@@ -156,6 +156,7 @@ describe("discoverSessions", () => {
       async resolve(tool) {
         return tool === "git" || tool === "opencode" ? `/usr/bin/${tool}` : undefined
       },
+      reset() {},
       async run(tool, args, opts) {
         if (tool === "git") {
           return { stdout: runGit(opts?.cwd ?? repoDir, args), stderr: "" }
@@ -261,5 +262,90 @@ describe("discoverSessions", () => {
     const res2 = await sessions.discover(pr, files, details)
     expect(res2.sessions).toHaveLength(3)
     expect(ocExportCalls).toEqual([ocSessionId])
+  })
+
+  test("transient OpenCode export failure does not poison touch cache", async () => {
+    const now = Date.parse("2026-12-21T12:00:00.000Z")
+    const updated = now - 3600 * 1000
+    const ocSessionId = "ses_oc_flaky"
+    let attempt = 0
+
+    const tools: ToolRunner = {
+      async resolve(tool) {
+        return tool === "git" || tool === "opencode" ? `/usr/bin/${tool}` : undefined
+      },
+      reset() {},
+      async run(tool, args, opts) {
+        if (tool === "git") return { stdout: runGit(opts?.cwd ?? repoDir, args), stderr: "" }
+        if (tool === "opencode" && args[0] === "session" && args[1] === "list") {
+          return { stdout: JSON.stringify([{ id: ocSessionId, updated, directory: repoDir }]), stderr: "" }
+        }
+        if (tool === "opencode" && args[0] === "session" && args[1] === "export") {
+          attempt++
+          if (attempt === 1) throw new Error("timeout")
+          return {
+            stdout: JSON.stringify({
+              info: { id: ocSessionId, time: { updated } },
+              messages: [
+                { id: "1", type: "user", text: "Edit app", time: { created: updated } },
+                {
+                  id: "2",
+                  type: "assistant",
+                  time: { created: updated + 10 },
+                  content: [
+                    {
+                      type: "tool",
+                      name: "edit",
+                      state: { status: "completed", input: { filePath: path.join(repoDir, "src/app.ts"), oldString: "1", newString: "2" } },
+                    },
+                  ],
+                },
+              ],
+            }),
+            stderr: "",
+          }
+        }
+        throw new Error(`unexpected: ${tool}`)
+      },
+    }
+
+    const touchCache = new Map<string, { sig: string; touches: FileTouch[] }>()
+    let putCalls = 0
+    const store = {
+      listSessions: () => [],
+      getTouches: (ref: Pick<SessionRef, "agent" | "sessionId">) => touchCache.get(`${ref.agent}:${ref.sessionId}`),
+      putTouches: (ref: Pick<SessionRef, "agent" | "sessionId">, val: { sig: string; touches: FileTouch[] }) => {
+        putCalls++
+        touchCache.set(`${ref.agent}:${ref.sessionId}`, val)
+      },
+    }
+
+    const sessions = createSessions({ store, tools, clock: { now: () => now }, homeDir: path.join(tempRoot, "empty-home") })
+    const pr: PRRecord = {
+      id: "acme-widget-100",
+      url: "https://github.com/acme/widget/pull/100",
+      owner: "acme",
+      repo: "widget",
+      number: 100,
+      agent: "manual",
+      directory: repoDir,
+      sessions: [],
+      createdAt: now,
+      updatedAt: now,
+    }
+    const files: PRFile[] = [{ path: "src/app.ts", status: "modified", additions: 1, deletions: 1 }]
+
+    // First attempt: export fails -> no cache write, session skipped
+    const first = await sessions.discover(pr, files)
+    expect(first.sessions).toEqual([])
+    expect(putCalls).toBe(0)
+
+    // Second attempt: export succeeds -> touches cached & session discovered
+    const second = await sessions.discover(pr, files)
+    expect(second.sessions).toHaveLength(1)
+    expect(second.sessions[0]?.sessionId).toBe(ocSessionId)
+    expect(second.sessions[0]?.evidence).toEqual(["edited 1 PR file"])
+    expect(putCalls).toBe(1)
+    expect(touchCache.get(`opencode:${ocSessionId}`)?.touches.length).toBe(1)
   })
 })
