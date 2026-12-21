@@ -130,6 +130,25 @@ describe("diffTools parity with legacy src/", () => {
     expect(diffHash(files[4]!, undefined)).toBe(legacyDiffHashFor(files[4]!, undefined))
   })
 
+  test("diffHash uses file.sha when diff is absent (binary/oversized) while preserving diff parity when present", () => {
+    const binV1: PRFile = { path: "assets/logo.png", status: "modified", additions: 0, deletions: 0, sha: "aaaa1111" }
+    const binV2: PRFile = { path: "assets/logo.png", status: "modified", additions: 0, deletions: 0, sha: "bbbb2222" }
+    const binNoSha: PRFile = { path: "assets/logo.png", status: "modified", additions: 0, deletions: 0 }
+
+    const h1 = diffTools.diffHash(binV1, undefined)
+    const h2 = diffTools.diffHash(binV2, undefined)
+    const hEmpty = diffTools.diffHash(binNoSha, undefined)
+    expect(h1).toHaveLength(16)
+    expect(h2).toHaveLength(16)
+    expect(h1).not.toBe(h2)
+    expect(h1).not.toBe(hEmpty)
+    expect(hEmpty).toBe(legacyDiffHashFor(binNoSha, undefined))
+
+    // When a real diff is present, file.sha does not alter the hash (byte-identical to plugin)
+    const textWithSha: PRFile = { ...files[0]!, sha: "cccc3333" }
+    expect(diffTools.diffHash(textWithSha, diffs["src/a.ts"])).toBe(legacyDiffHashFor(files[0]!, diffs["src/a.ts"]))
+  })
+
   test("chunkDiff and chunkText match src/chunks.ts on large multi-hunk and paired-rewrite diffs", () => {
     const oldLines = Array.from({ length: 650 }, (_, i) => `old line ${i + 1}`)
     const newLines = oldLines.slice()

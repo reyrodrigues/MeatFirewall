@@ -21,11 +21,12 @@ export function fileDiff(file: PRFile, diffs: Record<string, string>): string | 
 
 /**
  * Fingerprint of a file's change; byte-compatible with the plugin's `diffHashFor`
- * so published contexts and stored verdicts stay interoperable.
+ * whenever a diff is present, and falls back to `file.sha` for binary/oversized
+ * files without a diff so content updates still invalidate verdicts.
  */
 export function diffHash(file: PRFile, diff: string | undefined): string {
   return createHash("sha1")
-    .update(`${diff ?? ""}|${file.status}|${file.previousPath ?? ""}`)
+    .update(`${diff ?? file.sha ?? ""}|${file.status}|${file.previousPath ?? ""}`)
     .digest("hex")
     .slice(0, 16)
 }
