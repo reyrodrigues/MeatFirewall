@@ -34,9 +34,14 @@ export function Popover({
 }: PopoverProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
   const open = controlledOpen ?? uncontrolledOpen
+  const onOpenChangeRef = useRef(onOpenChange)
+  const isControlledRef = useRef(controlledOpen !== undefined)
+  onOpenChangeRef.current = onOpenChange
+  isControlledRef.current = controlledOpen !== undefined
+
   const setOpen = (next: boolean) => {
-    if (controlledOpen === undefined) setUncontrolledOpen(next)
-    onOpenChange?.(next)
+    if (!isControlledRef.current) setUncontrolledOpen(next)
+    onOpenChangeRef.current?.(next)
   }
 
   const panelId = useId()

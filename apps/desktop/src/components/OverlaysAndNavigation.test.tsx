@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { Button } from "./Button"
 import { ComponentShowcase } from "./ComponentShowcase"
 import { EmptyState, ErrorBanner, NoticeBanner } from "./Feedback"
+import { Input } from "./Input"
 import { Modal } from "./Modal"
 import { SidebarNav, Tabs } from "./Navigation"
 import { Popover } from "./Popover"
@@ -35,6 +36,32 @@ describe("Modal, Popover, Navigation, Feedback & Showcase", () => {
     await user.keyboard("{Escape}")
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  it("does not steal focus from a controlled input inside Modal when parent re-renders with inline onClose", async () => {
+    const user = userEvent.setup()
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      const [text, setText] = useState("")
+      return (
+        <Modal open={open} onClose={() => setOpen(false)} title="Add PR">
+          <Input
+            label="PR URL"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <Button onClick={() => setOpen(false)}>Add</Button>
+        </Modal>
+      )
+    }
+    render(<Harness />)
+
+    const input = screen.getByLabelText("PR URL") as HTMLInputElement
+    await user.click(input)
+    await user.type(input, "hello world")
+
+    expect(input.value).toBe("hello world")
+    expect(document.activeElement).toBe(input)
   })
 
   it("opens and closes Popover via trigger and Escape", async () => {

@@ -45,6 +45,10 @@ export function Modal({
   const descId = useId()
   const cardRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  const closeOnEscapeRef = useRef(closeOnEscape)
+  onCloseRef.current = onClose
+  closeOnEscapeRef.current = closeOnEscape
 
   useEffect(() => {
     if (!open) return
@@ -59,9 +63,9 @@ export function Modal({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && closeOnEscape) {
+      if (e.key === "Escape" && closeOnEscapeRef.current) {
         e.preventDefault()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (e.key === "Tab" && cardRef.current) {
@@ -88,7 +92,7 @@ export function Modal({
       document.removeEventListener("keydown", handleKeyDown)
       previousFocusRef.current?.focus()
     }
-  }, [open, closeOnEscape, onClose])
+  }, [open])
 
   if (!open) return null
 
