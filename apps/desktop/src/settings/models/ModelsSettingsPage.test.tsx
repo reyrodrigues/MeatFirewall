@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { CoreProvider } from "../../bridge/index.tsx"
 import { createMockCore } from "../../bridge/mock/index.ts"
 import { ModelsSettingsPage } from "./ModelsSettingsPage.tsx"
@@ -208,5 +208,100 @@ describe("ModelsSettingsPage", () => {
     await waitFor(() => {
       expect(screen.getByText("2 configured")).toBeTruthy()
     })
+  })
+
+  test("Test -> Cancel on new connection clears Keychain key before deleting temp connection", async () => {
+    const user = userEvent.setup()
+    const client = createMockCore({ latencyMs: 0 })
+    const events: string[] = []
+    const origSetKey = client.setConnectionKey.bind(client)
+    const origCall = client.call.bind(client)
+    client.setConnectionKey = vi.fn(async (id, key) => {
+      events.push(`setKey:${id}:${key === null ? "null" : "set"}`)
+      return origSetKey(id, key)
+    })
+    client.call = (async (method, input) => {
+      if (method === "connections.delete") {
+        events.push(`delete:${(input as { id: string }).id}`)
+      }
+      return origCall(method, input)
+    }) as typeof client.call
+
+    render(
+      <CoreProvider client={client}>
+        <ModelsSettingsPage />
+      </CoreProvider>,
+    )
+
+    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+
+    await user.click(screen.getByRole("button", { name: /Add connection/i }))
+    const dialog = screen.getByRole("dialog", { name: /Add model connection/i })
+    await user.click(within(dialog).getByRole("button", { name: /^OpenAI/i }))
+    await user.type(within(dialog).getByLabelText(/^API key$/i), "sk-temp-key")
+    await user.click(within(dialog).getByRole("button", { name: /Test connection/i }))
+
+    await waitFor(() => {
+      expect(within(dialog).getByText(/Connection succeeded/i)).toBeTruthy()
+    })
+
+    await user.click(within(dialog).getByRole("button", { name: /Cancel/i }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: /Add model connection/i })).toBeNull()
+      expect(screen.getByText("3 configured")).toBeTruthy()
+    })
+
+    // Key must be cleared (setConnectionKey(tempId, null)) strictly before connections.delete(tempId)
+    const nullIdx = events.findIndex((e) => e.endsWith(":null"))
+    const delIdx = events.findIndex((e) => e.startsWith("delete:"))
+    expect(nullIdx).toBeGreaterThan(-1)
+    expect(delIdx).toBeGreaterThan(nullIdx)
+  })
+
+  test("editing URL + key, clicking Test, then Cancel leaves existing connection unchanged", async () => {
+    const user = userEvent.setup()
+    const client = createMockCore({ latencyMs: 0 })
+    const setKeyCalls: Array<{ id: string; key: string | null }> = []
+    const origSetKey = client.setConnectionKey.bind(client)
+    client.setConnectionKey = vi.fn(async (id, key) => {
+      setKeyCalls.push({ id, key })
+      return origSetKey(id, key)
+    })
+
+    render(
+      <CoreProvider client={client}>
+        <ModelsSettingsPage />
+      </CoreProvider>,
+    )
+
+    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+
+    const editButtons = screen.getAllByRole("button", { name: "Edit" })
+    await user.click(editButtons[0]!)
+    const dialog = screen.getByRole("dialog", { name: /Edit Claude/i })
+
+    const urlInput = within(dialog).getByLabelText(/Base URL/i)
+    await user.clear(urlInput)
+    await user.type(urlInput, "https://proxy.example.com/anthropic")
+    await user.type(within(dialog).getByLabelText(/^API key$/i), "sk-ant-edited-test")
+    await user.click(within(dialog).getByRole("button", { name: /Test connection/i }))
+
+    await waitFor(() => {
+      expect(within(dialog).getByText(/Connection succeeded/i)).toBeTruthy()
+    })
+
+    await user.click(within(dialog).getByRole("button", { name: /Cancel/i }))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: /Edit Claude/i })).toBeNull()
+    })
+
+    // Existing Claude connection must be completely untouched, and temp key was cleared
+    const { connections } = await client.call("connections.list", {})
+    expect(connections).toHaveLength(3)
+    const claude = connections.find((c) => c.id === "conn-anthropic")
+    expect(claude?.baseUrl).toBe("https://api.anthropic.com")
+    expect(setKeyCalls.some((c) => c.id === "conn-anthropic")).toBe(false)
+    expect(setKeyCalls.some((c) => c.id !== "conn-anthropic" && c.key === null)).toBe(true)
   })
 })

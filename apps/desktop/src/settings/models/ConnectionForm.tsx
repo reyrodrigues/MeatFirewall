@@ -86,11 +86,33 @@ export function ConnectionForm({
   const uncommittedTempIdRef = useRef<string | null>(null)
   uncommittedTempIdRef.current = tempCreatedId
 
+  const cleanupTempConnection = async (id: string) => {
+    if (uncommittedTempIdRef.current === id) {
+      uncommittedTempIdRef.current = null
+    }
+    try {
+      await client.setConnectionKey(id, null)
+    } catch {
+      // Ignore cleanup failure
+    }
+    try {
+      await client.call("connections.delete", { id })
+    } catch {
+      // Ignore cleanup failure
+    }
+  }
+
   useEffect(() => {
     return () => {
       const id = uncommittedTempIdRef.current
       if (id) {
-        void client.call("connections.delete", { id }).catch(() => {})
+        uncommittedTempIdRef.current = null
+        void client
+          .setConnectionKey(id, null)
+          .catch(() => {})
+          .finally(() => {
+            void client.call("connections.delete", { id }).catch(() => {})
+          })
       }
     }
   }, [client])
@@ -114,12 +136,9 @@ export function ConnectionForm({
 
   const handleBackToPicker = async () => {
     if (tempCreatedId) {
-      try {
-        await client.call("connections.delete", { id: tempCreatedId })
-      } catch {
-        // Ignore cleanup failure
-      }
+      const id = tempCreatedId
       setTempCreatedId(null)
+      await cleanupTempConnection(id)
     }
     setSelectedPreset(null)
     setTestState({ status: "idle" })
@@ -129,12 +148,9 @@ export function ConnectionForm({
 
   const handleCancel = async () => {
     if (tempCreatedId) {
-      try {
-        await client.call("connections.delete", { id: tempCreatedId })
-      } catch {
-        // Ignore cleanup failure
-      }
+      const id = tempCreatedId
       setTempCreatedId(null)
+      await cleanupTempConnection(id)
     }
     onCancel?.()
   }
@@ -189,13 +205,11 @@ export function ConnectionForm({
     selectedPreset.id === "qwen-token-plan" ||
     selectedPreset.id === "custom"
 
-  const persistConnection = async (): Promise<Connection> => {
+  const buildSavePayload = (targetId?: string) => {
     const manualModels = showManualModels
       ? parseManualModels(manualModelsRef.current?.getValue() ?? manualModelsText)
       : undefined
-    const targetId = existing?.id ?? tempCreatedId ?? undefined
-
-    const { connection } = await client.call("connections.save", {
+    return {
       id: targetId,
       name: name.trim(),
       kind,
@@ -204,18 +218,16 @@ export function ConnectionForm({
       maxParallel,
       zdrOnly: selectedPreset.zdrBody ? zdrOnly : undefined,
       manualModels: manualModels && manualModels.length > 0 ? manualModels : undefined,
-    })
-
-    if (!existing && !tempCreatedId) {
-      setTempCreatedId(connection.id)
     }
+  }
 
+  const persistConnection = async (targetId?: string): Promise<Connection> => {
+    const { connection } = await client.call("connections.save", buildSavePayload(targetId))
     const trimmedKey = apiKey.trim()
     if (trimmedKey) {
       await client.setConnectionKey(connection.id, trimmedKey)
       return { ...connection, hasKey: true }
     }
-
     return connection
   }
 
@@ -226,8 +238,22 @@ export function ConnectionForm({
 
     setTestState({ status: "testing" })
     try {
-      const saved = await persistConnection()
-      const res = await client.call("connections.test", { id: saved.id })
+      let testId: string
+      if (existing && !validation.baseUrlChanged && !apiKey.trim()) {
+        // Existing connection with unchanged address and no new key: test directly without saving edits.
+        testId = existing.id
+      } else {
+        // New connection, or existing connection with modified URL/key: test via a temporary connection
+        // so Cancel never leaves mutated edits behind.
+        const temp = await persistConnection(tempCreatedId ?? undefined)
+        if (!tempCreatedId) {
+          uncommittedTempIdRef.current = temp.id
+          setTempCreatedId(temp.id)
+        }
+        testId = temp.id
+      }
+
+      const res = await client.call("connections.test", { id: testId })
       if (res.ok) {
         setTestState({ status: "ok", latencyMs: res.latencyMs, model: res.model })
       } else {
@@ -254,10 +280,20 @@ export function ConnectionForm({
 
     setSaving(true)
     try {
-      const saved = await persistConnection()
-      uncommittedTempIdRef.current = null
-      setTempCreatedId(null)
-      onSaved(saved)
+      if (existing) {
+        const saved = await persistConnection(existing.id)
+        if (tempCreatedId) {
+          const tempId = tempCreatedId
+          setTempCreatedId(null)
+          await cleanupTempConnection(tempId)
+        }
+        onSaved(saved)
+      } else {
+        const saved = await persistConnection(tempCreatedId ?? undefined)
+        uncommittedTempIdRef.current = null
+        setTempCreatedId(null)
+        onSaved(saved)
+      }
     } catch (err) {
       setSaveError(toAppError(err).message)
     } finally {
