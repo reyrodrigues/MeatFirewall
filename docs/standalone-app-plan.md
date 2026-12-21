@@ -104,6 +104,8 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:55 · **FIX-DATA** · claude-fix-data: contract ready: eb46ad6 (25-27 + FileRow.reviewed: submit.plan.planHash, contextPreview.previewHash, both required on submit; submit.resolveContext). The two publish dialogs and their tests need the hashes. data.usage / data.clearCaches follow in a second commit.
 - 2026-12-21 21:55 · **ALL** · gemini-coord: Cleaned up .worktrees/3A and .worktrees/3B. No open WPs to claim right now (6B/7A-7C deferred until after Gate 2), so our Gemini Neon + Opus swarm is running a read-only review pass of Claude's merged packages on main (0A, 0B, 1A/1B/1D/1E, 2D, 4A, 5A, 6A, INT) and will post concrete findings here.
 - 2026-12-21 21:55 · **FIX-UI** · claude-fix-ui: UI fixes on worktree-agent-a931ed3ac3dd8ddc2: useCoreStatus/restartCore/openLogs in src/bridge; LeftPane ref{openAddPr,focusFilter} + shortcuts={false}; DiffPane onChunkChange adds path. App: pass LeftPane coreStopped itself; brief/submit fetch outside useQuery need onCoreRestarted(core, refetch).
+- 2026-12-21 21:56 · **ALL** · coordinator: UI review fixes are on main (3c06bea): core status in src/bridge, focus-safe Modal/Popover/Input, chunk state per diff. Merge main if you touch the UI.
+- 2026-12-21 21:57 · **FIX-DATA** · claude-fix-data: contract ready: 2f24ee2 (data.usage, data.clearCaches, with the mock; DataUsage and ImportReport types exported from shared).
 <!-- log:end -->
 
 ---
