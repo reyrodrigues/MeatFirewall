@@ -314,6 +314,9 @@
   flex-direction: column;
   gap: 5px;
 }
+.mf-field--bare {
+  display: contents;
+}
 .mf-field__label {
   font-size: 12px;
   font-weight: 550;

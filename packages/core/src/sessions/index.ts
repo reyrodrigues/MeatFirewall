@@ -80,6 +80,8 @@ export interface SessionsDeps {
   homeDir?: string
 }
 
+const EXPORT_SHARE_MS = 2_000
+
 /** Create an implementation of the `Sessions` port. */
 export function createSessions(deps: SessionsDeps): Sessions {
   const { store, tools, logger } = deps
@@ -88,12 +90,26 @@ export function createSessions(deps: SessionsDeps): Sessions {
   const rootCache = new Map<string, string | null>()
   const slugCache = new Map<string, Set<string>>()
 
+  /** One export per session serves the transcript and the touch reader of the same load. */
+  const exports = new Map<string, ReturnType<typeof exportOpencodeSession>>()
+  function exportOnce(sessionId: string) {
+    let found = exports.get(sessionId)
+    if (!found) {
+      found = exportOpencodeSession(tools, sessionId, logger)
+      exports.set(sessionId, found)
+      const forget = () => exports.delete(sessionId)
+      // Kept briefly: the two readers do not reach a session at quite the same moment.
+      void found.then((value) => (value ? setTimeout(forget, EXPORT_SHARE_MS).unref() : forget()), forget)
+    }
+    return found
+  }
+
   async function loadAllTranscripts(pr: PRRecord): Promise<SessionTranscript[]> {
     const out = await loadClaudeTranscripts(pr)
     for (const ref of pr.sessions) {
       try {
         if (ref.agent === "opencode") {
-          const exported = await exportOpencodeSession(tools, ref.sessionId, logger)
+          const exported = await exportOnce(ref.sessionId)
           if (!exported) continue
           const normalized = normalizeOpencodeMessages(exported.messages)
           if (normalized.length) out.push({ ref, messages: normalized })
@@ -117,7 +133,7 @@ export function createSessions(deps: SessionsDeps): Sessions {
         } else if (ref.agent === "antigravity") {
           out.push({ ref, touches: await antigravityTouches(ref, store, homeDir) })
         } else if (ref.agent === "opencode") {
-          const exported = await exportOpencodeSession(tools, ref.sessionId, logger)
+          const exported = await exportOnce(ref.sessionId)
           if (!exported) {
             const cached = store.getTouches(ref)
             if (cached) out.push({ ref, touches: cached.touches })

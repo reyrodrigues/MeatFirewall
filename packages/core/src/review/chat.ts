@@ -8,15 +8,32 @@ import {
 } from "@meatfirewall/shared"
 import type { Params, Result } from "../server/dispatch.ts"
 import { createRepoTools, type RepoTools, type ToolResult } from "../repo/tools.ts"
-import { diffOf, fileHistory, loadHistory, loadPR, requirePR, type PRData } from "./data.ts"
+import { diffOf, fileHistory, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
 import { bounded, callModel, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { resolveModel, type Model } from "./models.ts"
-import { CHAT_SYSTEM, cut, fileList, prHeader, renderBrief } from "./prompts.ts"
+import { CHARS_PER_TOKEN, CHAT_SYSTEM, cut, fileList, prHeader, renderBrief } from "./prompts.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
 
 export const MAX_TOOL_CALLS = 12
-const CHARS_PER_TOKEN = 3.5
+/** Characters a tool result is never cut below. */
+const MIN_RESULT = 500
+const CUT = "\n[... cut to fit the model's context ...]"
+const OMITTED = "[omitted to fit the model's context]"
+/** All of these are shown to the person under the answer. */
+const TRUNCATED = "The answer was cut off"
+const CUT_OFF = `${TRUNCATED} because it reached the model's reply limit. Ask it to continue to get the rest.`
+const CUT_OFF_EMPTY = "The model reached its reply limit before writing an answer. Ask a narrower question, or choose a lower effort."
+const NO_TOOLS = "This model could not use tools here, so it answered without reading the repository."
+const NO_EFFORT = "This host refused the effort setting, so the model's default was used."
+const NEITHER = "This host refused tools and the effort setting, so it answered without reading the repository, at the model's default effort."
+const NO_COMMIT = "GitHub did not give the pull request's latest commit, so this was answered without reading the repository."
+
+/** What the answer had to do without, or "". */
+function without(missing: { tools: boolean; effort: boolean; commit: boolean }): string {
+  if (missing.tools) return missing.effort ? NEITHER : NO_TOOLS
+  return [missing.commit ? NO_COMMIT : "", missing.effort ? NO_EFFORT : ""].filter(Boolean).join(" ")
+}
 const OTHERS_BUDGET = 6_000
 const SAVE_EVERY_CHARS = 800
 const TOOL_TIMEOUT_MS = 30_000
@@ -37,10 +54,19 @@ const sizeOf = (c: LlmContent): number =>
 const messageSize = (m: LlmMessage) => m.content.reduce((n, c) => n + sizeOf(c), 0)
 const textMessage = (role: LlmMessage["role"], text: string): LlmMessage => ({ role, content: [{ type: "text", text }] })
 
+/** At most about `max` characters. A wrapped block keeps its closing marker. */
+function shorten(text: string, max: number): string {
+  if (text.length <= max) return text
+  const end = text.lastIndexOf("\n</untrusted-")
+  const tail = end < 0 ? "" : text.slice(end)
+  return `${text.slice(0, Math.max(0, max - tail.length - CUT.length))}${CUT}${tail}`
+}
+
 /**
  * Fits the conversation into `budget` characters. Earlier turns go first, whole
  * (they are plain text, so no tool pair can be split); then old tool output in the
- * current turn is blanked, keeping every call with its result.
+ * current turn is blanked, and last the newest results are cut short, keeping every
+ * call with its result.
  */
 export function fitMessages(history: LlmMessage[][], current: LlmMessage[], budget: number): LlmMessage[] {
   const size = (ms: LlmMessage[]) => ms.reduce((n, m) => n + messageSize(m), 0)
@@ -51,9 +77,15 @@ export function fitMessages(history: LlmMessage[][], current: LlmMessage[], budg
   for (let i = 0; used > budget && i < out.length - 1; i++) {
     const message = out[i]!
     if (!message.content.some((c) => c.type === "tool_result")) continue
-    const content = message.content.map((c): LlmContent => (c.type === "tool_result" ? { ...c, content: "[omitted to fit the model's context]" } : c))
+    const content = message.content.map((c): LlmContent => (c.type === "tool_result" ? { ...c, content: OMITTED } : c))
     used -= messageSize(message) - messageSize({ ...message, content })
     out[i] = { ...message, content }
+  }
+  const newest = out.at(-1)
+  const results = newest?.content.flatMap((c) => (c.type === "tool_result" ? [c.content.length] : [])) ?? []
+  if (newest && used > budget && results.length) {
+    const each = Math.max(MIN_RESULT, Math.floor((results.reduce((a, b) => a + b, 0) - (used - budget)) / results.length))
+    out[out.length - 1] = { ...newest, content: newest.content.map((c): LlmContent => (c.type === "tool_result" ? { ...c, content: shorten(c.content, each) } : c)) }
   }
   const kept = history.slice(from).flat()
   const all = [...kept, ...out]
@@ -114,10 +146,9 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
   }
 
   /** Stable parts first. `scale` shrinks the sections for small context windows. */
-  async function systemParts(pr: PRRecord, data: PRData, path: string, chunkIndex: number | undefined, scale: number): Promise<LlmRequest["system"]> {
+  function systemParts(pr: PRRecord, data: PRData, history: History, path: string, chunkIndex: number | undefined, scale: number): LlmRequest["system"] {
     const file = data.files.find((f) => f.path === path)
     if (!file) throw new AppError("not_found", "That file is not part of the pull request.")
-    const history = await loadHistory(deps, pr, data.files)
     const max = (n: number) => Math.floor(n * scale)
     const diff = diffOf(deps, data, file)
     const fileBrief = deps.store.getBrief(pr.id, path)
@@ -178,7 +209,11 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     for (const m of deps.store.listMessages(user.prId, user.path).sort((a, b) => a.createdAt - b.createdAt)) {
       if (m.id === user.id || m.status === "queued" || m.status === "streaming" || m.createdAt > user.createdAt) continue
       if (m.role === "user") turns.push([textMessage("user", userText(m))])
-      else if (m.text.trim() && turns.at(-1)?.length === 1) turns.at(-1)!.push(textMessage("assistant", m.text))
+      else if (m.text.trim() && turns.at(-1)?.length === 1) {
+        // Say when it was cut off, or the model takes it for whole.
+        const text = m.status === "done" && m.error?.startsWith(TRUNCATED) ? `${m.text.trimEnd()}\n\n[This answer was cut off at the token limit.]` : m.text
+        turns.at(-1)!.push(textMessage("assistant", text))
+      }
     }
     return turns
   }
@@ -199,7 +234,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     const { user, model } = turn.item
     const signal = turn.controller.signal
     const pr = requirePR(deps, user.prId)
-    const data = await loadPR(deps, pr)
+    const data = await loadPR(deps, pr, { tolerateDiffs: true })
     const headSha = data.details?.headSha
     const repo = model.info?.tools === false || !headSha
       ? undefined
@@ -213,18 +248,21 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     const toolsSize = repo ? JSON.stringify(repo.definitions).length : 0
     const systemSize = (s: LlmRequest["system"]) => s.reduce((n, p) => n + p.text.length, 0)
 
-    const system = async (): Promise<LlmRequest["system"]> => {
-      let parts = await systemParts(pr, data, user.path, user.chunkIndex, 1)
+    // Once per answer: reading the sessions is the slow part.
+    const authoring = await loadHistory(deps, pr, data.files)
+    const system = (): LlmRequest["system"] => {
+      let parts = systemParts(pr, data, authoring, user.path, user.chunkIndex, 1)
       const room = budget * 0.7
       for (let scale = Math.min(1, room / systemSize(parts)); systemSize(parts) > room && scale > 0.02; scale *= 0.6) {
-        parts = await systemParts(pr, data, user.path, user.chunkIndex, scale)
+        parts = systemParts(pr, data, authoring, user.path, user.chunkIndex, scale)
       }
       return parts
     }
-    let parts = await system()
+    let parts = system()
     const history = earlierTurns(user)
     const current: LlmMessage[] = [textMessage("user", userText(user))]
 
+    const missing = { tools: model.info?.tools === false, effort: false, commit: model.info?.tools !== false && !headSha }
     let calls = 0
     let retriedForLength = false
     let unsaved = 0
@@ -265,18 +303,26 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
         if (e.code !== "llm_context_too_long" || emitted || retriedForLength) throw e
         retriedForLength = true
         budget = Math.floor(Math.min(budget, systemSize(parts) + toolsSize + messages.reduce((n, m) => n + messageSize(m), 0)) / 2)
-        parts = await system()
+        parts = system()
         round--
         continue
       }
 
+      missing.tools ||= reply.refused?.tools === true
+      missing.effort ||= reply.refused?.effort === true
+      const note = without(missing)
+
       if (reply.stop === "refusal") return finalize(turn, "error", "The model declined to answer.")
-      if (reply.stop === "max_tokens") return finalize(turn, "done", "The answer was cut off at the token limit.")
+      if (reply.stop === "max_tokens") return finalize(turn, "done", [turn.answer.text.trim() ? CUT_OFF : CUT_OFF_EMPTY, note].filter(Boolean).join(" "))
       if (reply.calls.length === 0) {
         if (!turn.answer.text.trim()) return finalize(turn, "error", "The model returned an empty answer.")
-        return finalize(turn, "done")
+        return finalize(turn, "done", note || undefined)
       }
 
+      // What the results of this round may take together. Older ones can be blanked for them.
+      const used = current.reduce((n, m) => n + m.content.reduce((a, c) => a + (c.type === "tool_result" ? OMITTED.length : sizeOf(c)), 0), 0)
+      const room = budget - systemSize(parts) - toolsSize - used - messageSize(reply.assistant)
+      const perResult = Math.max(MIN_RESULT, Math.floor(room / reply.calls.length) - 200)
       const results: LlmContent[] = []
       for (const call of reply.calls) {
         calls++
@@ -285,7 +331,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
           : calls > MAX_TOOL_CALLS
             ? { content: "The tool limit for this answer is reached. Answer with what you have.", isError: true }
             : await runTool(repo, call.name, call.input, signal)
-        results.push({ type: "tool_result", id: call.id, content: wrap("tool result", result.content), isError: result.isError })
+        results.push({ type: "tool_result", id: call.id, content: wrap("tool result", shorten(result.content, perResult)), isError: result.isError })
       }
       current.push(reply.assistant, { role: "user", content: results })
     }
@@ -399,6 +445,9 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     async list({ prId, path }: Params<"chat.list">): Promise<Result<"chat.list">> {
       requirePR(deps, prId)
       const live = threads.get(prId)?.active?.answer
+      // Some of its text may still wait in the event buffer, to arrive after this reply and be
+      // shown twice. Any other event sends the buffer first. Nothing may be awaited from here on.
+      if (live && (path === undefined || live.path === path)) deps.events.emit("chat.updated", { prId, message: { ...live } })
       return { messages: deps.store.listMessages(prId, path).map((m) => (live && m.id === live.id ? { ...live } : m)).sort((a, b) => a.createdAt - b.createdAt) }
     },
     send,

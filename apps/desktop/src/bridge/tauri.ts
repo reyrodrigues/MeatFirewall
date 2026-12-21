@@ -1,7 +1,9 @@
 /**
  * CoreClient over Tauri. Commands and events:
- *   core_call {method, params} · set_connection_key {connectionId, key} · core_status
+ *   core_call {method, params} · set_connection_key {connectionId, key}
+ *   core_status · core_restart · open_logs
  *   event "core://event" with payload {method, params}
+ *   event "core://status" with payload what core_status returns
  */
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 import { listen as tauriListen } from "@tauri-apps/api/event"
@@ -9,20 +11,22 @@ import {
   AppError, errorCode, events, methods, toAppError,
   type CoreClient, type ErrorCode, type EventName, type EventPayload, type Input, type Method, type Output,
 } from "@meatfirewall/shared"
+import type { CoreState, CoreStatus, CoreSupervisor } from "./status.ts"
 
 export interface TauriDeps {
   invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>
   listen(event: string, handler: (e: { payload: unknown }) => void): Promise<() => void>
 }
 
-export interface TauriClient extends CoreClient {
-  /** Raw result of the `core_status` command. Its shape is not part of the contract yet. */
+export interface TauriClient extends CoreClient, CoreSupervisor {
+  /** Raw result of the `core_status` command. */
   status(): Promise<unknown>
   /** Resolves once the event listener is attached (events sent before that are lost). */
   ready: Promise<void>
 }
 
 export const CORE_EVENT = "core://event"
+export const CORE_STATUS_EVENT = "core://status"
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null
 
@@ -47,6 +51,21 @@ export function fromRejection(err: unknown): AppError {
     return new AppError((code?.data ?? "internal") as ErrorCode, message, details)
   }
   return toAppError(err)
+}
+
+const STATES: readonly CoreState[] = ["starting", "running", "restarting", "failed", "stopped"]
+
+/** The supervisor's `Status`, or undefined when it is something else. */
+function toStatus(value: unknown): CoreStatus | undefined {
+  if (!isRecord(value) || !STATES.includes(value.state as CoreState)) return undefined
+  const error = isRecord(value.error) ? fromRejection(value.error) : null
+  return {
+    state: value.state as CoreState,
+    version: typeof value.version === "string" ? value.version : null,
+    home: typeof value.home === "string" ? value.home : null,
+    restarts: typeof value.restarts === "number" ? value.restarts : 0,
+    error: error ? { code: error.code, message: error.message, details: error.details } : null,
+  }
 }
 
 function describe(error: { issues: { path: PropertyKey[]; message: string }[] }): string {
@@ -87,8 +106,49 @@ export function createTauriClient(deps: TauriDeps = { invoke: tauriInvoke, liste
     }
   }
 
+  // Attached on first use, so a client nobody asks about the status stays as quiet as before.
+  let status: CoreStatus = { state: "starting", version: null, home: null, restarts: 0, error: null }
+  let known = false
+  let watching = false
+  const watchers = new Set<(status: CoreStatus) => void>()
+  const publish = (value: unknown) => {
+    const next = toStatus(value)
+    if (!next) return console.error("Dropped a malformed core status", value)
+    status = next
+    known = true
+    for (const cb of [...watchers]) cb(next)
+  }
+  const watch = async () => {
+    try {
+      // Listen before asking, so no change falls between the two.
+      await deps.listen(CORE_STATUS_EVENT, (e) => publish(e.payload))
+      const first = await deps.invoke("core_status")
+      // An event that arrived meanwhile is newer than this answer.
+      if (!known) publish(first)
+    } catch (err) {
+      console.error("Could not follow the core's status", err)
+    }
+  }
+
   return {
     ready,
+    peekStatus: () => status,
+    watchStatus(cb) {
+      const entry = (s: CoreStatus) => cb(s)
+      watchers.add(entry)
+      if (known) cb(status)
+      if (!watching) {
+        watching = true
+        void watch()
+      }
+      return () => void watchers.delete(entry)
+    },
+    async restartCore() {
+      await command("core_restart")
+    },
+    async openLogs() {
+      await command("open_logs")
+    },
     async call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>> {
       const result = await command("core_call", { method, params: input })
       const parsed = methods[method].output.safeParse(result)

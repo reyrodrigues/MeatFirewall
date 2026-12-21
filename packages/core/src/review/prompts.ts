@@ -5,6 +5,19 @@ import type { PRData } from "./data.ts"
 
 export const DIFF_BUDGET = 48_000
 export const HISTORY_BUDGET = 24_000
+export const CHARS_PER_TOKEN = 3.5
+
+/** Characters for each part of a brief prompt. */
+export interface Budgets { diff: number; history: number; files: number; asks: number; description: number }
+/** Instructions, format and framing, which are not cut. */
+const BRIEF_OVERHEAD = 6_000
+
+/** The defaults, or less when the model's window is known to be small. `scale` shrinks a retry. */
+export function briefBudgets(contextWindow: number | null | undefined, maxTokens: number, scale = 1): Budgets {
+  const room = contextWindow ? Math.max(6_000, (contextWindow - maxTokens - 500) * CHARS_PER_TOKEN - BRIEF_OVERHEAD) : Infinity
+  const part = (max: number, share: number) => Math.floor(Math.min(max, room * share) * scale)
+  return { diff: part(DIFF_BUDGET, 0.55), history: part(HISTORY_BUDGET, 0.25), files: part(8_000, 0.08), asks: part(6_000, 0.08), description: part(2_000, 0.04) }
+}
 
 export const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, Math.max(0, max))}\n[... truncated ...]` : text)
 
@@ -76,23 +89,36 @@ export interface BriefContext {
   history: string
 }
 
-const head = (c: BriefContext) => [
-  "## Pull request",
-  prHeader(c.wrap, c.pr, c.data),
-  "## What the user asked the agents for (opening instructions per session)",
-  c.wrap("asks", c.asks || "(no authoring session captured)"),
-  "## Files in this PR",
-  c.wrap("file list", cut(fileList(c.data.files), 8000)),
+/**
+ * What every file of one run repeats. It goes in the stable prefix, after the instructions,
+ * so that hosts can cache it.
+ */
+export function briefPrefix(c: Pick<BriefContext, "wrap" | "pr" | "data" | "asks">, budgets: Budgets): string {
+  return [
+    "## Pull request",
+    prHeader(c.wrap, c.pr, c.data, budgets.description),
+    "## What the user asked the agents for (opening instructions per session)",
+    c.wrap("asks", cut(c.asks || "(no authoring session captured)", budgets.asks)),
+    "## Files in this PR",
+    c.wrap("file list", cut(fileList(c.data.files), budgets.files)),
+  ].join("\n\n")
+}
+
+const head = (c: BriefContext, budgets: Budgets) => [
   "## File under review",
   c.wrap("file name", `${c.file.path} (${c.file.status}, +${c.file.additions}/-${c.file.deletions}${c.file.previousPath && c.file.previousPath !== c.file.path ? `, renamed from ${c.file.previousPath}` : ""})`),
   "## Per-file authoring history",
-  c.wrap("history", cut(c.history, HISTORY_BUDGET)),
+  c.wrap("history", cut(c.history, budgets.history)),
 ]
 
+/** A prompt and the diff rows it actually shows. */
+export interface BriefPrompt { prompt: string; shown: number[] }
+
 /** Diff lines prefixed with their row number, up to the budget. */
-export function numberedRows(lines: string[], rows: number[], budget = DIFF_BUDGET): string {
+export function numberedRows(lines: string[], rows: number[], budget = DIFF_BUDGET): { text: string; shown: number[] } {
   const out: string[] = []
   let used = 0
+  let count = 0
   for (const i of rows) {
     const line = `${i}| ${cut(lines[i] ?? "", 2000)}`
     used += line.length + 1
@@ -101,34 +127,38 @@ export function numberedRows(lines: string[], rows: number[], budget = DIFF_BUDG
       break
     }
     out.push(line)
+    count++
   }
-  return out.join("\n")
+  return { text: out.join("\n"), shown: rows.slice(0, count) }
 }
 
-export function fileBriefPrompt(c: BriefContext, diff: string, rows: number[]): string {
-  return [...head(c), "## Diff, with row numbers", c.wrap("diff", numberedRows(diff.split("\n"), rows) || "(no text diff)"), STEPS_FORMAT].join("\n\n")
+export function fileBriefPrompt(c: BriefContext, diff: string, rows: number[], budgets: Budgets): BriefPrompt {
+  const { text, shown } = numberedRows(diff.split("\n"), rows, budgets.diff)
+  return { prompt: [...head(c, budgets), "## Diff, with row numbers", c.wrap("diff", text || "(no text diff)"), STEPS_FORMAT].join("\n\n"), shown }
 }
 
-export function chunkBriefPrompt(c: BriefContext, diff: string, rows: number[], label: string, fileBrief: Brief | undefined): string {
-  return [
-    ...head(c),
+export function chunkBriefPrompt(c: BriefContext, diff: string, rows: number[], label: string, fileBrief: Brief | undefined, budgets: Budgets): BriefPrompt {
+  const { text, shown } = numberedRows(diff.split("\n"), rows, budgets.diff)
+  const prompt = [
+    ...head(c, budgets),
     ...(fileBrief && !fileBrief.error ? ["## Overview of the whole file", c.wrap("overview", `${fileBrief.title}\n${fileBrief.what}`)] : []),
     `## ${label}: brief ONLY this chunk of the file`,
-    c.wrap("diff", numberedRows(diff.split("\n"), rows)),
+    c.wrap("diff", text),
     STEPS_FORMAT,
   ].join("\n\n")
+  return { prompt, shown }
 }
 
-export function overviewPrompt(c: BriefContext, diff: string, chunks: DiffChunk[]): string {
+export function overviewPrompt(c: BriefContext, diff: string, chunks: DiffChunk[], budgets: Budgets): string {
   const lines = diff.split("\n")
-  const each = Math.floor(DIFF_BUDGET / Math.max(1, chunks.length))
+  const each = Math.floor(budgets.diff / Math.max(1, chunks.length))
   const listing = chunks
     .map((chunk) => {
       const changed = chunk.ranges.flatMap(([s, e]) => lines.slice(s, e)).filter((l) => l.startsWith("+") || l.startsWith("-"))
       return `### Chunk ${chunk.index + 1}: ${chunk.header} (+${chunk.additions}/-${chunk.deletions})\n${cut(changed.join("\n"), each)}`
     })
     .join("\n\n")
-  return [...head(c), `## The file's ${chunks.length} chunks (excerpts)`, c.wrap("diff", cut(listing, DIFF_BUDGET + 8000)), overviewFormat(chunks.length)].join("\n\n")
+  return [...head(c, budgets), `## The file's ${chunks.length} chunks (excerpts)`, c.wrap("diff", cut(listing, Math.floor(budgets.diff * 1.15))), overviewFormat(chunks.length)].join("\n\n")
 }
 
 export function renderBrief(b: Brief): string {

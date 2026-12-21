@@ -43,8 +43,9 @@ const columnsOf = (c: Change) => ({
   ...("id" in c && { id: c.id }),
 })
 const utf8 = (s: string) => new TextEncoder().encode(s).byteLength
+const jsonBytes = (data: object) => utf8(JSON.stringify(data))
 const sizeOf = (kind: Kind, r: { pr_id?: string; path?: string; chunk_key?: string; id?: string }, data: object | null) =>
-  utf8(TABLES[kind].columns.map((k) => r[k]).join("")) + (data ? utf8(JSON.stringify(data)) : 0)
+  utf8(TABLES[kind].columns.map((k) => r[k]).join("")) + (data ? jsonBytes(data) : 0)
 
 export interface PushResult {
   status: "applied" | "unchanged" | "stale" | "rejected"
@@ -85,17 +86,26 @@ export async function push(
     if (at < account.purged) throw cursorReset("expired")
 
     const rows = await load(q, userId, valid)
-    let items = Number((await q<{ n: string }>(
-      `select (select count(*) from prs where user_id = $1) + (select count(*) from file_states where user_id = $1)
-            + (select count(*) from briefs where user_id = $1) + (select count(*) from chat_messages where user_id = $1) as n`,
+    const counts = (await q<{ live: string; total: string }>(
+      `select count(*) filter (where not deleted) as live, count(*) as total from (
+         ${KINDS.map((k) => `select deleted from ${TABLES[k].table} where user_id = $1`).join(" union all ")}) r`,
       [userId],
-    )).rows[0]!.n)
+    )).rows[0]!
+    // Tombstones have their own, higher cap: counted as records, they would make deleting useless.
+    let live = Number(counts.live)
+    let total = Number(counts.total)
 
     let seq = account.seq
     let bytes = account.bytes
     const dirty = new Set<Row>()
     const deletedPrs = new Set<string>()
     const takenPrs = new Set<string>()
+    // Known before anything is applied, so no change that comes ahead of the PR lands in the other one.
+    for (const c of valid) {
+      if (c.kind !== "pr" || c.deleted || valid.some((d) => d.kind === "pr" && d.deleted && d.prId === c.prId)) continue
+      const stored = rows.get(keyOf("pr", columnsOf(c)))
+      if (stored && !stored.deleted && !sameRepo(stored.data!, c.data)) takenPrs.add(c.prId)
+    }
     const deletedAt = new Date(now).toISOString()
     const childrenOf = (prId: string) =>
       CHILDREN.flatMap((kind) => [...rows.values()].filter((r) => r.kind === kind && r.pr_id === prId && !r.deleted).sort((a, b) => a.seq - b.seq))
@@ -113,15 +123,21 @@ export async function push(
       const merged = merge(old, c)
       if (merged.status !== "applied") return { status: merged.status, ...(old && holds(old, c) && { seq: old.seq }) }
 
+      // Each push is small enough, but the merged record must be too, or no Mac could send it back.
+      if (old && merged.data && jsonBytes(merged.data) > Math.max(LIMITS.itemBytes, old.data ? jsonBytes(old.data) : 0)) return { status: "rejected", reason: "too_large" }
+
       const size = sizeOf(c.kind, columns, merged.data)
+      const revives = !merged.deleted && (!old || old.deleted)
       const delta = size - (old?.size ?? 0)
       // Deleting something that exists is never refused for space.
       const frees = c.deleted && (old !== undefined || (c.kind === "pr" && childrenOf(c.prId).length > 0))
       if (!frees) {
-        if (!old && items >= maxItems) return { status: "rejected", reason: "item_limit" }
+        if ((revives && live >= maxItems) || (!old && total >= 2 * maxItems)) return { status: "rejected", reason: "item_limit" }
         if (delta > 0 && bytes + delta > maxBytes) return { status: "rejected", reason: "quota" }
       }
-      if (!old) items++
+      if (!old) total++
+      if (revives) live++
+      else if (merged.deleted && old && !old.deleted) live--
       bytes += delta
       const row: Row = {
         ...columns, kind: c.kind, data: merged.data, deleted: merged.deleted, updatedAt: merged.updatedAt,
@@ -139,6 +155,7 @@ export async function push(
             seq: ++seq, size: sizeOf(child.kind, child, null), deleted_at: deletedAt,
           }
           bytes += gone.size - child.size
+          live--
           dirty.delete(child)
           rows.set(keyOf(child.kind, child), gone)
           dirty.add(gone)

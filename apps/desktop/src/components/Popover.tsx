@@ -56,10 +56,15 @@ export function Popover({
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault()
-        setOpen(false)
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.keyCode === 229) return
+      // Marks it as used, so a dialog around this stays open.
+      e.preventDefault()
+      const anchor = anchorRef.current
+      // Focus would be lost with the panel: hand it back to the trigger.
+      if (anchor?.querySelector(`#${CSS.escape(panelId)}`)?.contains(document.activeElement)) {
+        anchor.querySelector<HTMLElement>("button")?.focus()
       }
+      setOpen(false)
     }
 
     document.addEventListener("mousedown", handlePointerDown)

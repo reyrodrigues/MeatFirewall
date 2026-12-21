@@ -70,10 +70,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     </div>
   )
 
-  if (!label && !help && !error) return control
-
+  // Always the same wrapper: a changed one would remount the field and lose focus and text.
   return (
-    <div className="mf-field">
+    <div className={cx("mf-field", !label && !help && !error && "mf-field--bare")}>
       {label && (
         <label htmlFor={id} className="mf-field__label">
           {label}
@@ -167,10 +166,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
     />
   )
 
-  if (!label && !help && !error) return control
-
+  // Always the same wrapper: a changed one would remount the field and lose focus and text.
   return (
-    <div className="mf-field">
+    <div className={cx("mf-field", !label && !help && !error && "mf-field--bare")}>
       {label && (
         <label htmlFor={id} className="mf-field__label">
           {label}
@@ -248,10 +246,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     </span>
   )
 
-  if (!label && !help && !error) return control
-
+  // Always the same wrapper: a changed one would remount the field and lose focus and text.
   return (
-    <div className="mf-field">
+    <div className={cx("mf-field", !label && !help && !error && "mf-field--bare")}>
       {label && (
         <label htmlFor={id} className="mf-field__label">
           {label}

@@ -2,6 +2,7 @@
 // abort signal, and backs off on rate limits. The adapters already retry briefly;
 // this waits longer for a host that is still limiting after that.
 import { AppError, toAppError, type LlmClient, type LlmEvent, type LlmMessage, type LlmRequest } from "@meatfirewall/shared"
+import { refusedBy, type Refused } from "../llm/adapter.ts"
 
 export type Sleep = (ms: number, signal: AbortSignal) => Promise<void>
 
@@ -56,6 +57,8 @@ export interface Reply {
   calls: { id: string; name: string; input: unknown }[]
   stop: "end" | "max_tokens" | "tool_use" | "refusal"
   assistant: LlmMessage
+  /** Set when the host would not take something the request asked for. */
+  refused?: Refused
 }
 
 export interface CallOptions {
@@ -83,7 +86,7 @@ export async function callModel(client: LlmClient, req: LlmRequest, opts: CallOp
         text += event.delta
         opts.onText?.(event.delta)
       } else if (event.type === "tool_call") calls.push({ id: event.id, name: event.name, input: event.input })
-      else if (event.type === "done") return { text, calls, stop: event.stop, assistant: event.assistant }
+      else if (event.type === "done") return { text, calls, stop: event.stop, assistant: event.assistant, refused: refusedBy(event) }
     }
   } catch (err) {
     if (opts.signal.aborted) throw new AppError("aborted", "Stopped")

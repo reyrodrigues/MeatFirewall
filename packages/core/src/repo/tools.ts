@@ -170,6 +170,16 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     return { content: clip(`Files ${at}:\n${paths.slice(0, MAX_LIST).join("\n")}${more}`) }
   }
 
+  /** Why `git grep` failed, without the checkout's place on this machine. */
+  const searchFailure = (err: unknown): string => {
+    const e = err instanceof AppError ? err : undefined
+    if (e?.code === "timeout") return `The search ${at} timed out. Narrow it with a glob or a more specific pattern.`
+    if (e?.details?.reason === "output_too_large") return `The search ${at} found too many matches to return. Narrow the pattern.`
+    const stderr = typeof e?.details?.stderr === "string" ? e.details.stderr : ""
+    const cause = stderr.split("\n").find((l) => l.trim())?.trim().replaceAll(deps.directory!, ".")
+    return `The search ${at} failed${cause ? `: ${cause.slice(0, 300)}` : e?.details?.exitCode === undefined ? ` (${e?.code ?? "error"}).` : ". Check that the pattern is a valid extended regular expression."}`
+  }
+
   const grep = async (input: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
     const pattern = input.pattern
     if (typeof pattern !== "string" || !pattern || pattern.length > 500 || /[\0\r\n]/.test(pattern)) return fail("A single-line pattern of at most 500 characters is required.")
@@ -186,7 +196,7 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
       if (signal?.aborted) throw err
       const details = err instanceof AppError ? err.details : undefined
       if (details?.exitCode === 1 || details?.code === 1) return none
-      return { content: `No matches ${at}, or the search failed (invalid pattern, or too many results: narrow it).` }
+      return fail(searchFailure(err))
     }
     const lines: string[] = []
     let total = 0
