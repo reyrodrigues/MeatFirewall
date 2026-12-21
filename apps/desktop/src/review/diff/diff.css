@@ -77,11 +77,17 @@
   width: max-content;
 }
 
+/* As wide as its longest line, so row backgrounds reach the end when scrolled sideways. */
 .mf-diff-window {
   position: absolute;
   left: 0;
-  right: 0;
   top: 0;
+  min-width: 100%;
+  width: max-content;
+}
+
+.mf-chunk-brief-error {
+  margin: 8px 14px 0;
 }
 
 .mf-diff-row {

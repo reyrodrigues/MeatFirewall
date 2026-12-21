@@ -272,6 +272,9 @@ const KEYWORDS = new Set([
 const TOKEN_RE =
   /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b[A-Za-z_$][A-Za-z0-9_$]*\b)/g
 
+/** The patterns above are quadratic on unclosed comments and quotes; minified lines are long. */
+const MAX_HIGHLIGHT = 2_000
+
 /**
  * Lightweight, dependency-free syntax tokenizer producing plain text spans
  * mapped to `.tok-k`, `.tok-s`, `.tok-c`, `.tok-f`, `.tok-t`.
@@ -279,6 +282,7 @@ const TOKEN_RE =
  */
 export function tokenizeCode(code: string, filePath?: string): CodeToken[] {
   if (!code) return []
+  if (code.length > MAX_HIGHLIGHT) return [{ kind: "plain", text: code }]
   const isHashCommentLang = Boolean(filePath && /\.(py|sh|bash|zsh|yaml|yml|toml|rb|dockerfile)$/i.test(filePath))
   const tokens: CodeToken[] = []
   let lastIndex = 0

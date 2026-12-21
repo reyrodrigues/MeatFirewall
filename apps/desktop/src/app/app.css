@@ -1,0 +1,44 @@
+/* Window layout only; the panes bring their own styles. */
+.app-window .titlebar .title { pointer-events: none; }
+.app-window .review { position: relative; }
+
+.app-diff { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* Floats over the foot of the diff: the middle column, between the 286px and 372px panes. */
+.app-autopilot { position: absolute; left: 286px; right: 372px; bottom: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+.app-autopilot > * { pointer-events: auto; }
+.app-diff .diff-scroll, .app-diff .chunk-stack { scroll-padding-bottom: 76px; }
+.app-diff .chunk-stack { padding-bottom: 76px; }
+
+.app-brief { flex: 0 1 auto; max-height: 62%; min-height: 0; overflow-y: auto; border-bottom: 1px solid var(--border); }
+.app-brief > .mfb-pane { border-bottom: 0; }
+.app-chat { flex: 1 1 0; min-height: 190px; display: flex; flex-direction: column; }
+
+.app-welcome { display: grid; place-items: center; }
+
+.app-screen { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; background: rgba(8, 8, 8, 0.82); }
+.app-screen__card { max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border-strong); color: var(--text-2); }
+.app-screen__card h1 { margin: 0; font-size: 18px; color: var(--text); }
+.app-screen__card p { margin: 0; line-height: 1.55; }
+.app-screen__actions { display: flex; gap: 8px; }
+
+.app-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; pointer-events: none; }
+.app-toast { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text-2); font-size: 12px; }
+
+/* VerdictBar's Approve, Request changes and Clear do not fit 286px on one line. */
+.app-window .mf-verdicts__btns { flex-wrap: wrap; }
+
+.app-screen--top { z-index: 50; }
+.app-screen--settings { padding: 0; place-items: stretch; background: var(--bg, #0d0d0d); }
+.app-settings { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.app-settings__bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.app-settings > .settings-shell { flex: 1; min-height: 0; overflow: auto; }
+.app-settings [data-app-unavailable] { display: none; }
+
+/* 3A's backdrop sits inside the overlay, with the way past it underneath. */
+.app-onboarding { display: flex; flex-direction: column; align-items: center; gap: 8px; max-height: 100%; min-height: 0; }
+.app-onboarding > .mf-onboarding-backdrop { position: static; background: none; padding: 0; min-height: 0; overflow: auto; }
+
+/* The publish dialog offers cloud storage, which nothing carries out yet. */
+.mf-cloud-option > * { display: none; }
+.mf-cloud-option::before { content: "Storing the full context in MeatFirewall Cloud is not available in this version."; color: var(--text-2); font-size: 12px; }

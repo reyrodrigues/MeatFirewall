@@ -249,3 +249,46 @@ test.describe("composer only", () => {
     await expectText(field, "for A")
   })
 })
+
+test.describe("quitting and restarting", () => {
+  test("a question the core never received comes back after a relaunch, unsent", async ({ page }) => {
+    const field = await open(page)
+    await page.evaluate(() => { window.h.core.holdSends = true })
+    await page.keyboard.type("a long question")
+    await page.keyboard.press("Enter")
+    await expectText(field, "")
+    await page.keyboard.type("and more")
+    await page.reload()
+    await expect(page.getByRole("textbox")).toHaveValue("a long question\nand more")
+    expect(await sends(page)).toEqual([])
+    // Given back once: a second relaunch does not double it.
+    await page.reload()
+    await expect(page.getByRole("textbox")).toHaveValue("a long question\nand more")
+  })
+
+  test("a question that was sent does not come back", async ({ page }) => {
+    const field = await open(page)
+    await page.keyboard.type("sent")
+    await page.keyboard.press("Enter")
+    await expect(page.getByText("Sending…")).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole("textbox")).toHaveValue("")
+    await expectText(field, "")
+  })
+
+  test("a core restart ends the streaming answer and leaves typing alone", async ({ page }) => {
+    const field = await open(page)
+    await page.evaluate(([pr, path]) => window.h.core.delta(window.h.core.answer(pr!, path!), "partial"), [PR, A])
+    await page.keyboard.type("still typ")
+    await page.evaluate(() => {
+      window.h.core.setState("restarting")
+      window.h.core.history.find((m) => m.status === "streaming")!.status = "stopped"
+      window.h.core.setState("running")
+    })
+    await expect(page.locator('[data-status="stopped"]')).toContainText("partial")
+    await expect(page.getByRole("button", { name: "Stop the reviewer" })).toHaveCount(0)
+    await page.keyboard.type("ing")
+    await expectText(field, "still typing")
+    await expect(field).toBeFocused()
+  })
+})
