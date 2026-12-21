@@ -59,6 +59,23 @@ describe("chat", () => {
     expect((await list(h)).map((m) => `${m.text}:${m.status}`)).toEqual(["q1:done", "one rest:done", "q2:done", "later:done", "q3:done", "later:done"])
   })
 
+  test("stop on one file leaves another file's answer alone and withdraws only its own queue", async () => {
+    const hold = gate()
+    const h = harness({ files: [prFile("a.ts"), prFile("b.ts")] })
+    h.llm.script = held("one", hold.wait)
+    await send(h, "a1")
+    await until(() => h.of("chat.delta").length === 1)
+    expect((await list(h))[1]).toMatchObject({ text: "one", status: "streaming" })
+    await send(h, "b1", "b.ts")
+    await send(h, "a2")
+    await h.service.stop({ prId: h.prId, path: "b.ts" })
+    h.llm.script = () => say("later")
+    hold.open()
+    await h.runtime.idle()
+    expect(brief(await list(h, "b.ts"))).toEqual([["user", "b1", "stopped"]])
+    expect((await list(h)).map((m) => `${m.text}:${m.status}`)).toEqual(["a1:done", "one rest:done", "a2:done", "later:done"])
+  })
+
   test("another file has its own conversation and sees a digest of the questions", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("b.ts")], script: () => say("ok") })
     await send(h, "Is this cached?")
@@ -76,7 +93,7 @@ describe("chat", () => {
     await until(() => h.of("chat.delta").length === 1)
     await send(h, "q2")
     h.llm.script = () => say("second")
-    await h.service.stop(h.prId)
+    await h.service.stop({ prId: h.prId })
     await until(() => h.of("chat.delta").length === 2)
     expect(brief(await list(h))).toEqual([["user", "q1", "done"], ["assistant", "partial", "stopped"], ["user", "q2", "done"], ["assistant", "second", "done"]])
   })
@@ -87,11 +104,11 @@ describe("chat", () => {
     h.llm.script = held("partial", hold.wait)
     await send(h, "q1")
     await until(() => h.of("chat.delta").length === 1)
-    await h.service.stop(h.prId)
+    await h.service.stop({ prId: h.prId })
     hold.open()
     await h.runtime.idle()
     expect((await list(h))[1]).toMatchObject({ text: "partial", status: "stopped" })
-    await h.service.stop(h.prId) // nothing running
+    await h.service.stop({ prId: h.prId }) // nothing running
   })
 
   test("failures end in error and do not block the next message", async () => {
@@ -159,7 +176,7 @@ describe("chat", () => {
     const busy = limiter.run("c", () => hold.wait)
     await runtime.service.send({ prId: h.prId, path: "a.ts", text: "q" })
     await new Promise((r) => setTimeout(r, 5))
-    await runtime.service.stop(h.prId)
+    await runtime.service.stop({ prId: h.prId })
     await runtime.idle()
     hold.open()
     await busy

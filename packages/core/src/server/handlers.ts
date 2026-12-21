@@ -27,8 +27,8 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
     "briefs.chunk": (input) => reviews.chunkBrief(input),
     "chat.list": (input) => reviews.listMessages(input),
     "chat.send": (input) => reviews.send(input),
-    "chat.stop": async ({ prId }) => {
-      await reviews.stop(prId)
+    "chat.stop": async (input) => {
+      await reviews.stop(input)
       return { ok: true }
     },
 

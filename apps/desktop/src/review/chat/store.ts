@@ -139,7 +139,7 @@ export class ChatStore {
     const key = threadKey(prId, path)
     this.update(key, (t) => ({ ...t, awaiting: null, actionError: null }))
     try {
-      await this.core.call("chat.stop", { prId })
+      await this.core.call("chat.stop", { prId, path })
     } catch (error) {
       this.update(key, (t) => ({ ...t, actionError: `Could not stop: ${messageOf(error)}` }))
     }

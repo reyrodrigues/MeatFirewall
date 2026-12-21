@@ -5,7 +5,7 @@ import type { ChatMessage } from "@meatfirewall/shared"
 import { ChatPane, TextField } from "../../../src/review/chat/index.ts"
 import { ScriptedCore } from "../../../src/review/chat/testing/scriptedCore.ts"
 import seed from "../../../../../fixtures/2D/discussion.json"
-import "../../../src/styles/tokens.css"
+import "../../../src/styles/index.css"
 
 const params = new URLSearchParams(location.search)
 const core = new ScriptedCore()

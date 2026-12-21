@@ -555,8 +555,16 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       pumpChat(pr)
       return { message: sent }
     },
-    "chat.stop": ({ prId }) => {
-      getPR(prId).chat.running?.abort()
+    "chat.stop": ({ prId, path }) => {
+      const { messages, chat } = getPR(prId)
+      const answering = messages.find((m) => m.status === "streaming")
+      if (path !== undefined && answering && answering.path !== path) {
+        for (const m of chat.queue.filter((q) => q.path === path)) {
+          m.status = "stopped"
+          emit("chat.updated", { prId, message: { ...m } })
+        }
+        chat.queue = chat.queue.filter((q) => q.path !== path)
+      } else chat.running?.abort()
       return { ok: true }
     },
 

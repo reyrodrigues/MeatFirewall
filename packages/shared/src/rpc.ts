@@ -104,11 +104,15 @@ export const methods = {
   /** The chunk brief, generated if needed. Prefetches the next chunk. */
   "briefs.chunk": m(prPath.extend({ chunkIndex: z.number().int() }), z.object({ brief: brief })),
 
+  /** Includes the text so far of an answer that is still streaming. */
   "chat.list": m(prPath, z.object({ messages: z.array(chatMessage) })),
   /** Resolves with the person's message once stored. The answer arrives through chat.delta and chat.updated. */
   "chat.send": m(prPath.extend({ text: z.string().min(1), chunkIndex: z.number().int().optional(), model: modelRef.optional() }), z.object({ message: chatMessage })),
-  /** Stops the running answer. Queued messages still run. */
-  "chat.stop": m(pr, ok),
+  /**
+   * One answer runs per PR. With a path: stops that file's running answer or, if another file's
+   * is running, withdraws this file's queued messages. Other queued messages still run.
+   */
+  "chat.stop": m(pr.extend({ path: z.string().optional() }), ok),
 
   /** `diffHash` is the one files.diff returned for what is on screen. The UI must send it, so unseen code is never approved. */
   "verdicts.set": m(prPath.extend({ diffHash: z.string().optional(), verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),

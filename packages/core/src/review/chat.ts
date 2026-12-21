@@ -363,11 +363,16 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     return { message: user }
   }
 
-  /** Stops the running answer; queued messages still run. */
-  function stop(prId: string): void {
+  /** Stops the running answer, or withdraws this file's queued messages when another file's is running. */
+  function stop({ prId, path }: Params<"chat.stop">): void {
     const thread = threads.get(prId)
     const turn = thread?.active
     if (!thread || !turn) return
+    if (path !== undefined && turn.item.user.path !== path) {
+      for (const item of thread.queue.filter((i) => i.user.path === path)) save({ ...item.user, status: "stopped" })
+      thread.queue = thread.queue.filter((i) => i.user.path !== path)
+      return
+    }
     // Finalized here, so the partial answer is kept even if the host ignores the abort.
     finalize(turn, "stopped")
     turn.controller.abort()
@@ -393,7 +398,8 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
   return {
     async list({ prId, path }: Params<"chat.list">): Promise<Result<"chat.list">> {
       requirePR(deps, prId)
-      return { messages: deps.store.listMessages(prId, path).sort((a, b) => a.createdAt - b.createdAt) }
+      const live = threads.get(prId)?.active?.answer
+      return { messages: deps.store.listMessages(prId, path).map((m) => (live && m.id === live.id ? { ...live } : m)).sort((a, b) => a.createdAt - b.createdAt) }
     },
     send,
     stop,

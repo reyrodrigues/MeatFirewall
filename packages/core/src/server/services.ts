@@ -11,7 +11,7 @@ export interface ReviewService {
   chunkBrief(input: Params<"briefs.chunk">): Promise<Result<"briefs.chunk">>
   listMessages(input: Params<"chat.list">): Promise<Result<"chat.list">>
   send(input: Params<"chat.send">): Promise<Result<"chat.send">>
-  stop(prId: string): Promise<void>
+  stop(input: Params<"chat.stop">): Promise<void>
   /** The PR is being removed: abort its briefs and chat, and write nothing more for it. */
   forget(prId: string): Promise<void>
 }

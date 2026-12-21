@@ -16,8 +16,8 @@ export function createReviewRuntime(deps: ReviewDeps): ReviewRuntime {
       chunkBrief: briefs.chunk,
       listMessages: chat.list,
       send: chat.send,
-      async stop(prId) {
-        chat.stop(prId)
+      async stop(input) {
+        chat.stop(input)
       },
       async forget(prId) {
         briefs.cancel(prId)
