@@ -23,11 +23,10 @@ function certainlyNotSent(err: AppError): boolean {
 
 interface PreviewRecord { signature: string; createdAt: number }
 type Attempt = "sending" | "unknown" | "done"
-/** `last` names the review most recently sent from here, so only a repeat of that one is a duplicate. */
-type ReviewLog = { last?: string } & Record<string, Attempt | string | undefined>
+/** Holds the review most recently sent from here, so only a repeat of that one is a duplicate. */
+const LAST = "last"
 
 const PREVIEW = "publish:preview"
-const REVIEWS = "publish:reviews"
 
 export function submitter(deps: PublishDeps) {
   const running = new Map<string, { args: string; promise: Promise<unknown> }>()
@@ -66,16 +65,17 @@ export function submitter(deps: PublishDeps) {
       if (!body && event !== "APPROVE") throw new AppError("invalid_input", "GitHub needs a text for this review")
 
       const s = await snapshot(deps, prId)
-      const log = (): ReviewLog => deps.store.getCache<ReviewLog>(prId, REVIEWS)?.data ?? {}
+      const url = s.pr.url
       const key = secretId(JSON.stringify([event, expectedHeadSha, body]))
-      const { [key]: before, last } = log()
+      const before = deps.store.getPublishState(url, key)
+      const last = deps.store.getPublishState(url, LAST)
       if (before === "done" && (last === undefined || last === key)) throw new AppError("conflict", "You already posted exactly this review on this commit. Change the summary to post another one.")
       if (before && before !== "done") throw new AppError("conflict", "An earlier attempt may already have posted this review. Check the PR on GitHub; to post another one, change the summary.")
 
       if (s.headSha !== expectedHeadSha) throw moved(s.headSha)
       if (s.self && event !== "COMMENT") throw new AppError("invalid_input", "GitHub does not let you approve or request changes on your own PR")
       const d = decide(s)
-      if (!d.ready) throw new AppError("conflict", `Every file needs a current verdict first (${d.decided} of ${d.total})`)
+      if (!d.ready) throw new AppError("conflict", `Every file needs a current verdict first (${d.decided} of ${d.total})${d.stale.length ? `. Changed since your verdict: ${d.stale.join(", ")}` : ""}`)
       if (event === "APPROVE" && d.changes.length) throw new AppError("conflict", "You asked for changes, so this cannot be an approval")
 
       if (planHash(s, d, { event, body, headSha: expectedHeadSha, keepSecrets: input.keepSecrets }) !== input.planHash) {
@@ -84,12 +84,9 @@ export function submitter(deps: PublishDeps) {
 
       await assertHead(s.pr, expectedHeadSha)
       const mark = (state: Attempt | undefined) => {
-        const next = log()
-        if (state) next[key] = state
-        else delete next[key]
+        deps.store.setPublishState(url, key, state)
         // A request that may have arrived counts as sent.
-        if (state === "unknown" || state === "done") next.last = key
-        deps.store.putCache(prId, REVIEWS, next)
+        if (state === "unknown" || state === "done") deps.store.setPublishState(url, LAST, key)
       }
       // Written first: if the app dies during the request, the outcome counts as unknown.
       mark("sending")
@@ -170,7 +167,7 @@ export function submitter(deps: PublishDeps) {
   async function resolveContext({ prId }: Input<"submit.resolveContext">): Promise<Output<"submit.resolveContext">> {
     return once(prId, ["resolve"], async () => {
       const pr = requirePR(deps, prId)
-      const viewer = await deps.github.viewer()
+      const viewer = await deps.github.viewer({ force: true })
       if (!viewer) throw new AppError("gh_unauthenticated", "Sign in with `gh auth login` first")
       const comment = findContextComment(await deps.github.comments(pr), viewer)
       if (!comment) throw new AppError("not_found", "There is no review context comment of yours on this PR")

@@ -8,7 +8,7 @@ import {
   type SessionRef, type Settings,
 } from "@meatfirewall/shared"
 import { z } from "zod"
-import type { DataStore, Logger, RemoteContextRow, Store } from "../ports.ts"
+import type { DataStore, Logger, PublishLog, RemoteContextRow, Store } from "../ports.ts"
 import { mapDbError, openDatabase, type OpenDbOptions } from "./db.ts"
 
 /** A stored row that failed validation and was left out of a read. Never carries its content. */
@@ -23,7 +23,7 @@ export interface ImportLedger {
   importMark(key: string): void
 }
 
-export interface SqliteStore extends Store, ImportLedger, DataStore {
+export interface SqliteStore extends Store, ImportLedger, DataStore, PublishLog {
   badRows(): BadRow[]
 }
 
@@ -452,6 +452,14 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       guard(() => {
         const row = one<{ value: string }>("SELECT value FROM meta WHERE key = 'lastImport'")
         return row ? read(importReport, json(row.value), "meta.value", "lastImport") : undefined
+      }),
+
+    getPublishState: (prUrl, key) =>
+      guard(() => one<{ value: string }>("SELECT value FROM publish_log WHERE pr_url = ? AND key = ?", prUrl.toLowerCase(), key)?.value),
+    setPublishState: (prUrl, key, value) =>
+      guard(() => {
+        if (value === undefined) run("DELETE FROM publish_log WHERE pr_url = ? AND key = ?", prUrl.toLowerCase(), key)
+        else run("INSERT INTO publish_log (pr_url, key, value) VALUES (?, ?, ?) ON CONFLICT (pr_url, key) DO UPDATE SET value = excluded.value", prUrl.toLowerCase(), key, value)
       }),
 
     close: () => {

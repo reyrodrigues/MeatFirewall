@@ -1,8 +1,8 @@
-import type { Clock, DiffTools, EventBus, GitHub, Llm, Logger, RemoteContextReader, Sessions, DataStore, Store, ToolRunner } from "../ports.ts"
+import type { Clock, DiffTools, EventBus, GitHub, Llm, Logger, RemoteContextReader, Sessions, DataStore, PublishLog, Store, ToolRunner } from "../ports.ts"
 import type { CaptureService, PublishService, ReviewService } from "./services.ts"
 
 export interface ServerDeps {
-  store: Store & DataStore
+  store: Store & DataStore & PublishLog
   github: GitHub
   tools: ToolRunner
   sessions: Sessions

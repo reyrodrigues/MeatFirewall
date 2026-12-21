@@ -48,14 +48,32 @@ const isEnvFile = (path: string) => /(^|\/)\.env(\.(?!(example|sample|template)$
 function pairs(messages: ChatMessage[]): ReviewContext["qa"] {
   const ordered = [...messages].sort((a, b) => a.createdAt - b.createdAt)
   const out: ReviewContext["qa"] = []
+  /** Withdrawn, or still waiting its turn: never asked, so it has no answer and ends none. */
+  const unasked = (m: ChatMessage) => m.role === "user" && (m.status === "stopped" || m.status === "queued")
   ordered.forEach((m, i) => {
-    if (m.role !== "user") return
-    const answer = ordered.slice(i + 1).find((x) => x.path === m.path && x.role === "assistant")
-    if (!answer?.text || (answer.status !== "done" && answer.status !== "stopped")) return
+    if (m.role !== "user" || unasked(m)) return
+    const answer = ordered.slice(i + 1).find((x) => x.path === m.path && !unasked(x))
+    if (answer?.role !== "assistant" || !answer.text || (answer.status !== "done" && answer.status !== "stopped")) return
     out.push({ path: m.path || undefined, q: m.text, a: answer.text })
   })
   return out
 }
+
+/**
+ * Text cached or published by an earlier version was cut before anything looked for secrets, so the
+ * last token of whatever was cut is dropped.
+ */
+const uncut = (text: string | undefined) => (text?.endsWith("…") ? text.replace(/\S+…$/, "…") : text)
+
+function uncutChange(change: string | undefined): string | undefined {
+  if (!change || change.endsWith("…")) return uncut(change)
+  // A written file kept its first 300 characters, and each side of an edit its first 450, unmarked.
+  const written = /^(\(wrote \d+ lines\)\n)([\s\S]{300,})$/.exec(change)
+  if (written) return written[1] + written[2]!.replace(/\S+$/, "")
+  return change.replace(/^([-+]) .*(?:\n\1 .*)*/gm, (side) => (side.replace(/^[-+] /gm, "").length >= 450 ? side.replace(/\S+$/, "") : side))
+}
+
+const uncutEdit = (e: ContextEdit): ContextEdit => ({ ...e, prompt: uncut(e.prompt), rationale: uncut(e.rationale), change: uncutChange(e.change) })
 
 async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): Promise<Draft> {
   const files = s.files.map((v) => v.file)
@@ -86,7 +104,7 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
     if (edited === 0) continue
     context.sessions.push({ agent: t.ref.agent, id: t.ref.sessionId, asks: t.messages.filter((m) => m.role === "user").slice(0, 6).map((m) => m.text), editedFiles: edited })
   }
-  if (context.sessions.length === 0 && remote) context.sessions = structuredClone(remote.sessions)
+  if (context.sessions.length === 0 && remote) context.sessions = remote.sessions.map((s) => ({ ...s, asks: s.asks.map((a) => uncut(a)!) }))
 
   const entries = s.files.map((view): [string, ContextFile] => {
     const path = view.file.path
@@ -97,7 +115,7 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
       link.touches.map((t: FileTouch): ContextEdit => ({ s: link.sessionId.slice(0, 8), op: t.op, prompt: t.prompt, rationale: t.rationale, change: t.change })),
     )
     if (edits.length === 0 && remote && Object.hasOwn(remote.files, path)) edits = structuredClone(remote.files[path]!.edits ?? [])
-    edits = edits.slice(-12)
+    edits = edits.slice(-12).map(uncutEdit)
     if (edits.length) entry.edits = edits
     if (isEnvFile(path)) edits.forEach((e) => envEdits.add(e))
     if (view.verdict) {

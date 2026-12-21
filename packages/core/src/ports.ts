@@ -19,6 +19,12 @@ export interface Logger { info(msg: string, data?: Record<string, unknown>): voi
 export interface RemoteContextRow { url: string; author: string; updatedAt: string; /** Validated ReviewContext JSON (see publish/). */ context: unknown }
 
 /** Synchronous, like bun:sqlite. Every write is atomic; `update*` read and write in one transaction. */
+/** What has been published from here, by PR address so that it outlives removing the PR. */
+export interface PublishLog {
+  getPublishState(prUrl: string, key: string): string | undefined
+  setPublishState(prUrl: string, key: string, value: string | undefined): void
+}
+
 /** What Settings, Data & Privacy needs of the store. */
 export interface DataStore {
   /** Bytes of GitHub, touch and model caches. */
@@ -89,7 +95,8 @@ export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
 export interface Fetched<T> { data: T; stale: boolean; cause?: AppError }
 
 export interface GitHub {
-  viewer(): Promise<string | undefined>
+  /** Undefined only when signed out. `force` reads it again, as anything being published must. */
+  viewer(opts?: { force?: boolean }): Promise<string | undefined>
   /** `stale` is true when the cache was served because GitHub failed. */
   details(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRDetails>>
   files(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRFile[]>>

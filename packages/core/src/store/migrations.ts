@@ -61,8 +61,19 @@ const V3 = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
+// The log of what was published moves out from among GitHub's caches, where removing a PR deleted it.
+const V4 = `
+CREATE TABLE publish_log (pr_url TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (pr_url, key));
+INSERT OR IGNORE INTO publish_log (pr_url, key, value)
+  SELECT lower(json_extract(p.data, '$.url')), e.key, e.value
+  FROM gh_cache c JOIN prs p ON p.id = c.pr_id, json_each(CASE WHEN json_valid(c.data) THEN c.data ELSE '{}' END) e
+  WHERE c.kind = 'publish:reviews' AND e.type = 'text';
+DELETE FROM gh_cache WHERE kind = 'publish:reviews';
+`
+
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, up: (db) => void db.exec(V1) },
   { version: 2, up: (db) => void db.exec(V2) },
   { version: 3, up: (db) => void db.exec(V3) },
+  { version: 4, up: (db) => void db.exec(V4) },
 ]

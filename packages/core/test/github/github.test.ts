@@ -348,3 +348,16 @@ describe("writes", () => {
     expect(s.calls()).toHaveLength(1)
   })
 })
+
+describe("15: viewer", () => {
+  test("lets network errors through and can be asked fresh", async () => {
+    const s = setup()
+    s.rules({ match: "GET user", code: 1, stderr: "error connecting to api.github.com" })
+    expect(await code(s.github.viewer())).not.toBe("resolved")
+    s.rules({ match: "GET user", stdout: JSON.stringify({ login: "one" }) })
+    expect(await s.github.viewer()).toBe("one")
+    s.rules({ match: "GET user", stdout: JSON.stringify({ login: "two" }) })
+    expect(await s.github.viewer()).toBe("one")
+    expect(await s.github.viewer({ force: true })).toBe("two")
+  })
+})
