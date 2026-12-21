@@ -15,6 +15,7 @@ describe("file briefs", () => {
   test("briefs every file, skips low touch without a call, and reopening costs nothing", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("bun.lock"), prFile("gen/x.ts"), prFile("m.ts", { status: "renamed", previousPath: "n.ts", additions: 0, deletions: 0, patch: undefined })] })
     h.store.settings = { ...h.store.settings, lowTouchPatterns: ["gen/"] }
+    h.gh.diffs["m.ts"] = "diff --git a/n.ts b/m.ts\nsimilarity index 100%\nrename from n.ts\nrename to m.ts"
     expect((await run(h)).started).toBe(true)
     expect(h.calls).toHaveLength(1)
     const state = await h.service.getBriefs(h.prId)

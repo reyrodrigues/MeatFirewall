@@ -21,7 +21,7 @@ describe("prs.get", () => {
       file("bun.lock"),
       file("img.png", { patch: undefined, additions: 0, deletions: 0 }),
     ]
-    t.github.diff = { "big.ts": big("big.ts", 25) }
+    t.github.diff = { "big.ts": big("big.ts", 25), "moved.ts": "diff --git a/old.ts b/moved.ts\nsimilarity index 100%\nrename from old.ts\nrename to moved.ts" }
     t.sessions.map = { byFile: { "big.ts": [{ agent: "claude-code", sessionId: "s1", edits: 2, shellMentions: 0, touches: [] }] }, sessionHits: { "claude-code:s1": 1 } }
     t.sessions.messages = [{ ref: t.store.getPR("o-r-1")!.sessions[0]!, messages: [{ role: "user", text: "  please add it  " }] }]
     const view = await t.call("prs.get", PR)
@@ -238,16 +238,17 @@ describe("files", () => {
   test("focus saves position and chunk progress", async () => {
     const t = large()
     await Promise.all([t.call("files.focus", { ...A, markReviewed: 1 }), t.call("files.focus", { ...A, markReviewed: 0, chunkIndex: 99 })])
-    expect((await t.call("files.focus", { ...A, markReviewed: 42 })).progress).toEqual({ current: 2, reviewed: [0, 1], total: 3 })
+    expect((await t.call("files.focus", { ...A, markReviewed: 42 })).progress).toMatchObject({ current: 2, reviewed: [0, 1], total: 3 })
     expect(t.store.getPR("o-r-1")!.autopilotPath).toBe("a.ts")
   })
 
-  test("progress resets when the chunk count changes", async () => {
+  test("progress follows the content when the chunk count changes", async () => {
     const t = large()
     await t.call("files.focus", { ...A, chunkIndex: 2, markReviewed: 1 })
     t.github.diff["a.ts"] = big("a.ts", 48)
-    expect(row(await t.call("prs.get", PR), "a.ts").progress).toEqual({ current: 0, reviewed: [], total: 5 })
-    expect((await t.call("files.diff", A)).progress).toEqual({ current: 0, reviewed: [], total: 5 })
+    // The second chunk is the same ten lines as before; the file only grew below it.
+    expect(row(await t.call("prs.get", PR), "a.ts").progress).toMatchObject({ current: 2, reviewed: [1], total: 5 })
+    expect((await t.call("files.diff", A)).progress).toMatchObject({ current: 2, reviewed: [1], total: 5 })
     expect(t.store.listFileStates("o-r-1")[0]!.progress!.total).toBe(5)
   })
 

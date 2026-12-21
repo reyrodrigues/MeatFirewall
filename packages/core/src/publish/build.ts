@@ -2,6 +2,7 @@
  * Gathers what goes into the context comment, redacts it as whole strings, and only then
  * shortens it: clipping first could cut a secret into a piece no rule recognizes.
  */
+import { createHash } from "node:crypto"
 import { AppError, type Brief, type ChatMessage, type ContextPreview, type FileTouch } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { BODY_LIMIT, clean, clip, renderContextComment, unescapeInline, type ContextEdit, type ContextFile, type ReviewContext } from "./format.ts"
@@ -177,6 +178,9 @@ function shorten(c: ReviewContext): void {
   c.qa = c.qa.map((q) => ({ path: q.path, q: clip(q.q, LIMITS.q), a: clip(q.a, LIMITS.a) }))
 }
 
+/** The body carries its time of writing, so the hash does too: publishing rebuilds it from that. */
+export const previewHash = (createdAt: number, body: string): string => `${createdAt}.${createHash("sha256").update(body).digest("hex")}`
+
 export interface Composed {
   preview: ContextPreview
   /** Identifies the content apart from its timestamp, so publishing can reuse the previewed one. */
@@ -212,14 +216,14 @@ export async function compose(
     const strings: string[] = [readable]
     mapStrings({ context: structuredClone(rendered.context), envEdits: new Set() }, (t) => (strings.push(t), t), (t) => (strings.push(t), t))
     const left = strings.flatMap((t) => redactor.leftovers(t))
-    if (!left.length) return { preview: toPreview(rendered, redactor, opts.updatesExisting), signature, createdAt }
+    if (!left.length) return { preview: { ...toPreview(rendered, redactor, opts.updatesExisting), previewHash: previewHash(createdAt, rendered.body) }, signature, createdAt }
     if (pass === 2) throw new AppError("internal", "A secret could not be removed from the review context, so nothing was published")
     for (const l of left) redactor.scan(l)
     mapStrings(base, (t) => redactor.redact(t), (t) => redactor.redact(t))
   }
 }
 
-function toPreview(r: ReturnType<typeof renderContextComment>, redactor: Redactor, updatesExisting: boolean): ContextPreview {
+function toPreview(r: ReturnType<typeof renderContextComment>, redactor: Redactor, updatesExisting: boolean): Omit<ContextPreview, "previewHash"> {
   const c = r.context
   const entries = Object.values(c.files)
   return {

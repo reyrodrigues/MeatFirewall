@@ -163,9 +163,14 @@ export class World {
   }
   input = { prId: "acme-app-7" }
   previewInput(extra: { note?: string; keepSecrets?: string[] } = {}) { return { prId: "acme-app-7", ...extra } }
+  /** submit.plan for `summary`, then exactly what it showed. */
+  async planned(over: { event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; body?: string; expectedHeadSha?: string } = {}) {
+    const p = await this.publish.plan({ ...this.input, summary: over.body ?? "Looks right" })
+    return { ...this.input, event: p.event === "CONTEXT" ? ("COMMENT" as const) : p.event, body: p.body, expectedHeadSha: p.headSha, planHash: p.planHash, ...(over.event ? { event: over.event } : {}), ...(over.expectedHeadSha ? { expectedHeadSha: over.expectedHeadSha } : {}) }
+  }
   async previewAndPublish(extra: { note?: string; keepSecrets?: string[] } = {}) {
     const preview = await this.publish.contextPreview(this.previewInput(extra))
-    const result = await this.publish.publishContext({ ...this.previewInput(extra), expectedHeadSha: this.github.head })
+    const result = await this.publish.publishContext({ ...this.previewInput(extra), expectedHeadSha: this.github.head, previewHash: preview.previewHash })
     return { preview, result }
   }
 }

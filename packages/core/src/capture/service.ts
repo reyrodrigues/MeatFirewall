@@ -95,6 +95,8 @@ export async function startCapture(deps: CaptureDeps): Promise<{ service: Captur
       deps.logger.warn("capture: could not upgrade hooks", { agent, error: err instanceof Error ? err.message : String(err) })
     }
   }
-  await inbox.start()
+  // Not awaited: a full inbox asks GitHub about each event, and the core has to answer the app now.
+  // `stop` cancels what is running and waits for it.
+  void inbox.start()
   return { service, inbox, stop: () => inbox.stop() }
 }

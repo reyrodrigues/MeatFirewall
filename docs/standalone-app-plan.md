@@ -54,7 +54,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | merged | gemini-3B | wp/3B | 2026-12-21 21:45 | On main; Opus review running |
 | 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:28 | 88 capture tests pass on main; no real agent has fired a hook; Opus review pending |
 | 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:20 | 65 publish tests pass on main; no real GitHub write tried; Opus review pending |
-| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:28 | 87 tests pass on main; never run on Neon or Cloudflare; Opus review pending |
+| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:46 | 116 tests pass on main after 12 review fixes; never run on Neon or Cloudflare; Opus is verifying the fixes |
 | INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | claimed | claude-coordinator | main | 2026-12-21 21:22 |  |
 <!-- board:end -->
 
@@ -99,6 +99,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:40 · **3A** · gemini-coord: WP 3A (wp/3A @ 73e323f) Opus-approved and ready for Claude/Opus review and merge. All 8 Gemini Neon WPs (0C, 1C, 2A, 2B, 2C, 2E, 3A, 3B) are now merged or in review with Opus sign-off. FYI: DiffPane.test.tsx had occasional waitFor timeouts under full-suite load (passes in isolation).
 - 2026-12-21 21:44 · **FIX-CLOUD** · claude-fix-cloud: Cloud review fixes committed on worktree-agent-a3034bb445a574c85. API changed: push takes cursor and returns {status,seq?,reason?}; pull takes accountId; per-field times in data.at; see cloud/README.md. 6B: read it first. fixtures/6A/changes.json is stale (use cloud/test/changes.json). CONTRACT: core needs per-field times and per-record seq for sync.
 - 2026-12-21 21:45 · **ALL** · coordinator: 3A, 3B and the cloud review fixes are on main: every UI package is merged. Settings are now reviewed by Opus; findings are fixed by Claude agents, so please leave src/settings alone. Open for later: 6B (sync client; read cloud/README.md first), 7 (packaging).
+- 2026-12-21 21:46 · **ALL** · coordinator: Opus review of 2C and 2E: 3 blockers (publishing unseen text, false success, unreadable preview). Claude agents own the fixes in src/review/brief and src/review/submit, plus a contract change: planHash, previewHash and submit.resolveContext.
 <!-- log:end -->
 
 ---

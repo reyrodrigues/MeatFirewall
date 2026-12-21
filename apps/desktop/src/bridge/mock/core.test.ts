@@ -65,9 +65,10 @@ test("every method and event satisfies the contract", async () => {
 
   await call("verdicts.set", { prId: MAIN, path: "src/reviewer.ts", verdict: "changes", note: "Check the id first." })
   const plan = await call("submit.plan", { prId: MAIN, summary: "One thing." })
-  await call("submit.review", { prId: MAIN, event: "COMMENT", body: plan.body, expectedHeadSha: plan.headSha })
-  await call("submit.contextPreview", { prId: MAIN, note: "Hello" })
-  await call("submit.context", { prId: MAIN, expectedHeadSha: plan.headSha })
+  await call("submit.review", { prId: MAIN, event: "COMMENT", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash })
+  const { previewHash } = await call("submit.contextPreview", { prId: MAIN, note: "Hello" })
+  await call("submit.context", { prId: MAIN, note: "Hello", expectedHeadSha: plan.headSha, previewHash })
+  await call("submit.resolveContext", { prId: MAIN })
 
   await call("connections.list", {})
   const saved = await call("connections.save", { name: "Mine", kind: "openai-compatible", presetId: "custom", baseUrl: "https://llm.example.com/v1" })
@@ -217,11 +218,12 @@ test("verdicts go stale when a commit arrives, and publishing refuses the old he
   const plan = await call("submit.plan", { prId: MAIN })
   expect(plan).toMatchObject({ event: "CONTEXT", self: true, ready: true })
   core.pushCommit(MAIN, "src/reviewer.ts")
-  expect(await code(core.call("submit.context", { prId: MAIN, expectedHeadSha: plan.headSha }))).toBe("head_moved")
+  expect(await code(core.call("submit.context", { prId: MAIN, expectedHeadSha: plan.headSha, previewHash: "old" }))).toBe("head_moved")
   expect(await call("submit.plan", { prId: MAIN })).toMatchObject({ ready: false, stale: ["src/reviewer.ts"] })
   await call("verdicts.set", { prId: MAIN, path: "src/reviewer.ts", verdict: "approved" })
   const next = await call("submit.plan", { prId: MAIN })
-  await call("submit.context", { prId: MAIN, expectedHeadSha: next.headSha })
+  const { previewHash } = await call("submit.contextPreview", { prId: MAIN })
+  await call("submit.context", { prId: MAIN, expectedHeadSha: next.headSha, previewHash })
   expect((await call("submit.contextPreview", { prId: MAIN })).updatesExisting).toBe(true)
 })
 
@@ -235,7 +237,7 @@ test("someone else's PR: imported context and a normal review", async () => {
   for (const f of view.files.filter((f) => !f.lowTouch)) await call("verdicts.set", { prId: WORKER, path: f.path, verdict: "approved" })
   const plan = await call("submit.plan", { prId: WORKER })
   expect(plan.event).toBe("APPROVE")
-  await call("submit.review", { prId: WORKER, event: "APPROVE", body: "", expectedHeadSha: plan.headSha })
+  await call("submit.review", { prId: WORKER, event: "APPROVE", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash })
   expect(await diffOf(core, WORKER, "src/retry.ts")).toContain("JITTER")
 })
 
@@ -295,4 +297,43 @@ test("the clock is deterministic and answers are copies", async () => {
   const { settings } = await a.call("settings.get", {})
   settings.onboarded = false
   expect((await a.call("settings.get", {})).settings.onboarded).toBe(true)
+})
+
+test("publishing sends only what was shown, never twice in a row, and resolving posts nothing", async () => {
+  const { core, call } = setup({ scenario: "third-party" })
+  for (const f of (await call("prs.get", { prId: WORKER })).files.filter((f) => !f.lowTouch)) await call("verdicts.set", { prId: WORKER, path: f.path, verdict: "approved" })
+  const send = async () => {
+    const plan = await call("submit.plan", { prId: WORKER })
+    return core.call("submit.review", { prId: WORKER, event: plan.event as "APPROVE" | "REQUEST_CHANGES", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash })
+  }
+  const shown = await call("submit.plan", { prId: WORKER })
+  const path = shown.approved[0]!
+  await call("verdicts.set", { prId: WORKER, path, verdict: "changes", note: "wait" })
+  expect(await code(core.call("submit.review", { prId: WORKER, event: "APPROVE", body: shown.body, expectedHeadSha: shown.headSha, planHash: shown.planHash }))).toBe("conflict")
+  await call("verdicts.set", { prId: WORKER, path, verdict: "approved" })
+  await send()
+  await call("verdicts.set", { prId: WORKER, path, verdict: "changes", note: "wait" })
+  await send()
+  await call("verdicts.set", { prId: WORKER, path, verdict: "approved" })
+  await send()
+  expect(await code(send())).toBe("conflict")
+  expect(await code(core.call("submit.resolveContext", { prId: WORKER }))).toBe("not_found")
+})
+
+test("the reviewed flag lapses with its diff, and only changes are announced", async () => {
+  const { core, call } = setup({ scenario: "self" })
+  let updates = 0
+  core.on("pr.updated", () => void updates++)
+  const path = "src/reviewer.ts"
+  const reviewed = async () => (await call("prs.get", { prId: MAIN })).files.find((f) => f.path === path)!.reviewed
+  await call("files.setReviewed", { prId: MAIN, path, reviewed: true })
+  updates = 0
+  await call("files.setReviewed", { prId: MAIN, path, reviewed: true })
+  await call("files.focus", { prId: MAIN, path })
+  expect(updates).toBe(0)
+  await call("verdicts.set", { prId: MAIN, path, verdict: "changes", note: "no" })
+  await call("verdicts.set", { prId: MAIN, path, verdict: "changes", note: "no" })
+  expect(updates).toBe(1)
+  core.pushCommit(MAIN, path)
+  expect(await reviewed()).toBe(false)
 })

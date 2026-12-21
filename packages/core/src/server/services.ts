@@ -22,6 +22,7 @@ export interface PublishService {
   submitReview(input: Params<"submit.review">): Promise<void>
   contextPreview(input: Params<"submit.contextPreview">): Promise<Result<"submit.contextPreview">>
   publishContext(input: Params<"submit.context">): Promise<Result<"submit.context">>
+  resolveContext(input: Params<"submit.resolveContext">): Promise<Result<"submit.resolveContext">>
 }
 
 /** WP 4A capture/ */
