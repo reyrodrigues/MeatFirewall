@@ -149,7 +149,7 @@ It replaces the OpenCode Desktop plugin, because text fields inside plugin windo
 
 ### Not in v1
 
-GitLab and local-branch review, realtime collaboration, team workspaces, Windows and Linux builds, light theme.
+GitLab and local-branch review, realtime collaboration, team workspaces, Windows and Linux builds (only their voice helper is ready, §4.11), light theme.
 
 ---
 
@@ -170,6 +170,7 @@ GitLab and local-branch review, realtime collaboration, team workspaces, Windows
 | D11 | The chat also moves the review: skip a file, next chunk, open a file, go back, start or pause autopilot (§4.7). It never approves, requests changes or submits | Rey; the limit is ours |
 | D12 | Voice: a microphone button dictates into the chat, and spoken commands work without pressing it (§4.10) | Rey |
 | D13 | Speech is recognised on the Mac with Apple's speech model. No audio or text of it goes to any host, the core, a file or a log. Needs macOS 26; on older versions the buttons are disabled | Follows from listening all the time |
+| D14 | Voice on Windows and Linux: a helper of its own with sherpa-onnx and a 28 MB English model, also entirely on the computer (§4.11). The app itself stays Mac-only in v1 | Rey |
 
 ---
 
@@ -385,6 +386,29 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 - The microphone prompt, and fetching Apple's speech model if it is missing, happen only after a click.
 - Spoken commands are the typed ones (§4.7), in English. They cannot approve, request changes or submit.
 - `bun tools/check-voice.ts` speaks to the real helper with three of the Mac's voices.
+
+### 4.11 Windows and Linux
+
+**Ready: voice.** `src-tauri/listen-portable` (Rust, crate `mf-listen`) takes the same arguments and prints the same lines as the Mac helper, so the window and `voice.rs` treat both alike.
+
+- sherpa-onnx (Apache-2.0) recognises, `cpal` records. The model is k2-fsa's small English zipformer (Apache-2.0), fetched from Hugging Face after a click, at a pinned revision and checked by SHA-256, into the person's data folder.
+- Close misses of the long autopilot commands and of file names count (`nearest` in `src/voice/spoken.ts`). This holds on the Mac too.
+- It writes no punctuation or capitals beyond the first letter, so dictation reads rougher than on the Mac.
+- Measured on a Mac with synthetic voices: 29 of 30 with `check-voice.ts --portable`; 72 of 80 in a harder set with five voices; none of 60 other sentences became a command. **Not yet compiled or run on Windows or Linux, and never with a real microphone.**
+
+**Still Mac-only, to be done before the app runs there:**
+
+| What | Where |
+|---|---|
+| Keys in the Keychain | `src-tauri/src/keys.rs` (Windows Credential Manager, Secret Service) |
+| Starting and stopping the core by process group | `src-tauri/supervisor/src/supervisor.rs` |
+| Opening links and the log folder with `/usr/bin/open` | `src-tauri/src/links.rs`, `src/lib.rs` |
+| Private file modes | `src-tauri/src/logs.rs` |
+| Finding `git` and `gh`, the login shell, `/bin/sh` | `packages/core/src/tools/runner.ts`, `capture/guard.ts`, `capture/service.ts` |
+| Title bar, ⌘ shortcuts and their labels, installers, icons, signing | `src/app/Titlebar.tsx`, `tauri.conf.json` |
+| Third-party notices for sherpa-onnx, ONNX Runtime and the model | with the installers |
+
+This needs a Windows and a Linux machine, or CI, to test on.
 
 ---
 

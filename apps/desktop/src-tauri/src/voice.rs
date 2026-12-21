@@ -1,4 +1,4 @@
-//! Runs the speech helper (`listen/main.swift`) while the window wants to hear something.
+//! Runs the speech helper (`listen/main.swift`, or `listen-portable` on Windows and Linux) while the window wants to hear something.
 //! What was said goes only to the webview: never to the log, the core or a file.
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ struct Running {
 pub struct Voice(Arc<Mutex<Running>>);
 
 fn program() -> Option<PathBuf> {
-    Some(std::env::current_exe().ok()?.parent()?.join("meatfirewall-listen"))
+    Some(std::env::current_exe().ok()?.parent()?.join(format!("meatfirewall-listen{}", std::env::consts::EXE_SUFFIX)))
 }
 
 impl Voice {

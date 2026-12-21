@@ -3,13 +3,16 @@
  * the app would do. Needs macOS 26 with Apple's speech model. Run `bun tools/build-core.ts` first.
  *
  *   bun tools/check-voice.ts
+ *   bun tools/check-voice.ts --portable <model folder>   # the Windows and Linux helper, built for this Mac:
+ *                                                        # cargo build --release -p mf-listen
  */
 import { mkdtempSync, rmSync } from "node:fs"
 import { arch, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseSpoken, spokenNames } from "../apps/desktop/src/voice/spoken.ts"
 
-const helper = resolve(import.meta.dir, `../apps/desktop/src-tauri/binaries/meatfirewall-listen-${arch() === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`)
+const model = process.argv[2] === "--portable" ? resolve(process.argv[3] ?? "") : null
+const helper = resolve(import.meta.dir, model ? "../apps/desktop/src-tauri/target/release/meatfirewall-listen" : `../apps/desktop/src-tauri/binaries/meatfirewall-listen-${arch() === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`)
 const files = ["src/app/sitemap.ts", "src/components/AuthGuard.tsx", "src/chunks.ts"].map((path) => ({ path }))
 const script: [string, string | null][] = [
   ["skip", "next_file"], ["next chunk", "next_chunk"], ["previous chunk", "previous_chunk"], ["chunk three", "open_chunk"], ["open sitemap", "open_file"],
@@ -18,9 +21,9 @@ const script: [string, string | null][] = [
 const dir = mkdtempSync(join(tmpdir(), "mf-voice-"))
 let wrong = 0
 await Promise.all(["Samantha", "Daniel", "Karen"].map(async (voice) => {
-  const recording = join(dir, `${voice}.aiff`)
-  await Bun.spawn(["say", "-v", voice, "-o", recording, `[[slnc 600]] ${script.map(([t]) => t).join(" [[slnc 1300]] ")} [[slnc 900]]`]).exited
-  const run = Bun.spawn([helper, "--file", recording], { stdin: "pipe", stdout: "pipe", stderr: "inherit" })
+  const recording = join(dir, `${voice}.wav`)
+  await Bun.spawn(["say", "-v", voice, "--data-format=LEI16@22050", "-o", recording, `[[slnc 600]] ${script.map(([t]) => t).join(" [[slnc 1300]] ")} [[slnc 900]]`]).exited
+  const run = Bun.spawn([helper, "--file", recording, ...(model ? ["--model", model] : [])], { stdin: "pipe", stdout: "pipe", stderr: "ignore" })
   run.stdin.write(`${JSON.stringify({ words: spokenNames(files) })}\n`)
   run.stdin.flush()
   const events = (await new Response(run.stdout).text()).trim().split("\n").map((l) => JSON.parse(l))

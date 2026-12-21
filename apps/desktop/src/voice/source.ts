@@ -1,4 +1,4 @@
-/** Where speech comes from: the Mac's own recogniser through Rust, or a test's stand-in. */
+/** Where speech comes from: a recogniser on this computer, through Rust, or a test's stand-in. */
 import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 
@@ -10,7 +10,7 @@ export type VoiceEvent =
   /** It stopped without being told to. */
   | { type: "ended" }
 
-/** `standard` is the one macOS uses now. */
+/** `standard` is the one the system uses now. */
 export interface Microphone { id: string; name: string; standard: boolean }
 
 export interface VoiceSource {

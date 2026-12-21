@@ -11,11 +11,13 @@ describe("parseSpoken", () => {
     ["Next song", { action: "next_chunk" }], ["Previous junk.", { action: "previous_chunk" }], ["Junk three", { action: "open_chunk", chunkIndex: 2 }], ["Cause", { action: "pause" }],
     ["Resume autopilot", { action: "play" }], ["Open sitemap", { action: "open_file", path: "src/app/sitemap.ts" }],
     ["open the auth guard file", { action: "open_file", path: "src/components/AuthGuard.tsx" }],
+    // From the Windows and Linux recogniser.
+    ["Start autopiled", { action: "play" }], ["Stock autopilot", { action: "pause" }], ["Next fowl", { action: "next_file" }], ["Open sittle map", { action: "open_file", path: "src/app/sitemap.ts" }],
     ["Open AuthGuard.tsx", { action: "open_file", path: "src/components/AuthGuard.tsx" }],
     ["open namespaces test", { action: "open_file", path: "src/i18n/namespaces.test.ts" }],
   ])("%s", (text, move) => expect(parseSpoken(text, files)).toEqual(move))
 
-  it.each(["open layout", "Open North guard", "what is next on the list", "we can skip lunch", "approve", "chunk", "play the next song please now", "a big change", "cause it broke"])(
+  it.each(["open layout", "open layouts", "open site", "stop the pilot", "start a pilot study", "Open North guard", "what is next on the list", "we can skip lunch", "approve", "chunk", "play the next song please now", "a big change", "cause it broke"])(
     "ignores %j", (text) => expect(parseSpoken(text, files)).toBeNull())
 })
 

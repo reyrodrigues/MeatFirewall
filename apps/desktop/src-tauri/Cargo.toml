@@ -33,7 +33,9 @@ objc2-app-kit = { version = "0.3", optional = true }
 objc2-foundation = { version = "0.3", optional = true }
 
 [workspace]
-members = ["supervisor"]
+members = ["supervisor", "listen-portable"]
+# listen-portable is only for Windows and Linux: `cargo build -p mf-listen`.
+default-members = ["."]
 
 # Disk is tight on the build machine.
 [profile.dev]

@@ -1,0 +1,17 @@
+[package]
+name = "mf-listen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The speech helper for Windows and Linux"
+
+[[bin]]
+name = "meatfirewall-listen"
+path = "src/main.rs"
+
+[dependencies]
+cpal = "0.18"
+serde_json = "1"
+sha2 = "0.10"
+sherpa-onnx = "=2.0.4"
+ureq = "3"
