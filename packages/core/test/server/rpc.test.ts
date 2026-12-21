@@ -125,6 +125,15 @@ describe("transport", () => {
     expect(s.output.writes).toHaveLength(1)
   })
 
+  test("finishes on end of input even if the client stops reading", async () => {
+    const s = start(async () => 1, { drainTimeoutMs: 10 })
+    s.output.full = true
+    s.push(req(1, "a") + req(2, "a"))
+    s.end()
+    await s.server.done
+    expect(s.output.writes).toHaveLength(1)
+  })
+
   test("close() stops reading but answers what is running; slow requests time out", async () => {
     const s = start(async (m) => (m === "never" ? new Promise(() => {}) : 1), { requestTimeoutMs: 10, drainTimeoutMs: 500 })
     s.push(req(1, "never"))
@@ -147,7 +156,7 @@ describe("transport", () => {
     const [a, b, c] = s.output.messages()
     expect(a.error).toEqual({ code: -32000, message: "The PR changed", data: { code: "head_moved" } })
     expect(b.error.code).toBe(-32601)
-    expect(c.error).toMatchObject({ code: -32603, data: { code: "internal" } })
+    expect(c.error).toMatchObject({ code: -32000, data: { code: "internal" } })
     expect(JSON.stringify([c, logs])).not.toMatch(/apiKey|code\.ts/)
   })
 

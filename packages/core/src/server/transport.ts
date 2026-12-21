@@ -1,6 +1,6 @@
 /** Newline-delimited JSON-RPC 2.0 over injectable streams. */
 import type { Logger } from "../ports.ts"
-import { RPC_APP_ERROR, RPC_INTERNAL_ERROR, RPC_INVALID_REQUEST, RPC_PARSE_ERROR, RpcError, type Dispatch } from "./dispatch.ts"
+import { RPC_APP_ERROR, RPC_INVALID_REQUEST, RPC_PARSE_ERROR, RpcError, type Dispatch } from "./dispatch.ts"
 import { errorInfo, safeError } from "./errors.ts"
 import type { CoreEventBus } from "./events.ts"
 import type { ProtocolOutput } from "./logging.ts"
@@ -67,7 +67,7 @@ export function serve(opts: ServeOptions): Server {
       if (err instanceof RpcError) return fail(id, err.rpcCode, err.code, err.message)
       const safe = safeError(err)
       if (safe.code === "internal") logger.error("request failed", { method, ...errorInfo(err) })
-      fail(id, safe.code === "internal" ? RPC_INTERNAL_ERROR : RPC_APP_ERROR, safe.code, safe.message)
+      fail(id, RPC_APP_ERROR, safe.code, safe.message)
     }
   }
 
@@ -102,10 +102,12 @@ export function serve(opts: ServeOptions): Server {
     } catch (err) {
       logger.error("input failed", errorInfo(err))
     }
-    await withTimeout(Promise.all(running), opts.drainTimeoutMs ?? 5000).catch(() => logger.warn("gave up waiting for requests"))
+    const drainMs = opts.drainTimeoutMs ?? 5000
+    await withTimeout(Promise.all(running), drainMs).catch(() => logger.warn("gave up waiting for requests"))
     opts.events?.flush()
     unsubscribe?.()
-    await writer.idle()
+    // The process must be able to exit even if the client has stopped reading.
+    await withTimeout(writer.idle(), drainMs).catch(() => logger.warn("gave up writing responses"))
   })()
 
   return { done, close: stop }

@@ -18,8 +18,7 @@ export const RPC_PARSE_ERROR = -32700
 export const RPC_INVALID_REQUEST = -32600
 export const RPC_METHOD_NOT_FOUND = -32601
 export const RPC_INVALID_PARAMS = -32602
-export const RPC_INTERNAL_ERROR = -32603
-/** Every expected AppError. The UI reads `data.code`. */
+/** Every error a request can fail with once it is valid, internal ones included. The host and UI read `data.code`. */
 export const RPC_APP_ERROR = -32000
 
 export class RpcError extends Error {
@@ -56,14 +55,14 @@ export function createDispatcher(opts: { handlers: Handlers; hostHandlers: HostH
     } catch (err) {
       const safe = safeError(err)
       if (safe.code === "internal") logger.error("request failed", { method, ...errorInfo(err) })
-      throw new RpcError(safe.code === "internal" ? RPC_INTERNAL_ERROR : RPC_APP_ERROR, safe.code, safe.message)
+      throw new RpcError(RPC_APP_ERROR, safe.code, safe.message)
     }
 
     const output = contract.output.safeParse(result)
     if (!output.success) {
       logger.error("invalid result", { method, fields: output.error.issues.slice(0, 5).map((i) => i.path.join(".")) })
       const safe = safeError(new AppError("internal", "invalid result"))
-      throw new RpcError(RPC_INTERNAL_ERROR, safe.code, safe.message)
+      throw new RpcError(RPC_APP_ERROR, safe.code, safe.message)
     }
     return output.data
   }

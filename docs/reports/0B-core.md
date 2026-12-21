@@ -1,6 +1,6 @@
 # 0B-core: RPC server, handlers, event bus
 
-Code in `packages/core/src/server`, tests in `packages/core/test/server` (`bun test`: 47 pass; `typecheck` clean).
+Code in `packages/core/src/server`, tests in `packages/core/test/server` (`bun test`: 48 pass; `typecheck` clean).
 
 ## What works
 - `transport.ts`: JSON-RPC 2.0, one message per line. Split/huge/malformed lines, concurrent requests, drain, closed pipe, 120 s timeout (not on `submit.*`).
@@ -11,7 +11,8 @@ Code in `packages/core/src/server`, tests in `packages/core/test/server` (`bun t
 
 ## Wire format (0A and 0B-ui must match)
 - Request `{"jsonrpc":"2.0","id":1,"method":"prs.get","params":{…}}`. Batches are rejected.
-- Error `{"error":{"code":-32000,"message":"…","data":{"code":"<ErrorCode>"}}}` (-32601 unknown method, -32602 bad input, -32603 internal).
+- Error `{"error":{"code":-32000,"message":"…","data":{"code":"<ErrorCode>"}}}` for every failed request, internal ones included (as 0A expects; no `details` is sent). Protocol faults use -32700, -32600, -32601 and -32602, also with `data.code`.
+- The server finishes on stdin EOF, within about 10 s at worst; `main.ts` must then exit.
 - Event: a notification whose `method` is the event name, `{"jsonrpc":"2.0","method":"chat.delta","params":{…}}`.
 - Rust must not relay `host.*` from the webview; the core cannot tell who sent a line.
 
