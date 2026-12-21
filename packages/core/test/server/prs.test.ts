@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { AppError, type Brief } from "@meatfirewall/shared"
 import { deferred, diffOf, file, setup } from "./fakes.ts"
-import { parsePRUrl } from "../../src/server/prs.ts"
+import { awaitDiscovery, parsePRUrl } from "../../src/server/prs.ts"
 
 const brief = (path: string, severity: number, diffHash: string): Brief => ({
   v: 2, path, lowTouch: false, severity, title: "t", what: "w", why: "y", intent: "matches", concerns: [], steps: [], sessions: [], diffHash, origin: "local", createdAt: 1,
@@ -338,5 +338,33 @@ describe("adding, listing and discovery", () => {
     expect(t.serviceCalls).toEqual(['forget "o-r-1"'])
     expect(t.store.getPR("o-r-1")).toBeUndefined()
     expect(t.emitted.at(-1)!.event).toBe("prs.changed")
+  })
+})
+
+describe("awaiting discovery", () => {
+  test("starts a discovery that never ran and resolves once its sessions are stored", async () => {
+    const t = setup()
+    t.addPR("o-r-1", { discoveredAt: undefined })
+    const hold = deferred()
+    t.sessions.gate = hold.promise
+    t.sessions.found = [{ agent: "claude-code", sessionId: "s1", recordedAt: 1 }]
+    let resolved = false
+    const waiting = awaitDiscovery(t.store, "o-r-1").then(() => void (resolved = true))
+    const second = awaitDiscovery(t.store, "o-r-1")
+    await new Promise((r) => setTimeout(r, 5))
+    expect(resolved).toBe(false)
+    hold.resolve()
+    await Promise.all([waiting, second])
+    expect(t.store.getPR("o-r-1")!.sessions).toHaveLength(1)
+    expect(t.sessions.discoverCalls).toBe(1)
+    await awaitDiscovery(t.store, "o-r-1")
+    expect(t.sessions.discoverCalls).toBe(1)
+  })
+
+  test("a discovery that fails still resolves", async () => {
+    const t = setup()
+    t.addPR("o-r-1", { discoveredAt: undefined })
+    t.sessions.fail = true
+    await awaitDiscovery(t.store, "o-r-1")
   })
 })

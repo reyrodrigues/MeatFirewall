@@ -1,14 +1,18 @@
 import { useRef, useState, type Ref, useImperativeHandle } from "react"
 import { TextField, joinDrafts, type TextFieldHandle } from "./TextField.tsx"
 import type { DraftStore } from "./useDraft.ts"
+import type { PendingStore } from "./pending.ts"
 
 export interface ComposerHandle {
   focus(): void
+  /** Put text back into the field for `key`, or into its draft when another is shown. */
+  restore(key: string, text: string): void
 }
 
 export interface ComposerProps {
   draftKey: string
   drafts: DraftStore
+  pending: PendingStore
   label: string
   placeholder: string
   running: boolean
@@ -20,10 +24,18 @@ export interface ComposerProps {
   handle?: Ref<ComposerHandle>
 }
 
-export function Composer({ draftKey, drafts, label, placeholder, running, modelLabel, hint, onSend, onStop, onOpenModelPicker, handle }: ComposerProps) {
+export function Composer({ draftKey, drafts, pending, label, placeholder, running, modelLabel, hint, onSend, onStop, onOpenModelPicker, handle }: ComposerProps) {
   const field = useRef<TextFieldHandle>(null)
   const [hasText, setHasText] = useState(false)
-  useImperativeHandle(handle, () => ({ focus: () => field.current?.focus() }))
+  const restore = (key: string, text: string) => {
+    if (field.current?.draftKey === key) field.current.restore(text)
+    else {
+      drafts.set(key, joinDrafts(text, drafts.get(key) ?? ""))
+      // The remembered caret belonged to the emptied field.
+      drafts.caret.delete(key)
+    }
+  }
+  useImperativeHandle(handle, () => ({ focus: () => field.current?.focus(), restore }))
 
   const submit = () => {
     const current = field.current
@@ -32,17 +44,16 @@ export function Composer({ draftKey, drafts, label, placeholder, running, modelL
     const text = typed.replace(/^\s*\n|\s+$/g, "")
     if (!text) return
     const key = current.draftKey
+    // Held before the field is emptied: there is no moment when the text is nowhere.
+    const held = pending.hold(key, text, typed)
     current.clear()
     current.focus()
     void onSend(text).then((ok) => {
-      if (ok) return
+      if (ok) return pending.done(key, held)
+      if (!field.current) return pending.abandon(held)
       // The person may be on another file by now: the text goes back to the one it was for.
-      if (field.current?.draftKey === key) field.current.restore(typed)
-      else {
-        drafts.set(key, joinDrafts(typed, drafts.get(key) ?? ""))
-        // The remembered caret belonged to the emptied field.
-        drafts.caret.delete(key)
-      }
+      restore(key, typed)
+      pending.done(key, held)
     })
   }
 

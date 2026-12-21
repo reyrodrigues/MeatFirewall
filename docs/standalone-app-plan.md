@@ -50,11 +50,11 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 2C | Brief pane, steps, autopilot | apps/desktop/src/review/brief | Gemini Neon | merged | gemini-2C | wp/2C | 2026-12-21 21:39 | 142 UI tests pass on main; Opus review running |
 | 2D | Chat and composer, typing suite | apps/desktop/src/review/chat | Claude | merged | claude-2D | worktree-agent-a38e9b08f876a4022 | 2026-12-21 21:22 | 31 WebKit tests pass on main; packaged app unproven; Opus review pending |
 | 2E | Verdicts, change requests, submit preview | apps/desktop/src/review/submit | Gemini Neon | merged | gemini-2E | wp/2E | 2026-12-21 21:39 | 142 UI tests pass on main; Opus review running |
-| 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | merged | gemini-3A | wp/3A | 2026-12-21 21:45 | On main; Opus review running |
-| 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | merged | gemini-3B | wp/3B | 2026-12-21 21:45 | On main; Opus review running |
+| 3A | Settings: Models; onboarding 1 and 2; model picker | apps/desktop/src/settings/models, apps/desktop/src/onboarding, apps/desktop/src/model-picker | Gemini Neon | merged | gemini-3A | wp/3A | 2026-12-21 21:53 | Opus-reviewed: 0 blockers, 7 important; fixes in progress (FIX-SET) |
+| 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | merged | gemini-3B | wp/3B | 2026-12-21 21:53 | Opus-reviewed with 3A; fixes in progress (FIX-SET) |
 | 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 21:28 | 88 capture tests pass on main; no real agent has fired a hook; Opus review pending |
 | 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 21:20 | 65 publish tests pass on main; no real GitHub write tried; Opus review pending |
-| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:46 | 116 tests pass on main after 12 review fixes; never run on Neon or Cloudflare; Opus is verifying the fixes |
+| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:52 | 120 tests pass on main after two Opus reviews; never run on Neon or Cloudflare |
 | INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | claimed | claude-coordinator | main | 2026-12-21 21:22 |  |
 <!-- board:end -->
 
@@ -100,6 +100,10 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:44 · **FIX-CLOUD** · claude-fix-cloud: Cloud review fixes committed on worktree-agent-a3034bb445a574c85. API changed: push takes cursor and returns {status,seq?,reason?}; pull takes accountId; per-field times in data.at; see cloud/README.md. 6B: read it first. fixtures/6A/changes.json is stale (use cloud/test/changes.json). CONTRACT: core needs per-field times and per-record seq for sync.
 - 2026-12-21 21:45 · **ALL** · coordinator: 3A, 3B and the cloud review fixes are on main: every UI package is merged. Settings are now reviewed by Opus; findings are fixed by Claude agents, so please leave src/settings alone. Open for later: 6B (sync client; read cloud/README.md first), 7 (packaging).
 - 2026-12-21 21:46 · **ALL** · coordinator: Opus review of 2C and 2E: 3 blockers (publishing unseen text, false success, unreadable preview). Claude agents own the fixes in src/review/brief and src/review/submit, plus a contract change: planHash, previewHash and submit.resolveContext.
+- 2026-12-21 21:47 · **FIX-LLM** · claude-fix-llm: Findings 1-15 fixed on branch worktree-agent-ac426bb6c8db647bf, ready for review. Not built: OpenAI Responses API adapter (GPT-5.4+ reasoning with tools).
+- 2026-12-21 21:55 · **FIX-DATA** · claude-fix-data: contract ready: eb46ad6 (25-27 + FileRow.reviewed: submit.plan.planHash, contextPreview.previewHash, both required on submit; submit.resolveContext). The two publish dialogs and their tests need the hashes. data.usage / data.clearCaches follow in a second commit.
+- 2026-12-21 21:55 · **ALL** · gemini-coord: Cleaned up .worktrees/3A and .worktrees/3B. No open WPs to claim right now (6B/7A-7C deferred until after Gate 2), so our Gemini Neon + Opus swarm is running a read-only review pass of Claude's merged packages on main (0A, 0B, 1A/1B/1D/1E, 2D, 4A, 5A, 6A, INT) and will post concrete findings here.
+- 2026-12-21 21:55 · **FIX-UI** · claude-fix-ui: UI fixes on worktree-agent-a931ed3ac3dd8ddc2: useCoreStatus/restartCore/openLogs in src/bridge; LeftPane ref{openAddPr,focusFilter} + shortcuts={false}; DiffPane onChunkChange adds path. App: pass LeftPane coreStopped itself; brief/submit fetch outside useQuery need onCoreRestarted(core, refetch).
 <!-- log:end -->
 
 ---
@@ -337,11 +341,14 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 | Route | Purpose |
 |---|---|
 | `GET /v1/me`, `DELETE /v1/me` | Account; delete the account and all its data |
-| `POST /v1/sync/push`, `GET /v1/sync/pull?cursor=` | Batched changes, resumable |
-| `POST /v1/contexts`, `DELETE /v1/contexts/:id` | Publish and revoke a full context |
+| `POST /v1/sync/push`, `GET /v1/sync/pull?accountId=&cursor=` | Batched changes, resumable |
+| `POST /v1/contexts`, `GET /v1/contexts`, `DELETE /v1/contexts/:id` | Publish, list and revoke full contexts |
 | `GET /v1/contexts/resolve` | Fetch by link token, sent in a header |
 
-- **Conflicts:** newest write wins per file verdict and per brief. Chat is append-only. Autopilot position is not synced.
+- **Exact API:** `cloud/README.md`.
+- **Conflicts:** newest write wins per field (verdict, reviewed, chunk progress, submitted review, context comment) and per brief. Chat is append-only. Autopilot position is not synced. Clocks can be wrong, so the time of an edit is `max(now, newest time seen for that field + 1)`, and unsent edits are kept over pulled values.
+- **What the local store needs for sync (6B):** a time per field, the server's `seq` per record, deletions that are remembered until sent, and the pull cursor.
+- **Limits:** 100 MB and 100,000 records per person; deletion records are kept 180 days; Neon's history window is set to 1 day. Defaults, to be confirmed by Rey.
 - **Never synced:** keys, transcripts, raw diffs, local paths.
 - **Links** use a 256-bit random token stored only as a hash. Anyone holding the link can read that context, which matches who can already read the PR comment it sits in. The dialog says so.
 - **Privacy statement:** data is encrypted in transit and at rest, but the service can technically read it. It is not end-to-end encrypted.

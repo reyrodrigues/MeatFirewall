@@ -1,6 +1,6 @@
 /** Anthropic Messages API over fetch. */
 import { AppError, type LlmContent, type LlmEvent, type LlmRequest, type ModelInfo } from "@meatfirewall/shared"
-import { assistant, count, parseData, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
+import { assistant, count, HEARTBEAT, parseData, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { hostFailure, type Optional } from "./errors.ts"
 
 export const API_VERSION = "2026-10-21"
@@ -101,6 +101,10 @@ export const anthropic: Adapter = {
     }
 
     for await (const event of sse) {
+      if (event.comment) {
+        yield HEARTBEAT
+        continue
+      }
       const data = parseData(event, host)
       if (!data) continue
       const type = data.type ?? event.event
@@ -117,13 +121,16 @@ export const anthropic: Adapter = {
         if (!block) throw unreadable(host)
         if (d.type === "text_delta") {
           block.text = (block.text ?? "") + d.text
-          if (d.text) yield { type: "text", delta: d.text }
+          yield d.text ? { type: "text", delta: d.text } : HEARTBEAT
         } else if (d.type === "thinking_delta") {
           block.thinking = (block.thinking ?? "") + d.thinking
           yield { type: "reasoning" }
-        } else if (d.type === "signature_delta") block.signature = (block.signature ?? "") + d.signature
-        else if (d.type === "input_json_delta") json[data.index] = (json[data.index] ?? "") + (d.partial_json ?? "")
-        else if (d.type === "citations_delta") block.citations = [...(block.citations ?? []), d.citation]
+        } else {
+          if (d.type === "signature_delta") block.signature = (block.signature ?? "") + d.signature
+          else if (d.type === "input_json_delta") json[data.index] = (json[data.index] ?? "") + (d.partial_json ?? "")
+          else if (d.type === "citations_delta") block.citations = [...(block.citations ?? []), d.citation]
+          yield HEARTBEAT
+        }
       } else if (type === "content_block_stop") {
         const block = blocks[data.index]
         if (block?.type === "tool_use" && json[data.index] !== undefined) block.input = toolInput(json[data.index]!)
@@ -133,8 +140,8 @@ export const anthropic: Adapter = {
       } else if (type === "message_stop") {
         finished = true
         break
-      }
-      // "ping" and event types added later are ignored.
+      } else if (type === "ping") yield HEARTBEAT
+      // Event types added later are ignored.
     }
 
     if (!finished || !stop) throw truncatedStream(host)

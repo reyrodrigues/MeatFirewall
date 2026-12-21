@@ -1,13 +1,13 @@
 import {
   isLargeFile,
-  isPureRename,
+  toAppError,
   type Brief,
   type BriefStep,
   type ChunkProgress,
   type FileRow,
 } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { useCore, useEvent, useQuery } from "../../bridge"
+import { onCoreRestarted, useCore, useEvent, useQuery } from "../../bridge"
 import { cx, EmptyState, ErrorBanner, isSafeHttpsUrl, type SeverityLevel } from "../../components"
 import { ChunkedDiffView } from "./ChunkedDiffView"
 import { FileHeader, type AskWhyContext } from "./FileHeader"
@@ -27,8 +27,8 @@ export interface DiffPaneProps {
   activeChunkIndex?: number
   /** Called whenever `files.diff` returns a `diffHash` for the displayed file (for `verdicts.set`). */
   onDiffHashChange?: (path: string, diffHash: string) => void
-  /** Called when the active chunk or chunk progress changes. */
-  onChunkChange?: (chunkIndex: number, progress: ChunkProgress | null) => void
+  /** Called with the starting chunk of a large file, then when the chunk or its progress changes. */
+  onChunkChange?: (chunkIndex: number, progress: ChunkProgress | null, path: string) => void
   /** Called when a chunk brief finishes loading via `briefs.chunk`. */
   onChunkBriefLoaded?: (chunkIndex: number, brief: Brief) => void
   /** Called when focusing a chunk triggers prefetching of the next chunk (`chunkIndex + 1`). */
@@ -84,7 +84,7 @@ export function DiffPane({
 }: DiffPaneProps) {
   const client = useCore()
   const filePath = file?.path ?? ""
-  const pureRename = Boolean(file && (file.pureRename || isPureRename(file)))
+  const pureRename = Boolean(file?.pureRename)
   const shouldFetch = Boolean(prId && file && !pureRename)
 
   const diffQuery = useQuery(
@@ -99,9 +99,10 @@ export function DiffPane({
   )
 
   useEvent("pr.updated", (payload) => {
-    if (prId && payload.prId === prId && shouldFetch) {
-      void diffQuery.refetch()
-    }
+    if (!prId || !file || payload.prId !== prId) return
+    if (shouldFetch) void diffQuery.refetch()
+    // Session discovery finishes after the PR first appears.
+    void sessionsQuery.refetch()
   })
 
   const diffData = diffQuery.data
@@ -111,14 +112,16 @@ export function DiffPane({
   const lastHashRef = useRef<string>("")
   useEffect(() => {
     if (!file || !diffData?.diffHash) return
-    const key = `${file.path}:${diffData.diffHash}`
+    const key = `${prId}:${file.path}:${diffData.diffHash}`
     if (lastHashRef.current !== key) {
       lastHashRef.current = key
       onDiffHashChange?.(file.path, diffData.diffHash)
     }
-  }, [file, diffData?.diffHash, onDiffHashChange])
+  }, [prId, file, diffData?.diffHash, onDiffHashChange])
 
   const parsed = useMemo(() => (diffData?.diff ? parseDiff(diffData.diff) : null), [diffData?.diff])
+
+  const binaryDiff = /^(Binary files .* differ|GIT binary patch)$/m.test(diffData?.diff ?? "")
 
   const isLargeChunked = Boolean(
     file &&
@@ -127,42 +130,67 @@ export function DiffPane({
       (diffData.large || file.large || isLargeFile(file)),
   )
 
-  const [localProgress, setLocalProgress] = useState<{ path: string; progress: ChunkProgress | null } | null>(null)
-  const [userChunk, setUserChunk] = useState<{ path: string; index: number } | null>(null)
+  // What was chosen here, for one version of one file. It stands until the core sends
+  // newer data about the file.
+  const stateKey = `${prId}\u0000${filePath}\u0000${diffData?.diffHash ?? ""}`
+  const [local, setLocal] = useState<{
+    key: string
+    index: number
+    progress: ChunkProgress | null
+    /** The answer it was chosen over; ignored while files.focus is still out. */
+    data: typeof diffData
+    pending: boolean
+    seq: number
+  } | null>(null)
+  const seqRef = useRef(0)
+  const dataRef = useRef(diffData)
+  dataRef.current = diffData
 
-  const effectiveProgress =
-    localProgress && localProgress.path === filePath ? localProgress.progress : (diffData?.progress ?? null)
-  const activeChunk =
-    controlledChunkIndex ??
-    (userChunk && userChunk.path === filePath ? userChunk.index : (effectiveProgress?.current ?? 0))
+  const held = local && local.key === stateKey && (local.pending || local.data === diffData) ? local : null
+  const effectiveProgress = held ? held.progress : (diffData?.progress ?? null)
+  const activeChunk = controlledChunkIndex ?? held?.index ?? effectiveProgress?.current ?? 0
+  const chunkTotal = diffData?.chunks.length ?? 0
+  const chunkShown = Boolean(prId && filePath && isLargeChunked && activeChunk >= 0 && activeChunk < chunkTotal)
 
   const onChunkBriefLoadedRef = useRef(onChunkBriefLoaded)
   onChunkBriefLoadedRef.current = onChunkBriefLoaded
   const onPrefetchChunkRef = useRef(onPrefetchChunk)
   onPrefetchChunkRef.current = onPrefetchChunk
+  const onChunkChangeRef = useRef(onChunkChange)
+  onChunkChangeRef.current = onChunkChange
 
-  const chunkTotal = diffData?.chunks.length ?? 0
-
-  // Request chunk brief & notify next-chunk prefetch when focusing a chunk in a large file (§5.3).
-  const focusedKeyRef = useRef<string>("")
+  // Tells the parent which chunk is on screen. Only ever about the file that is shown.
+  const reportedRef = useRef("")
+  const report = (index: number, progress: ChunkProgress | null) => {
+    const signature = `${stateKey}|${index}|${JSON.stringify(progress)}`
+    if (reportedRef.current === signature) return
+    reportedRef.current = signature
+    onChunkChangeRef.current?.(index, progress, filePath)
+  }
   useEffect(() => {
-    if (!prId || !filePath || !isLargeChunked || chunkTotal === 0) return
-    if (activeChunk < 0 || activeChunk >= chunkTotal) return
+    if (chunkShown) report(activeChunk, effectiveProgress)
+    else reportedRef.current = ""
+  })
 
-    const key = `${prId}:${filePath}:${activeChunk}`
-    if (focusedKeyRef.current === key) return
-    focusedKeyRef.current = key
-
+  // Request the chunk brief and notify the next-chunk prefetch when a chunk is focused (§5.3).
+  const [attempt, setAttempt] = useState(0)
+  const [briefError, setBriefError] = useState<{ key: string; message: string } | null>(null)
+  const briefKey = `${stateKey}\u0000${activeChunk}`
+  useEffect(() => onCoreRestarted(client, () => setAttempt((n) => n + 1)), [client])
+  useEffect(() => {
+    if (!prId || !chunkShown) return
     let cancelled = false
+    const failed = (message: string) => setBriefError({ key: briefKey, message })
+    setBriefError(null)
     void client
       .call("briefs.chunk", { prId, path: filePath, chunkIndex: activeChunk })
       .then((res) => {
-        if (!cancelled && focusedKeyRef.current === key) {
-          onChunkBriefLoadedRef.current?.(activeChunk, res.brief)
-        }
+        if (cancelled) return
+        if (res.brief.error) failed(res.brief.error)
+        onChunkBriefLoadedRef.current?.(activeChunk, res.brief)
       })
-      .catch(() => {
-        if (focusedKeyRef.current === key) focusedKeyRef.current = ""
+      .catch((err) => {
+        if (!cancelled) failed(toAppError(err).message)
       })
 
     if (activeChunk + 1 < chunkTotal) {
@@ -172,41 +200,30 @@ export function DiffPane({
     return () => {
       cancelled = true
     }
-  }, [prId, filePath, isLargeChunked, chunkTotal, activeChunk, client])
+  }, [briefKey, chunkShown, chunkTotal, client, attempt])
 
-  const handleSelectChunk = useCallback(
-    (chunkIndex: number) => {
+  const focusChunk = useCallback(
+    (index: number, markReviewed?: number) => {
       if (!prId || !file) return
-      setUserChunk({ path: file.path, index: chunkIndex })
+      const seq = ++seqRef.current
+      setLocal({ key: stateKey, index, progress: effectiveProgress, data: dataRef.current, pending: true, seq })
+      report(index, effectiveProgress)
+      const settle = (progress?: ChunkProgress | null) =>
+        setLocal((now) =>
+          now?.seq === seq ? { ...now, progress: progress === undefined ? now.progress : progress, data: dataRef.current, pending: false } : now,
+        )
       void client
-        .call("files.focus", { prId, path: file.path, chunkIndex })
-        .then((res) => {
-          setLocalProgress({ path: file.path, progress: res.progress })
-          onChunkChange?.(chunkIndex, res.progress)
-        })
-        .catch(() => {
-          onChunkChange?.(chunkIndex, effectiveProgress)
-        })
+        .call("files.focus", { prId, path: file.path, chunkIndex: index, ...(markReviewed === undefined ? {} : { markReviewed }) })
+        .then((res) => settle(res.progress))
+        .catch(() => settle())
     },
-    [prId, file, client, onChunkChange, effectiveProgress],
+    [prId, file, client, stateKey, effectiveProgress],
   )
 
+  const handleSelectChunk = useCallback((chunkIndex: number) => focusChunk(chunkIndex), [focusChunk])
   const handleMarkChunkReviewed = useCallback(
-    (chunkIndex: number, nextChunkIndex?: number) => {
-      if (!prId || !file) return
-      const target = nextChunkIndex ?? chunkIndex
-      setUserChunk({ path: file.path, index: target })
-      void client
-        .call("files.focus", { prId, path: file.path, chunkIndex: target, markReviewed: chunkIndex })
-        .then((res) => {
-          setLocalProgress({ path: file.path, progress: res.progress })
-          onChunkChange?.(target, res.progress)
-        })
-        .catch(() => {
-          onChunkChange?.(target, effectiveProgress)
-        })
-    },
-    [prId, file, client, onChunkChange, effectiveProgress],
+    (chunkIndex: number, nextChunkIndex?: number) => focusChunk(nextChunkIndex ?? chunkIndex, chunkIndex),
+    [focusChunk],
   )
 
   const severity =
@@ -264,9 +281,10 @@ export function DiffPane({
               Loading diff…
             </div>
           </div>
-        ) : !diffData || diffData.diff === null ? (
+        ) : !diffData || diffData.diff === null || (binaryDiff && !parsed?.displayRows.length) ? (
           (() => {
-            const isBinary = file.lowTouchReason === "Binary file"
+            // Only the row or the diff can say a file is binary; a missing diff does not.
+            const isBinary = binaryDiff || Boolean(file.lowTouchReason?.startsWith("Binary"))
             const githubUrl = buildGithubFileUrl(prUrl, file.path, headSha)
             return (
               <div className="mf-diff-state" data-testid="diff-binary-state">
@@ -278,11 +296,11 @@ export function DiffPane({
                       <path d="m21 15-5-5L5 21" />
                     </svg>
                   }
-                  title={isBinary ? "Binary file — no diff available" : "Diff not available from GitHub"}
+                  title={isBinary ? "Binary file — no diff available" : "GitHub gave no diff for this file"}
                   description={
                     isBinary
                       ? "GitHub does not return a text diff for binary files. You can inspect the file on GitHub and still record a verdict."
-                      : "GitHub did not provide a diff for this file (it may be binary or too large). You can view it on GitHub and still record a verdict."
+                      : "You can view it on GitHub and still record a verdict."
                   }
                   actions={
                     githubUrl ? (
@@ -316,6 +334,15 @@ export function DiffPane({
             />
           </div>
         ) : isLargeChunked ? (
+          <>
+            {briefError?.key === briefKey && (
+              <ErrorBanner
+                className="mf-chunk-brief-error"
+                title={`Could not write the brief for chunk ${activeChunk + 1}`}
+                message={briefError.message}
+                onRetry={() => setAttempt((n) => n + 1)}
+              />
+            )}
           <ChunkedDiffView
             parsed={parsed}
             filePath={file.path}
@@ -327,6 +354,7 @@ export function DiffPane({
             onSelectChunk={handleSelectChunk}
             onMarkChunkReviewed={handleMarkChunkReviewed}
           />
+          </>
         ) : (
           <UnifiedDiffView
             rows={parsed.displayRows}

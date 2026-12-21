@@ -18,6 +18,10 @@ export interface ReviewDeps {
   logger: Logger
   /** For tests: backoff waits. */
   sleep?: Sleep
+  /** Resolves once session discovery for the PR has run, starting it if it never did. */
+  discovery?: (prId: string) => Promise<void>
+  /** How long briefs wait for it. */
+  discoveryTimeoutMs?: number
   /** How long a model stream may stay silent. */
   idleTimeoutMs?: number
 }

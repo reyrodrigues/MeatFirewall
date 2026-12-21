@@ -52,7 +52,8 @@ export function toRanges(rows: number[]): [number, number][] {
   return out
 }
 
-export function normalizeSteps(raw: RawStep[], scope: DiffScope): BriefStep[] {
+/** `shown` are the rows the model saw: its steps cannot reach past them. */
+export function normalizeSteps(raw: RawStep[], scope: DiffScope, shown?: ReadonlySet<number>): BriefStep[] {
   const changed = new Set(scope.changed)
   const valid: BriefStep[] = []
   for (const step of raw) {
@@ -60,7 +61,7 @@ export function normalizeSteps(raw: RawStep[], scope: DiffScope): BriefStep[] {
     for (const [from, to] of step.rows) {
       if (!Number.isInteger(from) || !Number.isInteger(to) || from > to) continue
       const inside: number[] = []
-      for (let i = Math.max(0, from); i <= Math.min(to, scope.lines.length - 1); i++) if (scope.rows.has(i)) inside.push(i)
+      for (let i = Math.max(0, from); i <= Math.min(to, scope.lines.length - 1); i++) if (scope.rows.has(i) && (!shown || shown.has(i))) inside.push(i)
       // A range that shows no change is not part of a walkthrough of changes.
       ranges.push(...toRanges(inside).filter(([s, e]) => scope.changed.some((c) => c >= s && c <= e)))
     }
