@@ -24,6 +24,8 @@ export interface ReviewDeps {
   discoveryTimeoutMs?: number
   /** How long a model stream may stay silent. */
   idleTimeoutMs?: number
+  /** How long a model stream may carry nothing but keep-alives. */
+  quietTimeoutMs?: number
 }
 
 export interface ReviewRuntime {

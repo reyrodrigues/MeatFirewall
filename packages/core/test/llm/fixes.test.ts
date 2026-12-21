@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import type { LlmClient, LlmEvent } from "@meatfirewall/shared"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { HEARTBEAT, PROGRESS } from "../../src/llm/adapter.ts"
 import { callModel } from "../../src/review/llm-call.ts"
 import { collect, failure, fakeHost, json, request, setup, sse, textOf, type Handler } from "./helpers.ts"
 
@@ -15,23 +17,6 @@ const host = (handler: Handler) => {
 }
 afterEach(() => hosts.splice(0).forEach((h) => h.stop()))
 
-const enc = new TextEncoder()
-/** Sends `head`, then `beat` every 60 ms for half a second, then `tail`. */
-const slow = (head: string, beat: string, tail: string) =>
-  new Response(
-    new ReadableStream({
-      async start(c) {
-        c.enqueue(enc.encode(head))
-        for (let i = 0; i < 8; i++) {
-          await Bun.sleep(60)
-          c.enqueue(enc.encode(beat))
-        }
-        c.enqueue(enc.encode(tail))
-        c.close()
-      },
-    }),
-    { headers: { "content-type": "text/event-stream" } },
-  )
 const ev = (o: { type: string } & Record<string, unknown>) => `event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`
 const started = ev({ type: "message_start", message: { usage: { input_tokens: 1 } } })
 const thinking = ev({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } })
@@ -47,16 +32,17 @@ const chunk = (content: string, finish: string | null) => `data: ${JSON.stringif
 const ok = () => sse(chunk("hi", "stop") + "data: [DONE]\n\n")
 
 describe("3: keep-alives", () => {
-  const through = async (s: ReturnType<typeof setup>) => (await callModel(s.client(), request(), { signal: new AbortController().signal, idleMs: 200 })).text
+  // Each event resets the idle timers, so what matters is that keep-alives become events.
+  const beats = async (s: ReturnType<typeof setup>) => (await collect(s.client().stream(request()))).filter((e) => e.type === "reasoning").length
 
-  test("Anthropic pings keep a long thinking phase alive", async () => {
-    const h = host(() => slow(started + thinking, ev({ type: "ping" }), answered))
-    expect(await through(setup(h.url, { presetId: "anthropic", kind: "anthropic" }))).toBe("done")
+  test("Anthropic pings are passed on", async () => {
+    const h = host(() => sse(started + thinking + ev({ type: "ping" }).repeat(8) + answered, 1000))
+    expect(await beats(setup(h.url, { presetId: "anthropic", kind: "anthropic" }))).toBeGreaterThanOrEqual(9)
   })
 
-  test("OpenAI-compatible comments do too", async () => {
-    const h = host(() => slow("", ": keep-alive\n\n", chunk("done", "stop") + "data: [DONE]\n\n"))
-    expect(await through(setup(h.url))).toBe("done")
+  test("OpenAI-compatible comments are passed on", async () => {
+    const h = host(() => sse(": keep-alive\n\n".repeat(8) + chunk("done", "stop") + "data: [DONE]\n\n", 1000))
+    expect(await beats(setup(h.url))).toBeGreaterThanOrEqual(8)
   })
 
   test("a ping does not stop an early failure from being retried", async () => {
@@ -65,6 +51,93 @@ describe("3: keep-alives", () => {
     const events = await collect(setup(h.url, { presetId: "anthropic", kind: "anthropic" }).client().stream(request()))
     expect(textOf(events)).toBe("done")
     expect(h.seen).toHaveLength(2)
+  })
+})
+
+const MINUTE = 60_000
+const doneEvent: LlmEvent = { type: "done", stop: "end", usage: { inputTokens: 1, outputTokens: 1, cachedInputTokens: 0 }, assistant: { role: "assistant", content: [] } }
+
+/** A model call on a clock that the stream itself moves: each step is [minutes later, event]. */
+function timed(steps: [number, LlmEvent][]) {
+  let now = 0
+  const client = {
+    async *stream() {
+      for (const [minutes, event] of steps) {
+        now += minutes * MINUTE
+        yield event
+      }
+    },
+  } as unknown as LlmClient
+  return callModel(client, request(), { signal: new AbortController().signal, idleMs: 5 * MINUTE, now: () => now })
+}
+
+describe("A: a host that only keeps the connection open", () => {
+  const beat = (minutes: number): [number, LlmEvent] => [minutes, HEARTBEAT]
+
+  test("is given up after 20 minutes, saying why", async () => {
+    await expect(timed([beat(8), beat(8), beat(8), [0, doneEvent]])).rejects.toMatchObject({ code: "timeout", message: expect.stringContaining("20 minutes") })
+  })
+
+  test("any real event starts the 20 minutes again", async () => {
+    for (const real of [{ type: "reasoning" }, { type: "text", delta: "a" }, PROGRESS] as LlmEvent[]) {
+      await expect(timed([beat(15), [1, real], beat(15), [1, real], beat(15), [0, doneEvent]])).resolves.toMatchObject({ stop: "end" })
+    }
+  })
+
+  for (const [kind, only] of [["anthropic", ev({ type: "ping" })], ["openai-compatible", ": keep-alive\n\n"]] as const) {
+    test(`ends a real ${kind} stream of nothing but keep-alives, and the connection test too`, async () => {
+      // Keeps sending, for as long as anyone listens.
+      const forever = () =>
+        new ReadableStream({
+          async pull(c) {
+            await Bun.sleep(5)
+            c.enqueue(new TextEncoder().encode(only))
+          },
+        })
+      const h = host(() => new Response(forever(), { headers: { "content-type": "text/event-stream" } }))
+      const s = setup(h.url, { kind, presetId: kind === "anthropic" ? "anthropic" : "custom" }, { quietTimeoutMs: 50 })
+      // Every reading of this clock is later, so no real time has to pass.
+      let now = 0
+      const call = callModel(s.client(), request(), { signal: new AbortController().signal, idleMs: 30_000, quietMs: 50, now: () => (now += 10) })
+      await expect(call).rejects.toMatchObject({ code: "timeout" })
+      expect(await s.client().test("m1")).toMatchObject({ ok: false, error: { code: "timeout" } })
+    })
+  }
+
+  test("real events in an adapter are told apart from keep-alives", async () => {
+    const tool = ev({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "t", name: "f", input: {} } })
+    const delta = (index: number, d: Record<string, unknown>) => ev({ type: "content_block_delta", index, delta: d })
+    const h = host(() =>
+      sse(started + thinking + delta(0, { type: "thinking_delta", thinking: "" }) + delta(0, { type: "signature_delta", signature: "s" }) + ev({ type: "ping" }) + tool + delta(1, { type: "input_json_delta", partial_json: "{}" }) + ev({ type: "message_delta", delta: { stop_reason: "tool_use" } }) + ev({ type: "message_stop" }), 1000),
+    )
+    const events = await collect(setup(h.url, { presetId: "anthropic", kind: "anthropic" }).client().stream(request()))
+    expect(events.filter((e) => e.type === "reasoning").map((e) => e !== HEARTBEAT)).toEqual([true, true, true, false, true])
+  })
+})
+
+describe("B: Qwen's insufficient_quota", () => {
+  const body = { error: { message: "You exceeded your current quota, please check your plan and billing details.", type: "insufficient_quota", code: "insufficient_quota" } }
+
+  for (const [name, over, baseUrl] of [
+    ["by preset", { presetId: "qwen" }, undefined],
+    ["by host name", { presetId: "custom" }, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"],
+  ] as const) {
+    test(`is throttling, retried, known ${name}`, async () => {
+      const h = host((_, n) => (n === 1 ? json(body, 429) : ok()))
+      const s = setup(baseUrl ?? h.url, over, { fetch: (_url, init) => fetch(`${h.url}/chat/completions`, init) })
+      expect(textOf(await collect(s.client().stream(request())))).toBe("hi")
+      expect(h.seen).toHaveLength(2)
+    })
+  }
+
+  test("that keeps coming is a rate limit, which does not stop a run", async () => {
+    const h = host(() => json(body, 429))
+    expect((await failure(setup(h.url, { presetId: "qwen" }).client().stream(request()))).error.code).toBe("llm_rate_limit")
+  })
+
+  test("but an unpaid account still does", async () => {
+    const h = host(() => json({ error: { code: "Arrearage", message: "Access denied, please make sure your account is in good standing." } }, 403))
+    expect((await failure(setup(h.url, { presetId: "qwen" }).client().stream(request()))).error.code).toBe("llm_auth")
   })
 })
 

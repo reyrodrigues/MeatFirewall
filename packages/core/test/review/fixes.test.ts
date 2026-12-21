@@ -5,7 +5,7 @@ import { fitMessages } from "../../src/review/chat.ts"
 import { CoreEventBus } from "../../src/server/events.ts"
 import type { Sessions } from "../../src/ports.ts"
 import { diffTools } from "../../src/sessions/index.ts"
-import { diffText, failWith, fileInPrompt, gate, harness, hunk, prFile, promptOf, reply, say, sizeOf, systemOf, usage } from "./fakes.ts"
+import { diffText, failWith, fileInPrompt, gate, harness, hunk, prFile, promptOf, reply, say, sizeOf, systemOf, until, usage } from "./fakes.ts"
 
 type H = ReturnType<typeof harness>
 const open = async (h: H, force?: boolean) => {
@@ -51,7 +51,7 @@ describe("1: briefs and session discovery", () => {
     expect(h.calls).toHaveLength(1)
   })
 
-  test("a brief written without sessions is redone once, only for files they edited", async () => {
+  test("briefs written without sessions are redone once, all of them, when the first session arrives", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("b.ts")], deps: { sessions: attachable(["a.ts"]) } })
     await open(h)
     expect(h.calls).toHaveLength(2)
@@ -59,10 +59,21 @@ describe("1: briefs and session discovery", () => {
     expect(h.calls).toHaveLength(2)
     attach(h)
     await open(h)
-    expect(h.calls.slice(2).map(fileInPrompt)).toEqual(["a.ts"])
+    expect(h.calls.slice(2).map(fileInPrompt).sort()).toEqual(["a.ts", "b.ts"])
     expect((await h.service.getBriefs(h.prId))).toMatchObject({ status: "done", done: 2 })
     await open(h)
-    expect(h.calls).toHaveLength(3)
+    h.store.updatePR(h.prId, (p) => ({ ...p, sessions: [...p.sessions, { ...session, sessionId: "s2" }] }))
+    await open(h)
+    expect(h.calls).toHaveLength(4)
+  })
+
+  test("briefs that had history are never redone for it", async () => {
+    const h = harness({ deps: { sessions: attachable(["a.ts"]) } })
+    attach(h)
+    await open(h)
+    h.store.updatePR(h.prId, (p) => ({ ...p, sessions: [...p.sessions, { ...session, sessionId: "s2" }] }))
+    await open(h)
+    expect(h.calls).toHaveLength(1)
   })
 
   test("a failed redo keeps the brief that was there", async () => {
@@ -73,6 +84,8 @@ describe("1: briefs and session discovery", () => {
     await open(h)
     expect(h.store.getBrief(h.prId, "a.ts")).toMatchObject({ title: "Change a value" })
     expect(h.store.getBrief(h.prId, "a.ts")!.error).toBeUndefined()
+    await open(h)
+    expect(h.calls).toHaveLength(2)
   })
 
   test("chunk briefs are redone the same way", async () => {
@@ -183,27 +196,52 @@ describe("5: briefs and the context window", () => {
   test("a brief that cannot fit records why and is not tried on every open", async () => {
     const h = harness({ script: () => failWith(new AppError("llm_context_too_long", "too large")) })
     await open(h)
-    expect(h.calls).toHaveLength(2)
+    expect(h.calls).toHaveLength(3)
     expect(h.store.getBrief(h.prId, "a.ts")!.error).toContain("too large for the model")
     await open(h)
-    expect(h.calls).toHaveLength(2)
-    // Asking again on purpose, or another model, tries again.
+    expect(h.calls).toHaveLength(3)
     await open(h, true)
-    expect(h.calls).toHaveLength(4)
-    h.store.settings = { ...h.store.settings, reviewerModel: { connectionId: "c", modelId: "bigger" } }
-    h.llm.script = () => say(reply())
-    await open(h)
-    expect(h.calls).toHaveLength(5)
+    expect(h.calls).toHaveLength(6)
   })
+
+  for (const [what, change] of [
+    ["another model", (h: H) => (h.store.settings = { ...h.store.settings, reviewerModel: { connectionId: "c", modelId: "bigger" } })],
+    ["another address", (h: H) => (h.llm.baseUrl = "http://other.test/v1")],
+    ["a window the host now states", (h: H) => (h.store.models = window(200_000))],
+    ["another token setting", (h: H) => (h.store.settings = { ...h.store.settings, prereview: { ...h.store.settings.prereview, maxBriefTokens: 4000 } })],
+  ] as const) {
+    test(`it is tried again with ${what}`, async () => {
+      const h = harness({ script: () => failWith(new AppError("llm_context_too_long", "too large")) })
+      await open(h)
+      const before = h.calls.length
+      change(h)
+      h.llm.script = () => say(reply())
+      await open(h)
+      expect(h.calls).toHaveLength(before + 1)
+      expect(h.store.getBrief(h.prId, "a.ts")!.error).toBeUndefined()
+    })
+  }
+
+  for (const tokens of [8_192, 16_384]) {
+    test(`D: a ${tokens} token window the host does not state still gets briefs`, async () => {
+      const h = harness({ files: [prFile("small.ts"), { ...bigFile(900), path: "big.ts" }], deps: { diff: diffTools, sessions: longHistory } })
+      h.llm.script = fitting(tokens, () => say(reply()))
+      await open(h)
+      for (const name of ["small.ts", "big.ts"]) expect(h.store.getBrief(h.prId, name)!.error).toBeUndefined()
+      // Half size is enough for some windows; the smallest one needs the last attempt.
+      expect(Math.min(...h.calls.map((c) => c.maxTokens))).toBe(tokens === 8_192 ? 2000 : 8000)
+    })
+  }
 
   test("a chunk that cannot fit is not tried again either", async () => {
     const h = harness({ files: [prFile("big.ts", { additions: 1200, deletions: 0 })], script: () => failWith(new AppError("llm_context_too_long", "too large")) })
     h.gh.diffs["big.ts"] = diffText("big.ts", hunk(1, "-a", "+b"))
     const ask = () => h.service.chunkBrief({ prId: h.prId, path: "big.ts", chunkIndex: 0 })
-    await expect(ask()).rejects.toMatchObject({ code: "llm_context_too_long" })
-    await expect(ask()).rejects.toMatchObject({ code: "llm_context_too_long" })
-    await expect(ask()).rejects.toMatchObject({ code: "llm_context_too_long" })
-    expect(h.calls).toHaveLength(2)
+    for (let i = 0; i < 3; i++) await expect(ask()).rejects.toMatchObject({ code: "llm_context_too_long" })
+    expect(h.calls).toHaveLength(3)
+    h.llm.baseUrl = "http://other.test/v1"
+    h.llm.script = () => say(reply())
+    expect((await ask()).brief.title).toBe("Change a value")
   })
 })
 
@@ -256,33 +294,77 @@ describe("13: identical chunks", () => {
   })
 })
 
-describe("the cacheable prefix", () => {
-  test("holds what every file of a run repeats", async () => {
+describe("C: third-party text", () => {
+  const theirs = ["A description", "please change the value", "- b.ts (modified"]
+  const marks = (req: LlmRequest) => [...req.system, ...req.messages.flatMap((m) => m.content)].filter((c) => "cache" in c && c.cache).length
+
+  test("is not in a brief's system prompt, and leads the user message as a cacheable block", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("b.ts")] })
     await open(h)
     const [one, two] = h.calls as [LlmRequest, LlmRequest]
     expect(one.system).toEqual(two.system)
-    expect(one.system.at(-1)!.cache).toBe(true)
-    for (const part of ["A description", "please change the value", "- b.ts (modified"]) {
-      expect(systemOf(one)).toContain(part)
-      expect(promptOf(one)).not.toContain(part)
+    const first = one.messages[0]!.content[0]!
+    expect(first).toMatchObject({ type: "text", cache: true })
+    expect(first).toEqual(two.messages[0]!.content[0]!)
+    for (const part of theirs) {
+      expect(systemOf(one)).not.toContain(part)
+      expect(first.type === "text" && first.text).toContain(part)
     }
+    expect(first.type === "text" && first.text).toMatch(/<untrusted-[0-9a-f]+ kind="file list">/)
     expect(fileInPrompt(one)).not.toBe(fileInPrompt(two))
+    expect(marks(one)).toBeLessThanOrEqual(4)
+  })
+
+  test("is not in chat's system prompt either, on any turn", async () => {
+    const h = harness({ files: [prFile("a.ts"), prFile("b.ts")] })
+    for (const text of ["q1", "q2"]) {
+      await h.service.send({ prId: h.prId, path: "a.ts", text })
+      await h.runtime.idle()
+    }
+    for (const req of h.calls) {
+      for (const part of [...theirs, "+new"]) {
+        expect(systemOf(req)).not.toContain(part)
+        expect(promptOf(req)).toContain(part)
+      }
+      expect(systemOf(req)).not.toMatch(/<untrusted-[0-9a-f]{16}/)
+      expect(req.messages[0]!.content.slice(0, 2)).toMatchObject([{ cache: true }, { cache: true }])
+      expect(marks(req)).toBeLessThanOrEqual(4)
+    }
+    expect(h.calls[1]!.messages.at(-1)!.content.at(-1)).toMatchObject({ text: "q2" })
   })
 })
 
+describe("F: the overview of a large file", () => {
+  test("says when it only saw excerpts", async () => {
+    const overview = async (lines: number) => {
+      const patch = bigFile(lines, 100).patch!
+      const h = harness({ files: [prFile("big.ts", { patch, additions: 1200, deletions: 0 })] })
+      h.gh.diffs["big.ts"] = diffText("big.ts", patch)
+      await open(h)
+      return { brief: h.store.getBrief(h.prId, "big.ts")!, shown: [...promptOf(h.calls[0]!).matchAll(/^\+line \d+ x{100}$/gm)].length }
+    }
+    const long = await overview(900)
+    expect(long.brief.concerns).toEqual([`The model saw only ${long.shown} of 900 changed lines of this diff.`])
+    expect((await overview(50)).brief.concerns).toEqual([])
+  })
+})
 
 describe("14: chat.list while an answer streams", () => {
   test("list plus the deltas after it is the message exactly once, at any moment", async () => {
-    const words = Array.from({ length: 80 }, (_, i) => `w${i} `)
-    const bus = new CoreEventBus(undefined, 30)
+    const words = Array.from({ length: 30 }, (_, i) => `w${i} `)
+    // Never flushes by itself: the text stays buffered until something else flushes it.
+    const bus = new CoreEventBus(undefined, 1_000_000)
     const seen: { event: EventName; payload: any }[] = []
     bus.subscribe((event, payload) => void seen.push({ event, payload }))
+    // The stream only moves as far as the test lets it, so nothing depends on how fast this machine is.
+    let allowed = 0
+    let produced = 0
     const h = harness({
       deps: { events: bus },
       script: async function* () {
         for (const w of words) {
-          await new Promise((r) => setTimeout(r, 4))
+          await until(() => allowed > produced)
+          produced++
           yield { type: "text", delta: w }
         }
         yield* say("")
@@ -290,14 +372,17 @@ describe("14: chat.list while an answer streams", () => {
     })
     await h.service.send({ prId: h.prId, path: "a.ts", text: "q" })
     const snapshots: { text: string; from: number; id: string }[] = []
-    for (const wait of [5, 20, 35, 50, 33, 61, 17]) {
-      await new Promise((r) => setTimeout(r, wait))
+    for (const upTo of [0, 1, 4, 5, 12, 13, 29]) {
+      allowed = upTo
+      await until(() => produced === upTo)
+      await new Promise((r) => setTimeout(r, 1))
       const answer = (await h.service.listMessages({ prId: h.prId, path: "a.ts" })).messages.at(-1)!
+      expect(answer.text).toBe(words.slice(0, upTo).join(""))
       snapshots.push({ text: answer.text, from: seen.length, id: answer.id })
     }
+    allowed = words.length
     await h.runtime.idle()
     bus.flush()
-    expect(snapshots.filter((s) => s.text.length > 0 && s.text.length < words.join("").length).length).toBeGreaterThan(3)
     for (const s of snapshots) {
       // As a UI would: the list, then every later event in order. Each state is a prefix of the answer.
       let view = s.text
