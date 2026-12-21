@@ -9,7 +9,7 @@ import {
 import type { Params, Result } from "../server/dispatch.ts"
 import { createRepoTools, type RepoTools, type ToolResult } from "../repo/tools.ts"
 import { diffOf, fileHistory, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
-import { bounded, callModel, realSleep, withBackoff, type Reply } from "./llm-call.ts"
+import { awaitSessions, bounded, callModel, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { resolveModel, type Model } from "./models.ts"
 import { CHARS_PER_TOKEN, CHAT_SYSTEM, cut, fileList, prHeader, renderBrief } from "./prompts.ts"
 import type { ReviewDeps } from "./types.ts"
@@ -244,6 +244,9 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
   async function answer(turn: Turn): Promise<void> {
     const { user, model } = turn.item
     const signal = turn.controller.signal
+    // A question asked right after adding the PR would otherwise get neither code search nor history.
+    await awaitSessions(deps, user.prId, signal)
+    if (signal.aborted) throw new AppError("aborted", "Stopped")
     const pr = requirePR(deps, user.prId)
     const data = await loadPR(deps, pr, { tolerateDiffs: true })
     const headSha = data.details?.headSha

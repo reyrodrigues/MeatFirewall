@@ -12,7 +12,7 @@ import type { Params, Result } from "../server/dispatch.ts"
 import { lowTouchReason as defaultLowTouchReason } from "../server/lowtouch.ts"
 import { orderFiles } from "../server/order.ts"
 import { diffOf, fileHistory, hashOf, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
-import { bounded, callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
+import { awaitSessions, bounded, callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { resolveModel, type Model } from "./models.ts"
 import { BRIEF_SYSTEM, briefBudgets, briefPrefix, chunkBriefPrompt, fileBriefPrompt, overviewPrompt, repairRequest, type BriefContext, type Budgets } from "./prompts.ts"
 import { overviewReply, parseReply, stepsReply } from "./reply.ts"
@@ -22,7 +22,6 @@ import type { Wrap } from "./untrusted.ts"
 
 const MAX_ROUNDS = 3
 const MAX_OUTPUT_UNKNOWN = 128_000
-const DISCOVERY_LIMIT_MS = 20_000
 /** How much of the first attempt's size the retry after "too long" gets. */
 const SMALLER = 0.5
 /** The last attempt when the host states no window: assume a small one. */
@@ -244,11 +243,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
 
   // ------------------------------------------------------------ authoring history
 
-  /** Waits, within limits, for the sessions that wrote the PR to be found. */
-  async function discovered(prId: string, signal: AbortSignal): Promise<void> {
-    if (!deps.discovery) return
-    await bounded(deps.discovery(prId), signal, deps.discoveryTimeoutMs ?? DISCOVERY_LIMIT_MS).catch(() => {})
-  }
+  const discovered = (prId: string, signal: AbortSignal) => awaitSessions(deps, prId, signal)
 
   // A brief written while the PR had no sessions is remembered as such, by the hash it was
   // written for, so that it can be written again, once, when the first session is known.

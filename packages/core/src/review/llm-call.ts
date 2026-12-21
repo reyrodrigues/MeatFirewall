@@ -1,6 +1,7 @@
 // One model request: collects the stream, never waits on a client that ignores its
 // abort signal, and backs off on rate limits. The adapters already retry briefly;
 // this waits longer for a host that is still limiting after that.
+import type { ReviewDeps } from "./types.ts"
 import { AppError, toAppError, type LlmClient, type LlmEvent, type LlmMessage, type LlmRequest } from "@meatfirewall/shared"
 import { HEARTBEAT, QUIET_LIMIT_MS, quietError, refusedBy, type Refused } from "../llm/adapter.ts"
 
@@ -129,3 +130,11 @@ export async function withBackoff<T>(fn: () => Promise<T>, signal: AbortSignal, 
 
 /** Failures that every other file would hit too: stop, and say it once. */
 export const isFatal = (err: AppError): boolean => err.code === "llm_auth" || err.code === "no_model" || err.code === "llm_model_not_found"
+
+const DISCOVERY_LIMIT_MS = 20_000
+
+/** Waits, within limits, for the PR's checkout and the sessions that wrote it to be found. */
+export async function awaitSessions(deps: Pick<ReviewDeps, "discovery" | "discoveryTimeoutMs">, prId: string, signal: AbortSignal): Promise<void> {
+  if (!deps.discovery) return
+  await bounded(deps.discovery(prId), signal, deps.discoveryTimeoutMs ?? DISCOVERY_LIMIT_MS).catch(() => {})
+}

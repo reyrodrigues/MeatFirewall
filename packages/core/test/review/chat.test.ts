@@ -137,6 +137,21 @@ describe("chat", () => {
     expect((await list(h))[1]).toMatchObject({ status: "error", text: "x" })
   })
 
+  test("a question asked before the checkout is found still gets code search", async () => {
+    const found = gate()
+    const h: ReturnType<typeof harness> = harness({
+      script: () => say("ok"),
+      deps: { discovery: async () => { await found.wait; h.deps.store.updatePR("o-r-1", (p) => ({ ...p, directory: "/repo" })) } },
+    })
+    await send(h, "q")
+    await Bun.sleep(5)
+    expect(h.calls).toHaveLength(0)
+    found.open()
+    await h.runtime.idle()
+    expect((await list(h))[1]).toMatchObject({ status: "done", text: "ok" })
+    expect(h.store.prs.get("o-r-1")!.directory).toBe("/repo")
+  })
+
   test("a rate limit is retried", async () => {
     let n = 0
     const h = harness({ script: () => (n++ === 0 ? failWith(new AppError("llm_rate_limit", "slow")) : say("ok")) })
