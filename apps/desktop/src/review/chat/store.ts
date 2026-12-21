@@ -135,6 +135,41 @@ export class ChatStore {
     }
   }
 
+  /**
+   * The core came back as a new process. It streams none of what was unfinished, so ask it what
+   * became of each such message; one it no longer knows counts as stopped.
+   */
+  async restarted(prId: string, path: string): Promise<void> {
+    const stale = new Map<string, Set<string>>()
+    for (const [key, t] of this.threads) {
+      const ids = t.messages.filter((m) => !terminal(m)).map((m) => m.id)
+      if (ids.length || t.awaiting) stale.set(key, new Set(ids))
+    }
+    const open = threadKey(prId, path)
+    if (!stale.has(open)) stale.set(open, new Set())
+    await Promise.all([...stale].map(async ([key, ids]) => {
+      const [pr, file] = key.split("\u0000") as [string, string]
+      this.update(key, (t) => ({ ...t, awaiting: null }))
+      let found: ChatMessage[] | undefined
+      try {
+        found = (await this.core.call("chat.list", { prId: pr, path: file })).messages
+      } catch (error) {
+        this.update(key, (t) => ({ ...t, loadError: messageOf(error) }))
+      }
+      this.update(key, (t) => {
+        let messages: ChatMessage[] = t.messages.map((m) => {
+          if (!ids.has(m.id) || terminal(m)) return m
+          const next = found?.find((f) => f.id === m.id)
+          if (!next) return { ...m, status: "stopped" }
+          // The stored copy may trail what was already shown.
+          return terminal(next) && next.text.length < m.text.length && m.text.startsWith(next.text) ? { ...next, text: m.text } : mergeMessage(m, next)
+        })
+        for (const next of found ?? []) if (!ids.has(next.id)) messages = upsert(messages, next)
+        return { ...t, messages, loaded: t.loaded || found !== undefined, loadError: found ? null : t.loadError }
+      })
+    }))
+  }
+
   async stop(prId: string, path: string): Promise<void> {
     const key = threadKey(prId, path)
     this.update(key, (t) => ({ ...t, awaiting: null, actionError: null }))

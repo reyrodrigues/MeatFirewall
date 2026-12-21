@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
 import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
+import { onCoreRestarted } from "../../bridge/status.ts"
 import { Composer, type ComposerHandle } from "./Composer.tsx"
 import { MessageList, questionFor } from "./MessageList.tsx"
+import { createPendingStore } from "./pending.ts"
 import { ChatStore, isRunning, threadKey, type Thread } from "./store.ts"
 import { browserStorage, createDraftStore } from "./useDraft.ts"
 import "./chat.css"
@@ -47,7 +49,7 @@ function useAnnouncement(key: string, thread: Thread) {
       if (m.status === "queued") next = "Question queued"
       else if (m.role !== "assistant") continue
       else if (m.status === "streaming") next = "The reviewer is answering"
-      else if (m.status === "done") next = "Answer ready"
+      else if (m.status === "done") next = m.error ? `Answer ready: ${m.error}` : "Answer ready"
       else if (m.status === "stopped") next = "Answer stopped"
       else next = `Answer failed: ${m.error ?? "unknown error"}`
     }
@@ -61,12 +63,20 @@ function useAnnouncement(key: string, thread: Thread) {
 export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, status, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
+  const [pending] = useState(() => createPendingStore(browserStorage()))
   const composer = useRef<ComposerHandle>(null)
   // Subscribe before loading, so nothing falls between the two.
   useEffect(() => store.start(), [store])
   useEffect(() => void store.load(prId, path), [store, prId, path])
+  useEffect(() => onCoreRestarted(core, () => void store.restarted(prId, path)), [core, store, prId, path])
   const thread = useSyncExternalStore(store.subscribe, () => store.get(prId, path))
   const key = threadKey(prId, path)
+  // Text that was on its way when the app last quit, once the history says it never arrived.
+  useEffect(() => {
+    if (!thread.loaded || thread.loadError) return
+    const lost = pending.takeLost(key, thread.messages)
+    if (lost.length) composer.current?.restore(key, lost.join("\n"))
+  }, [pending, key, thread])
   const running = isRunning(thread)
   const announcement = useAnnouncement(key, thread)
 
@@ -116,6 +126,7 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
         handle={composer}
         draftKey={key}
         drafts={drafts}
+        pending={pending}
         label={chunkIndex === undefined ? `Ask about ${path}` : `Ask about chunk ${chunkIndex + 1} of ${path}`}
         placeholder={chunkIndex === undefined ? `Ask about ${path}…` : "Ask about this chunk…"}
         running={running}
