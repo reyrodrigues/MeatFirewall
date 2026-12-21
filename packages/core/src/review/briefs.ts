@@ -239,7 +239,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const file = fresh.files.find((f) => f.path === item.file.path)
     if (!file) return false
     // Comparing the head first avoids calling a failed diff download a change.
-    const same = fresh.details?.headSha === planned.details?.headSha && file.patch === item.file.patch && file.status === item.file.status && file.additions === item.file.additions && file.deletions === item.file.deletions
+    const same = fresh.details?.headSha === planned.details?.headSha && file.patch === item.file.patch && file.sha === item.file.sha && file.status === item.file.status && file.additions === item.file.additions && file.deletions === item.file.deletions
     return same || hashOf(deps, fresh, file) === item.hash
   }
 
