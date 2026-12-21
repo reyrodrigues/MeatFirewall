@@ -8,12 +8,15 @@ import type { IssueComment } from "../ports.ts"
 import { compose } from "./build.ts"
 import type { PublishDeps } from "./deps.ts"
 import { findContextComment } from "./import.ts"
+import { scrubFor } from "./plan.ts"
 import { redactText, secretId } from "./secrets.ts"
 import { decide, sameLogin, snapshot, type Snapshot } from "./snapshot.ts"
 
 /** Failures that happen before anything reaches GitHub, or that GitHub rejected outright. */
 function certainlyNotSent(err: AppError): boolean {
-  if (["tool_missing", "gh_unauthenticated", "invalid_input", "invalid_url", "not_found"].includes(err.code)) return true
+  // The GitHub client sets this when the request may have gone through.
+  if (err.details?.maybeApplied) return false
+  if (["tool_missing", "gh_unauthenticated", "offline", "head_moved", "invalid_input", "invalid_url", "not_found"].includes(err.code)) return true
   const status = err.details?.status
   return typeof status === "number" && status >= 400 && status < 500
 }
@@ -52,7 +55,7 @@ export function submitter(deps: PublishDeps) {
     deps.events?.emit("pr.updated", { prId })
   }
 
-  async function review(input: Input<"submit.review">): Promise<Output<"submit.review">> {
+  async function review(input: Input<"submit.review">): Promise<void> {
     const { prId, event, expectedHeadSha } = input
     return once(prId, ["review", event, input.body, expectedHeadSha], async () => {
       const body = input.body.trim()
@@ -64,7 +67,7 @@ export function submitter(deps: PublishDeps) {
       const log = (): ReviewLog => deps.store.getCache<ReviewLog>(prId, REVIEWS)?.data ?? {}
       const key = secretId(JSON.stringify([event, expectedHeadSha, body]))
       const before = log()[key]
-      if (before === "done") return { ok: true }
+      if (before === "done") return
       if (before) throw new AppError("conflict", "An earlier attempt may already have posted this review. Check the PR on GitHub; to post another one, change the summary.")
 
       if (s.headSha !== expectedHeadSha) throw moved(s.headSha)
@@ -83,7 +86,8 @@ export function submitter(deps: PublishDeps) {
       // Written first: if the app dies during the request, the outcome counts as unknown.
       mark("sending")
       try {
-        await deps.github.submitReview(s.pr, { event, body, commitSha: expectedHeadSha })
+        // The plan's body is already free of local paths; a body edited since is cleaned here.
+        await deps.github.submitReview(s.pr, { event, body: scrubFor(deps, s)(body), commitSha: expectedHeadSha })
       } catch (err) {
         const e = toAppError(err)
         if (certainlyNotSent(e)) {
@@ -95,7 +99,6 @@ export function submitter(deps: PublishDeps) {
       }
       mark("done")
       record(prId, { submittedReview: { event, at: deps.clock.now(), headSha: expectedHeadSha } })
-      return { ok: true }
     })
   }
 
@@ -156,5 +159,5 @@ export function submitter(deps: PublishDeps) {
     })
   }
 
-  return { review, contextPreview, context }
+  return { submitReview: review, contextPreview, publishContext: context }
 }

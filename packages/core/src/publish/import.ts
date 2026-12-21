@@ -63,9 +63,9 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 /** Undefined for anything that is not a well-formed context. Never throws. */
 export function parseContextComment(body: string): ReviewContext | undefined {
   if (typeof body !== "string" || body.length > COMMENT_LIMIT || !body.trimStart().startsWith(MARKER)) return undefined
-  const open = "```" + FENCE
-  const from = body.indexOf(`${open}\n`) >= 0 ? body.indexOf(`${open}\n`) + open.length + 1 : body.indexOf(`${open}\r\n`) + open.length + 2
-  if (body.indexOf(open) < 0) return undefined
+  const open = new RegExp("```" + FENCE + "\\r?\\n").exec(body)
+  if (!open) return undefined
+  const from = open.index + open[0].length
   const to = body.indexOf("\n```", from)
   if (to < 0) return undefined
   try {
@@ -106,15 +106,14 @@ export function findContextComment(comments: IssueComment[], login: string): Iss
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
 }
 
-/** What this module stores. Rows without the check mark (such as the plugin's unchecked cache) are ignored. */
-export interface StoredContext extends ReviewContext { authorChecked: string }
-
-export function storedContext(store: Pick<Store, "getRemoteContext">, prId: string): (RemoteContextRow & { context: StoredContext }) | undefined {
+/**
+ * Rows are written only after the author check: here, and by the legacy import. The shape is
+ * still checked on every read, since it is data from outside.
+ */
+export function storedContext(store: Pick<Store, "getRemoteContext">, prId: string): (RemoteContextRow & { context: ReviewContext }) | undefined {
   const found = store.getRemoteContext(prId)
-  const c = found?.context
-  if (!found || !isObject(c) || c.authorChecked !== found.author) return undefined
-  const valid = validateContext(c)
-  return valid ? { ...found, context: { ...valid, authorChecked: found.author } } : undefined
+  const context = found && validateContext(found.context)
+  return found && context ? { ...found, context } : undefined
 }
 
 export function contextReader(store: Pick<Store, "getRemoteContext">): RemoteContextReader {

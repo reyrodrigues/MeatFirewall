@@ -1,5 +1,6 @@
 /** The PR as it is now, with each file's diff hash, verdict and whether it needs one. */
-import { AppError, isPureRename, type FileState, type PRDetails, type PRFile, type PRRecord, type Verdict } from "@meatfirewall/shared"
+import { AppError, type FileState, type PRDetails, type PRFile, type PRRecord, type Verdict } from "@meatfirewall/shared"
+import { lowTouchReason } from "../server/lowtouch.ts"
 import type { PublishDeps } from "./deps.ts"
 
 export interface FileView {
@@ -48,16 +49,19 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
     deps.github.files(pr, { force: true }),
     deps.github.diffs(pr, { force: true }),
   ])
-  if (details.stale || files.stale || diffs.stale) throw new AppError("offline", "GitHub could not be reached, so nothing can be published from cached data")
+  const old = [details, files, diffs].find((r) => r.stale)
+  if (old) throw new AppError(old.cause?.code ?? "offline", "GitHub could not be read, so nothing can be published from cached data")
   if ((await deps.github.headSha(pr)) !== headSha || details.data.headSha !== headSha) throw new AppError("head_moved", "The PR changed while it was being read")
 
   const states = new Map<string, FileState>(deps.store.listFileStates(pr.id).map((s) => [s.path, s]))
   const briefs = new Map(deps.store.listBriefs(pr.id).map((b) => [b.path, b]))
+  const patterns = deps.store.getSettings().lowTouchPatterns
   const views = files.data.map((file): FileView => {
     const diff = deps.diff.fileDiff(file, diffs.data)
     const hash = deps.diff.diffHash(file, diff)
     const brief = briefs.get(file.path)
-    const lowTouch = isPureRename(file) || (brief?.lowTouch === true && brief.diffHash === hash) || Boolean(deps.lowTouch?.(file, diff))
+    // The same rule as the file list, so both agree on which files need a verdict.
+    const lowTouch = lowTouchReason(file, diff, patterns) !== undefined || (brief?.lowTouch === true && brief.diffHash === hash)
     const verdict = states.get(file.path)?.verdict
     const current = verdict?.diffHash === hash
     return { file, diff, hash, lowTouch, verdict: current ? verdict : undefined, stale: Boolean(verdict) && !current }

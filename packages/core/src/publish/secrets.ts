@@ -79,7 +79,8 @@ const RULES: Rule[] = [
     kind: "password or secret",
     re: new RegExp(`${SECRET_NAME}[\\w-]{0,30}["']?\\s*(?::=|=>|[:=])[ \\t]*([^\\s"'\`,;<>(){}\\[\\]][^\\s"'\`,;<>]{0,500})`, "gi"),
     group: 1,
-    accept: (v) => plausibleValue(v, false) && !/^[=>]/.test(v),
+    // `maxTokens = 128000` counts tokens; it is not one.
+    accept: (v, m) => plausibleValue(v, false) && !/^[=>]/.test(v) && !(/tokens/i.test(m[0]) && /^[\d_]+$/.test(v)),
   },
   {
     kind: "password or secret",

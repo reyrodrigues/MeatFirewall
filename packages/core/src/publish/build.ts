@@ -6,8 +6,9 @@ import { AppError, type Brief, type ChatMessage, type ContextPreview, type FileT
 import type { PublishDeps } from "./deps.ts"
 import { BODY_LIMIT, clean, clip, renderContextComment, unescapeInline, type ContextEdit, type ContextFile, type ReviewContext } from "./format.ts"
 import { storedContext } from "./import.ts"
-import { scrubber, thisMachine } from "./scrub.ts"
+import { scrubFor } from "./plan.ts"
 import { Redactor, secretId } from "./secrets.ts"
+import { stepRanges } from "./steps.ts"
 import type { FileView, Snapshot } from "./snapshot.ts"
 
 /** Limits applied after redaction. */
@@ -15,18 +16,11 @@ const LIMITS = { title: 300, ask: 600, prompt: 400, rationale: 400, change: 800,
 
 interface Draft { context: ReviewContext; envEdits: Set<ContextEdit> }
 
-const hunkStarts = (diff: string): number[] => diff.split("\n").flatMap((l, i) => (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(l) ? [i] : []))
-
 /** v1 steps point at a hunk, or at a chunk of a large file. */
 function briefFields(deps: PublishDeps, view: FileView, brief: Brief): Partial<ContextFile> {
   if (brief.lowTouch) return { lowTouch: true }
   if (brief.error || brief.diffHash !== view.hash) return {}
-  const large = view.file.additions + view.file.deletions > 1000
-  const spans = !view.diff
-    ? []
-    : large
-      ? deps.diff.chunkDiff(view.diff).chunks.map((c) => c.ranges)
-      : hunkStarts(view.diff).map((start, i, all) => [[start, all[i + 1] ?? Infinity] as [number, number]])
+  const spans = stepRanges(deps.diff, view.file, view.diff)
   const notes = new Map<number, string[]>()
   for (const step of brief.steps) {
     const row = step.rows[0]![0]
@@ -146,6 +140,8 @@ function mapStrings({ context: c }: Draft, f: Transform, path: Transform): void 
         opt(step, "note", where("walkthrough"))
       }
       for (const e of file.edits ?? []) {
+        opt(e, "s", where("session id"))
+        opt(e, "op", where("edit kind"))
         opt(e, "prompt", where("prompt"))
         opt(e, "rationale", where("agent explanation"))
         opt(e, "change", where("code change"))
@@ -204,7 +200,7 @@ export async function compose(
   const scan: Transform = (text, where) => (redactor.scan({ where, text }), text)
   mapStrings(base, scan, scan)
 
-  const scrub = scrubber(deps.machine ?? thisMachine(), [s.pr.directory ?? "", ...s.pr.sessions.map((r) => r.cwd ?? "")], [s.viewer, s.pr.owner, s.pr.repo, s.details.author])
+  const scrub = scrubFor(deps, s)
   const protect: Transform = (text) => scrub(clean(redactor.redact(text)))
   mapStrings(base, protect, (p) => clean(redactor.redact(p)))
   shorten(base.context)

@@ -1,24 +1,19 @@
 /** WP 5A: publishing reviews and sharing review context. */
-import type { Input, Output, PRRecord } from "@meatfirewall/shared"
+import type { Output, PRRecord } from "@meatfirewall/shared"
 import type { RemoteContextReader } from "../ports.ts"
+import type { PublishService } from "../server/services.ts"
 import type { PublishDeps, RemoteContextDeps } from "./deps.ts"
-import { contextReader, findContextComment, parseContextComment, sameRepoPR, type StoredContext } from "./import.ts"
+import type { ReviewContext } from "./format.ts"
+import { contextReader, findContextComment, parseContextComment, sameRepoPR } from "./import.ts"
 import { plan } from "./plan.ts"
 import { requirePR, sameLogin } from "./snapshot.ts"
+import { stepRanges } from "./steps.ts"
 import { submitter } from "./submit.ts"
 
 export type { PublishDeps, RemoteContextDeps } from "./deps.ts"
 
-export interface Publisher {
-  plan(input: Input<"submit.plan">): Promise<Output<"submit.plan">>
-  review(input: Input<"submit.review">): Promise<Output<"submit.review">>
-  contextPreview(input: Input<"submit.contextPreview">): Promise<Output<"submit.contextPreview">>
-  context(input: Input<"submit.context">): Promise<Output<"submit.context">>
-}
-
-export function createPublishService(deps: PublishDeps): Publisher {
-  const submit = submitter(deps)
-  return { plan: (input) => plan(deps, input), ...submit }
+export function createPublishService(deps: PublishDeps): PublishService {
+  return { plan: (input) => plan(deps, input), ...submitter(deps) }
 }
 
 export type RemoteContextInfo = NonNullable<Output<"prs.get">["remoteContext"]>
@@ -32,12 +27,27 @@ export interface RemoteContextService extends RemoteContextReader {
 }
 
 export function createRemoteContext(deps: RemoteContextDeps): RemoteContextService {
-  async function reusable(pr: PRRecord, context: StoredContext): Promise<number> {
+  /**
+   * Counts the briefs that match today's diffs. Plugin comments number their steps by hunk;
+   * the reader has no diff, so those are turned into line ranges here, while we do.
+   */
+  async function reusable(pr: PRRecord, context: ReviewContext): Promise<number> {
     const [files, diffs] = await Promise.all([deps.github.files(pr), deps.github.diffs(pr)])
-    return files.data.filter((file) => {
+    let count = 0
+    for (const file of files.data) {
       const entry = Object.hasOwn(context.files, file.path) ? context.files[file.path]! : undefined
-      return Boolean(entry?.severity && entry.title && entry.hash === deps.diff.diffHash(file, deps.diff.fileDiff(file, diffs.data)))
-    }).length
+      if (!entry?.severity || !entry.title) continue
+      const diff = deps.diff.fileDiff(file, diffs.data)
+      if (entry.hash !== deps.diff.diffHash(file, diff)) continue
+      count++
+      if (entry.stepsV2?.length || !entry.steps?.length) continue
+      const ranges = stepRanges(deps.diff, file, diff)
+      entry.stepsV2 = entry.steps.flatMap((step) => {
+        const rows = (ranges[step.index] ?? []).filter(([from, to]) => to > from).map(([from, to]): [number, number] => [from, to - 1])
+        return rows.length ? [{ title: `Change ${step.index + 1}`, note: step.note, rows }] : []
+      })
+    }
+    return count
   }
 
   return {
@@ -54,7 +64,8 @@ export function createRemoteContext(deps: RemoteContextDeps): RemoteContextServi
         deps.store.putRemoteContext(prId, null)
         return null
       }
-      const context: StoredContext = { ...parsed, authorChecked: comment.author }
+      const context: ReviewContext = parsed
+      const reusedBriefs = await reusable(pr, context)
       deps.store.putRemoteContext(prId, { url: comment.url, author: comment.author, updatedAt: comment.updatedAt, context })
       return {
         url: comment.url,
@@ -62,7 +73,7 @@ export function createRemoteContext(deps: RemoteContextDeps): RemoteContextServi
         updatedAt: comment.updatedAt,
         files: Object.keys(context.files).length,
         sessions: context.sessions.length,
-        reusedBriefs: await reusable(pr, context),
+        reusedBriefs,
       }
     },
   }

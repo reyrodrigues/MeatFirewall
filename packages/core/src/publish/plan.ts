@@ -20,6 +20,9 @@ export function summaryLine(d: Decision): string {
   return `Reviewed ${d.decided} of ${d.total} file${d.total === 1 ? "" : "s"} (${d.approved.length} approved${d.changes.length ? `, ${d.changes.length} with changes requested` : ""})${d.lowTouch ? `; ${d.lowTouch} low-touch file${d.lowTouch === 1 ? "" : "s"} glanced over` : ""}.`
 }
 
+export const scrubFor = (deps: PublishDeps, s: Snapshot): ((text: string) => string) =>
+  scrubber(deps.machine ?? thisMachine(), [s.pr.directory ?? "", ...s.pr.sessions.map((r) => r.cwd ?? "")], [s.viewer, s.pr.owner, s.pr.repo, s.details.author])
+
 /** The review body as it would be posted: no local paths, no account name, secrets replaced. */
 export function reviewBody(deps: PublishDeps, s: Snapshot, d: Decision, head: string): string {
   const lines: string[] = []
@@ -29,9 +32,8 @@ export function reviewBody(deps: PublishDeps, s: Snapshot, d: Decision, head: st
     lines.push("")
   }
   lines.push(head)
-  const scrub = scrubber(deps.machine ?? thisMachine(), [s.pr.directory ?? "", ...s.pr.sessions.map((r) => r.cwd ?? "")], [s.viewer, s.pr.owner, s.pr.repo, s.details.author])
   const body = clean(lines.join("\n").trim()).replace(/<!--(\s*meatfirewall)/gi, "&lt;!--$1")
-  const redacted = scrub(redactText(body, "review body").text)
+  const redacted = scrubFor(deps, s)(redactText(body, "review body").text)
   return redacted.length > 64_000 ? `${redacted.slice(0, 64_000)}\n\n[Cut to fit GitHub's limit]` : redacted
 }
 
