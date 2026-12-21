@@ -18,6 +18,8 @@ export const settings = z.object({
     chunkMinSeconds: z.number().default(20),
     chunkMaxSeconds: z.number().default(900),
   }).prefault({}),
+  /** Listen for spoken commands whenever the window is in front. */
+  voice: z.object({ handsFree: z.boolean().default(true) }).prefault({}),
   lowTouchPatterns: z.array(z.string()).default([]),
   notifications: z.object({ capture: z.boolean().default(true), briefsDone: z.boolean().default(false) }).prefault({}),
   /** Overrides for tool paths found automatically. */
