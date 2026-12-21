@@ -38,7 +38,8 @@ export type ModelInfo = z.infer<typeof modelInfo>
 export interface LlmTool { name: string; description: string; inputSchema: Record<string, unknown> }
 
 export type LlmContent =
-  | { type: "text"; text: string }
+  /** `cache` marks the end of a prefix worth caching, as on a system part. */
+  | { type: "text"; text: string; cache?: boolean }
   | { type: "tool_call"; id: string; name: string; input: unknown }
   | { type: "tool_result"; id: string; content: string; isError?: boolean }
   /** Provider blocks replayed verbatim to the adapter that produced them. */
