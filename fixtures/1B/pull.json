@@ -1,0 +1,12 @@
+{
+  "title": "Example change",
+  "body": null,
+  "state": "closed",
+  "merged": true,
+  "head": { "ref": "feature", "sha": "1111111111111111111111111111111111111111" },
+  "base": { "ref": "main", "sha": "2222222222222222222222222222222222222222" },
+  "user": { "login": "octo-author" },
+  "additions": 4,
+  "deletions": 0,
+  "changed_files": 1
+}

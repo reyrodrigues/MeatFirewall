@@ -120,7 +120,7 @@ export class FakeGitHub implements GitHub {
 /** One chunk per ten diff lines. */
 export const fakeDiffTools: DiffTools = {
   fileDiff: (f, diffs) => diffs[f.path] ?? (f.patch ? `patch\n${f.patch}` : undefined),
-  diffHash: (f, d) => createHash("sha1").update(`${d ?? ""}|${f.status}|${f.previousPath ?? ""}`).digest("hex").slice(0, 16),
+  diffHash: (f, d) => createHash("sha1").update(`${d ?? f.sha ?? ""}|${f.status}|${f.previousPath ?? ""}`).digest("hex").slice(0, 16),
   chunkDiff: (d) => ({
     preambleEnd: 0,
     chunks: Array.from({ length: Math.ceil(d.split("\n").length / 10) }, (_, index) => ({
