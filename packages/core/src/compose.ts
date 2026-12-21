@@ -1,0 +1,65 @@
+/** Builds the core from its packages. `main.ts` runs it; tests can run it in process. */
+import { createGitHub } from "./github/index.ts"
+import { createLlm } from "./llm/index.ts"
+import type { Clock, EventBus, Logger } from "./ports.ts"
+import { createPublishService, createRemoteContext } from "./publish/index.ts"
+import { createReviewRuntime } from "./review/index.ts"
+import { createHandlers, errorInfo, type CaptureService, type ReviewService } from "./server/index.ts"
+import { createSessions, diffTools } from "./sessions/index.ts"
+import { importLegacy, openStore, type SqliteStore } from "./store/index.ts"
+import { createToolRunner, type ToolRunnerOptions } from "./tools/index.ts"
+
+export interface CoreOptions {
+  home: string
+  version: string
+  clock: Clock
+  events: EventBus
+  logger: Logger
+  shutdown(): void
+  capture(store: SqliteStore): CaptureService
+  /** For tests. */
+  tools?: Partial<ToolRunnerOptions>
+}
+
+export function composeCore(o: CoreOptions) {
+  const { home, clock, events, logger } = o
+  const store = openStore({ home, clock, logger })
+  try {
+    // The plugin kept its JSON files in the same home. Reading them again changes nothing.
+    const { skipped } = importLegacy({ legacyHome: home, store })
+    if (skipped.length) logger.warn("some plugin data was not imported", { items: skipped.length })
+  } catch (err) {
+    logger.error("importing plugin data failed", errorInfo(err))
+  }
+
+  const tools = createToolRunner({ ...o.tools, overrides: () => store.getSettings().toolPaths })
+  const github = createGitHub({ tools, cache: store, clock })
+  const sessions = createSessions({ store, tools, clock, logger })
+  const llm = createLlm({ getConnection: (id) => store.listConnections().find((c) => c.id === id), clock, logger })
+  const base = { store, github, tools, sessions, diff: diffTools, llm, clock, logger, events }
+  const remoteContext = createRemoteContext({ store, github, diff: diffTools })
+  const review = createReviewRuntime({ ...base, remoteContext })
+  const reviews: ReviewService = {
+    ...review.service,
+    async startBriefs(input) {
+      // The author's context may already hold briefs, so look for it before paying for new ones.
+      await remoteContext.importContext(input.prId).catch((err) => logger.warn("no review context imported", errorInfo(err)))
+      return review.service.startBriefs(input)
+    },
+  }
+  const core = createHandlers({
+    ...base, remoteContext, reviews,
+    publish: createPublishService(base),
+    capture: o.capture(store),
+    version: o.version, home, shutdown: o.shutdown,
+  })
+  return {
+    ...core,
+    store,
+    async close() {
+      review.close()
+      await review.idle()
+      store.close()
+    },
+  }
+}
