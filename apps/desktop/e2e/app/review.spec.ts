@@ -220,3 +220,35 @@ test("empty, offline and failed states", async ({ page }) => {
   await page.getByRole("button", { name: "Restart", exact: true }).click()
   await expect(approve(page)).toBeEnabled()
 })
+
+test("text pasted right after the add-PR field opens is kept", async ({ page }) => {
+  await page.goto("/?mock=empty&latency=0")
+  await page.getByRole("button", { name: "Add a pull request" }).click()
+  await page.keyboard.type("https://github.com/acme/x/pull/5")
+  await expect(page.getByRole("textbox", { name: "Pull request URL" })).toHaveValue("https://github.com/acme/x/pull/5")
+})
+
+test("autopilot walks every file that needs review, at its real pace, and marks only those", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.clock.install()
+  await page.goto("/?mock=default&latency=0")
+  await page.clock.runFor(1000)
+  await expect(approve(page)).toBeEnabled()
+  const files = (): Promise<{ path: string; walked: boolean; done: boolean; reviewed: boolean }[]> =>
+    page.evaluate(async (id) => (await (window as any).__mfMock.call("prs.get", { prId: id })).files.map((f: any) => ({
+      path: f.path, walked: !f.lowTouch && !f.pureRename, reviewed: f.reviewed, done: f.reviewed || Boolean(f.verdict && !f.verdictStale),
+    })), PR)
+  const before = await files()
+  expect(before.filter((f) => f.walked && !f.done).length).toBeGreaterThan(2)
+  await autopilot(page).getByRole("button", { name: /^Play|^Start/ }).click()
+  const seen = new Set<string>()
+  for (let i = 0; i < 200 && (await files()).some((f) => f.walked && !f.done); i++) {
+    seen.add((await header(page).textContent())!)
+    await page.clock.runFor(5000)
+  }
+  const after = await files()
+  expect(after.filter((f) => f.walked && !f.done)).toEqual([])
+  expect(after.filter((f) => !f.walked).map((f) => f.reviewed)).toEqual(before.filter((f) => !f.walked).map((f) => f.reviewed))
+  // Each file it marked was on screen.
+  for (const f of after.filter((a) => a.reviewed && !before.find((b) => b.path === a.path)!.reviewed)) expect([...seen].some((h) => h.includes(f.path))).toBe(true)
+})
