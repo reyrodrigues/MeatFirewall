@@ -95,7 +95,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     expect(calls.filter((c) => c.method === "submit.context")).toHaveLength(0)
   })
 
-  it("calls submit.contextPreview with same note/keepSecrets before submit.context and re-previews on conflict", async () => {
+  it("sends the previewed note and hash, and re-previews on conflict", async () => {
     const user = userEvent.setup()
     const base = createMockCore({ scenario: "self", latencyMs: 0 })
     const prId = "acme-meatfirewall-1"
@@ -131,14 +131,15 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     const noteField = screen.getByLabelText(/context publish summary/i)
     await user.type(noteField, "Ready for external review.")
 
+    await waitFor(() => expect((screen.getByRole("button", { name: /post context & resolve/i }) as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+
     // First publish triggers conflict -> re-previews automatically and opens preview
     await user.click(screen.getByRole("button", { name: /post context & resolve/i }))
 
-    expect(await screen.findByText(/preview updated/i)).toBeTruthy()
-    expect(screen.getByTestId("context-preview-body").textContent).toContain("Ready for external review.")
+    expect((await screen.findByTestId("publish-conflict")).textContent).toContain("The comment differs from the preview.")
     expect(onPublished).not.toHaveBeenCalled()
 
-    // Second publish succeeds and calls submit.contextPreview right before submit.context with the same note
+    // Second publish sends the hash of the preview fetched after the conflict
     await user.click(screen.getByRole("button", { name: /post context & resolve/i }))
 
     await waitFor(() => {
@@ -158,6 +159,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
         note: "Ready for external review.",
         keepSecrets: [],
         expectedHeadSha: view.details!.headSha,
+        previewHash: expect.any(String),
       },
     })
   })

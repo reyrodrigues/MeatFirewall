@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { diffTools } from "../../src/sessions/index.ts"
-import { harness, prFile, reply, say } from "./fakes.ts"
+import { harness, prFile, reply, say, promptOf } from "./fakes.ts"
 
 const block = (prefix: string, word: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}const ${word}${i} = ${i}`)
 
@@ -35,6 +35,6 @@ describe("with the real DiffTools", () => {
     await h.service.send({ prId: h.prId, path: "big.ts", text: "q", chunkIndex: 1 })
     await h.runtime.idle()
     expect((await h.service.listMessages({ prId: h.prId, path: "big.ts" })).messages.at(-1)!.status).toBe("done")
-    expect(h.calls.at(-1)!.system[2]!.text).toContain("Review ONLY chunk 2")
+    expect(promptOf(h.calls.at(-1)!)).toContain("Review ONLY chunk 2")
   })
 })

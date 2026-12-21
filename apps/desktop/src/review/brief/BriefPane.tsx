@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { Brief, BriefsState, BriefStep, ModelRef, PRView } from "@meatfirewall/shared"
 import {
   Badge,
@@ -40,10 +40,14 @@ export interface BriefPaneProps {
   activeStepIndex?: number
   /** Called when the user clicks a walkthrough step. */
   onSelectStep?: (stepIndex: number, step: BriefStep) => void
-  /** Called when the user clicks Re-brief (triggers `briefs.start({ prId, force: true })`). */
+  /** True until the PR's briefs have been read for the first time. */
+  loading?: boolean
+  /** Called after the person confirms "Re-brief all" (`briefs.start({ prId, force: true })`). */
   onRebrief?: () => void
-  /** Called when the user clicks Retry on a failed brief or chunk brief. */
+  /** Called when the user clicks Retry on a failed brief or chunk brief. Must not force. */
   onRetry?: () => void
+  /** Called by "Generate brief". Defaults to `onRetry`. Must not force. */
+  onGenerate?: () => void
   /** Opens verified https:// links outside the app (pass Tauri opener in shell). */
   onOpenExternalUrl?: (url: string) => void
   className?: string
@@ -53,6 +57,12 @@ function clampSeverity(n: number): SeverityLevel {
   if (n <= 0) return 0
   if (n >= 5) return 5
   return n as SeverityLevel
+}
+
+function formatPosted(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
 }
 
 export function BriefPane({
@@ -68,9 +78,21 @@ export function BriefPane({
   onSelectStep,
   onRebrief,
   onRetry,
+  onGenerate,
+  loading = false,
   onOpenExternalUrl,
   className,
 }: BriefPaneProps) {
+  const [confirming, setConfirming] = useState(false)
+  const rebriefRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const wasConfirming = useRef(false)
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus()
+    else if (wasConfirming.current) rebriefRef.current?.focus()
+    wasConfirming.current = confirming
+  }, [confirming])
+  const generate = onGenerate ?? onRetry
   // §7.1 departure: "What changed" is collapsed by default. Reset when switching files/chunks.
   const [whatOpen, setWhatOpen] = useState(false)
   useEffect(() => {
@@ -80,8 +102,7 @@ export function BriefPane({
   const effectiveChunkIndex = brief?.chunkIndex ?? chunkIndex
   const isChunk = effectiveChunkIndex !== undefined
   const isRunning = briefsStatus === "running" || chunkLoading
-  const errorMessage = chunkError ?? brief?.error ?? (briefsStatus === "error" && !brief ? briefsError : null)
-  const retryHandler = onRetry ?? onRebrief
+  const errorMessage = chunkError ?? brief?.error ?? (!brief && !isRunning ? briefsError : null)
 
   const eyebrow = isChunk ? `Brief · Chunk ${effectiveChunkIndex + 1}` : "Brief"
 
@@ -115,11 +136,13 @@ export function BriefPane({
           )}
           {onRebrief && (
             <Button
+              ref={rebriefRef}
               variant="ghost"
               size="sm"
               loading={briefsStatus === "running"}
               disabled={isRunning}
-              onClick={onRebrief}
+              onClick={() => setConfirming(true)}
+              aria-expanded={confirming}
               title="Re-brief every file in this PR"
               aria-label="Re-brief every file"
             >
@@ -127,6 +150,38 @@ export function BriefPane({
             </Button>
           )}
         </div>
+
+        {confirming && onRebrief && (
+          <div
+            className="mfb-confirm"
+            role="group"
+            aria-label="Confirm re-brief"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setConfirming(false)
+            }}
+          >
+            <p>
+              Re-brief all {progress && progress.total > 0 ? `${progress.total} files` : "files"}? Every file that is not
+              low-touch goes to the reviewer model again, which you pay for, and briefs imported from the author are
+              replaced by new ones.
+            </p>
+            <div className="mfb-confirm__actions">
+              <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setConfirming(false)
+                  onRebrief()
+                }}
+              >
+                Re-brief all files
+              </Button>
+            </div>
+          </div>
+        )}
 
         {brief?.origin === "imported" && (
           <div className="mfb-import-banner" role="note">
@@ -136,7 +191,8 @@ export function BriefPane({
             <span>
               {remoteContext ? (
                 <>
-                  <b>Using @{remoteContext.author}&apos;s review context</b> — imported brief matched by diff hash.
+                  <b>Using @{remoteContext.author}&apos;s review context</b>, posted {formatPosted(remoteContext.updatedAt)}.{" "}
+                  {remoteContext.reusedBriefs} {remoteContext.reusedBriefs === 1 ? "brief" : "briefs"} reused where the diff is unchanged.
                 </>
               ) : (
                 <>
@@ -154,9 +210,13 @@ export function BriefPane({
           <ErrorBanner
             title={isChunk ? `Chunk ${effectiveChunkIndex + 1} brief failed` : "Brief failed"}
             message={errorMessage}
-            onRetry={retryHandler}
+            onRetry={onRetry}
             retryLabel="Retry"
           />
+        </div>
+      ) : !brief && loading && !isRunning ? (
+        <div className="mfb-loading" role="status">
+          Loading brief…
         </div>
       ) : !brief && isRunning ? (
         /* Loading / pending brief state */
@@ -195,8 +255,8 @@ export function BriefPane({
             title="No brief yet"
             description="Generate a brief to see why this file changed, concerns, and walkthrough steps."
             actions={
-              onRebrief ? (
-                <Button variant="primary" size="sm" onClick={onRebrief}>
+              generate ? (
+                <Button variant="primary" size="sm" onClick={generate}>
                   Generate brief
                 </Button>
               ) : undefined
@@ -287,6 +347,8 @@ export interface ConnectedBriefPaneProps {
   path: string | null
   /** Set for large files (>1,000 changed lines) to show the active chunk brief. */
   chunkIndex?: number
+  /** The file's current diff hash. A chunk brief is dropped the moment it changes. */
+  diffHash?: string
   model?: ModelRef
   remoteContext?: RemoteContextSummary | null
   activeStepIndex?: number
@@ -303,6 +365,7 @@ export function ConnectedBriefPane({
   prId,
   path,
   chunkIndex,
+  diffHash,
   model,
   remoteContext,
   activeStepIndex = 0,
@@ -310,15 +373,20 @@ export function ConnectedBriefPane({
   onOpenExternalUrl,
   className,
 }: ConnectedBriefPaneProps) {
-  const { state, briefsByPath, error: briefsErr, rebrief } = useBriefs(prId)
-  const chunk = useChunkBrief(prId, path, chunkIndex)
+  const { state, briefsByPath, loading, error: briefsErr, loadError, startBriefs, rebrief, refetch } = useBriefs(prId)
+  const chunk = useChunkBrief(prId, path, chunkIndex, diffHash)
 
   const fileBrief = path ? (briefsByPath.get(path) ?? null) : null
-  const activeBrief = chunkIndex !== undefined ? chunk.brief : fileBrief
+  const isChunk = chunkIndex !== undefined
+  const activeBrief = isChunk ? chunk.brief : fileBrief
+  // Without force, only files with no current brief are briefed: imported and finished ones are kept.
+  const generate = () => void (isChunk ? chunk.retry() : startBriefs({ model }))
 
   return (
     <BriefPane
+      key={prId ?? ""}
       brief={activeBrief}
+      loading={loading && !state}
       briefsStatus={state?.status ?? "idle"}
       progress={state ? { done: state.done, total: state.total } : undefined}
       briefsError={briefsErr?.message ?? state?.error ?? null}
@@ -328,8 +396,16 @@ export function ConnectedBriefPane({
       remoteContext={remoteContext}
       activeStepIndex={activeStepIndex}
       onSelectStep={onSelectStep}
-      onRebrief={() => void rebrief(model)}
-      onRetry={chunkIndex !== undefined ? () => void chunk.retry() : () => void rebrief(model)}
+      onRebrief={() => void rebrief(model).then(chunk.invalidate)}
+      onGenerate={generate}
+      onRetry={
+        loadError
+          ? () => {
+              void refetch()
+              if (isChunk) void chunk.retry()
+            }
+          : generate
+      }
       onOpenExternalUrl={onOpenExternalUrl}
       className={className}
     />

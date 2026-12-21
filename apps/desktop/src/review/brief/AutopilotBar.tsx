@@ -22,11 +22,13 @@ const PAUSE_LABELS: Record<AutopilotPauseReason, string> = {
   submit: "Paused · Submit",
   "model-picker": "Paused · Model picker",
   "waiting-brief": "Waiting for brief",
+  "waiting-diff": "Waiting for diff",
+  hidden: "Paused · Window hidden",
 }
 
 function statusHeading(state: AutopilotState): string {
   if (state.status === "idle") return "Autopilot · No files"
-  if (state.status === "waiting") return "Autopilot · Waiting for brief"
+  if (state.status === "waiting") return `Autopilot · ${PAUSE_LABELS[state.pausedBy[0] ?? "waiting-brief"]}`
   if (state.status === "paused") {
     const primary = state.pausedBy[0] ?? "manual"
     return PAUSE_LABELS[primary]
@@ -44,7 +46,8 @@ function statusHeading(state: AutopilotState): string {
 function statusSubtitle(state: AutopilotState): string {
   if (state.status === "idle") return "Nothing left to review"
   if (state.status === "waiting") {
-    return state.currentPath ? `Briefing ${state.currentPath}…` : "Waiting for brief…"
+    const path = state.currentPath ?? "the file"
+    return state.pausedBy[0] === "waiting-diff" ? `Waiting for ${path} on screen…` : `Briefing ${path}…`
   }
   if (state.currentStep?.title) return state.currentStep.title
   return state.currentPath ?? "Ready"
@@ -58,8 +61,9 @@ export function AutopilotBar({
   onRestart,
   className,
 }: AutopilotBarProps) {
-  const isPlaying = state.status === "playing"
   const isWaiting = state.status === "waiting"
+  // Waiting resumes by itself, so the button still offers to pause.
+  const isPlaying = state.status === "playing" || (isWaiting && state.running)
   const isIdle = state.status === "idle"
   const progressPct = Math.round(state.fileProgress * 100)
   const dashOffset = RING_CIRCUMFERENCE * (1 - state.fileProgress)

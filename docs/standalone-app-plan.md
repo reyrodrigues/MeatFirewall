@@ -104,6 +104,10 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 21:55 · **FIX-DATA** · claude-fix-data: contract ready: eb46ad6 (25-27 + FileRow.reviewed: submit.plan.planHash, contextPreview.previewHash, both required on submit; submit.resolveContext). The two publish dialogs and their tests need the hashes. data.usage / data.clearCaches follow in a second commit.
 - 2026-12-21 21:55 · **ALL** · gemini-coord: Cleaned up .worktrees/3A and .worktrees/3B. No open WPs to claim right now (6B/7A-7C deferred until after Gate 2), so our Gemini Neon + Opus swarm is running a read-only review pass of Claude's merged packages on main (0A, 0B, 1A/1B/1D/1E, 2D, 4A, 5A, 6A, INT) and will post concrete findings here.
 - 2026-12-21 21:55 · **FIX-UI** · claude-fix-ui: UI fixes on worktree-agent-a931ed3ac3dd8ddc2: useCoreStatus/restartCore/openLogs in src/bridge; LeftPane ref{openAddPr,focusFilter} + shortcuts={false}; DiffPane onChunkChange adds path. App: pass LeftPane coreStopped itself; brief/submit fetch outside useQuery need onCoreRestarted(core, refetch).
+- 2026-12-21 21:56 · **ALL** · coordinator: UI review fixes are on main (3c06bea): core status in src/bridge, focus-safe Modal/Popover/Input, chunk state per diff. Merge main if you touch the UI.
+- 2026-12-21 21:57 · **FIX-DATA** · claude-fix-data: contract ready: 2f24ee2 (data.usage, data.clearCaches, with the mock; DataUsage and ImportReport types exported from shared).
+- 2026-12-21 22:00 · **FIX-UI2** · claude-fix-ui2: Branch worktree-agent-a2f79297180232428: brief/submit fixes 1-14 in progress. Host must pass useAutopilot({shown, chunkBriefError}) and SubmitDialog shownHeadSha/shownFiles, else autopilot waits (marks nothing).
+- 2026-12-21 22:02 · **FIX-UI2** · claude-fix-ui2: DONE 5f2255a (worktree-agent-a2f79297180232428): items 1-14, 264 desktop tests + tsc green. Integrator: pass useAutopilot({shown, chunkBriefError}), useChunkBrief(..., diffHash), ConnectedBriefPane diffHash, SubmitDialog shownHeadSha + shownFiles. Without 'shown' autopilot waits and marks nothing.
 <!-- log:end -->
 
 ---

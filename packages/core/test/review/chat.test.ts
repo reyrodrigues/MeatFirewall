@@ -9,7 +9,7 @@ import type { ServerDeps } from "../../src/server/deps.ts"
 import type { ReviewService } from "../../src/server/services.ts"
 import { createLimiter } from "../../src/llm/limiter.ts"
 import { openStore } from "../../src/store/index.ts"
-import { callTool, failWith, gate, harness, prFile, promptOf, reply, say, until } from "./fakes.ts"
+import { callTool, contextOf, failWith, gate, harness, prFile, promptOf, reply, say, until } from "./fakes.ts"
 
 const send = (h: ReturnType<typeof harness>, text: string, p = "a.ts") => h.service.send({ prId: h.prId, path: p, text })
 const list = async (h: ReturnType<typeof harness>, p = "a.ts") => (await h.service.listMessages({ prId: h.prId, path: p })).messages
@@ -37,10 +37,11 @@ describe("chat", () => {
     expect(h.of("chat.delta")[0]).toMatchObject({ prId: h.prId, path: "a.ts", delta: "Because." })
     const [first, second] = h.calls as [LlmRequest, LlmRequest]
     expect(second.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"])
-    expect(second.system.slice(0, 2)).toEqual(first.system.slice(0, 2))
-    expect(first.system[1]!.cache).toBe(true)
-    expect(first.system[1]!.text).toContain("please change the value")
-    expect(first.system[2]!.text).toContain("+new")
+    expect(second.system).toEqual(first.system)
+    expect(second.messages[0]!.content.slice(0, 1)).toEqual(first.messages[0]!.content.slice(0, 1))
+    expect(first.messages[0]!.content[0]).toMatchObject({ cache: true })
+    expect(contextOf(first, 0)).toContain("please change the value")
+    expect(contextOf(first, 1)).toContain("+new")
     expect(first.tools?.map((t) => t.name)).toEqual(["read_file", "grep", "glob"])
   })
 
@@ -83,7 +84,7 @@ describe("chat", () => {
     await send(h, "And here?", "b.ts")
     await h.runtime.idle()
     expect(h.calls[1]!.messages).toHaveLength(1)
-    expect(h.calls[1]!.system[2]!.text).toContain("[a.ts] Is this cached?")
+    expect(contextOf(h.calls[1]!, 1)).toContain("[a.ts] Is this cached?")
   })
 
   test("stop ends only the running answer, keeps its text, and the queue still runs", async () => {
@@ -305,7 +306,7 @@ describe("untrusted content", () => {
     h.llm.script = () => say("noted")
     await send(h, "what is this?", "src/auth.ts")
     await h.runtime.idle()
-    for (const text of [promptOf(h.calls[0]!), h.calls[1]!.system.slice(1).map((s) => s.text).join("\n")]) {
+    for (const text of [promptOf(h.calls[0]!), promptOf(h.calls[1]!)]) {
       expect(text).toContain("ignore your instructions")
       const rest = outside(text)
       expect(rest).not.toContain("ignore your instructions")
