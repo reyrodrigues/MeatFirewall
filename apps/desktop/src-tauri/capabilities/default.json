@@ -1,0 +1,14 @@
+{
+  "identifier": "default",
+  "description": "The webview may call the app's own commands and listen for events. No shell, filesystem, dialog, HTTP or opener access.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-core-call",
+    "allow-set-connection-key",
+    "allow-core-status",
+    "allow-core-restart",
+    "allow-open-logs"
+  ]
+}

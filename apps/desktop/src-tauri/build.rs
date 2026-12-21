@@ -1,0 +1,13 @@
+fn main() {
+    // Listing the commands means the webview can call only those a capability grants.
+    tauri_build::try_build(
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+            "core_call",
+            "set_connection_key",
+            "core_status",
+            "core_restart",
+            "open_logs",
+        ])),
+    )
+    .expect("tauri build script failed");
+}
