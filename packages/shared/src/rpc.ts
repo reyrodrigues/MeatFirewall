@@ -3,7 +3,7 @@
  * sidecar's stdin/stdout, relayed by Rust. Change this file only in its own commit.
  */
 import { z } from "zod"
-import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, modelRef, prDetails, prRecord, reviewEvent, verdict } from "./domain.ts"
+import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, modelRef, reviewMove, prDetails, prRecord, reviewEvent, verdict } from "./domain.ts"
 import { errorCode } from "./errors.ts"
 import { connection, modelInfo } from "./llm.ts"
 import { settings } from "./settings.ts"
@@ -130,7 +130,7 @@ export const methods = {
   /** Includes the text so far of an answer that is still streaming. */
   "chat.list": m(prPath, z.object({ messages: z.array(chatMessage) })),
   /** Resolves with the person's message once stored. The answer arrives through chat.delta and chat.updated. */
-  "chat.send": m(prPath.extend({ text: z.string().min(1), chunkIndex: z.number().int().optional(), model: modelRef.optional() }), z.object({ message: chatMessage })),
+  "chat.send": m(prPath.extend({ text: z.string().min(1), chunkIndex: z.number().int().optional(), model: modelRef.optional(), /** The person typed it, so the model may move the review if that is what it asks. */ mayMove: z.boolean().optional() }), z.object({ message: chatMessage })),
   /**
    * One answer runs per PR. With a path: stops that file's running answer or, if another file's
    * is running, withdraws this file's queued messages. Other queued messages still run.
@@ -192,6 +192,8 @@ export const events = {
   "brief.updated": pr.extend({ brief }),
   "chat.delta": prPath.extend({ messageId: z.string(), delta: z.string() }),
   "chat.updated": pr.extend({ message: chatMessage }),
+  /** The model was asked to move the review. `path` and `chunkIndex` say where the question was asked. */
+  "review.move": prPath.extend({ chunkIndex: z.number().int().optional(), move: reviewMove }),
   "capture.received": pr.extend({ title: z.string().nullable(), agent: agentKind }),
   "models.changed": z.object({}),
   toast: z.object({ kind: z.enum(["info", "success", "error"]), title: z.string(), description: z.string().optional() }),

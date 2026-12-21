@@ -210,6 +210,19 @@ export const chatMessage = z.object({
 })
 export type ChatMessage = z.infer<typeof chatMessage>
 
+/** Where the reviewer can ask to go, in the chat. None of these decides anything about a file. */
+export const MOVE_ACTIONS = ["next", "next_file", "previous_file", "open_file", "next_chunk", "previous_chunk", "open_chunk", "next_step", "previous_step", "back", "play", "pause"] as const
+export const reviewMove = z.object({
+  action: z.enum(MOVE_ACTIONS),
+  /** For open_file. */
+  path: z.string().optional(),
+  /** For open_chunk, 0-based. */
+  chunkIndex: z.number().int().optional(),
+  /** Asked in the chat of the new place once there. */
+  thenAsk: z.string().optional(),
+})
+export type ReviewMove = z.infer<typeof reviewMove>
+
 export const LARGE_FILE_LINES = 1000
 export const isLargeFile = (f: Pick<PRFile, "additions" | "deletions">): boolean => f.additions + f.deletions > LARGE_FILE_LINES
 /**
