@@ -1,0 +1,297 @@
+/* WP 2B — Diff viewer, chunked review, touched-by, and empty/moved/error states.
+ * Extends tokens and layout primitives from apps/desktop/src/styles/.
+ */
+
+.mf-diff-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elev);
+  position: relative;
+}
+
+.mf-diff-pane__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Touched-by ask why button */
+.mf-ask-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.mf-ask-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+}
+
+.mf-ask-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mf-ask-btn svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.mf-touched-empty {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* Virtualized diff container */
+.mf-diff-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 20px;
+  position: relative;
+}
+
+.mf-diff-canvas {
+  position: relative;
+  min-width: 100%;
+  width: max-content;
+}
+
+.mf-diff-window {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+}
+
+.mf-diff-row {
+  height: 20px;
+  box-sizing: border-box;
+}
+
+.mf-diff-hunk {
+  height: 28px;
+  box-sizing: border-box;
+  margin-top: 0;
+}
+
+.mf-diff-row .code {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Chunked review mode */
+.mf-chunk-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mf-chunk-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mf-chunk-progress__bar {
+  width: 96px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.mf-chunk-progress__fill {
+  height: 100%;
+  background: var(--green);
+  border-radius: var(--radius-pill);
+  transition: width 160ms ease;
+}
+
+.mf-chunk-head-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  font-family: var(--font);
+  cursor: pointer;
+}
+
+.mf-chunk-head-btn:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.mf-chunk-head-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.chunk-card .chunk-head svg.chev {
+  transition: transform 120ms ease;
+}
+
+.chunk-card.is-expanded .chunk-head svg.chev {
+  transform: rotate(90deg);
+}
+
+.chunk-card.is-expanded .chunk-body {
+  display: block;
+}
+
+.chunk-card.is-upcoming {
+  opacity: 0.78;
+}
+
+.mf-chunk-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mf-chunk-body-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+.mf-chunk-diff-host {
+  max-height: 360px;
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+}
+
+.mf-chunk-paired-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-size: 10.5px;
+  color: var(--muted);
+  background: rgba(226, 153, 91, 0.06);
+  border-bottom: 1px solid var(--border);
+}
+
+.mf-chunk-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.mf-chunk-actions__hint {
+  font-size: 10.5px;
+  color: var(--faint);
+}
+
+/* Moved file view (§7.2) */
+.mf-moved-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 24px;
+  text-align: center;
+  gap: 14px;
+}
+
+.mf-moved-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 560px;
+  width: 100%;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.mf-moved-paths {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  width: 100%;
+}
+
+.mf-moved-paths__old {
+  color: var(--muted);
+  text-decoration: line-through;
+  word-break: break-all;
+}
+
+.mf-moved-paths__arrow {
+  color: var(--accent);
+  font-weight: 600;
+  flex: none;
+}
+
+.mf-moved-paths__new {
+  color: var(--text);
+  font-weight: 550;
+  word-break: break-all;
+}
+
+.mf-moved-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* Error & loading wrappers */
+.mf-diff-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.mf-diff-state__error {
+  max-width: 480px;
+  width: 100%;
+}
+
+.mf-diff-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
