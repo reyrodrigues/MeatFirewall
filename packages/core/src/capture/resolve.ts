@@ -67,7 +67,7 @@ export function headFlag(command: string): string | undefined {
  * `none` means there is nothing to resolve (a help or dry run); `retry` means the PR may
  * still turn up, for example after `--web` or while GitHub is unreachable.
  */
-export async function resolvePRUrl(event: PRCommand, deps: { tools?: ToolRunner; userHome: string }): Promise<{ url: string } | "none" | "retry"> {
+export async function resolvePRUrl(event: PRCommand, deps: { tools?: ToolRunner; userHome: string; signal?: AbortSignal }): Promise<{ url: string } | "none" | "retry"> {
   const printed = extractPRUrl(event.output)
   if (printed) return { url: printed }
   if (prCreateSegments(event.command).every((s) => /\s--(help|dry-run)\b/.test(s))) return "none"
@@ -82,7 +82,7 @@ export async function resolvePRUrl(event: PRCommand, deps: { tools?: ToolRunner;
     const branch = headFlag(event.command) ?? (event.branch?.startsWith("-") ? undefined : event.branch)
     try {
       const args = ["pr", "view", ...(branch ? [branch] : []), "--json", "url", "--jq", ".url"]
-      const { stdout } = await deps.tools.run("gh", args, { cwd: event.cwd, timeoutMs: 15_000, maxBytes: 64 * 1024 })
+      const { stdout } = await deps.tools.run("gh", args, { cwd: event.cwd, timeoutMs: 15_000, maxBytes: 64 * 1024, signal: deps.signal })
       const url = parseStrictPRUrl(stdout.trim())?.url
       if (url) return { url }
     } catch {

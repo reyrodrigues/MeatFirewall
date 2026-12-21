@@ -1,5 +1,5 @@
 /** The prs.*, files.* and verdicts.set methods. */
-import { AppError, isLargeFile, isPureRename, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef } from "@meatfirewall/shared"
+import { AppError, isLargeFile, isPureRename, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef, type Verdict } from "@meatfirewall/shared"
 import { keyedQueue, singleFlight } from "./async.ts"
 import { chunkKeys } from "./chunkkeys.ts"
 import type { ServerDeps } from "./deps.ts"
@@ -328,6 +328,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
     "prs.refresh": async ({ prId }) => {
       const result = await view(prId, true)
       discover(prId, true)
+      events.emit("pr.updated", { prId })
       events.emit("prs.changed", {})
       return result
     },
@@ -368,21 +369,30 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         const marked = seen === undefined || seen === loaded!.hash ? markReviewed : undefined
         requirePR(prId)
         const inRange = (i: number) => i >= 0 && i < total
+        let previous: ChunkProgress | undefined
         const state = store.updateFileState(prId, path, (s) => {
-          const before = currentProgress(s.progress, keys)
+          const before = (previous = currentProgress(s.progress, keys))
           const done = new Set(before.reviewed)
           if (marked !== undefined && inRange(marked)) done.add(marked)
           const reviewed = [...done].sort((a, b) => a - b)
           const current = chunkIndex === undefined ? before.current : Math.min(Math.max(0, chunkIndex), total - 1)
           return { ...s, progress: { current, total, reviewed, keys: reviewed.map((i) => keys[i]!) } }
         })
+        // Only a change is announced: listeners re-read, and re-reading must not announce again.
+        const shown = (p: ChunkProgress | undefined) => JSON.stringify(p && [p.current, p.reviewed])
+        if (shown(previous) !== shown(state.progress)) events.emit("pr.updated", { prId })
         return { progress: state.progress ?? null }
       }),
 
     "files.setReviewed": ({ prId, path, reviewed }) =>
       writes(fileKey(prId, path), async () => {
         requirePR(prId)
-        store.updateFileState(prId, path, (s) => ({ ...s, reviewed }))
+        let changed = false
+        store.updateFileState(prId, path, (s) => {
+          changed = s.reviewed !== reviewed
+          return { ...s, reviewed }
+        })
+        if (changed) events.emit("pr.updated", { prId })
         return { ok: true as const }
       }),
 
@@ -390,8 +400,18 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
     "verdicts.set": ({ prId, path, verdict, note, diffHash: shown }) =>
       writes(fileKey(prId, path), async () => {
         const pr = requirePR(prId)
+        /** Announced unless it says what it said already. */
+        const save = (next: Verdict | undefined) => {
+          const says = (v: Verdict | undefined) => JSON.stringify(v && [v.verdict, v.note ?? "", v.diffHash])
+          let changed = false
+          store.updateFileState(prId, path, (s) => {
+            changed = says(s.verdict) !== says(next)
+            return { ...s, verdict: next }
+          })
+          if (changed) events.emit("pr.updated", { prId })
+        }
         if (verdict === "none") {
-          store.updateFileState(prId, path, (s) => ({ ...s, verdict: undefined }))
+          save(undefined)
           return { verdict: null }
         }
         // The verdict is for what the person was shown, not for whatever was pushed since.
@@ -400,7 +420,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         requirePR(prId)
         const trimmed = note?.trim()
         const value = { verdict, at: clock.now(), diffHash, ...(trimmed ? { note: trimmed } : {}) }
-        store.updateFileState(prId, path, (s) => ({ ...s, verdict: value }))
+        save(value)
         return { verdict: value }
       }),
   }
