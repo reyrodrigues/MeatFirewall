@@ -1,0 +1,4 @@
+[
+  { "id": "f1", "prId": "rey-example-1", "path": "src/reviewer.ts", "role": "user", "text": "What if the stored session was deleted?", "status": "done", "createdAt": 1000 },
+  { "id": "f2", "prId": "rey-example-1", "path": "src/reviewer.ts", "role": "assistant", "text": "On a deleted session, `isSessionGone` returns true and we clear `reviewSessionId`, so a fresh session is created in the requested model. The switch only runs when the session still exists, so the error path isn't reachable for a deleted session.", "status": "done", "createdAt": 1001 }
+]

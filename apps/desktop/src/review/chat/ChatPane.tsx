@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
+import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
+import { Composer, type ComposerHandle } from "./Composer.tsx"
+import { MessageList, questionFor } from "./MessageList.tsx"
+import { ChatStore, isRunning, threadKey, type Thread } from "./store.ts"
+import { browserStorage, createDraftStore } from "./useDraft.ts"
+import "./chat.css"
+
+export interface ChatPaneProps {
+  core: CoreClient
+  prId: string
+  path: string
+  /** Set for a large file: questions are about this chunk (0-based). */
+  chunkIndex?: number
+  model?: ModelRef
+  onOpenModelPicker?: () => void
+  onOpenFile?: (path: string, line?: number) => void
+  /** Opens an https link outside the app. The Tauri shell must pass its opener. */
+  onOpenLink?: (url: string) => void
+  /** A question is about to be sent, e.g. to pause autopilot. */
+  onSend?: () => void
+  /** Right side of the heading, e.g. "Paused". */
+  status?: string
+  /** Next to the send button, e.g. "Sending pauses autopilot". */
+  hint?: string
+}
+
+const openInBrowser = (url: string) => void window.open(url, "_blank", "noopener,noreferrer")
+
+/** A stable identity for a callback prop, so memoized messages survive parent re-renders. */
+function useStable<A extends unknown[]>(fn: (...args: A) => void) {
+  const ref = useRef(fn)
+  ref.current = fn
+  return useCallback((...args: A) => ref.current(...args), [])
+}
+
+/** What a screen reader hears: changes of state, never the stream itself. */
+function useAnnouncement(key: string, thread: Thread) {
+  const [text, setText] = useState("")
+  const seen = useRef<{ key: string; loaded: boolean; status: Map<string, string> }>({ key, loaded: false, status: new Map() })
+  useEffect(() => {
+    const previous = seen.current
+    const same = previous.key === key && previous.loaded
+    let next = ""
+    for (const m of thread.messages) {
+      if (!same || previous.status.get(m.id) === m.status) continue
+      if (m.status === "queued") next = "Question queued"
+      else if (m.role !== "assistant") continue
+      else if (m.status === "streaming") next = "The reviewer is answering"
+      else if (m.status === "done") next = "Answer ready"
+      else if (m.status === "stopped") next = "Answer stopped"
+      else next = `Answer failed: ${m.error ?? "unknown error"}`
+    }
+    if (previous.key !== key) setText("")
+    if (next) setText(next)
+    seen.current = { key, loaded: thread.loaded, status: new Map(thread.messages.map((m) => [m.id, m.status])) }
+  }, [key, thread])
+  return text
+}
+
+export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, status, hint }: ChatPaneProps) {
+  const store = useMemo(() => new ChatStore(core), [core])
+  const [drafts] = useState(() => createDraftStore(browserStorage()))
+  const composer = useRef<ComposerHandle>(null)
+  // Subscribe before loading, so nothing falls between the two.
+  useEffect(() => store.start(), [store])
+  useEffect(() => void store.load(prId, path), [store, prId, path])
+  const thread = useSyncExternalStore(store.subscribe, () => store.get(prId, path))
+  const key = threadKey(prId, path)
+  const running = isRunning(thread)
+  const announcement = useAnnouncement(key, thread)
+
+  const send = (text: string, chunk = chunkIndex) => {
+    // The field is already empty here: a throwing parent must not cost the question.
+    try { onSend?.() } catch (error) { console.error(error) }
+    return store.send({ prId, path, text, chunkIndex: chunk, model })
+  }
+  const retry = useStable((message: ChatMessage) => {
+    const messages = store.get(prId, path).messages
+    const question = questionFor(messages, messages.findIndex((m) => m.id === message.id))
+    composer.current?.focus()
+    if (question) void send(question.text, question.chunkIndex)
+  })
+  const openFile = useStable((file: string, line?: number) => onOpenFile?.(file, line))
+  const openLink = useStable(onOpenLink)
+
+  const stop = () => void store.stop(prId, path)
+  const escape = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || !running) return
+    e.preventDefault()
+    stop()
+  }
+
+  return (
+    <section className="mfc-pane" aria-label={`Discussion about ${path}`} onKeyDown={escape}>
+      <div className="mfc-head">
+        <h2 title={path}>Discussion · {path}</h2>
+        <span>{status ?? (chunkIndex === undefined ? "" : "Scoped to chunk")}</span>
+      </div>
+      <MessageList
+        key={key}
+        path={path}
+        thread={thread}
+        onRetry={retry}
+        onReload={() => void store.load(prId, path)}
+        onSuggest={(q) => {
+          composer.current?.focus()
+          void send(q)
+        }}
+        onOpenFile={onOpenFile ? openFile : undefined}
+        onOpenLink={openLink}
+      />
+      <div className="mfc-sr" role="status" aria-live="polite">{announcement}</div>
+      {thread.actionError ? <div className="mfc-action-error" role="alert">{thread.actionError}</div> : null}
+      <Composer
+        handle={composer}
+        draftKey={key}
+        drafts={drafts}
+        label={chunkIndex === undefined ? `Ask about ${path}` : `Ask about chunk ${chunkIndex + 1} of ${path}`}
+        placeholder={chunkIndex === undefined ? `Ask about ${path}…` : "Ask about this chunk…"}
+        running={running}
+        modelLabel={model ? [model.modelId, model.effort].filter(Boolean).join(" · ") : "Choose a model"}
+        hint={hint}
+        onSend={send}
+        onStop={stop}
+        onOpenModelPicker={onOpenModelPicker}
+      />
+    </section>
+  )
+}
