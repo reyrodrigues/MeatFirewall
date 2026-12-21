@@ -446,7 +446,7 @@ const agyState = (ctx: InstallContext, doc: Doc): State => {
   let error: string | null = null
   if (installed !== "no") {
     try {
-      if (disabledEntry(load(config))) error = "The MeatFirewall plugin is disabled in Antigravity"
+      if (disabledEntry(load(config, true))) error = "The MeatFirewall plugin is disabled in Antigravity"
     } catch {
       /* Antigravity's own file; not ours to report */
     }
@@ -464,7 +464,7 @@ const antigravity: Installer = {
     const manifestFile = path.join(agyDir(ctx), "plugin.json")
     const manifest = readIfPresent(linkTarget(manifestFile))
     const configFile = path.join(geminiConfig(ctx), "config.json")
-    const config = readIfPresent(linkTarget(configFile)) === undefined ? undefined : load(configFile)
+    const config = readIfPresent(linkTarget(configFile)) === undefined ? undefined : load(configFile, true)
     const root = tree(doc)
     for (const name of HOOK_GROUPS) {
       const group = member(root, name)?.node

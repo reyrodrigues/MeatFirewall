@@ -168,3 +168,9 @@ describe("repo tools", () => {
     for (const p of ["src/env.ts", "keys.ts", "docs/secrets.md", "package.json"]) expect([p, isSecretPath(p)]).toEqual([p, false])
   })
 })
+
+test("grep finds files when the PR was opened from a folder inside the repository", async () => {
+  const r = await make({ directory: path.join(dir, "config") }).run("grep", { pattern: "needle" })
+  expect(r.content).toContain("src/a.ts:1: const needle = 1")
+  expect(r.content).not.toContain("SECRET")
+})

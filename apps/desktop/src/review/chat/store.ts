@@ -37,15 +37,16 @@ export function mergeMessage(held: ChatMessage | undefined, next: ChatMessage): 
   return ahead ? { ...next, text: held.text } : next
 }
 
+/** By time, with what still waits last: a queued question gets a new time when its turn comes. */
+const inOrder = (list: ChatMessage[]) =>
+  list.sort((a, b) => Number(a.status === "queued") - Number(b.status === "queued") || a.createdAt - b.createdAt)
+
 function upsert(list: readonly ChatMessage[], next: ChatMessage): ChatMessage[] {
   const at = list.findIndex((m) => m.id === next.id)
   const copy = list.slice()
   if (at >= 0) copy[at] = mergeMessage(copy[at], next)
-  else {
-    const later = copy.findIndex((m) => m.createdAt > next.createdAt)
-    copy.splice(later < 0 ? copy.length : later, 0, next)
-  }
-  return copy
+  else copy.push(next)
+  return inOrder(copy)
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))

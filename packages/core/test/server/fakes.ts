@@ -107,7 +107,8 @@ export class FakeGitHub implements GitHub {
     return { data: clone(data), stale: this.stale }
   }
   count(kind: string) { return this.calls.filter((c) => c.kind === kind).length }
-  async viewer() {
+  async viewer(opts?: { force?: boolean }) {
+    this.calls.push({ kind: "viewer", force: opts?.force ?? false })
     if (this.fail.viewer) throw this.fail.viewer
     return this.login
   }

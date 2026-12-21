@@ -424,3 +424,15 @@ describe("15: an answer cut off at the token limit", () => {
     expect(h.calls[1]!.messages.map((m) => m.role)).toEqual(["user"])
   })
 })
+
+test("a wait longer than a minute is reported, not cut short and tried again", async () => {
+  const { withBackoff } = await import("../../src/review/llm-call.ts")
+  const { AppError } = await import("@meatfirewall/shared")
+  let calls = 0
+  const waits: number[] = []
+  const ask = (ms: number) => withBackoff(async () => { calls++; throw new AppError("llm_rate_limit", "slow", { retryAfterMs: ms }) }, new AbortController().signal, async (w) => void waits.push(w))
+  await expect(ask(120_000)).rejects.toMatchObject({ code: "llm_rate_limit" })
+  expect([calls, waits]).toEqual([1, []])
+  await expect(ask(5_000)).rejects.toMatchObject({ code: "llm_rate_limit" })
+  expect(waits).toEqual([5_000, 5_000])
+})

@@ -7,7 +7,7 @@ const PR_URL = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/pull\/([1-9][0-9]{
 
 export interface PRLocation { id: string; url: string; owner: string; repo: string; number: number }
 
-const validRepo = (owner: string, repo: string) => OWNER.test(owner) && REPO.test(repo) && repo !== "." && repo !== ".."
+export const validRepo = (owner: string, repo: string) => OWNER.test(owner) && REPO.test(repo) && repo !== "." && repo !== ".."
 
 /** Owner, repo and number end up in API paths, so anything unexpected is refused. */
 export function assertPRKey(pr: { owner: string; repo: string; number: number }): void {

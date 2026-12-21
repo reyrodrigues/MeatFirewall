@@ -275,6 +275,8 @@ describe("adding, listing and discovery", () => {
     expect(parsePRUrl(" https://github.com/o/r.js/pull/12/files?x=1 ")).toMatchObject({ owner: "o", repo: "r.js", number: 12, url: "https://github.com/o/r.js/pull/12" })
     for (const bad of ["nope", "https://evil.com/github.com/o/r/pull/1", "https://github.com.evil.com/o/r/pull/1", "file://github.com/o/r/pull/1", "https://github.com/o/r/issues/1", "https://github.com/o/r/pull/0", "https://github.com/o/../pull/1"]) {
       expect(parsePRUrl(bad)).toBeUndefined()
+    // Names the GitHub client would refuse on every later request.
+    for (const bad of ["https://github.com/-o/r/pull/1", "https://github.com/a.b/r/pull/1", `https://github.com/o/${"r".repeat(101)}/pull/1`]) expect(parsePRUrl(bad)).toBeUndefined()
     }
   })
 

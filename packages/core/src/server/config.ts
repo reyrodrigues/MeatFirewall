@@ -70,7 +70,7 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
     }
   }
 
-  async function toolStatus(): Promise<Output<"tools.status">> {
+  async function toolStatus(force: boolean): Promise<Output<"tools.status">> {
     const statuses = await Promise.all(
       TOOLS.map(async (name) => {
         let path: string | undefined
@@ -87,7 +87,7 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
       }),
     )
     const gh = statuses.find((s) => s.name === "gh")!
-    const ghLogin = gh.ok ? ((await github.viewer().catch(() => undefined)) ?? null) : null
+    const ghLogin = gh.ok ? ((await github.viewer({ force }).catch(() => undefined)) ?? null) : null
     const withAuth = statuses.map((s) => (s === gh && s.ok && !ghLogin ? { ...s, detail: "Could not read the signed-in account. Check `gh auth status`." } : s))
     return { tools: withAuth, ghLogin }
   }
@@ -179,7 +179,7 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
 
     "tools.status": async ({ recheck }) => {
       if (recheck) tools.reset()
-      if (recheck || !toolCache) toolCache = await flights.run("tools", toolStatus)
+      if (recheck || !toolCache) toolCache = await flights.run(recheck ? "tools:now" : "tools", () => toolStatus(recheck === true))
       return toolCache
     },
   }

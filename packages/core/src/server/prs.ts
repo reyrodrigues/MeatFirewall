@@ -1,5 +1,6 @@
 /** The prs.*, files.* and verdicts.set methods. */
 import { AppError, isLargeFile, isPureRename, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef, type Verdict } from "@meatfirewall/shared"
+import { validRepo } from "../github/url.ts"
 import { keyedQueue, singleFlight } from "./async.ts"
 import { chunkKeys } from "./chunkkeys.ts"
 import type { ServerDeps } from "./deps.ts"
@@ -31,7 +32,8 @@ export function parsePRUrl(url: string): { owner: string; repo: string; number: 
   const m = parsed.pathname.match(/^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9]\d{0,9})(?:\/.*)?$/)
   if (!m) return undefined
   const [, owner, repo, number] = m as unknown as [string, string, string, string]
-  if (/^\.+$/.test(owner) || /^\.+$/.test(repo)) return undefined
+  // The same rule as the GitHub client, which would refuse this PR on every later request.
+  if (!validRepo(owner, repo) || !Number.isSafeInteger(Number(number))) return undefined
   return { owner, repo, number: Number(number), url: `https://github.com/${owner}/${repo}/pull/${number}` }
 }
 

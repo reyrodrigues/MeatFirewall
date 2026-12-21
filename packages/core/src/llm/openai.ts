@@ -234,7 +234,7 @@ export const openaiCompatible: Adapter = {
       for (const piece of delta.tool_calls ?? []) {
         // Hosts that send no index start a new call with a new id.
         let call =
-          typeof piece.index === "number" ? calls.find((c) => c.index === piece.index)
+          typeof piece.index === "number" ? calls.findLast((c) => c.index === piece.index)
           : !piece.id || calls.at(-1)?.id === piece.id ? calls.at(-1)
           : undefined
         // Some reuse index 0 for every call.

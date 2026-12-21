@@ -203,3 +203,10 @@ describe("OpenAI-compatible chat completions", () => {
     expect(h.seen.length).toBe(0)
   })
 })
+
+test("a host that reuses index 0 for every call keeps their arguments apart", async () => {
+  const piece = (id: string | undefined, name: string | undefined, args: string) => ({ choices: [{ delta: { tool_calls: [{ index: 0, id, function: { name, arguments: args } }] } }] })
+  const h = host(() => sse([piece("a", "read_file", '{"path":'), piece(undefined, undefined, '"a.ts"}'), piece("b", "read_file", '{"path":'), piece(undefined, undefined, '"b.ts"}'), { choices: [{ delta: {}, finish_reason: "tool_calls" }] }].map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") + "data: [DONE]\n\n"))
+  const events = await collect(setup(h.url).client().stream(request({ tools })))
+  expect(events.filter((e) => e.type === "tool_call").map((e) => (e as { input: unknown }).input)).toEqual([{ path: "a.ts" }, { path: "b.ts" }])
+})

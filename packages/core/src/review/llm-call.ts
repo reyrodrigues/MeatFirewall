@@ -109,6 +109,7 @@ export async function callModel(client: LlmClient, req: LlmRequest, opts: CallOp
 }
 
 export const RATE_LIMIT_ATTEMPTS = 3
+const MAX_WAIT_MS = 60_000
 
 /** Retries `llm_rate_limit`, honouring `details.retryAfterMs`. `mayRetry` guards partial output. */
 export async function withBackoff<T>(fn: () => Promise<T>, signal: AbortSignal, sleep: Sleep, mayRetry: () => boolean = () => true): Promise<T> {
@@ -119,7 +120,9 @@ export async function withBackoff<T>(fn: () => Promise<T>, signal: AbortSignal, 
       const e = toAppError(err)
       if (e.code !== "llm_rate_limit" || attempt >= RATE_LIMIT_ATTEMPTS || !mayRetry()) throw e
       const asked = Number(e.details?.retryAfterMs)
-      await sleep(Math.min(60_000, asked > 0 ? asked : 2_000 * 2 ** (attempt - 1)), signal)
+      // Asking again before the host allows it only fails again.
+      if (asked > MAX_WAIT_MS) throw e
+      await sleep(asked > 0 ? asked : 2_000 * 2 ** (attempt - 1), signal)
     }
   }
 }

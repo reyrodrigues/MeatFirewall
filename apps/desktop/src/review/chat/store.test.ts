@@ -30,6 +30,20 @@ describe("mergeMessage", () => {
 })
 
 describe("ChatStore", () => {
+  it("keeps question, answer, then what is still queued, as turns begin", () => {
+    const { core, text } = setup()
+    const say = (id: string, over: Partial<ChatMessage>) => core.emit("chat.updated", { prId: "p", message: msg({ id, text: id, role: "user", status: "done", ...over }) })
+    say("q1", { createdAt: 1 })
+    say("a1", { createdAt: 2, role: "assistant", status: "streaming" })
+    say("q2", { createdAt: 3, status: "queued" })
+    say("q3", { createdAt: 4, status: "queued" })
+    say("a1", { createdAt: 2, role: "assistant" })
+    // The core gives a question a new time when its turn comes.
+    say("q2", { createdAt: 5 })
+    say("a2", { createdAt: 6, role: "assistant", status: "streaming" })
+    expect(text()).toEqual(["q1", "a1", "q2", "a2", "q3"])
+  })
+
   it("appends deltas by id, in order, per thread", () => {
     const { core, text } = setup()
     const a = core.answer("p", "f.ts")

@@ -269,6 +269,8 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
           const split = text === undefined ? {} : splitDiff(text)
           if (text !== undefined && Object.keys(split).length >= d.changedFiles) return { diffs: split }
           const list = await files(pr)
+          // A second attempt must not fail for the first one's reason.
+          listFailure = undefined
           if (list.stale) listFailure = list.cause ?? new AppError("network", "The connection to GitHub failed.")
           const all = new Map(Object.entries(split))
           const missing: string[] = []

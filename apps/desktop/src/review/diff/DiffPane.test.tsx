@@ -246,7 +246,7 @@ describe("DiffPane", () => {
     expect(link.getAttribute("href")).toBe(
       "https://github.com/acme/meatfirewall/blob/abcdef1234567890/docs/media/review.png",
     )
-    expect(onDiffHashChange).toHaveBeenCalledWith("docs/media/review.png", expect.stringMatching(/^[0-9a-f]+$/))
+    await waitFor(() => expect(onDiffHashChange).toHaveBeenCalledWith("docs/media/review.png", expect.stringMatching(/^[0-9a-f]+$/)))
   })
 
   it("renders empty state when no file is selected", () => {

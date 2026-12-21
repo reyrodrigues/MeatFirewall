@@ -191,7 +191,8 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     if (allowed.size === 0) return none
     let out: string
     try {
-      out = await git(["grep", "-n", "-I", "-z", "-E", "--no-color", "--no-textconv", ...(input.ignore_case === true ? ["-i"] : []), "-e", pattern, sha, "--"], signal, MAX_GREP_BYTES)
+      // From the root (":/"), since the PR may have been opened from a folder inside the repository.
+      out = await git(["--no-literal-pathspecs", "grep", "--full-name", "-n", "-I", "-z", "-E", "--no-color", "--no-textconv", ...(input.ignore_case === true ? ["-i"] : []), "-e", pattern, sha, "--", ":/"], signal, MAX_GREP_BYTES)
     } catch (err) {
       if (signal?.aborted) throw err
       const details = err instanceof AppError ? err.details : undefined

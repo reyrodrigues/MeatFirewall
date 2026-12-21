@@ -104,6 +104,7 @@ describe("settings and tools", () => {
     t.github.login = undefined
     const again = await t.call("tools.status", { recheck: true })
     expect(again.ghLogin).toBeNull()
+    expect(t.github.calls.filter((c) => c.kind === "viewer").map((c) => c.force)).toEqual([false, true])
     expect(again.tools[0].detail).toContain("gh auth status")
   })
 })
