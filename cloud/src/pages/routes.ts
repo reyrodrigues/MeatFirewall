@@ -13,7 +13,7 @@ import { newToken } from "../contexts.ts"
 import { HttpError } from "../errors.ts"
 import { errorKind } from "../logger.ts"
 import { html, page, STYLE, type Html } from "./html.ts"
-import { callAuth } from "./upstream.ts"
+import { AuthBusy, callAuth } from "./upstream.ts"
 
 const SCOPES: Record<string, string> = {
   openid: "Confirm who you are",
@@ -50,7 +50,7 @@ export function pageRoutes(deps: Deps) {
     return { query, redirectUri, scopes }
   }
 
-  function render(c: Context, title: string, body: Html, req?: AuthRequest, status: 200 | 400 | 403 | 500 = 200) {
+  function render(c: Context, title: string, body: Html, req?: AuthRequest, status: 200 | 400 | 403 | 429 | 500 = 200) {
     // form-action also covers where a submitted form is redirected to.
     const targets = ["'self'", "https://github.com", authOrigin, ...(req ? [new URL(req.redirectUri).origin] : [])]
     c.header("content-security-policy", `default-src 'none'; style-src 'self'; form-action ${targets.join(" ")}; frame-ancestors 'none'; base-uri 'none'`)
@@ -58,10 +58,14 @@ export function pageRoutes(deps: Deps) {
     c.header("referrer-policy", "same-origin")
     return c.html(page(title, body), status)
   }
-  const problem = (c: Context, message: string, status: 400 | 403 | 500 = 400) =>
+  const problem = (c: Context, message: string, status: 400 | 403 | 429 | 500 = 400) =>
     render(c, "Sign-in stopped", html`<p>${message}</p><p class="muted">Close this window and start sign-in again from MeatFirewall.</p>`, undefined, status)
 
   app.onError((err, c) => {
+    if (err instanceof AuthBusy) {
+      c.header("retry-after", String(err.retryAfter))
+      return problem(c, `Too many sign-ins at once. Wait ${err.retryAfter} seconds.`, 429)
+    }
     deps.log({ method: c.req.method, route: "/auth", status: 500, ms: 0, error: errorKind(err) })
     if (err instanceof HttpError && err.status === 413) return problem(c, "That request was too large.")
     return problem(c, "The sign-in service could not be reached.", 500)

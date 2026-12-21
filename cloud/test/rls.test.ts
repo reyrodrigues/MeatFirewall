@@ -134,7 +134,20 @@ describe("link access in the database", () => {
   it("cannot point a link at another user's snapshot", async () => {
     const bobs = (await h.owner<{ id: string }>("select id from context_snapshots where user_id = 'bob'"))[0]!.id
     await expect(
-      asUser(h.db, "alice", (q) => q("insert into context_links (user_id, snapshot_id, token_hash, expires_at) values ('alice', $1, $2, now() + interval '1 day')", [bobs, "a".repeat(64)])),
+      asUser(h.db, "alice", (q) => q("insert into context_links (user_id, pr_id, snapshot_id, token_hash, expires_at) values ('alice', 'p', $1, $2, now() + interval '1 day')", [bobs, "a".repeat(64)])),
     ).rejects.toThrow(/foreign key/)
+  })
+})
+
+describe("what is counted and listed per user", () => {
+  it("never includes another user's", async () => {
+    const usage = () => h.owner("select bytes, purged_seq from accounts where user_id = 'bob'")
+    const before = await usage()
+    await asUser(h.db, "alice", async (q) => {
+      expect((await q("update accounts set bytes = 0, purged_seq = 9 where user_id = 'bob' returning 1")).rows).toEqual([])
+      expect((await q("update prs set size = 0, deleted_at = null where user_id = 'bob' returning 1")).rows).toEqual([])
+      expect((await q("select distinct user_id from context_links where pr_id = 'acme-widgets-7'")).rows).toEqual([{ user_id: "alice" }])
+    })
+    expect(await usage()).toEqual(before)
   })
 })

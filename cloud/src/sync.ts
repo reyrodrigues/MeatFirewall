@@ -1,116 +1,249 @@
 /**
- * Push and pull. Newest write wins per PR, file verdict and brief; chat is append-only.
- * Every accepted change takes the next number of a per-user sequence while the account row is
- * locked, so numbers are committed in order and a pull cursor never skips one.
+ * Push and pull. Every accepted change takes the next number of a per-user sequence while the
+ * account row is locked, so numbers are committed in order and a pull cursor never skips one.
+ * A push reads what it touches, merges in memory (merge.ts) and writes each table once.
  */
 import type { Db, Query } from "./db.ts"
 import { asUser } from "./db.ts"
-import { accountReset, invalid, tooLarge } from "./errors.ts"
-import { LIMITS, type Change } from "./schema.ts"
+import { accountReset, cursorReset } from "./errors.ts"
+import { holds, merge, type Stored } from "./merge.ts"
+import { LIMITS, parseChange, type Change, type Cursor, type Parsed, type Rejection } from "./schema.ts"
 
+type Kind = Change["kind"]
 const TABLES = {
-  pr: { table: "prs", keys: ["pr_id"] },
-  fileState: { table: "file_states", keys: ["pr_id", "path"] },
-  brief: { table: "briefs", keys: ["pr_id", "path", "chunk_key"] },
-  chatMessage: { table: "chat_messages", keys: ["id"] },
+  pr: { table: "prs", keys: ["pr_id"], columns: ["pr_id"] },
+  fileState: { table: "file_states", keys: ["pr_id", "path"], columns: ["pr_id", "path"] },
+  brief: { table: "briefs", keys: ["pr_id", "path", "chunk_key"], columns: ["pr_id", "path", "chunk_key"] },
+  // pr_id is a column of every table; for chat it is not part of the key.
+  chatMessage: { table: "chat_messages", keys: ["id"], columns: ["id", "pr_id"] },
 } as const
+const KINDS = Object.keys(TABLES) as Kind[]
+const CHILDREN = ["fileState", "brief", "chatMessage"] as const
 
-const keyValues = (c: Change): string[] =>
-  c.kind === "pr" ? [c.prId] : c.kind === "fileState" ? [c.prId, c.path] : c.kind === "brief" ? [c.prId, c.path, c.chunkKey] : [c.id]
-
-export type PushStatus = "applied" | "unchanged" | "stale"
-
-/** Locks the account row for the rest of the transaction and returns its sequence. */
-export async function lockAccount(q: Query, userId: string, accountId: string): Promise<number> {
-  const { rows } = await q<{ seq: string | number; epoch: string }>("select seq, epoch from accounts where user_id = $1 for update", [userId])
-  const account = rows[0]
-  if (!account || account.epoch !== accountId) throw accountReset()
-  return Number(account.seq)
+interface Row extends Stored {
+  kind: Kind
+  pr_id: string
+  path?: string
+  chunk_key?: string
+  id?: string
+  size: number
+  deleted_at: string | null
+}
+interface DbRow {
+  pr_id: string; path?: string; chunk_key?: string; id?: string
+  data?: Record<string, unknown> | null; deleted: boolean; updated_at: string | number; seq: string | number; size: number; deleted_at: Date | string | null
 }
 
-export async function push(db: Db, userId: string, accountId: string, changes: Change[], now: number, maxItems: number = LIMITS.itemsPerUser): Promise<PushStatus[]> {
-  for (const c of changes) {
-    if (c.updatedAt > now + LIMITS.clockSkewMs) throw invalid("A change is dated in the future. Check this Mac's clock")
-    if (!c.deleted && new TextEncoder().encode(JSON.stringify(c.data)).byteLength > LIMITS.itemBytes) throw tooLarge("One item is too large to sync")
-  }
+const keyOf = (kind: Kind, r: { pr_id?: string; path?: string; chunk_key?: string; id?: string }) =>
+  JSON.stringify([kind, ...TABLES[kind].keys.map((k) => r[k])])
+const columnsOf = (c: Change) => ({
+  pr_id: c.prId,
+  ...("path" in c && { path: c.path }),
+  ...("chunkKey" in c && { chunk_key: c.chunkKey }),
+  ...("id" in c && { id: c.id }),
+})
+const utf8 = (s: string) => new TextEncoder().encode(s).byteLength
+const sizeOf = (kind: Kind, r: { pr_id?: string; path?: string; chunk_key?: string; id?: string }, data: object | null) =>
+  utf8(TABLES[kind].columns.map((k) => r[k]).join("")) + (data ? utf8(JSON.stringify(data)) : 0)
+
+export interface PushResult {
+  status: "applied" | "unchanged" | "stale" | "rejected"
+  /** Present when the cloud now holds exactly what was sent: use it as the next `base`. */
+  seq?: number
+  reason?: Rejection
+  fields?: string[]
+}
+
+interface Account { epoch: string; seq: number; bytes: number; purged: number }
+
+async function readAccount(q: Query, userId: string, accountId: string, lock: "update" | "share"): Promise<Account> {
+  const { rows } = await q<{ epoch: string; seq: string; bytes: string; purged_seq: string }>(
+    `select epoch, seq, bytes, purged_seq from accounts where user_id = $1 for ${lock}`, [userId],
+  )
+  const a = rows[0]
+  if (!a || a.epoch !== accountId) throw accountReset()
+  return { epoch: a.epoch, seq: Number(a.seq), bytes: Number(a.bytes), purged: Number(a.purged_seq) }
+}
+
+/** Locks the account row for the rest of the transaction. */
+export const lockAccount = (q: Query, userId: string, accountId: string) => readAccount(q, userId, accountId, "update")
+
+export async function push(
+  db: Db, userId: string, accountId: string, cursor: string | Cursor, changes: unknown[], now: number,
+  limits: { items?: number; bytes?: number } = {},
+): Promise<PushResult[]> {
+  const maxItems = limits.items ?? LIMITS.itemsPerUser
+  const maxBytes = limits.bytes ?? LIMITS.syncBytesPerUser
+  const at = typeof cursor === "string" ? Number(cursor) : cursor.seq
+  const parsed: Parsed[] = changes.map((c) => parseChange(c, now))
+  const valid = parsed.flatMap((p) => ("change" in p ? [p.change] : []))
+
   return asUser(db, userId, async (q) => {
-    let seq = await lockAccount(q, userId, accountId)
-    const before = seq
+    const account = await lockAccount(q, userId, accountId)
+    if (at > account.seq) throw cursorReset("ahead")
+    // Without the purged deletions, this Mac could push deleted records back.
+    if (at < account.purged) throw cursorReset("expired")
+
+    const rows = await load(q, userId, valid)
     let items = Number((await q<{ n: string }>(
       `select (select count(*) from prs where user_id = $1) + (select count(*) from file_states where user_id = $1)
             + (select count(*) from briefs where user_id = $1) + (select count(*) from chat_messages where user_id = $1) as n`,
       [userId],
     )).rows[0]!.n)
 
-    const results: PushStatus[] = []
-    for (const c of changes) {
-      const { table, keys } = TABLES[c.kind]
-      const values = keyValues(c)
-      const data = c.deleted ? null : JSON.stringify(c.data)
-      const where = keys.map((k, i) => `${k} = $${i + 2}`).join(" and ")
-      const n = values.length + 2
-      const old = (await q<{ updated_at: string | number; deleted: boolean; same: boolean }>(
-        `select updated_at, deleted, data is not distinct from $${n}::jsonb as same from ${table} where user_id = $1 and ${where}`,
-        [userId, ...values, data],
-      )).rows[0]
+    let seq = account.seq
+    let bytes = account.bytes
+    const dirty = new Set<Row>()
+    const deletedPrs = new Set<string>()
+    const takenPrs = new Set<string>()
+    const deletedAt = new Date(now).toISOString()
+    const childrenOf = (prId: string) =>
+      CHILDREN.flatMap((kind) => [...rows.values()].filter((r) => r.kind === kind && r.pr_id === prId && !r.deleted).sort((a, b) => a.seq - b.seq))
 
-      if (old && old.same && old.deleted === c.deleted && (c.kind === "chatMessage" || Number(old.updated_at) === c.updatedAt)) {
-        results.push("unchanged")
-        continue
+    function apply(c: Change): PushResult {
+      const columns = columnsOf(c)
+      const key = keyOf(c.kind, columns)
+      const old = rows.get(key)
+      const pr = c.kind === "pr" ? old : rows.get(keyOf("pr", columns))
+      if (c.kind === "pr" && !c.deleted && pr && !pr.deleted && !sameRepo(pr.data!, c.data)) takenPrs.add(c.prId)
+      if (takenPrs.has(c.prId)) return { status: "rejected", reason: "pr_id_taken" }
+      // Nothing goes under a deleted PR until the PR itself is pushed again.
+      if (c.kind !== "pr" && !c.deleted && pr?.deleted) return { status: "stale" }
+
+      const merged = merge(old, c)
+      if (merged.status !== "applied") return { status: merged.status, ...(old && holds(old, c) && { seq: old.seq }) }
+
+      const size = sizeOf(c.kind, columns, merged.data)
+      const delta = size - (old?.size ?? 0)
+      // Deleting something that exists is never refused for space.
+      const frees = c.deleted && (old !== undefined || (c.kind === "pr" && childrenOf(c.prId).length > 0))
+      if (!frees) {
+        if (!old && items >= maxItems) return { status: "rejected", reason: "item_limit" }
+        if (delta > 0 && bytes + delta > maxBytes) return { status: "rejected", reason: "quota" }
       }
-      // Ties go to what is already stored, so two devices end up agreeing.
-      if (old && (c.kind === "chatMessage" || c.updatedAt <= Number(old.updated_at))) {
-        results.push("stale")
-        continue
+      if (!old) items++
+      bytes += delta
+      const row: Row = {
+        ...columns, kind: c.kind, data: merged.data, deleted: merged.deleted, updatedAt: merged.updatedAt,
+        seq: ++seq, size, deleted_at: merged.deleted ? deletedAt : null,
       }
-      if (c.kind !== "pr") {
-        const dead = await q("select 1 from prs where user_id = $1 and pr_id = $2 and deleted and updated_at >= $3", [userId, c.prId, c.updatedAt])
-        if (dead.rows.length) {
-          results.push("stale")
-          continue
+      if (old) dirty.delete(old)
+      rows.set(key, row)
+      dirty.add(row)
+
+      if (c.kind === "pr" && c.deleted) {
+        deletedPrs.add(c.prId)
+        for (const child of childrenOf(c.prId)) {
+          const gone: Row = {
+            ...child, data: null, deleted: true, updatedAt: Math.max(child.updatedAt, merged.updatedAt),
+            seq: ++seq, size: sizeOf(child.kind, child, null), deleted_at: deletedAt,
+          }
+          bytes += gone.size - child.size
+          dirty.delete(child)
+          rows.set(keyOf(child.kind, child), gone)
+          dirty.add(gone)
         }
       }
-      if (!old && ++items > maxItems) throw tooLarge("This account has reached its sync limit")
-
-      // pr_id is a column of every table; for chat it is not part of the key.
-      const columns = c.kind === "chatMessage" ? ["id", "pr_id"] : [...keys]
-      const columnValues = c.kind === "chatMessage" ? [c.id, c.prId] : values
-      const all = ["user_id", ...columns, "data", "deleted", "updated_at", "seq"]
-      const params = [userId, ...columnValues, data, c.deleted, c.updatedAt, ++seq]
-      await q(
-        `insert into ${table} (${all.join(", ")}) values (${all.map((col, i) => `$${i + 1}${col === "data" ? "::jsonb" : ""}`).join(", ")})
-         on conflict (user_id, ${keys.join(", ")}) do update set data = excluded.data, deleted = excluded.deleted, updated_at = excluded.updated_at, seq = excluded.seq`,
-        params,
-      )
-      if (c.kind === "pr" && c.deleted) seq += await removeChildren(q, userId, c.prId, c.updatedAt, seq)
-      results.push("applied")
+      return { status: "applied", ...(holds(row, c) && { seq: row.seq }) }
     }
-    if (seq !== before) await q("update accounts set seq = $2 where user_id = $1", [userId, seq])
+
+    const results = parsed.map((p): PushResult => ("change" in p ? apply(p.change) : { status: "rejected", reason: p.reason, ...(p.fields && { fields: p.fields }) }))
+
+    await write(q, userId, [...dirty])
+    if (deletedPrs.size) await revokePrLinks(q, userId, [...deletedPrs])
+    const purged = await purge(q, userId, new Date(now - LIMITS.tombstoneDays * 86_400_000).toISOString())
+    bytes -= purged.bytes
+    if (seq !== account.seq || bytes !== account.bytes || purged.seq > account.purged) {
+      await q("update accounts set seq = $2, bytes = $3, purged_seq = greatest(purged_seq, $4::bigint) where user_id = $1", [userId, seq, bytes, purged.seq])
+    }
     return results
   })
 }
 
-/** Tombstones everything under a deleted PR that is not newer than the deletion. */
-async function removeChildren(q: Query, userId: string, prId: string, at: number, seq: number): Promise<number> {
-  let added = 0
-  for (const table of ["file_states", "briefs", "chat_messages"]) {
-    const res = await q(
-      `with target as (
-         select ctid as row_id, row_number() over (order by seq) as n from ${table}
-         where user_id = $1 and pr_id = $2 and not deleted and updated_at <= $3
-       )
-       update ${table} t set data = null, deleted = true, updated_at = $3, seq = $4::bigint + target.n
-       from target where t.ctid = target.row_id returning 1`,
-      [userId, prId, at, seq + added],
-    )
-    added += res.rows.length
+/** GitHub names are case-insensitive. */
+const sameRepo = (a: Record<string, unknown>, b: { owner: string; repo: string }) =>
+  String(a.owner).toLowerCase() === b.owner.toLowerCase() && String(a.repo).toLowerCase() === b.repo.toLowerCase()
+
+/** Everything the batch can read: the rows it names, their PRs, and the children of PRs it deletes. */
+async function load(q: Query, userId: string, changes: Change[]): Promise<Map<string, Row>> {
+  const rows = new Map<string, Row>()
+  const add = (kind: Kind, found: DbRow[]) => {
+    for (const { updated_at, seq, deleted_at, data, ...r } of found) {
+      const key = keyOf(kind, r)
+      if (!rows.has(key)) rows.set(key, { ...r, kind, data: data ?? null, updatedAt: Number(updated_at), seq: Number(seq), deleted_at: deleted_at ? new Date(deleted_at).toISOString() : null })
+    }
   }
-  return added
+  const state = "deleted, updated_at, seq, size, deleted_at"
+
+  if (changes.length) {
+    add("pr", (await q<DbRow>(`select pr_id, data, ${state} from prs where user_id = $1 and pr_id in (select jsonb_array_elements_text($2::jsonb))`,
+      [userId, JSON.stringify([...new Set(changes.map((c) => c.prId))])])).rows)
+  }
+  for (const kind of CHILDREN) {
+    const wanted = changes.filter((c) => c.kind === kind).map(columnsOf)
+    if (!wanted.length) continue
+    const { table, keys, columns } = TABLES[kind]
+    add(kind, (await q<DbRow>(
+      `select ${columns.map((c) => `t.${c}`).join(", ")}, t.data, t.deleted, t.updated_at, t.seq, t.size, t.deleted_at from ${table} t
+       where t.user_id = $1 and (${keys.map((k) => `t.${k}`).join(", ")}) in
+         (select ${keys.join(", ")} from jsonb_to_recordset($2::jsonb) as k(${keys.map((k) => `${k} text`).join(", ")}))`,
+      [userId, JSON.stringify(wanted)],
+    )).rows)
+  }
+  const doomed = JSON.stringify([...new Set(changes.filter((c) => c.kind === "pr" && c.deleted).map((c) => c.prId))])
+  if (doomed !== "[]") {
+    for (const kind of CHILDREN) {
+      const { table, columns } = TABLES[kind]
+      // Without their data: they are only going to be emptied.
+      add(kind, (await q<DbRow>(
+        `select ${columns.join(", ")}, ${state} from ${table} where user_id = $1 and not deleted and pr_id in (select jsonb_array_elements_text($2::jsonb))`,
+        [userId, doomed],
+      )).rows)
+    }
+  }
+  return rows
+}
+
+async function write(q: Query, userId: string, dirty: Row[]): Promise<void> {
+  for (const kind of KINDS) {
+    const rows = dirty.filter((r) => r.kind === kind)
+    if (!rows.length) continue
+    const { table, keys, columns } = TABLES[kind]
+    const values = ["data", "deleted", "updated_at", "seq", "size", "deleted_at"]
+    const types = ["jsonb", "boolean", "bigint", "bigint", "integer", "timestamptz"]
+    const all = [...columns, ...values]
+    await q(
+      `insert into ${table} (user_id, ${all.join(", ")})
+       select $1, ${all.join(", ")} from jsonb_to_recordset($2::jsonb)
+         as r(${[...columns.map((c) => `${c} text`), ...values.map((v, i) => `${v} ${types[i]}`)].join(", ")})
+       on conflict (user_id, ${keys.join(", ")}) do update set ${values.map((v) => `${v} = excluded.${v}`).join(", ")}`,
+      [userId, JSON.stringify(rows.map(({ updatedAt, kind: _, ...r }) => ({ ...r, updated_at: updatedAt })))],
+    )
+  }
+}
+
+/** A deleted PR's published links stop working, and its stored contexts go. */
+async function revokePrLinks(q: Query, userId: string, prIds: string[]): Promise<void> {
+  const params = [userId, JSON.stringify(prIds)]
+  const these = "user_id = $1 and pr_id in (select jsonb_array_elements_text($2::jsonb))"
+  await q(`update context_links set revoked_at = now(), snapshot_id = null where ${these} and revoked_at is null`, params)
+  await q(`delete from context_snapshots where ${these}`, params)
+}
+
+/** Removes tombstones deleted before `before`; returns what they held and the newest of them. */
+async function purge(q: Query, userId: string, before: string): Promise<{ seq: number; bytes: number }> {
+  const names = KINDS.map((k) => TABLES[k].table)
+  const { rows } = await q<{ seq: string; bytes: string }>(
+    `with ${names.map((t) => `p_${t} as (delete from ${t} where user_id = $1 and deleted and deleted_at < $2 returning seq, size)`).join(", ")}
+     select coalesce(max(seq), 0) as seq, coalesce(sum(size), 0) as bytes from (${names.map((t) => `select seq, size from p_${t}`).join(" union all ")}) p`,
+    [userId, before],
+  )
+  return { seq: Number(rows[0]!.seq), bytes: Number(rows[0]!.bytes) }
 }
 
 interface PullRow {
-  kind: Change["kind"]; pr_id: string; path: string | null; chunk_key: string | null; id: string | null
-  data: unknown; deleted: boolean; updated_at: string | number; seq: string | number
+  kind: Kind; pr_id: string; path: string | null; chunk_key: string | null; id: string | null
+  data: Record<string, unknown> | null; deleted: boolean; updated_at: string | number; seq: string | number
 }
 
 const PULL = `
@@ -124,16 +257,27 @@ const PULL = `
     (select 'chatMessage', pr_id, null, null, id, data, deleted, updated_at, seq from chat_messages where user_id = $1 and seq > $2 order by seq limit $3)
   ) c order by seq limit $3`
 
+/** A stored row in the shape it was pushed, plus its `seq`. */
 export function toChange(r: PullRow) {
+  let data = r.data
+  let updatedAt = Number(r.updated_at)
+  // A PR's plain fields have their own time, which is what a client sends back.
+  if (r.kind === "pr" && data) {
+    const { at, ...rest } = data as { at: Record<string, number> }
+    const { record, ...times } = at
+    updatedAt = record!
+    data = { ...rest, ...(Object.keys(times).length && { at: times }) }
+  }
   return {
     kind: r.kind,
     prId: r.pr_id,
     ...(r.path !== null && { path: r.path }),
     ...(r.chunk_key !== null && { chunkKey: r.chunk_key }),
     ...(r.id !== null && { id: r.id }),
-    updatedAt: Number(r.updated_at),
+    updatedAt,
+    seq: Number(r.seq),
     deleted: r.deleted,
-    ...(!r.deleted && { data: r.data }),
+    ...(!r.deleted && { data }),
   }
 }
 
@@ -148,11 +292,15 @@ export async function changesAfter(q: Query, userId: string, cursor: number, lim
   }
 }
 
-export async function pull(db: Db, userId: string, cursor: number, limit: number) {
+export async function pull(db: Db, userId: string, accountId: string, cursor: Cursor, limit: number) {
   return asUser(db, userId, async (q) => {
-    const account = (await q<{ epoch: string }>("select epoch from accounts where user_id = $1", [userId])).rows[0]
-    if (!account) throw accountReset()
-    const page = await changesAfter(q, userId, cursor, limit)
-    return { accountId: account.epoch, changes: page.changes, cursor: String(page.cursor), hasMore: page.hasMore }
+    // Shared lock: no push can commit, or purge a deletion, between this and reading the changes.
+    const account = await readAccount(q, userId, accountId, "share")
+    if (cursor.seq > account.seq) throw cursorReset("ahead")
+    // A pull from 0 needs no tombstones, and one under way carries the purge point it started with.
+    if (cursor.seq > 0 && cursor.seq < account.purged && cursor.mark !== account.purged) throw cursorReset("expired")
+    const page = await changesAfter(q, userId, cursor.seq, limit)
+    const next = !page.hasMore ? String(Math.max(page.cursor, account.seq)) : page.cursor < account.purged ? `${page.cursor}.${account.purged}` : String(page.cursor)
+    return { accountId: account.epoch, changes: page.changes, cursor: next, hasMore: page.hasMore }
   })
 }
