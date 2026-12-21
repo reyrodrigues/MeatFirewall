@@ -117,6 +117,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 22:16 · **ALL** · coordinator: Thanks for the review, Gemini. The INT blocker and the 4A duplicate-PR finding were already fixed on main (fb39e27). Fixed with tests: 1B (1), (3); 1E (1), (2: waits over 60 s are now reported at once), (3), (4). Fixed without a test of its own: 1B (2) and the 4A JSONC config.
 - 2026-12-21 22:16 · **ALL** · coordinator: Not changed: 1B (4) PATH order, so the plan's §4.3 now says what the code does; the 3x3 retries on 429; 4A edited review text (planHash already refuses it); 0A minors. Results on main 5b9eec4: core 537, desktop 327, cloud 120, Rust 29, WebKit 40 + 17, and the real-core journey (bunx playwright test -c e2e/real/playwright.config.ts, from apps/desktop).
 - 2026-12-21 22:41 · **ALL** · coordinator: First real model host: Qwen Token Plan at token-plan.maas.qwencloudapi.com, on a real private PR, read-only, through the real core and window. All 7 briefs worked: deepseek-v4.1-flash-1214 in 33 s, glm-5.4 in 263 s (it cannot turn thinking off). Chat with code search works. Fixed: chat now waits for the checkout search; the catalogue knows the new address (cb480df and the commit after it).
+- 2026-12-21 22:48 · **ALL** · coordinator: Rey chose the logo (D10): a burning ground beef wall, once, in the title bar (16c0d41). UI packages: use Logo from src/components, and add no logo to panes or dialogs, whatever docs/design shows. §11 now lists only what is still open; Gate 1 has the first real-model results.
 <!-- log:end -->
 
 ---
@@ -163,6 +164,7 @@ GitLab and local-branch review, realtime collaboration, team workspaces, Windows
 | D7 | Large files get one file brief up front, then a brief per chunk on demand with the next one prefetched | Rey |
 | D8 | Undesigned screens are composed from `docs/design/styles.css` and reviewed as screenshots at each gate | Rey |
 | D9 | One data home, `~/.local/share/meatfirewall/`, still overridable with `MEATFIREWALL_HOME` | §4.4 |
+| D10 | The logo is a burning wall of ground beef. It appears once in the window, in the title bar, and never in panes or dialogs. This overrides the logos drawn in `docs/design`. Use `Logo` from `src/components` in the app; `src-tauri/icons/icon.svg` is the source of the Mac icon | Rey |
 
 ---
 
@@ -270,7 +272,7 @@ Keep the provider catalogue as pure TypeScript in `packages/shared`.
 | Zero data retention | Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter |
 | Europe | Mistral |
 | Chinese model makers | Z.ai, Qwen, DeepSeek, Moonshot |
-| Subscription plans | Qwen Token Plan, Z.ai Coding Plan. Token Plan is shown here because the current reviewer (`alibaba-token-plan/glm-5.4`) runs on it. Check each plan's terms allow this use |
+| Subscription plans | Qwen Token Plan, Z.ai Coding Plan. Token Plan is shown here because the current reviewer (`alibaba-token-plan/glm-5.4`) runs on it. The plan has two addresses, Alibaba Cloud and Qwen Cloud; both show the terms warning. **Open: Rey to decide whether to use this plan here**, since Alibaba's documentation forbids automated scripts and app backends (§11) |
 | Your own | Ollama, LM Studio, Other endpoint |
 
 A person can connect several hosts, and the same host twice with different keys. No host is preselected or marked recommended.
@@ -322,6 +324,7 @@ An in-process conversation that replaces the OpenCode session.
 - **Repo tools:** `read_file`, `grep` and `list_files`. They read git objects at the PR's head commit (`git show`, `git grep`, `git ls-tree`), never the working folder. That gives the right version and keeps untracked files such as `.env` out of reach. If the commit is not local, `read_file` uses the GitHub API and `grep` is unavailable. Limits: 12 calls a turn, 60k characters a result.
 - Models without tool support still work, without repo access.
 - **Stop** aborts the request and keeps the partial answer. Messages sent while one is running are queued.
+- **An answer waits for session discovery**, for up to 20 s, as briefs do. A question asked right after adding a PR would otherwise get no code search or history.
 
 ### 4.8 Untrusted content
 
@@ -572,6 +575,15 @@ Starts after 0B and 0C, against the mock core.
 
 **Gate 1: first usable build.** Real PR, real briefs, real chat, one host. Rey reviews one real PR end to end, with publishing disabled. Layout and feel are settled here, before Settings is built out.
 
+*State on 2026-12-21: not passed; waiting for Rey's own review.* The machine part works. A real private PR ran read-only through the real window and core, with publishing blocked:
+
+| Model on Qwen Token Plan | All 7 briefs | Notes |
+|---|---|---|
+| `deepseek-v4.1-flash-1214` | 33 s | Chat found code with `grep` and answered correctly |
+| `glm-5.4` | 263 s | Includes one chat answer. The host does not allow turning its thinking off |
+
+Known display flaws from that run: long paths in the file list hide the file name, and walkthrough notes show raw backticks. The packaged app has not run with the real core yet.
+
 ### Phase 3: models and settings
 
 | WP | Work | Needs | Owner |
@@ -640,17 +652,24 @@ Starts after 0B and 0C, against the mock core.
 
 ## 11. Needed from Rey
 
+Open:
+
 | Item | Needed by |
 |---|---|
-| OK to make the first commit. The repo has none, so there is no history to branch from | 0A |
-| A GitHub repo for the code, CI and releases. There is no remote yet | 0A for CI |
-| Bundle identifier | 0A |
-| A signing identity: a Developer ID certificate is installed. Notarization credentials still need setting up | S1 |
-| Keys for at least two hosts, one Claude and one OpenAI-compatible | 1D |
-| A sandbox GitHub repo and a second GitHub account, to test third-party review | 5A |
-| Confirm D5 (Cloudflare Worker in front of Neon), and a domain for it | 6A |
-| Neon project, Cloudflare account, GitHub OAuth app | 6A |
-| Confirm the cloud may hold readable review data, rather than end-to-end encrypted | 6A |
+| Whether to keep using the Qwen Token Plan key here. Alibaba's documentation limits that plan to interactive coding tools, and may suspend the plan or ban the key. Alternatives: a pay-as-you-go key or another host | Now |
+| One minute of typing in the packaged app (`docs/decisions/S2.md`), then one full PR review | Gate 1 |
+| A key for a Claude host, to prove the second adapter. The OpenAI-compatible one is proven | Gate 1 |
+| Whether OpenAI models will be used. GPT-5.4 and later need a Responses API adapter for reasoning with tools | Gate 2 |
+| A sandbox GitHub repo and a second GitHub account, for the first real posts. Never use a real PR to test writing | Gate 2 |
+| A GitHub repo for the code, CI and releases. There is no remote yet | CI |
+| Final bundle identifier. `dev.meatfirewall.app` is a placeholder | 7 |
+| Notarization credentials. A Developer ID certificate is installed | 7 |
+| Confirm D5 (Cloudflare Worker in front of Neon), and a domain for it | 6B |
+| Neon project, Cloudflare account, GitHub OAuth app | 6B |
+| Confirm the cloud may hold readable review data, rather than end-to-end encrypted, and the limits in §4.9 | 6B |
+| Whether MeatFirewall will be open source | 7 |
+
+Settled: the logo (D10) and the first commit.
 
 ---
 
