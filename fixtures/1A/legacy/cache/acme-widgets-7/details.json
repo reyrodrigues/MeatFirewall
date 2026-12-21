@@ -1,0 +1,14 @@
+{
+  "at": 1,
+  "data": {
+    "title": "Hello",
+    "body": "",
+    "state": "OPEN",
+    "headRef": "feature/hello",
+    "baseRef": "main",
+    "author": "me",
+    "additions": 2,
+    "deletions": 1,
+    "changedFiles": 1
+  }
+}
