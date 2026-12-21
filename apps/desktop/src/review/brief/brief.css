@@ -36,6 +36,29 @@
   flex: 1;
 }
 
+.mfb-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--yellow-border);
+  background: var(--yellow-soft);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.mfb-confirm p {
+  margin: 0;
+}
+
+.mfb-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .mfb-import-banner {
   display: flex;
   align-items: flex-start;

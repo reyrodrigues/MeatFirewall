@@ -1,5 +1,6 @@
 /** submit.plan: what publishing would do, without doing it. */
-import { isPureRename, type Input, type Output, type ReviewEvent } from "@meatfirewall/shared"
+import { createHash } from "node:crypto"
+import type { Input, Output, ReviewEvent } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { clean } from "./format.ts"
 import { scrubber, thisMachine } from "./scrub.ts"
@@ -7,6 +8,15 @@ import { redactText, type SecretFinding } from "./secrets.ts"
 import { decide, snapshot, type Decision, type Snapshot } from "./snapshot.ts"
 
 export type PlanEvent = ReviewEvent | "CONTEXT"
+
+export const unseenFiles = (s: Snapshot): string[] => s.files.filter((f) => !f.diff && !f.verdict).map((f) => f.file.path)
+
+/** Everything a plan shows and a review sends. A self-review's CONTEXT can only be posted as a comment. */
+export function planHash(s: Snapshot, d: Decision, shown: { event: PlanEvent; body: string; headSha: string; keepSecrets?: readonly string[] }): string {
+  const event = shown.event === "CONTEXT" ? "COMMENT" : shown.event
+  const all = [event, shown.body.trim(), summaryLine(d), shown.headSha, [...(shown.keepSecrets ?? [])].sort(), d.approved, d.changes, d.stale, unseenFiles(s), d.total]
+  return createHash("sha256").update(JSON.stringify(all)).digest("hex")
+}
 
 /** GitHub refuses approvals and change requests on your own PR. */
 export function eventFor(self: boolean, d: Decision): PlanEvent {
@@ -42,8 +52,10 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
   const s = await snapshot(deps, input.prId)
   const d = decide(s)
   const summary = summaryLine(d)
+  const event = eventFor(s.self, d)
+  const review = reviewBody(deps, s, d, input.summary?.trim() || summary, input.keepSecrets)
   return {
-    event: eventFor(s.self, d),
+    event,
     self: s.self,
     ready: d.ready,
     decided: d.decided,
@@ -52,8 +64,9 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
     changes: d.changes,
     stale: d.stale,
     summary,
-    ...reviewBody(deps, s, d, input.summary?.trim() || summary, input.keepSecrets),
-    unseen: s.files.filter((f) => !f.diff && !f.verdict && !isPureRename(f.file)).map((f) => f.file.path),
+    ...review,
+    unseen: unseenFiles(s),
     headSha: s.headSha,
+    planHash: planHash(s, d, { event, body: review.body, headSha: s.headSha, keepSecrets: input.keepSecrets }),
   }
 }

@@ -53,4 +53,11 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE legacy_imports (key TEXT PRIMARY KEY);
 `
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, up: (db) => void db.exec(V1) }]
+const V2 = `
+ALTER TABLE file_state ADD COLUMN reviewed_hash TEXT;
+`
+
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, up: (db) => void db.exec(V1) },
+  { version: 2, up: (db) => void db.exec(V2) },
+]

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -16,6 +16,14 @@ use crate::{redact, AppError, Frame, LineFramer};
 
 const MAX_LINE: usize = 64 * 1024 * 1024;
 const MAX_LOG_LINE: usize = 4 * 1024;
+/// Longer than any publish; it only stops a caller waiting for ever.
+const UNTIMED: Duration = Duration::from_secs(24 * 3600);
+
+/// Publishing has effects on GitHub and a chunk brief is a model call: neither has failed
+/// just because it is slow.
+fn untimed(method: &str) -> bool {
+    method.starts_with("submit.") || method == "briefs.chunk"
+}
 
 #[derive(Clone)]
 pub struct Config {
@@ -28,6 +36,8 @@ pub struct Config {
     pub max_restarts: u32,
     pub restart_window: Duration,
     pub shutdown_grace: Duration,
+    /// How long quitting waits while something is being published.
+    pub publish_grace: Duration,
 }
 
 impl Config {
@@ -41,6 +51,7 @@ impl Config {
             max_restarts: 3,
             restart_window: Duration::from_secs(60),
             shutdown_grace: Duration::from_secs(3),
+            publish_grace: Duration::from_secs(90),
         }
     }
 }
@@ -73,6 +84,10 @@ pub trait Host: Send + Sync + 'static {
     fn log(&self, line: &str);
     /// Saved connection keys as (connectionId, secret), re-sent on every core start.
     fn secrets(&self) -> Result<Vec<(String, String)>, AppError>;
+    /// Deletes a saved key the core refused: its connection is gone or has moved.
+    fn forget_secret(&self, _connection_id: &str) -> Result<(), AppError> {
+        Ok(())
+    }
 }
 
 type Reply = Sender<Result<Value, AppError>>;
@@ -88,8 +103,16 @@ struct Inner {
     status: Status,
     generation: u64,
     running: Option<Running>,
-    pending: HashMap<u64, (u64, Reply)>,
+    pending: HashMap<u64, Pending>,
     crashes: Vec<Instant>,
+    /// Starts in a row that never reached `Running`.
+    failed_starts: u32,
+}
+
+struct Pending {
+    generation: u64,
+    reply: Reply,
+    publishing: bool,
 }
 
 struct Shared {
@@ -101,6 +124,8 @@ struct Shared {
     /// Held while keys are saved and sent, so a restart can't miss or revive one.
     secrets_lock: Mutex<()>,
     known_secrets: Mutex<Vec<String>>,
+    /// Connections whose key was saved but has not reached a core, so is not a replay.
+    unsent: Mutex<HashSet<String>>,
 }
 
 #[derive(Clone)]
@@ -134,11 +159,13 @@ impl Supervisor {
                 running: None,
                 pending: HashMap::new(),
                 crashes: Vec::new(),
+                failed_starts: 0,
             }),
             changed: Condvar::new(),
             next_id: AtomicU64::new(1),
             secrets_lock: Mutex::new(()),
             known_secrets: Mutex::new(Vec::new()),
+            unsent: Mutex::new(HashSet::new()),
         }))
     }
 
@@ -150,6 +177,7 @@ impl Supervisor {
                 return;
             }
             inner.crashes.clear();
+            inner.failed_starts = 0;
             inner.status = Status {
                 state: State::Starting,
                 version: None,
@@ -198,12 +226,12 @@ impl Supervisor {
         }
         let generation = inner.generation;
         drop(inner);
-        self.request(
-            generation,
-            method,
-            params,
-            deadline.saturating_duration_since(Instant::now()),
-        )
+        let timeout = if untimed(method) {
+            UNTIMED
+        } else {
+            deadline.saturating_duration_since(Instant::now())
+        };
+        self.request(generation, method, params, timeout)
     }
 
     /// Runs `save` (the Keychain write) and tells a running core. A core that is not
@@ -219,6 +247,10 @@ impl Supervisor {
             lock(&self.0.known_secrets).push(s.to_string());
         }
         save()?;
+        match secret {
+            Some(_) => lock(&self.0.unsent).insert(connection_id.to_string()),
+            None => lock(&self.0.unsent).remove(connection_id),
+        };
         let generation = {
             let inner = lock(&self.0.inner);
             if inner.status.state != State::Running {
@@ -226,23 +258,27 @@ impl Supervisor {
             }
             inner.generation
         };
-        match self.send_secret(generation, connection_id, secret) {
+        match self.send_secret(generation, connection_id, secret, false) {
             // It crashed meanwhile; the restart will resend from the Keychain.
             Err(_) if lock(&self.0.inner).generation != generation => Ok(()),
-            result => result,
+            result => {
+                lock(&self.0.unsent).remove(connection_id);
+                result.map(drop)
+            }
         }
     }
 
     /// Asks the core to exit, then kills it if it will not. Blocks until it is gone.
     pub fn shutdown(&self) {
-        let (generation, was_running) = {
+        let (generation, was_running, publishing) = {
             let mut inner = lock(&self.0.inner);
+            let publishing = inner.pending.values().any(|p| p.publishing);
             let was_running = inner.status.state == State::Running;
             let generation = inner.generation;
             inner.status.state = State::Stopped;
             // Stops pending restarts and makes this child's exit expected.
             inner.generation += 1;
-            (generation, was_running)
+            (generation, was_running, publishing)
         };
         self.publish();
         if was_running {
@@ -252,7 +288,12 @@ impl Supervisor {
         let running = lock(&self.0.inner).running.take();
         if let Some(mut running) = running {
             running.tx = None; // EOF on stdin
-            let deadline = Instant::now() + self.0.config.shutdown_grace;
+            let grace = if publishing {
+                self.0.config.publish_grace
+            } else {
+                self.0.config.shutdown_grace
+            };
+            let deadline = Instant::now() + grace;
             let exited = loop {
                 match lock(&running.child).try_wait() {
                     Ok(Some(_)) | Err(_) => break true,
@@ -270,10 +311,20 @@ impl Supervisor {
         self.fail_pending(|_| true, "The app is quitting");
     }
 
-    fn send_secret(&self, generation: u64, connection_id: &str, secret: Option<&str>) -> Result<(), AppError> {
-        let params = json!({ "connectionId": connection_id, "secret": secret });
+    /// Returns true when the core refused a replayed key.
+    fn send_secret(
+        &self,
+        generation: u64,
+        connection_id: &str,
+        secret: Option<&str>,
+        replay: bool,
+    ) -> Result<bool, AppError> {
+        let mut params = json!({ "connectionId": connection_id, "secret": secret });
+        if replay {
+            params["replay"] = json!(true);
+        }
         self.request(generation, "host.setSecret", params, self.0.config.hello_timeout)
-            .map(drop)
+            .map(|reply| reply["refused"] == true)
             // The core's own message could echo the key.
             .map_err(|e| AppError::new(&e.code, "The core could not accept the key"))
     }
@@ -292,7 +343,14 @@ impl Supervisor {
             let Some(tx) = tx else {
                 return Err(not_running(&inner.status));
             };
-            inner.pending.insert(id, (generation, reply));
+            inner.pending.insert(
+                id,
+                Pending {
+                    generation,
+                    reply,
+                    publishing: method.starts_with("submit."),
+                },
+            );
             let _ = tx.send(line);
         }
         match result.recv_timeout(timeout) {
@@ -369,8 +427,17 @@ impl Supervisor {
             Ok(secrets) => {
                 for (id, secret) in secrets {
                     lock(&self.0.known_secrets).push(secret.clone());
-                    if let Err(e) = self.send_secret(generation, &id, Some(&secret)) {
-                        self.0.host.log(&format!("could not send a saved key to the core: {e}"));
+                    let replay = !lock(&self.0.unsent).contains(&id);
+                    match self.send_secret(generation, &id, Some(&secret), replay) {
+                        Ok(refused) => {
+                            lock(&self.0.unsent).remove(&id);
+                            if refused && replay {
+                                if let Err(e) = self.0.host.forget_secret(&id) {
+                                    self.0.host.log(&format!("could not delete an outdated key: {e}"));
+                                }
+                            }
+                        }
+                        Err(e) => self.0.host.log(&format!("could not send a saved key to the core: {e}")),
                     }
                 }
             }
@@ -383,6 +450,7 @@ impl Supervisor {
                 return Err(AppError::new("internal", "The core stopped"));
             }
             inner.status.state = State::Running;
+            inner.failed_starts = 0;
             inner.status.error = None;
             inner.status.version = hello["version"].as_str().map(str::to_string);
             inner.status.home = hello["home"].as_str().map(str::to_string);
@@ -413,7 +481,7 @@ impl Supervisor {
         let reply = {
             let mut inner = lock(&self.0.inner);
             match inner.pending.get(&id) {
-                Some((g, _)) if *g == generation => inner.pending.remove(&id).map(|(_, reply)| reply),
+                Some(p) if p.generation == generation => inner.pending.remove(&id).map(|p| p.reply),
                 _ => None,
             }
         };
@@ -472,12 +540,16 @@ impl Supervisor {
             }
             inner.running = None;
             inner.generation += 1;
+            // A core that never gets as far as running counts however long each attempt took.
+            if inner.status.state != State::Running {
+                inner.failed_starts += 1;
+            }
             let now = Instant::now();
             let window = self.0.config.restart_window;
             inner.crashes.retain(|t| now.duration_since(*t) < window);
             let previous = inner.crashes.len() as u32;
             inner.status.version = None;
-            if previous >= self.0.config.max_restarts {
+            if previous >= self.0.config.max_restarts || inner.failed_starts > self.0.config.max_restarts {
                 inner.status.state = State::Failed;
                 inner.status.error = Some(AppError::new(
                     "internal",
@@ -505,10 +577,10 @@ impl Supervisor {
 
     fn fail_pending(&self, which: impl Fn(u64) -> bool, message: &str) {
         let mut inner = lock(&self.0.inner);
-        inner.pending.retain(|_, (generation, reply)| {
-            let fail = which(*generation);
+        inner.pending.retain(|_, p| {
+            let fail = which(p.generation);
             if fail {
-                let _ = reply.send(Err(AppError::new("internal", message)));
+                let _ = p.reply.send(Err(AppError::new("internal", message)));
             }
             !fail
         });

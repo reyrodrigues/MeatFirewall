@@ -15,7 +15,7 @@ import { BadEvent, SESSION_MAX_AGE_MS, normalizeEvent, type CaptureEvent } from 
 import { assertSafeHome } from "./guard.ts"
 import { antigravityTranscript, headFlag, resolvePRUrl } from "./resolve.ts"
 
-export type CaptureStore = Pick<Store, "getPR" | "putPR" | "updatePR" | "recordSession" | "listSessions">
+export type CaptureStore = Pick<Store, "getPR" | "listPRs" | "putPR" | "updatePR" | "recordSession" | "listSessions">
 
 export interface InboxDeps {
   /** The app's data folder. */
@@ -126,6 +126,8 @@ export function createInbox(deps: InboxDeps): Inbox {
   let interval: ReturnType<typeof setInterval> | undefined
   let debounce: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  /** Cancels the `gh` lookup that is running when the app closes. */
+  let lookups = new AbortController()
 
   const ensureDirs = () => {
     mkdirSync(failedDir, { recursive: true, mode: 0o700 })
@@ -222,21 +224,24 @@ export function createInbox(deps: InboxDeps): Inbox {
   }
 
   /** Synchronous throughout, so nothing else in this process interleaves with read-then-write. */
-  const register = (pr: ParsedPR, agent: AgentKind, at: number, own: SessionRef[], extra: { directory?: string; branch?: string }): boolean => {
+  const register = (pr: ParsedPR, agent: AgentKind, at: number, own: SessionRef[], extra: { directory?: string; branch?: string }): { id: string; changed: boolean } => {
     const now = clock.now()
     const sessions = own.map(withTranscript)
     for (const ref of sessions) store.recordSession(ref)
     if (extra.directory) sessions.push(...store.listSessions({ since: now - SESSION_MAX_AGE_MS, cwd: extra.directory }))
 
-    const existing = store.getPR(pr.id)
+    // GitHub ignores case in names, and ids do not tell `a-b/c` from `a/b-c`: compare the parts.
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+    const existing = store.listPRs().find((p) => p.number === pr.number && same(p.owner, pr.owner) && same(p.repo, pr.repo))
     if (!existing) {
+      if (store.getPR(pr.id)) throw new BadEvent("another pull request already uses this name")
       const fresh: PRRecord = { ...pr, agent, sessions: [], createdAt: at, updatedAt: now }
       store.putPR(mergePR(fresh, sessions, extra, now) ?? fresh)
-      return true
+      return { id: pr.id, changed: true }
     }
-    if (!mergePR(existing, sessions, extra, now)) return false
-    store.updatePR(pr.id, (current) => mergePR(current, sessions, extra, now) ?? current)
-    return true
+    if (!mergePR(existing, sessions, extra, now)) return { id: existing.id, changed: false }
+    store.updatePR(existing.id, (current) => mergePR(current, sessions, extra, now) ?? current)
+    return { id: existing.id, changed: true }
   }
 
   /** Returns true when a PR was added or gained a session. Throws BadEvent, or whatever the store throws. */
@@ -265,7 +270,9 @@ export function createInbox(deps: InboxDeps): Inbox {
     if (event.kind === "pr-command") {
       // Keep the session even if the PR cannot be resolved yet.
       if (event.ref) store.recordSession(withTranscript(event.ref))
-      const found = await resolvePRUrl(event, { tools, userHome })
+      const found = await resolvePRUrl(event, { tools, userHome, signal: lookups.signal })
+      // Cancelled, not answered: the event stays for next time.
+      if (lookups.signal.aborted) return false
       if (found === "none") {
         done()
         return false
@@ -287,11 +294,11 @@ export function createInbox(deps: InboxDeps): Inbox {
     }
     const pr = parseStrictPRUrl(url)
     if (!pr) throw new BadEvent("not a GitHub pull request URL")
-    const changed = register(pr, event.agent, event.at, sessions, extra)
+    const { id, changed } = register(pr, event.agent, event.at, sessions, extra)
     done()
     if (changed) {
-      logger.info("capture: pull request recorded", { prId: pr.id, agent: event.agent })
-      events.emit("capture.received", { prId: pr.id, title: null, agent: event.agent })
+      logger.info("capture: pull request recorded", { prId: id, agent: event.agent })
+      events.emit("capture.received", { prId: id, title: null, agent: event.agent })
     }
     return changed
   }
@@ -307,6 +314,9 @@ export function createInbox(deps: InboxDeps): Inbox {
         if (processed >= MAX_PER_PASS || stopped) break
         if ((retries.get(name)?.next ?? 0) > clock.now()) continue
         processed++
+        // Requests are answered between events, however many there are.
+        await new Promise((resolve) => setImmediate(resolve))
+        if (stopped) break
         const file = path.join(dir, name)
         try {
           utimesSync(lockFile, new Date(), new Date())
@@ -354,6 +364,7 @@ export function createInbox(deps: InboxDeps): Inbox {
     acknowledged: (nonce) => existsSync(path.join(dir, `.test-ack-${nonce}`)),
     async start() {
       stopped = false
+      lookups = new AbortController()
       try {
         ensureDirs()
         // Our own lock and acknowledgement files must not wake us.
@@ -370,6 +381,7 @@ export function createInbox(deps: InboxDeps): Inbox {
     },
     async stop() {
       stopped = true
+      lookups.abort()
       watcher?.close()
       if (interval) clearInterval(interval)
       if (debounce) clearTimeout(debounce)

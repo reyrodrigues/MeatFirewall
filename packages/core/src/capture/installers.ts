@@ -35,6 +35,8 @@ interface Installer {
   configPath(ctx: InstallContext): string
   state(ctx: InstallContext): State
   install(ctx: InstallContext): void
+  /** Brings what is already there up to date. Never adds or enables anything. */
+  refresh(ctx: InstallContext): void
   uninstall(ctx: InstallContext): void
 }
 
@@ -197,6 +199,30 @@ function stateOf(found: Found[], command: string, session: string, post: string,
   return exact && current() ? "yes" : "outdated"
 }
 
+/**
+ * Sets the command (and the matcher after a tool) of each handler of ours that is still there.
+ * `events` is found again after every edit, since an edit moves what follows it.
+ */
+function refreshHandlers(doc: Doc, events: () => Node[], classify: (h: unknown) => Owner, command: string, matcher: string): void {
+  for (;;) {
+    let edit: { node: Node; value: string } | undefined
+    for (const group of events()) {
+      walkEvents(group, classify, "", (f, containers, trail) => {
+        const list = containers.at(-1)!.items[trail.at(-1)!]!.node
+        const have = member(list, "command")?.node
+        if (f.owner !== "ours" || !have || member(list, "args")) return
+        if (have.value !== command) edit ??= { node: have, value: command }
+        // Grouped handlers carry their matcher one level up.
+        const wrapper = containers.length > 2 ? containers.at(-2)!.items[trail.at(-2)!]!.node : undefined
+        const at = f.event === "PostToolUse" && wrapper ? member(wrapper, "matcher")?.node : undefined
+        if (at && at.value !== matcher) edit ??= { node: at, value: matcher }
+      })
+    }
+    if (!edit) return
+    doc.text = doc.text.slice(0, edit.node.start) + JSON.stringify(edit.value) + doc.text.slice(edit.node.end)
+  }
+}
+
 // ------------------------------------------------------------------ Claude Code
 
 const claudeFile = (ctx: InstallContext) => path.join(ctx.userHome, ".claude", "settings.json")
@@ -254,6 +280,16 @@ const claude: Installer = {
       hooks: [{ type: "command", command, async: true, timeout: 20, statusMessage: "MeatFirewall: capturing PR" }],
     })
     save(ctx, "claude-code", doc)
+  },
+  refresh(ctx) {
+    const doc = load(claudeFile(ctx))
+    writeHookScript(ctx.home)
+    const events = () => {
+      const hooks = member(tree(doc), "hooks")?.node
+      return hooks?.type === "object" ? [hooks] : []
+    }
+    refreshHandlers(doc, events, claudeOwner, claudeCommand(ctx.home), "Bash")
+    if (doc.text !== (doc.before ?? EMPTY)) save(ctx, "claude-code", doc)
   },
   uninstall(ctx) {
     const doc = load(claudeFile(ctx))
@@ -327,6 +363,11 @@ const opencode: Installer = {
       for (let old = findOldPlugin(doc); old; old = findOldPlugin(doc)) doc.text = removeItem(doc.text, old.list, old.index)
       save(ctx, "opencode", doc)
     }
+  },
+  refresh(ctx) {
+    const file = shimFile(ctx)
+    const before = readIfPresent(linkTarget(file))
+    if (before?.includes(SHIM_MARKER)) replaceConfig(file, before, renderShim(ctx.home), backups(ctx, "opencode"))
   },
   uninstall(ctx) {
     const file = shimFile(ctx)
@@ -444,6 +485,13 @@ const antigravity: Installer = {
       save(ctx, "antigravity", config)
     }
   },
+  refresh(ctx) {
+    const doc = load(agyHooks(ctx))
+    writeHookScript(ctx.home)
+    const events = () => tree(doc).items.flatMap((m) => (m.node.type === "object" ? [m.node] : []))
+    refreshHandlers(doc, events, agyOwner, agyCommand(ctx.home), "run_command")
+    if (doc.text !== (doc.before ?? EMPTY)) save(ctx, "antigravity", doc)
+  },
   uninstall(ctx) {
     const doc = load(agyHooks(ctx))
     const found = agyHandlers(doc)
@@ -495,8 +543,13 @@ export function uninstall(agent: CaptureAgent, ctx: InstallContext): InstallStat
   return status(agent, ctx)
 }
 
-/** Refreshes an install of ours that is out of date. Does nothing for "no" or "legacy". */
+/**
+ * Refreshes an install of ours that is out of date, at startup and so without being asked. What the
+ * person removed or switched off stays that way. Does nothing for "no" or "legacy".
+ */
 export function upgrade(agent: CaptureAgent, ctx: InstallContext): InstallStatus {
   const current = status(agent, ctx)
-  return current.installed === "outdated" ? install(agent, ctx) : current
+  if (current.installed !== "outdated") return current
+  installerFor(agent, ctx).refresh(ctx)
+  return status(agent, ctx)
 }

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toAppError, type Output, type ReviewEvent, type SubmitPlan } from "@meatfirewall/shared"
-import { useCore } from "../../bridge"
+import { onCoreRestarted, useCore } from "../../bridge"
 import { Button, ErrorBanner, Modal } from "../../components"
 import type { DraftStore } from "../chat"
 import { NormalSubmitDialog } from "./NormalSubmitDialog"
+import type { ShownFile } from "./publish"
 import { SelfReviewPublishDialog, type CloudUploadInput } from "./SelfReviewPublishDialog"
 
 export interface SubmitDialogProps {
@@ -16,6 +17,10 @@ export interface SubmitDialogProps {
   onReviewPublished?: (result: { event: ReviewEvent; headSha: string }) => void
   onContextPublished?: (result: Output<"submit.context">) => void
   draftStore?: DraftStore
+  /** The commit the review window shows. Publishing is refused for any other. */
+  shownHeadSha?: string
+  /** The files the window shows at that commit, to list what changed if the head moved. */
+  shownFiles?: ReadonlyArray<ShownFile>
 }
 
 /**
@@ -33,29 +38,44 @@ export function SubmitDialog({
   onReviewPublished,
   onContextPublished,
   draftStore,
+  shownHeadSha,
+  shownFiles,
 }: SubmitDialogProps) {
   const core = useCore()
   const [plan, setPlan] = useState<SubmitPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  /** Which of the two dialogs was opened. It never swaps under the person. */
+  const route = useRef<"self" | "normal" | null>(null)
+
   useEffect(() => {
-    if (!open) {
+    if (!open) return
+    let seq = 0
+    const load = () => {
+      const request = ++seq
+      core
+        .call("submit.plan", { prId })
+        .then((res) => {
+          if (request !== seq) return
+          route.current ??= res.event === "CONTEXT" ? "self" : "normal"
+          setPlan(res)
+          setError(null)
+        })
+        .catch((err) => {
+          if (request === seq && !route.current) setError(toAppError(err).message)
+        })
+    }
+    load()
+    // The normal dialog asks for its own plan again; here only what this component hands down.
+    const stop = onCoreRestarted(core, () => {
+      if (route.current !== "normal") load()
+    })
+    return () => {
+      seq++
+      stop()
+      route.current = null
       setPlan(null)
       setError(null)
-      return
-    }
-    let cancelled = false
-    setError(null)
-    core
-      .call("submit.plan", { prId })
-      .then((res) => {
-        if (!cancelled) setPlan(res)
-      })
-      .catch((err) => {
-        if (!cancelled) setError(toAppError(err).message)
-      })
-    return () => {
-      cancelled = true
     }
   }, [open, prId, core])
 
@@ -86,9 +106,12 @@ export function SubmitDialog({
     )
   }
 
-  if (plan.event === "CONTEXT") {
+  if (route.current === "self") {
     return (
       <SelfReviewPublishDialog
+        key={prId}
+        shownHeadSha={shownHeadSha}
+        shownFiles={shownFiles}
         open={open}
         prId={prId}
         expectedHeadSha={plan.headSha}
@@ -106,6 +129,9 @@ export function SubmitDialog({
 
   return (
     <NormalSubmitDialog
+      key={prId}
+      shownHeadSha={shownHeadSha}
+      shownFiles={shownFiles}
       open={open}
       prId={prId}
       onClose={onClose}
