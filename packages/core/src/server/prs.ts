@@ -4,7 +4,7 @@ import { keyedQueue, singleFlight } from "./async.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers } from "./dispatch.ts"
 import { errorInfo, safeError } from "./errors.ts"
-import type { Fetched } from "../ports.ts"
+import type { Fetched, Store } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
 
@@ -33,6 +33,14 @@ export function parsePRUrl(url: string): { owner: string; repo: string; number: 
   if (/^\.+$/.test(owner) || /^\.+$/.test(repo)) return undefined
   return { owner, repo, number: Number(number), url: `https://github.com/${owner}/${repo}/pull/${number}` }
 }
+
+const discoverers = new WeakMap<Store, (prId: string) => Promise<void>>()
+
+/**
+ * Resolves once session discovery for the PR has run: the one in flight, or one started now
+ * if it never ran. For briefs, which are poor without the authoring sessions.
+ */
+export const awaitDiscovery = (store: Store, prId: string): Promise<void> => discoverers.get(store)?.(prId) ?? Promise.resolve()
 
 export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, PrMethods>; idle(): Promise<void> } {
   const { store, github, sessions, diff: diffTools, logger, events, clock } = deps
@@ -101,29 +109,32 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
 
   // -------------------------------------------------------------- discovery
 
-  function discover(prId: string, force = false): void {
+  function discover(prId: string, force = false): Promise<void> {
     const pr = store.getPR(prId)
-    if (!pr || (pr.discoveredAt && !force)) return
-    track(
-      discoveries.run(prId, async () => {
-        const list = await files(pr)
-        const info = await details(pr).catch(() => undefined)
-        const found = await sessions.discover(pr, list.data, info?.data)
-        let changed = false
-        const saved = store.updatePR(prId, (fresh) => {
-          const known = new Set(fresh.sessions.map(sessionKey))
-          const added = found.sessions.filter((s) => !known.has(sessionKey(s)) && known.add(sessionKey(s)))
-          const directory = fresh.directory ?? found.directory
-          changed = added.length > 0 || directory !== fresh.directory
-          return { ...fresh, sessions: [...fresh.sessions, ...added], directory, discoveredAt: clock.now(), updatedAt: clock.now() }
-        })
-        if (saved && changed) {
-          events.emit("pr.updated", { prId })
-          events.emit("prs.changed", {})
-        }
-      }),
-    )
+    // One in flight (a forced one) is still worth waiting for.
+    if (!pr || (pr.discoveredAt && !force && !discoveries.has(prId))) return Promise.resolve()
+    const work = discoveries.run(prId, async () => {
+      const list = await files(pr)
+      const info = await details(pr).catch(() => undefined)
+      const found = await sessions.discover(pr, list.data, info?.data)
+      let changed = false
+      const saved = store.updatePR(prId, (fresh) => {
+        const known = new Set(fresh.sessions.map(sessionKey))
+        const added = found.sessions.filter((s) => !known.has(sessionKey(s)) && known.add(sessionKey(s)))
+        const directory = fresh.directory ?? found.directory
+        changed = added.length > 0 || directory !== fresh.directory
+        return { ...fresh, sessions: [...fresh.sessions, ...added], directory, discoveredAt: clock.now(), updatedAt: clock.now() }
+      })
+      if (saved && changed) {
+        events.emit("pr.updated", { prId })
+        events.emit("prs.changed", {})
+      }
+    })
+    track(work)
+    return work.catch(() => {})
   }
+
+  discoverers.set(store, (prId) => discover(prId))
 
   // -------------------------------------------------------------- prs.get
 

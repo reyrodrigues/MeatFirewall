@@ -9,11 +9,22 @@ export interface PRData {
   diffs: Record<string, string>
 }
 
-export async function loadPR(deps: ReviewDeps, pr: PRRecord): Promise<PRData> {
+/**
+ * A diff that could not be downloaded is a failure: without it hashes change, and good briefs
+ * would be written again over themselves. (The GitHub client already copes with a diff that is
+ * too large.) `tolerateDiffs` is for callers that write no brief and can use the file patches.
+ */
+export async function loadPR(deps: ReviewDeps, pr: PRRecord, opts: { tolerateDiffs?: boolean } = {}): Promise<PRData> {
   const [details, files, diffs] = await Promise.all([
     deps.github.details(pr).then((r) => r.data, () => undefined),
     deps.github.files(pr).then((r) => r.data),
-    deps.github.diffs(pr).then((r) => r.data, () => ({}) as Record<string, string>),
+    deps.github.diffs(pr).then(
+      (r) => r.data,
+      (err) => {
+        if (!opts.tolerateDiffs) throw err
+        return {} as Record<string, string>
+      },
+    ),
   ])
   return { details, files, diffs }
 }

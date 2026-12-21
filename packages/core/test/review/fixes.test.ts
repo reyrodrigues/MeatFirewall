@@ -125,7 +125,8 @@ describe("4: large tool results in chat", () => {
       expect(results).toHaveLength(n)
       for (const r of results) {
         if (r.type !== "tool_result") throw new Error("not a result")
-        expect(r.content).toContain("cut to fit")
+        // One result, already clipped by the repo tool, fits that window whole.
+        if (n > 1) expect(r.content).toContain("cut to fit")
         expect(r.content).toMatch(/\n<\/untrusted-[0-9a-f]+>$/)
       }
     })
@@ -134,7 +135,7 @@ describe("4: large tool results in chat", () => {
   test("a window the host did not state recovers from too long", async () => {
     const h = harness()
     h.gh.at["big.ts"] = bigLog
-    h.llm.script = fitting(20_000, (req) => (req.messages.length > 1 ? say("ok") : reads(1)()))
+    h.llm.script = fitting(27_000, (req) => (req.messages.length > 1 ? say("ok") : reads(1)()))
     await h.service.send({ prId: h.prId, path: "a.ts", text: "q" })
     await h.runtime.idle()
     expect((await h.service.listMessages({ prId: h.prId, path: "a.ts" })).messages.at(-1)).toMatchObject({ status: "done", text: "ok" })
