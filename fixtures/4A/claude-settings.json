@@ -1,0 +1,17 @@
+{
+  "model": "example",
+  "permissions": { "allow": ["Bash(ls:*)"], "deny": [] },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "other-tool hook", "timeout": 5 }
+        ]
+      }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "other-tool stop" }] }
+    ]
+  },
+  "unknownKey": { "nested": [1, 2, 3] }
+}
