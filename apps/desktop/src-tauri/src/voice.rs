@@ -30,9 +30,13 @@ impl Voice {
     }
 
     /// `ask` may show the microphone prompt, so it is only for something the person clicked.
-    pub fn start(&self, ask: bool, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
+    pub fn start(&self, ask: bool, device: Option<&str>, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
         let program = program().ok_or_else(|| AppError::new("internal", "No speech helper"))?;
-        self.start_program(Command::new(program), ask, words, emit)
+        let mut command = Command::new(program);
+        if let Some(device) = device {
+            command.args(["--device", device]);
+        }
+        self.start_program(command, ask, words, emit)
     }
 
     fn start_program(&self, mut command: Command, ask: bool, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
@@ -73,6 +77,18 @@ impl Voice {
             }
         });
         Ok(())
+    }
+
+    /// The connected microphones. Opens none of them.
+    pub fn devices() -> Result<Value, AppError> {
+        let failed = || AppError::new("internal", "The microphones could not be listed");
+        let out = Command::new(program().ok_or_else(failed)?)
+            .arg("--list")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|_| failed())?;
+        let mut found: Value = serde_json::from_slice(&out.stdout).map_err(|_| failed())?;
+        Ok(found["devices"].take())
     }
 
     pub fn stop(&self) {

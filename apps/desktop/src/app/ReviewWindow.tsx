@@ -25,13 +25,13 @@ export interface ReviewWindowProps {
   settings: Settings | undefined
   onOpenSettings(section?: string): void
   onChooseModel(model: ModelRef): void
-  onHandsFree(on: boolean): void
+  onVoice(patch: Partial<Settings["voice"]>): void
   /** Settings, first run or the core-failed screen is on top. */
   covered: boolean
   reconnecting: boolean
 }
 
-export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onHandsFree, covered, reconnecting }: ReviewWindowProps) {
+export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice, covered, reconnecting }: ReviewWindowProps) {
   const core = useCore()
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState)
   const [drafts] = useState(() => createDraftStore(browserStorage()))
@@ -356,7 +356,9 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onHandsF
   const voice = useVoice({
     source: voiceSource,
     handsFree: settings?.voice.handsFree ?? false,
-    onHandsFree,
+    onHandsFree: (handsFree) => onVoice({ handsFree }),
+    microphone: settings?.voice.microphone ?? null,
+    onMicrophone: (microphone) => onVoice({ microphone }),
     allowed: Boolean(prId && path) && !covered && !submitOpen && !composerOpen && !pickerOpen,
     words: names,
     onUtterance(text, dictating) {

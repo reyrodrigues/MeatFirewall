@@ -19,7 +19,11 @@ export const settings = z.object({
     chunkMaxSeconds: z.number().default(900),
   }).prefault({}),
   /** Listen for spoken commands whenever the window is in front. */
-  voice: z.object({ handsFree: z.boolean().default(true) }).prefault({}),
+  voice: z.object({
+    handsFree: z.boolean().default(true),
+    /** Null follows the system's choice. The name is kept to show while it is not connected. */
+    microphone: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
+  }).prefault({}),
   lowTouchPatterns: z.array(z.string()).default([]),
   notifications: z.object({ capture: z.boolean().default(true), briefsDone: z.boolean().default(false) }).prefault({}),
   /** Overrides for tool paths found automatically. */

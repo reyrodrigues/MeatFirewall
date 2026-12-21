@@ -9,8 +9,11 @@
 // Reads {"words":["file.ts", ...]} lines: names to listen out for. Exits when stdin closes.
 //
 //   --ask          may show the microphone prompt and fetch Apple's speech model
+//   --device <uid> the microphone to use; the system's own choice when it is not connected
+//   --list         print {"type":"devices","devices":[{"id","name","standard"}]} and exit. Opens nothing.
 //   --file <path>  listen to a recording instead of the microphone (tests)
 import AVFoundation
+import CoreAudio
 import Foundation
 import Speech
 
@@ -23,6 +26,39 @@ func emit(_ object: [String: Any]) {
 func fail(_ code: String, _ message: String) -> Never {
   emit(["type": "error", "code": code, "message": message])
   exit(1)
+}
+
+/// The microphones connected now. Reading this needs no permission.
+enum Microphones {
+  static let system = AudioObjectID(kAudioObjectSystemObject)
+  static func address(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+    AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+  }
+  static func size(_ id: AudioObjectID, _ where_: AudioObjectPropertyAddress) -> UInt32 {
+    var at = where_, size: UInt32 = 0
+    return AudioObjectGetPropertyDataSize(id, &at, 0, nil, &size) == noErr ? size : 0
+  }
+  static func text(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+    var at = address(selector), value: Unmanaged<CFString>?, size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(id, &at, 0, nil, &size, &value) == noErr else { return nil }
+    return value?.takeRetainedValue() as String?
+  }
+  static func number(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+    var at = address(selector), value: UInt32 = 0, size = UInt32(4)
+    return AudioObjectGetPropertyData(id, &at, 0, nil, &size, &value) == noErr ? value : 0
+  }
+  static var standard: AudioObjectID { number(system, kAudioHardwarePropertyDefaultInputDevice) }
+  static func all() -> [(id: AudioObjectID, uid: String, name: String)] {
+    var at = address(kAudioHardwarePropertyDevices), bytes = size(system, at)
+    var ids = [AudioObjectID](repeating: 0, count: Int(bytes) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(system, &at, 0, nil, &bytes, &ids) == noErr else { return [] }
+    return ids.compactMap { id in
+      guard size(id, address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput)) > 0, number(id, kAudioDevicePropertyIsHidden) == 0,
+        let uid = text(id, kAudioDevicePropertyDeviceUID), !uid.hasPrefix("CADefaultDeviceAggregate"), let name = text(id, kAudioObjectPropertyName)
+      else { return nil }
+      return (id, uid, name)
+    }
+  }
 }
 
 /// Tells speech from the room by loudness alone, so that the model only runs while somebody speaks.
@@ -91,7 +127,7 @@ final class Words: @unchecked Sendable {
 }
 
 @available(macOS 26, *)
-func listen(ask: Bool, file: String?) async throws {
+func listen(ask: Bool, file: String?, device: String?) async throws {
   // The commands are English words, so another system language still listens in English.
   let wanted = Locale.current.language.languageCode == .english ? Locale.current : Locale(identifier: "en-US")
   guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) else {
@@ -144,6 +180,10 @@ func listen(ask: Bool, file: String?) async throws {
   }
   func openMicrophone() throws {
     let input = engine.inputNode
+    // Before its format is read: each microphone has its own. One that is unplugged gives way to the system's choice.
+    let all = Microphones.all()
+    let chosen = all.first { $0.uid == device }?.id ?? Microphones.standard
+    if device != nil, chosen != 0 { try input.auAudioUnit.setDeviceID(chosen) }
     let natural = input.outputFormat(forBus: 0)
     guard natural.sampleRate > 0, let converter = AVAudioConverter(from: natural, to: format) else { fail("microphone", "No microphone was found.") }
     input.removeTap(onBus: 0)
@@ -228,11 +268,16 @@ func listen(ask: Bool, file: String?) async throws {
 struct Heard: @unchecked Sendable { let buffer: AVAudioPCMBuffer }
 
 let args = CommandLine.arguments
-let recording = args.firstIndex(of: "--file").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+func value(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+if args.contains("--list") {
+  let standard = Microphones.standard
+  emit(["type": "devices", "devices": Microphones.all().map { ["id": $0.uid, "name": $0.name, "standard": $0.id == standard] as [String: Any] }])
+  exit(0)
+}
 setvbuf(stdout, nil, _IOLBF, 0)
 if #available(macOS 26, *) {
   Task {
-    do { try await listen(ask: args.contains("--ask"), file: recording) }
+    do { try await listen(ask: args.contains("--ask"), file: value("--file"), device: value("--device")) }
     catch { fail("microphone", error.localizedDescription) }
   }
   RunLoop.main.run()

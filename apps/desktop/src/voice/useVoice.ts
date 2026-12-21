@@ -3,7 +3,7 @@
  * hands-free is on, and dictation, which the microphone button turns on.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { VoiceSource } from "./source.ts"
+import type { Microphone, VoiceSource } from "./source.ts"
 
 export type VoiceStatus = "off" | "starting" | "preparing" | "listening" | "unavailable"
 
@@ -19,12 +19,20 @@ export interface Voice {
   toggleDictation(): void
   stopDictation(): void
   toggleHandsFree(): void
+  /** Connected now. */
+  microphones: Microphone[]
+  /** Chosen by the person; null follows the system. */
+  microphone: { id: string; name: string } | null
+  chooseMicrophone(choice: { id: string; name: string } | null): void
+  refreshMicrophones(): void
 }
 
 export interface UseVoiceOptions {
   source: VoiceSource | null
   handsFree: boolean
   onHandsFree(on: boolean): void
+  microphone: { id: string; name: string } | null
+  onMicrophone(choice: { id: string; name: string } | null): void
   /** False while something covers the review, or a note is being written. */
   allowed: boolean
   /** Names to listen out for. */
@@ -35,7 +43,7 @@ export interface UseVoiceOptions {
 
 const CAPTION_MS = 2500
 
-export function useVoice({ source, handsFree, onHandsFree, allowed, words, onUtterance }: UseVoiceOptions): Voice {
+export function useVoice({ source, handsFree, onHandsFree, microphone, onMicrophone, allowed, words, onUtterance }: UseVoiceOptions): Voice {
   const [status, setStatus] = useState<VoiceStatus>(source ? "off" : "unavailable")
   const [dictating, setDictating] = useState(false)
   const [caption, setCaption] = useState("")
@@ -88,13 +96,19 @@ export function useVoice({ source, handsFree, onHandsFree, allowed, words, onUtt
     })
   }, [source])
 
+  const [microphones, setMicrophones] = useState<Microphone[]>([])
+  // One may have been plugged in while the person was away.
+  const refreshMicrophones = useCallback(() => void source?.devices().then(setMicrophones, () => {}), [source])
+  useEffect(() => { if (focused) refreshMicrophones() }, [focused, refreshMicrophones])
+
+  const deviceId = microphone?.id
   const wordsKey = words.join("\n")
   const want = Boolean(source) && status !== "unavailable" && allowed && (focused || asking) && !refused && (dictating || handsFree)
   useEffect(() => {
     if (!source || !want) return
     setStatus("starting")
     setError(null)
-    source.start(latest.current.asking, wordsKey ? wordsKey.split("\n") : []).catch(() => {
+    source.start(latest.current.asking, wordsKey ? wordsKey.split("\n") : [], deviceId).catch(() => {
       setStatus("unavailable")
       setAsking(false)
       setDictating(false)
@@ -105,7 +119,7 @@ export function useVoice({ source, handsFree, onHandsFree, allowed, words, onUtt
       setStatus((s) => (s === "unavailable" ? s : "off"))
       setCaption("")
     }
-  }, [source, want, wordsKey, asks])
+  }, [source, want, wordsKey, asks, deviceId])
 
   // What was heard is shown for a moment, not kept.
   useEffect(() => {
@@ -128,6 +142,14 @@ export function useVoice({ source, handsFree, onHandsFree, allowed, words, onUtt
     toggleDictation() {
       if (!dictating) ask()
       setDictating(!dictating)
+    },
+    microphones,
+    microphone,
+    refreshMicrophones,
+    chooseMicrophone(choice) {
+      // A broken one may be why it stopped: try the new one.
+      if (refused && error) setRefused(false)
+      onMicrophone(choice)
     },
     stopDictation: () => setDictating(false),
     toggleHandsFree() {

@@ -234,6 +234,35 @@ test("without permission the microphone stays closed until it is clicked", async
   await expect(hands).toHaveAttribute("aria-pressed", "true")
 })
 
+test("choosing a microphone, and one that is unplugged", async ({ page }) => {
+  await open(page, "&mic=granted")
+  const device = () => page.evaluate(() => (window as any).__mfVoice.device ?? null)
+  const picker = page.getByRole("button", { name: /^Microphone:/ })
+  const hands = page.getByRole("button", { name: "Hands-free" })
+  await expect(hands).toHaveAttribute("data-live", "true")
+  expect(await device()).toBe(null)
+  await picker.click()
+  await expect(page.getByRole("radio", { name: /System default/ })).toBeChecked()
+  await page.getByRole("radio", { name: "Yeti Nano" }).click()
+  await expect.poll(device).toBe("usb")
+  await expect(picker).toHaveAccessibleName("Microphone: Yeti Nano")
+
+  // The two settings do not undo each other.
+  await hands.click()
+  await expect(hands).toHaveAttribute("aria-pressed", "false")
+  await expect(picker).toHaveAccessibleName("Microphone: Yeti Nano")
+  await picker.click()
+  await page.getByRole("radio", { name: "MacBook Pro Microphone", exact: true }).click()
+  await expect(picker).toHaveAccessibleName("Microphone: MacBook Pro Microphone")
+  await expect(hands).toHaveAttribute("aria-pressed", "false")
+
+  await picker.click()
+  await page.getByRole("radio", { name: "Yeti Nano" }).click()
+  await page.evaluate(() => (window as any).__mfVoice.connected.pop())
+  await picker.click()
+  await expect(page.getByRole("dialog", { name: "Microphone" })).toContainText("Not connected. Using the system default.")
+})
+
 test("a change note survives switching file and back", async ({ page }) => {
   await open(page)
   await verdicts(page).getByRole("button", { name: "Request changes" }).click()

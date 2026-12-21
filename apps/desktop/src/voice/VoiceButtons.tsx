@@ -1,3 +1,4 @@
+import { Popover } from "../components/index.ts"
 import type { Voice } from "./useVoice.ts"
 import "./voice.css"
 
@@ -35,7 +36,44 @@ export function VoiceButtons({ voice }: { voice: Voice }) {
           <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
         </svg>
       </button>
+      <MicrophonePicker voice={voice} />
     </>
+  )
+}
+
+/** Only there when there is something to choose, or a chosen microphone is missing. */
+function MicrophonePicker({ voice }: { voice: Voice }) {
+  const { microphones, microphone, status } = voice
+  const missing = microphone && !microphones.some((m) => m.id === microphone.id) ? microphone : null
+  if (status === "unavailable" || (microphones.length < 2 && !missing)) return null
+  const standard = microphones.find((m) => m.standard)
+  const option = (id: string | null, label: string, note: string | undefined, choice: { id: string; name: string } | null, close: () => void) => (
+    <label key={id ?? "system"} className="mfv-device">
+      <input type="radio" name="mfv-device" checked={(microphone?.id ?? null) === id} onChange={() => voice.chooseMicrophone(choice)} onClick={(e) => e.detail > 0 && close()} />
+      <span>{label}{note ? <small>{note}</small> : null}</span>
+    </label>
+  )
+  return (
+    <Popover
+      placement="top"
+      align="end"
+      aria-label="Microphone"
+      onOpenChange={(open) => open && voice.refreshMicrophones()}
+      trigger={({ toggle, open: _open, ...aria }) => (
+        <button type="button" className="mfv-pick" aria-label={`Microphone: ${microphone?.name ?? "system default"}`} title="Choose the microphone" onClick={toggle} {...aria}>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <fieldset className="mfv-devices">
+          <legend>Microphone</legend>
+          {option(null, "System default", standard?.name, null, close)}
+          {microphones.map((m) => option(m.id, m.name, undefined, { id: m.id, name: m.name }, close))}
+          {missing ? option(missing.id, missing.name, "Not connected. Using the system default.", missing, close) : null}
+        </fieldset>
+      )}
+    </Popover>
   )
 }
 

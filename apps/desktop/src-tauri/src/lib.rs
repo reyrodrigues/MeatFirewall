@@ -104,14 +104,19 @@ fn open_logs(core: State<'_, Core>) -> Result<(), AppError> {
 }
 
 #[tauri::command]
-async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, ask: bool, words: Vec<String>) -> Result<(), AppError> {
+async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, ask: bool, device: Option<String>, words: Vec<String>) -> Result<(), AppError> {
     let voice = voice.inner().clone();
     blocking(move || {
-        voice.start(ask, &words, move |event| {
+        voice.start(ask, device.as_deref(), &words, move |event| {
             let _ = app.emit_to("main", voice::EVENT, event);
         })
     })
     .await
+}
+
+#[tauri::command]
+async fn voice_devices() -> Result<Value, AppError> {
+    blocking(voice::Voice::devices).await
 }
 
 #[tauri::command]
@@ -195,7 +200,8 @@ pub fn run() {
             core_restart,
             open_logs,
             voice_start,
-            voice_stop
+            voice_stop,
+            voice_devices
         ])
         .manage(voice::Voice::default())
         .setup(|app| {

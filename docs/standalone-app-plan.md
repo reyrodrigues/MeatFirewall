@@ -381,6 +381,7 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 - **Helper:** `src-tauri/listen/main.swift`, a second sidecar built by `tools/build-core.ts`. It opens the microphone, waits for sound louder than the room, and gives each phrase its own `SpeechAnalyzer` with `DictationTranscriber`. That one takes hints, so it gets file names and "chunk" right; `SpeechTranscriber` did not. Rust (`src/voice.rs`) starts and stops it and passes its lines only to the webview.
 - **Hands-free** (setting `voice.handsFree`, on by default) hears commands while the window is in front. It closes the microphone when the window loses focus, or when settings, the submit dialog, the model picker or a change note is open. Only a phrase that is nothing but a command does something. Everything else is dropped, never sent to the model.
 - **The microphone button** dictates into the text field. Commands still work, and "send" sends.
+- **Choosing a microphone** (setting `voice.microphone`, null follows the system): the arrow beside the microphone button, shown when there is more than one or the chosen one is missing. An unplugged choice is kept and the system's is used meanwhile. `--list` names them without opening any.
 - The microphone prompt, and fetching Apple's speech model if it is missing, happen only after a click.
 - Spoken commands are the typed ones (§4.7), in English. They cannot approve, request changes or submit.
 - `bun tools/check-voice.ts` speaks to the real helper with three of the Mac's voices.

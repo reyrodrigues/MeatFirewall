@@ -64,7 +64,8 @@ export function AppShell() {
       <ReviewWindow
         settings={settings}
         onOpenSettings={(section) => open(section)}
-        onHandsFree={(handsFree) => void chooseModel({ voice: { handsFree } })}
+        // An update replaces the whole group, so the other value goes along.
+        onVoice={(patch) => settings && void chooseModel({ voice: { ...settings.voice, ...patch } })}
         onChooseModel={(reviewerModel) => void chooseModel({ reviewerModel })}
         covered={Boolean(route) || firstRun || failed}
         reconnecting={reconnecting}

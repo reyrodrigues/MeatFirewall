@@ -10,15 +10,20 @@ export type VoiceEvent =
   /** It stopped without being told to. */
   | { type: "ended" }
 
+/** `standard` is the one macOS uses now. */
+export interface Microphone { id: string; name: string; standard: boolean }
+
 export interface VoiceSource {
+  devices(): Promise<Microphone[]>
   /** `ask` may show the microphone prompt and fetch Apple's speech model: only for a click. */
-  start(ask: boolean, words: string[]): Promise<void>
+  start(ask: boolean, words: string[], device?: string): Promise<void>
   stop(): Promise<void>
   on(cb: (event: VoiceEvent) => void): () => void
 }
 
 export const tauriVoice = (): VoiceSource => ({
-  start: (ask, words) => invoke("voice_start", { ask, words }),
+  devices: () => invoke("voice_devices"),
+  start: (ask, words, device) => invoke("voice_start", { ask, words, device }),
   stop: () => invoke("voice_stop"),
   on(cb) {
     const off = listen<VoiceEvent>("voice://event", (e) => cb(e.payload))
@@ -27,12 +32,16 @@ export const tauriVoice = (): VoiceSource => ({
 })
 
 /** Development and tests: `window.__mfVoice.say("next chunk")` speaks. */
-export function mockVoice(): VoiceSource & { say(text: string): void; emit(event: VoiceEvent): void; running: boolean; granted: boolean } {
+export function mockVoice(): VoiceSource & { say(text: string): void; emit(event: VoiceEvent): void; running: boolean; granted: boolean; device?: string; connected: Microphone[] } {
   const listeners = new Set<(event: VoiceEvent) => void>()
   const mock = {
     running: false,
+    device: undefined as string | undefined,
+    connected: [{ id: "built-in", name: "MacBook Pro Microphone", standard: true }, { id: "usb", name: "Yeti Nano", standard: false }] as Microphone[],
+    devices: async () => [...mock.connected],
     granted: new URLSearchParams(window.location.search).get("mic") === "granted",
-    async start(ask: boolean) {
+    async start(ask: boolean, _words: string[], device?: string) {
+      mock.device = device
       if (ask) mock.granted = true
       mock.running = mock.granted
       queueMicrotask(() => mock.emit(mock.granted ? { type: "state", state: "listening" } : { type: "error", code: "permission", message: "MeatFirewall may not use the microphone yet." }))

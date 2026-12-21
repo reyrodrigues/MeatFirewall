@@ -11,6 +11,7 @@
     "allow-core-restart",
     "allow-open-logs",
     "allow-voice-start",
-    "allow-voice-stop"
+    "allow-voice-stop",
+    "allow-voice-devices"
   ]
 }
