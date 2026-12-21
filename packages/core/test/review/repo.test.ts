@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { AppError } from "@meatfirewall/shared"
 import type { GitHub, PRKey, ToolRunner } from "../../src/ports.ts"
+import { createToolRunner } from "../../src/tools/index.ts"
 import { checkRepoPath, createRepoTools, isSecretPath } from "../../src/repo/index.ts"
 
 process.env.MEATFIREWALL_HOME ??= mkdtempSync(path.join(tmpdir(), "mf-1e-"))
@@ -135,6 +136,14 @@ describe("repo tools", () => {
     ran.length = 0
     await make({ headSha: "--upload-pack=x" }).run("grep", { pattern: "x" })
     expect(ran).toEqual([])
+  })
+
+  test("works with the real tool runner: reads, matches, no matches and a bad pattern", async () => {
+    const tools = make({ runner: createToolRunner({ overrides: () => ({ git: Bun.which("git") ?? undefined }) }) })
+    expect((await tools.run("read_file", { path: "src/a.ts" })).content).toContain("const needle = 1")
+    expect((await tools.run("grep", { pattern: "needle" })).content).toContain("src/a.ts:1: const needle = 1")
+    expect((await tools.run("grep", { pattern: "absent_word" })).content).toBe(`No matches at PR head ${head.slice(0, 10)}.`)
+    expect((await tools.run("grep", { pattern: "(" })).content).toContain("search failed")
   })
 
   test("path and secret rules", () => {
