@@ -1,0 +1,95 @@
+/**
+ * Menu items and keyboard shortcuts, one action per key press. A native menu accelerator and
+ * the webview's keydown can both arrive for one press; whichever comes second is dropped.
+ * LeftPane's own ⌘N/⌘F listeners are switched off (`shortcuts={false}`).
+ */
+import { listen } from "@tauri-apps/api/event"
+import { useEffect, useRef } from "react"
+import { isTauri } from "./client.ts"
+
+export type Command = "new-pr" | "find" | "request-changes" | "settings"
+export const MENU_EVENT = "menu://command"
+/** A key press and the menu event it also caused arrive well inside this. */
+export const DEDUPE_MS = 400
+
+const KEYS: Record<Command, { key: string; shift: boolean }> = {
+  "new-pr": { key: "n", shift: false },
+  find: { key: "f", shift: false },
+  "request-changes": { key: "m", shift: true },
+  settings: { key: ",", shift: false },
+}
+
+/** ⌘ only: Ctrl+F and Ctrl+N move the caret in every macOS text field. */
+export function commandFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): Command | null {
+  if (!e.metaKey || e.ctrlKey || e.altKey) return null
+  const key = e.key.toLowerCase()
+  return (Object.keys(KEYS) as Command[]).find((c) => KEYS[c].key === key && KEYS[c].shift === e.shiftKey) ?? null
+}
+
+export interface CommandOptions {
+  onNewPr(): void
+  onFind(): void
+  onRequestChanges(): void
+  onSettings(): void
+  /** True while a dialog or screen covers the review window: only ⌘, still works. */
+  blocked: boolean
+  now?: () => number
+}
+
+export function createCommandRouter(options: () => CommandOptions) {
+  const seen = new Map<Command, { at: number; source: "key" | "menu" }>()
+  const now = () => options().now?.() ?? Date.now()
+
+  /** True when the other source already ran this command for the same press. */
+  const duplicate = (command: Command, source: "key" | "menu") => {
+    const last = seen.get(command)
+    const at = now()
+    if (last && last.source !== source && at - last.at < DEDUPE_MS) {
+      seen.delete(command)
+      return true
+    }
+    seen.set(command, { at, source })
+    return false
+  }
+
+  const run = (command: Command) => {
+    const o = options()
+    if (command === "settings") return o.onSettings()
+    if (o.blocked) return
+    if (command === "new-pr") return o.onNewPr()
+    if (command === "find") return o.onFind()
+    o.onRequestChanges()
+  }
+
+  return {
+    menu(command: string) {
+      if (!Object.hasOwn(KEYS, command)) return
+      if (!duplicate(command as Command, "menu")) run(command as Command)
+    },
+    keydown(e: KeyboardEvent) {
+      const command = commandFor(e)
+      if (!command) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat && !duplicate(command, "key")) run(command)
+    },
+  }
+}
+
+export function useCommands(options: CommandOptions): void {
+  const latest = useRef(options)
+  latest.current = options
+  useEffect(() => {
+    const router = createCommandRouter(() => latest.current)
+    window.addEventListener("keydown", router.keydown, true)
+    const off = isTauri() ? listen<unknown>(MENU_EVENT, (e) => typeof e.payload === "string" && router.menu(e.payload)) : null
+    // Development and tests: stand in for the native menu.
+    const dev = (e: Event) => router.menu((e as CustomEvent<string>).detail)
+    if (import.meta.env.DEV) window.addEventListener("mf:menu", dev)
+    return () => {
+      window.removeEventListener("keydown", router.keydown, true)
+      if (import.meta.env.DEV) window.removeEventListener("mf:menu", dev)
+      void off?.then((stop) => stop())
+    }
+  }, [])
+}

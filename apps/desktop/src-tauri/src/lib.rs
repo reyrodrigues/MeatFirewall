@@ -156,6 +156,13 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_main(app)))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .menu(menu::build)
+        .on_menu_event(|app, event| {
+            if let Some(command) = menu::command(event.id().as_ref()) {
+                // The window may be hidden or minimised when the item is picked.
+                focus_main(app);
+                let _ = app.emit_to("main", menu::EVENT, command);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             core_call,
             set_connection_key,
