@@ -45,7 +45,7 @@ const rawPR = z.object({
 })
 const rawFile = z.object({
   filename: z.string().min(1), previous_filename: z.string().nullish(), status: z.string(),
-  additions: z.number(), deletions: z.number(), patch: z.string().nullish(),
+  additions: z.number(), deletions: z.number(), patch: z.string().nullish(), sha: z.string().nullish(),
 })
 const rawComment = z.object({
   id: z.number(), node_id: z.string(), user: z.object({ login: z.string() }).nullish(), body: z.string().nullish(),
@@ -195,6 +195,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
           additions: f.additions,
           deletions: f.deletions,
           patch: f.patch ?? undefined,
+          sha: f.sha ?? undefined,
         })
       if (batch.length < 100) break
     }

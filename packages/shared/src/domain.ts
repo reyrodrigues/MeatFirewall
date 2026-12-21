@@ -29,6 +29,8 @@ export const prFile = z.object({
   deletions: z.number(),
   /** Hunk body from the GitHub API. Absent for huge or binary files. */
   patch: z.string().optional(),
+  /** Git blob id of the new content. Tells versions of a file apart when there is no diff to hash. */
+  sha: z.string().optional(),
 })
 export type PRFile = z.infer<typeof prFile>
 

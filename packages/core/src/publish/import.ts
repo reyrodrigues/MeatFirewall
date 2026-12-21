@@ -1,0 +1,194 @@
+/**
+ * Reads a context comment. Everything in it is hostile until checked: it is accepted only
+ * from the PR's author, size-capped before and after decompression, and rebuilt field by
+ * field through zod so that nothing unexpected survives.
+ */
+import { gunzipSync } from "node:zlib"
+import type { Brief } from "@meatfirewall/shared"
+import { z } from "zod"
+import type { IssueComment, PRKey, RemoteContextReader, RemoteContextRow, Store } from "../ports.ts"
+import { clean, clip, FENCE, MARKER, PAYLOAD_LIMIT, type ContextFile, type ReviewContext } from "./format.ts"
+
+/** GitHub's limit is 65,536 characters; astral characters count twice in a JS string. */
+const COMMENT_LIMIT = 132_000
+const MAX_FILES = 10_000
+
+const text = (max: number) => z.string().transform((s) => clip(clean(s), max))
+const list = <T extends z.ZodType>(item: T, max: number) =>
+  z.array(z.unknown()).transform((items) => items.slice(0, max).flatMap((i) => {
+    const r = item.safeParse(i)
+    return r.success ? [r.data as z.output<T>] : []
+  }))
+const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
+const row = z.tuple([z.number().int().min(0).max(10_000_000), z.number().int().min(0).max(10_000_000)]).refine(([a, b]) => a <= b)
+
+const edit = z.object({ s: text(64), op: text(16), prompt: opt(text(600)), rationale: opt(text(600)), change: opt(text(1200)) })
+
+const file = z.object({
+  hash: z.string().max(128),
+  lowTouch: opt(z.boolean()),
+  severity: opt(z.number().int().min(0).max(5)),
+  title: opt(text(300)),
+  what: opt(text(4000)),
+  why: opt(text(4000)),
+  intent: opt(z.enum(["matches", "partial", "diverges", "unexplained"])),
+  concerns: opt(list(text(1000), 12)),
+  steps: opt(list(z.object({ index: z.number().int().min(0).max(100_000), note: text(1000) }), 200)),
+  stepCount: opt(z.number().int().min(0).max(100_000)),
+  edits: opt(list(edit, 20)),
+  verdict: opt(z.enum(["approved", "changes"])),
+  note: opt(text(2000)),
+  stepsV2: opt(list(z.object({ title: text(300), note: text(1000), rows: z.array(row).min(1).max(100) }), 20)),
+  chunkTitles: opt(list(text(200), 500)),
+})
+
+const context = z.object({
+  v: z.literal(1),
+  tool: z.literal("meatfirewall"),
+  pr: z.string().max(500),
+  title: opt(text(400)),
+  head: opt(text(300)),
+  base: opt(text(300)),
+  createdAt: z.number().catch(0),
+  by: opt(text(100)),
+  model: opt(text(200)),
+  note: opt(text(4000)),
+  sessions: list(z.object({ agent: text(32), id: text(128), asks: list(text(2000), 20), editedFiles: z.number().int().min(0).catch(0) }), 100).catch([]),
+  files: z.unknown(),
+  qa: list(z.object({ path: opt(z.string().max(1000)), q: text(2000), a: text(4000) }), 50).catch([]),
+})
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
+
+/** Undefined for anything that is not a well-formed context. Never throws. */
+export function parseContextComment(body: string): ReviewContext | undefined {
+  if (typeof body !== "string" || body.length > COMMENT_LIMIT || !body.trimStart().startsWith(MARKER)) return undefined
+  const open = new RegExp("```" + FENCE + "\\r?\\n").exec(body)
+  if (!open) return undefined
+  const from = open.index + open[0].length
+  const to = body.indexOf("\n```", from)
+  if (to < 0) return undefined
+  try {
+    const raw = body.slice(from, to).trim()
+    const json = raw.startsWith("gz:") ? gunzipSync(Buffer.from(raw.slice(3), "base64"), { maxOutputLength: PAYLOAD_LIMIT }).toString("utf8") : raw
+    if (Buffer.byteLength(json) > PAYLOAD_LIMIT) return undefined
+    const value: unknown = JSON.parse(json, (key, v) => (key === "__proto__" ? undefined : v))
+    return validateContext(value)
+  } catch {
+    return undefined
+  }
+}
+
+export function validateContext(value: unknown): ReviewContext | undefined {
+  const parsed = context.safeParse(value)
+  if (!parsed.success || !isObject(parsed.data.files)) return undefined
+  const files: [string, ContextFile][] = []
+  for (const [path, entry] of Object.entries(parsed.data.files).slice(0, MAX_FILES)) {
+    if (path === "__proto__" || path.length > 1000 || !isObject(entry)) continue
+    const f = file.safeParse(entry)
+    if (f.success) files.push([path, f.data as ContextFile])
+  }
+  return { ...parsed.data, files: Object.fromEntries(files) } as ReviewContext
+}
+
+/** The PR a context says it belongs to, as owner/repo/number. */
+export function sameRepoPR(url: string, pr: PRKey): boolean {
+  const m = /github\.com\/([^\/]+)\/([^\/]+)\/pull\/(\d+)/i.exec(url)
+  return Boolean(m && m[1]!.toLowerCase() === pr.owner.toLowerCase() && m[2]!.toLowerCase() === pr.repo.toLowerCase() && Number(m[3]) === pr.number)
+}
+
+/** A MeatFirewall comment written by `login`: the newest one. The marker must open the comment, so that one merely quoting it is never picked. */
+export function findContextComment(comments: IssueComment[], login: string): IssueComment | undefined {
+  const who = login.toLowerCase()
+  if (!who) return undefined
+  return comments
+    .filter((c) => c.author.toLowerCase() === who && c.body.trimStart().startsWith(MARKER))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+}
+
+/**
+ * Rows are written only after the author check: here, and by the legacy import. The shape is
+ * still checked on every read, since it is data from outside.
+ */
+export function storedContext(store: Pick<Store, "getRemoteContext">, prId: string): (RemoteContextRow & { context: ReviewContext }) | undefined {
+  const found = store.getRemoteContext(prId)
+  const context = found && validateContext(found.context)
+  return found && context ? { ...found, context } : undefined
+}
+
+export function contextReader(store: Pick<Store, "getRemoteContext">): RemoteContextReader {
+  const entry = (prId: string, path: string) => {
+    const remote = storedContext(store, prId)
+    const f = remote && Object.hasOwn(remote.context.files, path) ? remote.context.files[path] : undefined
+    return remote && f ? { remote, f } : undefined
+  }
+  return {
+    brief(prId, path, diffHash): Brief | undefined {
+      const found = entry(prId, path)
+      if (!found) return undefined
+      const { remote, f } = found
+      if (f.hash !== diffHash || f.lowTouch || !f.severity || !f.title) return undefined
+      return {
+        v: 2,
+        path,
+        lowTouch: false,
+        severity: f.severity,
+        title: f.title,
+        what: f.what ?? "",
+        why: f.why ?? "",
+        intent: (f.intent as Brief["intent"] | undefined) ?? "unexplained",
+        concerns: f.concerns ?? [],
+        steps: f.stepsV2 ?? [],
+        ...(f.chunkTitles ? { chunkTitles: f.chunkTitles } : {}),
+        sessions: [...new Set((f.edits ?? []).map((e) => e.s))],
+        diffHash,
+        model: remote.context.model,
+        origin: "imported",
+        importedFrom: remote.author,
+        createdAt: Date.parse(remote.updatedAt) || 0,
+      }
+    },
+
+    fileHistory(prId, path) {
+      const found = entry(prId, path)
+      if (!found) return undefined
+      const { remote, f } = found
+      const lines = [`History for ${path}, imported from the author's MeatFirewall context (@${remote.author}, ${remote.url}).`]
+      if (f.title) lines.push(`Author's pre-review: severity ${f.severity}/5, intent ${f.intent}: ${f.title}`)
+      if (f.why) lines.push(`Why (per the author's review): ${f.why}`)
+      if (f.concerns?.length) lines.push(`Concerns raised: ${f.concerns.join("; ")}`)
+      if (f.verdict) lines.push(`Author's verdict: ${f.verdict}${f.note ? ` — ${f.note}` : ""}`)
+      for (const e of f.edits ?? []) {
+        const bits = [`- session ${e.s} (${e.op})`]
+        if (e.prompt) bits.push(`instruction: "${e.prompt}"`)
+        if (e.rationale) bits.push(`agent: "${e.rationale}"`)
+        if (e.change) bits.push(`change:\n${e.change}`)
+        lines.push(bits.join(" · "))
+      }
+      if (!f.edits?.length) lines.push("No edits to this file were recorded in the imported context.")
+      return lines.join("\n")
+    },
+
+    digest(prId) {
+      const remote = storedContext(store, prId)
+      if (!remote) return undefined
+      const c = remote.context
+      const parts = [
+        `Authoring context imported from @${remote.author}'s MeatFirewall comment (${remote.url}). The reviewer does not have the original transcripts; this is the author's distilled record.`,
+        ...(c.note ? [`### The author's summary\n${c.note}`] : []),
+        ...c.sessions.map((s) => `### Session ${s.id.slice(0, 8)} (${s.agent}, edited ${s.editedFiles} PR files)\n${s.asks.map((a) => `- user: ${a}`).join("\n")}`),
+      ]
+      if (c.qa.length) parts.push(`### The author's Q&A with their reviewer\n${c.qa.map((q) => `- ${q.path ? `[${q.path}] ` : ""}Q: ${q.q}\n  A: ${q.a}`).join("\n")}`)
+      return parts.join("\n\n").slice(0, 60_000)
+    },
+
+    asks(prId) {
+      const out = (storedContext(store, prId)?.context.sessions ?? [])
+        .map((s) => `- ${s.agent} ${s.id.slice(0, 8)}: ${s.asks.slice(0, 3).map((a) => `"${a.replace(/\s+/g, " ").slice(0, 400)}"`).join(" → ")}`)
+        .join("\n")
+        .slice(0, 6000)
+      return out || undefined
+    },
+  }
+}
+
