@@ -8,26 +8,42 @@ import { join } from "node:path"
 type Request = { id: number; method: string; params: any }
 
 const secrets = new Set<string>()
+let publishing = 0
+const received: { id: string; replay: boolean }[] = []
 const send = (message: object) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n")
 const fail = (id: number, code: string, message: string, details?: object) =>
   send({ id, error: { code: -32000, message, data: { code, details } } })
 
 async function handle({ id, method, params }: Request) {
   const reply = (result: unknown) => send({ id, result })
+  if (method.startsWith("submit.")) publishing++
   switch (method) {
     case "core.hello":
       return reply({ version: "0.0.0-stub", home: process.env.MEATFIREWALL_HOME ?? join(homedir(), ".local/share/meatfirewall") })
     case "host.setSecret":
+      received.push({ id: params.connectionId, replay: params.replay === true })
+      // Stands for a connection that was deleted, or moved to another address.
+      if (params.replay && params.connectionId.startsWith("gone-")) return reply({ ok: true, refused: true })
       params.secret === null ? secrets.delete(params.connectionId) : secrets.add(params.connectionId)
       return reply({ ok: true })
     case "host.shutdown":
       process.stderr.write("stub: host.shutdown received\n")
       reply({ ok: true })
+      // Like the core, a publish in flight is finished first.
+      while (publishing) await Bun.sleep(10)
       return setImmediate(() => process.exit(0))
     case "test.echo":
       return reply(params)
     case "test.secrets": // ids only, never values
       return reply([...secrets].sort())
+    case "test.received":
+      return reply(received)
+    case "submit.review":
+    case "briefs.chunk":
+      await Bun.sleep(params.ms)
+      reply({ ok: true })
+      if (method.startsWith("submit.")) publishing--
+      return
     case "test.notify":
       send({ method: "toast", params })
       return reply({ ok: true })
@@ -63,4 +79,5 @@ for await (const chunk of Bun.stdin.stream()) {
   buffer = lines.pop()!
   for (const line of lines) if (line.trim()) void handle(JSON.parse(line))
 }
+while (publishing) await Bun.sleep(10)
 process.exit(0) // stdin closed: the app is gone, so never linger

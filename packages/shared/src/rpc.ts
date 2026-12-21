@@ -147,7 +147,11 @@ export const methods = {
 
 /** Sent by the Rust host only. Rust must refuse to relay these from the webview. */
 export const hostMethods = {
-  "host.setSecret": m(z.object({ connectionId: z.string(), secret: z.string().nullable() }), ok),
+  /**
+   * `replay` marks a key re-sent from the Keychain at startup, as opposed to one just entered. The core
+   * answers `refused` when its connection is gone or has had its key cleared; the host then deletes it.
+   */
+  "host.setSecret": m(z.object({ connectionId: z.string(), secret: z.string().nullable(), replay: z.boolean().optional() }), ok.extend({ refused: z.boolean().optional() })),
   "host.shutdown": m(z.object({}), ok),
 } as const
 

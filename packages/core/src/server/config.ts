@@ -185,7 +185,12 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
   }
 
   const hostHandlers: Pick<HostHandlers, "host.setSecret"> = {
-    "host.setSecret": ({ connectionId, secret }) => {
+    "host.setSecret": ({ connectionId, secret, replay }) => {
+      // A saved key only goes to the address it was entered for. Moving a connection clears `hasKey`.
+      if (replay && !find(connectionId)?.hasKey) {
+        llm.setSecret(connectionId, null)
+        return { ok: true, refused: true }
+      }
       const c = require(connectionId)
       llm.setSecret(connectionId, secret)
       store.putConnection({ ...c, hasKey: secret !== null })

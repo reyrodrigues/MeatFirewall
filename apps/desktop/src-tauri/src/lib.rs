@@ -48,6 +48,14 @@ impl Host for Bridge {
     fn secrets(&self) -> Result<Vec<(String, String)>, AppError> {
         Ok(self.keys.all()?.into_iter().collect())
     }
+    fn forget_secret(&self, connection_id: &str) -> Result<(), AppError> {
+        // The Keychain item is shared by every data folder. A core with a folder of its own has never
+        // heard of the real connections, and must not delete their keys.
+        if std::env::var_os("MEATFIREWALL_HOME").is_some_and(|v| !v.is_empty()) {
+            return Ok(());
+        }
+        self.keys.set(connection_id, None)
+    }
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, AppError> + Send + 'static) -> Result<T, AppError> {

@@ -31,8 +31,11 @@ export interface Server {
 
 type Id = string | number | null
 
-/** Publishing has effects on GitHub, so it is never reported as timed out while it may still land. */
-const NO_TIMEOUT = /^submit\./
+/**
+ * Publishing has effects on GitHub, so it is never reported as timed out while it may still land.
+ * A chunk brief is a model call, which may rightly take longer too.
+ */
+const NO_TIMEOUT = /^(submit\.|briefs\.chunk$)/
 
 export function serve(opts: ServeOptions): Server {
   const { output, dispatch, logger } = opts
