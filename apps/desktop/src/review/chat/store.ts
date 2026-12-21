@@ -1,0 +1,168 @@
+/**
+ * Chat state for one CoreClient. It follows every thread it hears about, so switching file or
+ * PR mid-answer cannot mix threads up or drop text. One instance per mounted pane.
+ */
+import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
+
+export interface Outgoing { id: string; text: string; chunkIndex?: number }
+
+export interface Thread {
+  messages: readonly ChatMessage[]
+  outbox: readonly Outgoing[]
+  /** A question was accepted and nothing has come back for it yet. */
+  awaiting: string | null
+  loaded: boolean
+  loadError: string | null
+  /** The last send or stop that failed. */
+  actionError: string | null
+}
+
+export const EMPTY_THREAD: Thread = { messages: [], outbox: [], awaiting: null, loaded: false, loadError: null, actionError: null }
+
+export const threadKey = (prId: string, path: string) => `${prId}\u0000${path}`
+
+const rank = (m: ChatMessage) => (m.status === "queued" ? 0 : m.status === "streaming" ? 1 : 2)
+const terminal = (m: ChatMessage) => rank(m) === 2
+
+/** Combine what we hold with a copy from the core. Never goes back to an earlier state. */
+export function mergeMessage(held: ChatMessage | undefined, next: ChatMessage): ChatMessage {
+  if (!held) return next
+  if (terminal(next)) return next
+  if (rank(next) < rank(held)) {
+    // A queued snapshot after streaming began, or anything after the final update.
+    return terminal(held) || !next.text.startsWith(held.text) ? held : { ...held, text: next.text }
+  }
+  // Deltas may be ahead of the copy.
+  const ahead = held.text.length > next.text.length && held.text.startsWith(next.text)
+  return ahead ? { ...next, text: held.text } : next
+}
+
+function upsert(list: readonly ChatMessage[], next: ChatMessage): ChatMessage[] {
+  const at = list.findIndex((m) => m.id === next.id)
+  const copy = list.slice()
+  if (at >= 0) copy[at] = mergeMessage(copy[at], next)
+  else {
+    const later = copy.findIndex((m) => m.createdAt > next.createdAt)
+    copy.splice(later < 0 ? copy.length : later, 0, next)
+  }
+  return copy
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const nextFrame = (fn: () => void) => {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(fn)
+  else setTimeout(fn, 16)
+}
+
+export class ChatStore {
+  private threads = new Map<string, Thread>()
+  private listeners = new Set<() => void>()
+  private scheduled = false
+  private sent = 0
+
+  constructor(private readonly core: CoreClient) {}
+
+  /** Listen to the core. Returns the unsubscribe function. */
+  start(): () => void {
+    const offDelta = this.core.on("chat.delta", ({ prId, path, messageId, delta }) => {
+      this.update(threadKey(prId, path), (t) => {
+        const held = t.messages.find((m) => m.id === messageId)
+        if (held && terminal(held)) return t
+        const next: ChatMessage = held
+          ? { ...held, status: "streaming", text: held.text + delta }
+          : { id: messageId, prId, path, role: "assistant", text: delta, status: "streaming", createdAt: Date.now() }
+        const messages = held ? t.messages.map((m) => (m === held ? next : m)) : [...t.messages, next]
+        return { ...t, messages, awaiting: null }
+      }, true)
+    })
+    const offUpdated = this.core.on("chat.updated", ({ prId, message }) => {
+      this.update(threadKey(prId, message.path), (t) => ({
+        ...t,
+        messages: upsert(t.messages, message),
+        awaiting: message.role === "assistant" ? null : t.awaiting,
+      }))
+    })
+    return () => {
+      offDelta()
+      offUpdated()
+    }
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  get(prId: string, path: string): Thread {
+    return this.threads.get(threadKey(prId, path)) ?? EMPTY_THREAD
+  }
+
+  async load(prId: string, path: string): Promise<void> {
+    const key = threadKey(prId, path)
+    this.update(key, (t) => ({ ...t, loadError: null }))
+    try {
+      const { messages } = await this.core.call("chat.list", { prId, path })
+      this.update(key, (t) => {
+        let merged = messages.map((m) => mergeMessage(t.messages.find((h) => h.id === m.id), m))
+        for (const held of t.messages) if (!merged.some((m) => m.id === held.id)) merged = upsert(merged, held)
+        return { ...t, messages: merged, loaded: true }
+      })
+    } catch (error) {
+      this.update(key, (t) => ({ ...t, loadError: messageOf(error) }))
+    }
+  }
+
+  /** False when the core did not accept the question; the caller then gives the text back. */
+  async send(input: { prId: string; path: string; text: string; chunkIndex?: number; model?: ModelRef }): Promise<boolean> {
+    const key = threadKey(input.prId, input.path)
+    const out: Outgoing = { id: `out-${++this.sent}`, text: input.text, chunkIndex: input.chunkIndex }
+    this.update(key, (t) => ({ ...t, outbox: [...t.outbox, out], actionError: null }))
+    const request = { prId: input.prId, path: input.path, text: input.text, ...(input.chunkIndex === undefined ? {} : { chunkIndex: input.chunkIndex }), ...(input.model ? { model: input.model } : {}) }
+    try {
+      const { message } = await this.core.call("chat.send", request)
+      this.update(key, (t) => {
+        const messages = upsert(t.messages, message)
+        const answered = messages.slice(messages.findIndex((m) => m.id === message.id) + 1).some((m) => m.role === "assistant")
+        // A queued question waits behind a running answer, which already shows as running.
+        const awaiting = answered ? null : message.status === "queued" ? t.awaiting : message.id
+        return { ...t, messages, outbox: t.outbox.filter((o) => o !== out), awaiting }
+      })
+      return true
+    } catch (error) {
+      this.update(key, (t) => ({ ...t, outbox: t.outbox.filter((o) => o !== out), actionError: `Not sent: ${messageOf(error)}` }))
+      return false
+    }
+  }
+
+  async stop(prId: string, path: string): Promise<void> {
+    const key = threadKey(prId, path)
+    this.update(key, (t) => ({ ...t, awaiting: null, actionError: null }))
+    try {
+      await this.core.call("chat.stop", { prId, path })
+    } catch (error) {
+      this.update(key, (t) => ({ ...t, actionError: `Could not stop: ${messageOf(error)}` }))
+    }
+  }
+
+  private update(key: string, change: (thread: Thread) => Thread, batched = false) {
+    const before = this.threads.get(key) ?? EMPTY_THREAD
+    const after = change(before)
+    if (after === before) return
+    this.threads.set(key, after)
+    if (!batched) return this.emit()
+    // A fast stream renders at most once a frame.
+    if (this.scheduled) return
+    this.scheduled = true
+    nextFrame(() => {
+      this.scheduled = false
+      this.emit()
+    })
+  }
+
+  private emit() {
+    for (const listener of this.listeners) listener()
+  }
+}
+
+export const isRunning = (t: Thread) => t.awaiting !== null || t.messages.some((m) => m.status === "streaming" || m.status === "queued")

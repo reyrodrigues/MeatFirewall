@@ -1,0 +1,77 @@
+{
+  "info": {
+    "id": "ses_fixture_001",
+    "projectID": "proj_widget",
+    "title": "Add rate limiter",
+    "time": {
+      "created": 1766228400000,
+      "updated": 1766229000000
+    }
+  },
+  "messages": [
+    {
+      "id": "m1",
+      "type": "user",
+      "text": "Add a token bucket rate limiter in src/rate.ts",
+      "time": { "created": 1766228400000 }
+    },
+    {
+      "id": "m2",
+      "type": "assistant",
+      "time": { "created": 1766228410000 },
+      "content": [
+        { "type": "reasoning", "text": "internal thought" },
+        { "type": "text", "text": "Creating src/rate.ts with a simple token bucket." },
+        {
+          "type": "tool",
+          "name": "write",
+          "time": { "created": 1766228412000 },
+          "state": {
+            "status": "completed",
+            "input": {
+              "filePath": "/repo/src/rate.ts",
+              "content": "export class Bucket {\n  tokens = 10\n}\n"
+            }
+          }
+        },
+        {
+          "type": "tool",
+          "name": "edit",
+          "time": { "created": 1766228415000 },
+          "state": {
+            "status": "error",
+            "input": {
+              "filePath": "/repo/src/rate.ts",
+              "oldString": "missing",
+              "newString": "broken"
+            },
+            "error": "not found"
+          }
+        }
+      ]
+    },
+    { "id": "m3", "type": "compaction", "time": { "created": 1766228500000 } },
+    { "id": "m4", "type": "synthetic", "text": "continued", "time": { "created": 1766228501000 } },
+    { "id": "m5", "type": "model-switched", "time": { "created": 1766228502000 } },
+    { "id": "m6", "type": "idle", "time": { "created": 1766228503000 } },
+    {
+      "id": "m7",
+      "type": "assistant",
+      "time": { "created": 1766228600000 },
+      "content": [
+        { "type": "text", "text": "Applying patch to update token capacity." },
+        {
+          "type": "tool",
+          "name": "apply_patch",
+          "time": { "created": 1766228605000 },
+          "state": {
+            "status": "completed",
+            "input": {
+              "patchText": "*** Begin Patch\n*** Update File: /repo/src/rate.ts\n@@\n-  tokens = 10\n+  tokens = 25\n*** End Patch"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

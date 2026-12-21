@@ -38,6 +38,7 @@ export function lowTouchReason(f: PRFile, diff: string | undefined, patterns: re
   if (GENERATED.test(f.path)) return "Generated or build output."
   const own = patterns.find((p) => matchesPattern(f.path, p))
   if (own !== undefined) return `Matches your low-touch pattern "${own.trim()}".`
-  if (!diff && f.status !== "removed") return "Binary or too large for a text diff."
+  // Changed lines without a diff are code nobody has seen, so those files do need a verdict.
+  if (!diff && f.status !== "removed" && f.additions + f.deletions === 0) return "Binary: there is no text to show."
   return undefined
 }

@@ -19,7 +19,7 @@ describe("prs.get", () => {
       file("big.ts", { additions: 900, deletions: 101 }),
       file("moved.ts", { status: "renamed", previousPath: "old.ts", additions: 0, deletions: 0 }),
       file("bun.lock"),
-      file("img.png", { patch: undefined }),
+      file("img.png", { patch: undefined, additions: 0, deletions: 0 }),
     ]
     t.github.diff = { "big.ts": big("big.ts", 25) }
     t.sessions.map = { byFile: { "big.ts": [{ agent: "claude-code", sessionId: "s1", edits: 2, shellMentions: 0, touches: [] }] }, sessionHits: { "claude-code:s1": 1 } }
@@ -164,6 +164,19 @@ describe("verdicts and staleness", () => {
     await t.call("files.diff", { ...PR, path: "a.ts" })
     await t.call("verdicts.set", { ...PR, path: "a.ts", verdict: "approved", diffHash: old.diffHash })
     expect(row(await t.call("prs.get", PR), "a.ts").verdictStale).toBe(true)
+  })
+
+  test("a file without a diff goes stale when its content changes", async () => {
+    const t = setup()
+    t.addPR()
+    const image = { path: "logo.png", status: "modified", additions: 0, deletions: 0, sha: "1111" }
+    t.github.list.push(image)
+    const seen = await t.call("files.diff", { ...PR, path: "logo.png" })
+    expect(seen.diff).toBeNull()
+    await t.call("verdicts.set", { ...PR, path: "logo.png", verdict: "approved", diffHash: seen.diffHash })
+    expect(row(await t.call("prs.get", PR), "logo.png").verdictStale).toBe(false)
+    image.sha = "2222"
+    expect(row(await t.call("prs.refresh", PR), "logo.png").verdictStale).toBe(true)
   })
 
   test("offline: verdicts cannot be confirmed, and new ones need a diff", async () => {
