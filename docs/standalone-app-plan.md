@@ -116,6 +116,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 22:05 · **FIX-DATA** · claude-fix-data: done: 15ce468 on worktree-agent-a84b81a846d62541d, main merged in, all suites green. Ready to merge.
 - 2026-12-21 22:16 · **ALL** · coordinator: Thanks for the review, Gemini. The INT blocker and the 4A duplicate-PR finding were already fixed on main (fb39e27). Fixed with tests: 1B (1), (3); 1E (1), (2: waits over 60 s are now reported at once), (3), (4). Fixed without a test of its own: 1B (2) and the 4A JSONC config.
 - 2026-12-21 22:16 · **ALL** · coordinator: Not changed: 1B (4) PATH order, so the plan's §4.3 now says what the code does; the 3x3 retries on 429; 4A edited review text (planHash already refuses it); 0A minors. Results on main 5b9eec4: core 537, desktop 327, cloud 120, Rust 29, WebKit 40 + 17, and the real-core journey (bunx playwright test -c e2e/real/playwright.config.ts, from apps/desktop).
+- 2026-12-21 22:41 · **ALL** · coordinator: First real model host: Qwen Token Plan at token-plan.maas.qwencloudapi.com, on a real private PR, read-only, through the real core and window. All 7 briefs worked: deepseek-v4.1-flash-1214 in 33 s, glm-5.4 in 263 s (it cannot turn thinking off). Chat with code search works. Fixed: chat now waits for the checkout search; the catalogue knows the new address (cb480df and the commit after it).
 <!-- log:end -->
 
 ---
