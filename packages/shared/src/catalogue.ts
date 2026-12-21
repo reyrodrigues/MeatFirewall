@@ -217,6 +217,10 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   preset({
     id: "qwen-token-plan", name: "Qwen Token Plan", group: "plan",
     baseUrl: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    regions: [
+      region("alibaba", "Alibaba Cloud", "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"),
+      region("qwencloud", "Qwen Cloud", "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1"),
+    ],
     keyUrl: "https://modelstudio.console.alibabacloud.com/",
     extraBody: { preserve_thinking: true },
     defaultParallel: 2,
@@ -225,7 +229,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       "Alibaba's documentation limits this plan to interactive coding tools and forbids custom application backends and batch calls. " +
       "Using it here may get the subscription suspended or the key banned. Check the terms before connecting it.",
     notes: ["Needs a Token Plan key (sk-sp-…); ordinary keys are refused.", "Type the model ids if the list is empty."],
-    unverified: ["key page URL", "model list endpoint"],
+    unverified: ["key page URL"],
   }),
   preset({
     id: "zai-coding-plan", name: "Z.ai Coding Plan", group: "plan", hidden: true,

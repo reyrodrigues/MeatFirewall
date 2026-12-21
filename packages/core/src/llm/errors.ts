@@ -54,7 +54,7 @@ export interface HostKind { quotaIsThrottling?: boolean }
 
 export function hostKind(presetId: string, baseUrl: string): HostKind {
   const host = URL.parse(baseUrl)?.hostname ?? ""
-  return { quotaIsThrottling: presetId.startsWith("qwen") || /(^|[.-])dashscope[^.]*\.aliyuncs\.com$|\.maas\.aliyuncs\.com$/.test(host) }
+  return { quotaIsThrottling: presetId.startsWith("qwen") || /(^|[.-])dashscope[^.]*\.aliyuncs\.com$|\.maas\.(aliyuncs|qwencloudapi)\.com$/.test(host) }
 }
 
 const throttled = (f: HostFailure, kind: HostKind) =>

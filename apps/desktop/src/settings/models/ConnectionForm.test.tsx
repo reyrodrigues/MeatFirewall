@@ -199,6 +199,7 @@ describe("8. a host with a terms warning under Other endpoint", () => {
     expect(termsWarningFor("https://API.Z.AI./api/coding/paas/v4/")?.id).toBe("zai-coding-plan")
     expect(termsWarningFor("https://api.z.ai/api/paas/v4")).toBeUndefined()
     expect(termsWarningFor("https://token-plan.ap-southeast-1.maas.aliyuncs.com/anything")?.id).toBe("qwen-token-plan")
+    expect(termsWarningFor("https://token-plan.maas.qwencloudapi.com/compatible-mode/v1")?.id).toBe("qwen-token-plan")
     expect(termsWarningFor("https://api.openai.com/v1")).toBeUndefined()
   })
 })
