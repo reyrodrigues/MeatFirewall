@@ -18,8 +18,8 @@ export async function loadPR(deps: ReviewDeps, pr: PRRecord): Promise<PRData> {
   return { details, files, diffs }
 }
 
-export const diffOf = (deps: ReviewDeps, data: PRData, file: PRFile): string | undefined => deps.diffTools.fileDiff(file, data.diffs)
-export const hashOf = (deps: ReviewDeps, data: PRData, file: PRFile): string => deps.diffTools.diffHash(file, diffOf(deps, data, file))
+export const diffOf = (deps: ReviewDeps, data: PRData, file: PRFile): string | undefined => deps.diff.fileDiff(file, data.diffs)
+export const hashOf = (deps: ReviewDeps, data: PRData, file: PRFile): string => deps.diff.diffHash(file, diffOf(deps, data, file))
 
 export function requirePR(deps: ReviewDeps, prId: string): PRRecord {
   const pr = deps.store.getPR(prId)
@@ -52,8 +52,8 @@ export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[
     .slice(0, 6000)
   return {
     links: map?.byFile ?? {},
-    asks: asks || deps.remote.asks(pr.id)?.slice(0, 6000) || "",
-    digest: (transcripts.length ? deps.diffTools.buildDigest(transcripts, hits) : "") || deps.remote.digest(pr.id) || "",
+    asks: asks || deps.remoteContext.asks(pr.id)?.slice(0, 6000) || "",
+    digest: (transcripts.length ? deps.diff.buildDigest(transcripts, hits) : "") || deps.remoteContext.digest(pr.id) || "",
     sessionIds: transcripts.map((t) => t.ref.sessionId),
   }
 }
@@ -61,8 +61,8 @@ export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[
 export function fileHistory(deps: ReviewDeps, prId: string, history: History, path: string, chunk?: { label: string; lines: string[] }): string {
   const links = history.links[path] ?? []
   if (links.length === 0) {
-    const imported = deps.remote.fileHistory(prId, path)
+    const imported = deps.remoteContext.fileHistory(prId, path)
     if (imported) return imported
   }
-  return deps.diffTools.renderFileHistory(path, links, chunk)
+  return deps.diff.renderFileHistory(path, links, chunk)
 }

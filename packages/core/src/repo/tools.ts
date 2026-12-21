@@ -211,6 +211,8 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
       const handler = Object.hasOwn(handlers, name) ? handlers[name] : undefined
       if (!handler) return fail(`There is no tool called "${name.slice(0, 40)}". The only tools are read_file, grep and glob.`)
       const args = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {}
+      // The adapters pass arguments they could not parse as { INVALID_JSON: raw }.
+      if (Object.hasOwn(args, "INVALID_JSON")) return fail("The tool arguments were not valid JSON. Send them again.")
       try {
         return await handler(args, signal)
       } catch (err) {

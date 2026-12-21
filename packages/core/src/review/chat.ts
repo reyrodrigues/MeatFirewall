@@ -1,11 +1,12 @@
-// The reviewer chat (plan §4.7): one thread per PR and file, queued while busy,
-// streamed, stoppable, with read-only repo tools. Every stored message ends in a
-// final status: each turn finalizes exactly once, and messages left open by an
-// earlier process are closed when the service starts.
+// The reviewer chat (plan §4.7): a conversation per PR and file, one answer at a
+// time per PR with later messages queued, streamed, stoppable, with read-only repo
+// tools. Every stored message ends in a final status: each turn finalizes exactly
+// once. Messages a dead process left open are closed by the store when it opens.
 import {
   AppError, isLargeFile, toAppError,
-  type ChatMessage, type Input, type LlmContent, type LlmMessage, type LlmRequest, type Output, type PRRecord,
+  type ChatMessage, type LlmContent, type LlmMessage, type LlmRequest, type PRRecord,
 } from "@meatfirewall/shared"
+import type { Params, Result } from "../server/dispatch.ts"
 import { createRepoTools, type RepoTools, type ToolResult } from "../repo/tools.ts"
 import { diffOf, fileHistory, loadHistory, loadPR, requirePR, type PRData } from "./data.ts"
 import { bounded, callModel, realSleep, withBackoff, type Reply } from "./llm-call.ts"
@@ -28,7 +29,8 @@ interface Turn {
   finished: boolean
   done: Promise<void>
 }
-interface Thread { prId: string; path: string; queue: Item[]; active?: Turn }
+/** One per PR: a running answer and what waits behind it. */
+interface Thread { queue: Item[]; active?: Turn }
 
 const sizeOf = (c: LlmContent): number =>
   c.type === "text" ? c.text.length : c.type === "tool_result" ? c.content.length : c.type === "tool_call" ? JSON.stringify(c.input ?? {}).length + c.name.length : JSON.stringify(c.blocks ?? "").length
@@ -85,15 +87,9 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       deps.store.putMessage({ ...message })
       deps.events.emit("chat.updated", { prId: message.prId, message: { ...message } })
     } catch (err) {
-      deps.logger.error("chat message not saved", { prId: message.prId, code: toAppError(err).code })
-    }
-  }
-
-  // Messages an earlier process left open.
-  for (const pr of deps.store.listPRs()) {
-    for (const m of deps.store.listMessages(pr.id)) {
-      if (m.status !== "queued" && m.status !== "streaming") continue
-      deps.store.putMessage({ ...m, status: "error", error: "MeatFirewall closed before this finished." })
+      // not_found: the PR was deleted meanwhile, so there is nothing to keep.
+      const { code } = toAppError(err)
+      if (code !== "not_found") deps.logger.error("chat message not saved", { prId: message.prId, code })
     }
   }
 
@@ -131,12 +127,12 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     let heading = "File in focus"
 
     if (diff && isLargeFile(file)) {
-      const { preambleEnd, chunks } = deps.diffTools.chunkDiff(diff)
+      const { preambleEnd, chunks } = deps.diff.chunkDiff(diff)
       const chunk = chunkIndex === undefined ? undefined : chunks[chunkIndex]
       if (chunk) {
-        focus = deps.diffTools.chunkText(diff, preambleEnd, chunk)
+        focus = deps.diff.chunkText(diff, preambleEnd, chunk)
         heading = `File in focus (large, reviewed in chunks). Review ONLY chunk ${chunk.index + 1} of ${chunks.length} unless asked otherwise`
-        label = { label: `chunk ${chunk.index + 1}/${chunks.length}`, lines: deps.diffTools.changedLines(focus) }
+        label = { label: `chunk ${chunk.index + 1}/${chunks.length}`, lines: deps.diff.changedLines(focus) }
         const title = fileBrief?.chunkTitles?.[chunk.index]
         if (title) brief += `\nCurrent chunk: ${title}`
       } else {
@@ -207,7 +203,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     const headSha = data.details?.headSha
     const repo = model.info?.tools === false || !headSha
       ? undefined
-      : createRepoTools({ runner: deps.runner, github: deps.github, pr, headSha, directory: pr.directory })
+      : createRepoTools({ runner: deps.tools, github: deps.github, pr, headSha, directory: pr.directory })
 
     const window = model.info?.contextWindow ?? undefined
     let maxTokens = Math.min(deps.store.getSettings().chat.maxTokens, model.info?.maxOutput ?? Infinity)
@@ -251,22 +247,15 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       let separator = turn.answer.text ? "\n\n" : ""
       let reply: Reply
       try {
+        const request: LlmRequest = { modelId: model.ref.modelId, effort: model.ref.effort, system: parts, messages, tools: repo?.definitions, maxTokens }
+        const onText = (delta: string) => {
+          if (!delta) return
+          emitted = true
+          append(separator + delta)
+          separator = ""
+        }
         reply = await withBackoff(
-          () =>
-            callModel(
-              model.client,
-              { modelId: model.ref.modelId, effort: model.ref.effort, system: parts, messages, tools: repo?.definitions, maxTokens },
-              {
-                signal,
-                idleMs,
-                onText: (delta) => {
-                  if (!delta) return
-                  emitted = true
-                  append(separator + delta)
-                  separator = ""
-                },
-              },
-            ),
+          () => deps.llm.limit(model.ref.connectionId, () => callModel(model.client, request, { signal, idleMs, onText }), signal),
           signal,
           sleep,
           () => !emitted,
@@ -352,16 +341,15 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     }
   }
 
-  async function send(input: Input<"chat.send">): Promise<Output<"chat.send">> {
+  async function send(input: Params<"chat.send">): Promise<Result<"chat.send">> {
     if (closed) throw new AppError("aborted", "MeatFirewall is shutting down.")
     // No await in this function: messages keep the order they were sent in.
     const pr = requirePR(deps, input.prId)
     if (!input.text.trim()) throw new AppError("invalid_input", "Write a message first.")
     const model = resolveModel(deps, pr, input.model)
     if (input.model) deps.store.updatePR(pr.id, (p) => ({ ...p, reviewModel: input.model }))
-    const key = `${pr.id}\0${input.path}`
-    let thread = threads.get(key)
-    if (!thread) threads.set(key, (thread = { prId: pr.id, path: input.path, queue: [] }))
+    let thread = threads.get(pr.id)
+    if (!thread) threads.set(pr.id, (thread = { queue: [] }))
     const busy = thread.active !== undefined
     const user: ChatMessage = {
       id: newId(), prId: pr.id, path: input.path, chunkIndex: input.chunkIndex,
@@ -375,36 +363,44 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     return { message: user }
   }
 
-  function stopPR(prId: string): void {
-    for (const [key, thread] of threads) {
-      if (thread.prId !== prId) continue
+  /** Stops the running answer; queued messages still run. */
+  function stop(prId: string): void {
+    const thread = threads.get(prId)
+    const turn = thread?.active
+    if (!thread || !turn) return
+    // Finalized here, so the partial answer is kept even if the host ignores the abort.
+    finalize(turn, "stopped")
+    turn.controller.abort()
+    thread.active = undefined
+    advance(thread)
+  }
+
+  /** Ends everything for a PR. `keep` records that it stopped; a PR being removed gets no more writes. */
+  function drop(prId: string, keep: boolean): void {
+    const thread = threads.get(prId)
+    if (!thread) return
+    const turn = thread.active
+    if (keep) {
       for (const item of thread.queue) save({ ...item.user, status: "stopped" })
-      thread.queue = []
-      const turn = thread.active
-      if (turn) {
-        // Finalized here, so the partial answer is kept even if the host ignores the abort.
-        finalize(turn, "stopped")
-        turn.controller.abort()
-        thread.active = undefined
-      }
-      threads.delete(key)
-    }
+      if (turn) finalize(turn, "stopped")
+    } else if (turn) turn.finished = true
+    thread.queue = []
+    thread.active = undefined
+    turn?.controller.abort()
+    threads.delete(prId)
   }
 
   return {
-    async list({ prId, path }: Input<"chat.list">): Promise<Output<"chat.list">> {
+    async list({ prId, path }: Params<"chat.list">): Promise<Result<"chat.list">> {
       requirePR(deps, prId)
       return { messages: deps.store.listMessages(prId, path).sort((a, b) => a.createdAt - b.createdAt) }
     },
     send,
-    async stop({ prId }: Input<"chat.stop">): Promise<Output<"chat.stop">> {
-      stopPR(prId)
-      return { ok: true }
-    },
-    cancel: stopPR,
+    stop,
+    forget: (prId: string) => drop(prId, false),
     close(): void {
       closed = true
-      for (const prId of new Set([...threads.values()].map((t) => t.prId))) stopPR(prId)
+      for (const prId of [...threads.keys()]) drop(prId, true)
     },
     async idle(): Promise<void> {
       while (running.size) await Promise.allSettled([...running])

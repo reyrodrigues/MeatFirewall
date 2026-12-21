@@ -9,7 +9,7 @@ const SECRET_NAMES: RegExp[] = [
   /^id_(rsa|dsa|ecdsa|ed25519)/i,
   /^\.(npmrc|netrc|pypirc|htpasswd|git-credentials|pgpass)$/i,
   // Data files only: `credentials.ts` is source code and stays readable.
-  /^\.?(credentials|secrets?)([._-][\w-]+)*(\.(json|ya?ml|toml|ini|env|properties|xml|txt|enc))?$/i,
+  /^\.?(credentials|secrets?)([_-][\w-]+|\.[\w-]+(?=\.))*(\.(json|ya?ml|toml|ini|env|properties|xml|txt|enc))?$/i,
   /^(service[-_]?account|client[-_]secret)[\w.-]*\.json$/i,
 ]
 

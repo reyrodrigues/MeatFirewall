@@ -1,5 +1,6 @@
 // One model request: collects the stream, never waits on a client that ignores its
-// abort signal, and backs off on rate limits.
+// abort signal, and backs off on rate limits. The adapters already retry briefly;
+// this waits longer for a host that is still limiting after that.
 import { AppError, toAppError, type LlmClient, type LlmEvent, type LlmMessage, type LlmRequest } from "@meatfirewall/shared"
 
 export type Sleep = (ms: number, signal: AbortSignal) => Promise<void>
@@ -94,7 +95,7 @@ export async function callModel(client: LlmClient, req: LlmRequest, opts: CallOp
   }
 }
 
-export const RATE_LIMIT_ATTEMPTS = 5
+export const RATE_LIMIT_ATTEMPTS = 3
 
 /** Retries `llm_rate_limit`, honouring `details.retryAfterMs`. `mayRetry` guards partial output. */
 export async function withBackoff<T>(fn: () => Promise<T>, signal: AbortSignal, sleep: Sleep, mayRetry: () => boolean = () => true): Promise<T> {

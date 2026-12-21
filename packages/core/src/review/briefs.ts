@@ -5,9 +5,12 @@
 import { createHash } from "node:crypto"
 import {
   AppError, isLargeFile, isPureRename, toAppError,
-  type Brief, type BriefsState, type DiffChunk, type Input, type LlmMessage, type Output, type PRFile, type PRRecord,
+  type Brief, type BriefsState, type DiffChunk, type LlmMessage, type PRFile, type PRRecord,
 } from "@meatfirewall/shared"
 import type { z } from "zod"
+import type { Params, Result } from "../server/dispatch.ts"
+import { lowTouchReason as defaultLowTouchReason } from "../server/lowtouch.ts"
+import { orderFiles } from "../server/order.ts"
 import { diffOf, fileHistory, hashOf, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
 import { callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { resolveModel, type Model } from "./models.ts"
@@ -26,8 +29,7 @@ interface Run {
   prId: string
   controller: AbortController
   force: boolean
-  override?: Input<"briefs.start">["model"]
-  startedAt: number
+  override?: Params<"briefs.start">["model"]
   headSha?: string
   done: number
   total: number
@@ -42,18 +44,6 @@ interface Run {
 interface ChunkJob { prId: string; controller: AbortController; promise: Promise<Brief> }
 
 type State = Pick<BriefsState, "status" | "done" | "total" | "error">
-
-export function reviewOrder(files: PRFile[], briefs: Map<string, Brief>): string[] {
-  const rank = (f: PRFile) => {
-    const b = briefs.get(f.path)
-    if (!b) return 2.5 // not briefed yet: middle of the pack
-    return b.lowTouch ? 100 : b.severity
-  }
-  return files
-    .map((f, i) => ({ f, i }))
-    .sort((a, b) => rank(a.f) - rank(b.f) || a.f.additions + a.f.deletions - (b.f.additions + b.f.deletions) || a.i - b.i)
-    .map(({ f }) => f.path)
-}
 
 const isCurrent = (b: Brief | undefined, hash: string): b is Brief => Boolean(b && !b.error && !b.lowTouch && b.diffHash === hash)
 
@@ -82,8 +72,10 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
         try {
           const reply = await withBackoff(
             () =>
-              deps.llm.limit(connectionId, () =>
-                callModel(model.client, { modelId: model.ref.modelId, effort: model.ref.effort, system: [{ text: BRIEF_SYSTEM, cache: true }], messages, maxTokens }, { signal, idleMs }),
+              deps.llm.limit(
+                connectionId,
+                () => callModel(model.client, { modelId: model.ref.modelId, effort: model.ref.effort, system: [{ text: BRIEF_SYSTEM, cache: true }], messages, maxTokens }, { signal, idleMs }),
+                signal,
               ),
             signal,
             sleep,
@@ -124,12 +116,18 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     concerns: [], steps: [], sessions: [], diffHash, origin: "local", createdAt: deps.clock.now(),
   })
 
-  function lowTouchReason(file: PRFile, diff: string | undefined): string | undefined {
-    if (isPureRename(file)) return `Moved from ${file.previousPath} without content changes.`
-    const c = deps.lowTouch(file)
-    if (c.lowTouch) return c.reason ?? "Low-touch change."
-    if (!diff && file.status !== "removed") return "Binary or too large for a text diff."
-    return undefined
+  const lowTouchReason = (file: PRFile, diff: string | undefined): string | undefined =>
+    (deps.lowTouchReason ?? defaultLowTouchReason)(file, diff, deps.store.getSettings().lowTouchPatterns)
+
+  /** The PR may be deleted by another process between the check and the write. */
+  function putBrief(prId: string, brief: Brief, chunkKey?: string): boolean {
+    try {
+      deps.store.putBrief(prId, brief, chunkKey)
+      return true
+    } catch (err) {
+      if (toAppError(err).code === "not_found") return false
+      throw err
+    }
   }
 
   const lowTouchBrief = (path: string, hash: string, reason: string): Brief => ({
@@ -157,7 +155,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
 
   /** The author's brief for exactly this diff, with its steps checked like any other. */
   function importedBrief(prId: string, item: Item): Brief | undefined {
-    const found = deps.remote.brief(prId, item.file.path, item.hash)
+    const found = deps.remoteContext.brief(prId, item.file.path, item.hash)
     if (!found || found.error || found.lowTouch) return undefined
     return {
       ...found,
@@ -182,7 +180,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       model: model.ref.modelId,
     })
     if (isLargeFile(item.file)) {
-      const { chunks } = deps.diffTools.chunkDiff(item.diff)
+      const { chunks } = deps.diff.chunkDiff(item.diff)
       const r = await askJSON(model, overviewPrompt(c, item.diff, chunks), overviewReply, signal)
       return { ...done(r), chunkTitles: chunks.map((chunk, i) => r.chunkTitles[i] || chunk.header) }
     }
@@ -224,8 +222,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
         }
       }
       if (fresh) {
-        deps.store.putBrief(pr.id, fresh)
-        deps.events.emit("brief.updated", { prId: pr.id, brief: fresh })
+        if (putBrief(pr.id, fresh)) deps.events.emit("brief.updated", { prId: pr.id, brief: fresh })
       }
       run.done++
     }
@@ -267,7 +264,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       run.stale = true
       return
     }
-    deps.store.putBrief(pr.id, brief)
+    if (!putBrief(pr.id, brief)) return
     run.written.add(`${item.file.path}\0${item.hash}`)
     run.done++
     deps.events.emit("brief.updated", { prId: pr.id, brief })
@@ -329,17 +326,19 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     }
   }
 
-  function remoteInfo(prId: string): Output<"briefs.start">["remoteContext"] {
-    const row = deps.store.getRemoteContext(prId)
+  /** Matches what prs.get reports: a brief is reusable when the author's diff hash is the current one. */
+  async function remoteInfo(pr: PRRecord): Promise<Result<"briefs.start">["remoteContext"]> {
+    const row = deps.store.getRemoteContext(pr.id)
     if (!row) return null
     const context = (row.context ?? {}) as { files?: unknown; sessions?: unknown }
+    const data = await loadPR(deps, pr).catch(() => undefined)
     return {
       url: row.url,
       author: row.author,
       updatedAt: row.updatedAt,
       files: context.files && typeof context.files === "object" ? Object.keys(context.files).length : 0,
       sessions: Array.isArray(context.sessions) ? context.sessions.length : 0,
-      reusedBriefs: deps.store.listBriefs(prId).filter((b) => b.origin === "imported").length,
+      reusedBriefs: data?.files.filter((f) => deps.remoteContext.brief(pr.id, f.path, hashOf(deps, data, f))).length ?? 0,
     }
   }
 
@@ -351,7 +350,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     }
   }
 
-  async function start(input: Input<"briefs.start">): Promise<Output<"briefs.start">> {
+  async function start(input: Params<"briefs.start">): Promise<Result<"briefs.start">> {
     if (closed) throw new AppError("aborted", "MeatFirewall is shutting down.")
     const pr = requirePR(deps, input.prId)
     const existing = runs.get(pr.id)
@@ -359,7 +358,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       const head = await deps.github.details(pr).then((r) => r.data.headSha, () => undefined)
       // Someone else started or finished a run while we looked: decide again.
       if (runs.get(pr.id) !== existing) return start(input)
-      if (!head || !existing.headSha || head === existing.headSha) return { started: false, remoteContext: remoteInfo(pr.id) }
+      if (!head || !existing.headSha || head === existing.headSha) return { started: false, remoteContext: await remoteInfo(pr) }
     }
     if (input.model) deps.store.updatePR(pr.id, (p) => ({ ...p, reviewModel: input.model }))
 
@@ -371,7 +370,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       abortChunks(pr.id)
     }
     const run: Run = {
-      prId: pr.id, controller: new AbortController(), force, override: input.model, startedAt: deps.clock.now(),
+      prId: pr.id, controller: new AbortController(), force, override: input.model,
       done: 0, total: 0, stale: false, written: new Set(), finished: Promise.resolve(),
     }
     runs.set(pr.id, run)
@@ -379,10 +378,10 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     await new Promise<void>((planned, failed) => {
       run.finished = execute(run, existing?.finished, planned, failed)
     })
-    return { started: true, remoteContext: remoteInfo(pr.id) }
+    return { started: true, remoteContext: await remoteInfo(pr) }
   }
 
-  async function get({ prId }: Input<"briefs.get">): Promise<Output<"briefs.get">> {
+  async function get(prId: string): Promise<Result<"briefs.get">> {
     const pr = requirePR(deps, prId)
     const data = await loadPR(deps, pr).catch(() => undefined)
     let briefs = deps.store.listBriefs(prId)
@@ -390,9 +389,14 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       const hashes = new Map(data.files.map((f) => [f.path, hashOf(deps, data, f)]))
       briefs = briefs.filter((b) => hashes.get(b.path) === b.diffHash)
     }
-    const byPath = new Map(briefs.map((b) => [b.path, b]))
     const order = data
-      ? reviewOrder(data.files, byPath)
+      ? orderFiles(
+          data.files.map((f) => {
+            const diff = diffOf(deps, data, f)
+            return { path: f.path, additions: f.additions, deletions: f.deletions, diffHash: hashOf(deps, data, f), lowTouch: lowTouchReason(f, diff) !== undefined }
+          }),
+          briefs,
+        )
       : [...briefs].sort((a, b) => (a.lowTouch ? 100 : a.severity) - (b.lowTouch ? 100 : b.severity)).map((b) => b.path)
     const total = data ? data.files.length : briefs.length
     const run = runs.get(prId)
@@ -412,7 +416,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const file = data.files.find((f) => f.path === path)
     if (!file) throw new AppError("not_found", "That file is not part of the pull request.")
     const diff = diffOf(deps, data, file) ?? ""
-    return { pr, data, file, diff, chunks: isLargeFile(file) && diff ? deps.diffTools.chunkDiff(diff).chunks : [] }
+    return { pr, data, file, diff, chunks: isLargeFile(file) && diff ? deps.diff.chunkDiff(diff).chunks : [] }
   }
 
   function chunkKey(file: PRFile, diff: string, chunk: DiffChunk): string {
@@ -431,7 +435,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const model = resolveModel(deps, pr)
     const history = await loadHistory(deps, pr, data.files)
     const label = `chunk ${chunk.index + 1}/${at.chunks.length}`
-    const c = context(pr, data, file, history, { label, lines: deps.diffTools.changedLines(deps.diffTools.chunkText(diff, deps.diffTools.chunkDiff(diff).preambleEnd, chunk)) })
+    const c = context(pr, data, file, history, { label, lines: deps.diff.changedLines(deps.diff.chunkText(diff, deps.diff.chunkDiff(diff).preambleEnd, chunk)) })
     const scope = diffScope(diff, chunk)
     const r = await askJSON(model, chunkBriefPrompt(c, diff, [...scope.rows], label, deps.store.getBrief(pr.id, file.path)), stepsReply, signal)
     const brief: Brief = {
@@ -443,7 +447,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       model: model.ref.modelId,
     }
     if (signal.aborted || !deps.store.getPR(pr.id)) throw new AppError("aborted", "Stopped")
-    deps.store.putBrief(pr.id, brief, key)
+    if (!putBrief(pr.id, brief, key)) throw new AppError("aborted", "Stopped")
     return brief
   }
 
@@ -491,7 +495,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     void p.finally(() => background.delete(p))
   }
 
-  async function chunk({ prId, path, chunkIndex }: Input<"briefs.chunk">): Promise<Output<"briefs.chunk">> {
+  async function chunk({ prId, path, chunkIndex }: Params<"briefs.chunk">): Promise<Result<"briefs.chunk">> {
     const { brief, at } = await ensureChunk(prId, path, chunkIndex)
     // Only a direct request prefetches, and only the next chunk.
     if (!brief.lowTouch && chunkIndex + 1 < at.chunks.length) {
