@@ -1,0 +1,10 @@
+{
+  "sig": "10:20",
+  "touches": [
+    {
+      "path": "/work/widgets/src/greet.ts",
+      "op": "edit",
+      "tool": "Edit"
+    }
+  ]
+}

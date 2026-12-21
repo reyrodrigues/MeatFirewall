@@ -4,7 +4,7 @@
  * Change this file only in its own commit.
  */
 import type {
-  Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LlmClient,
+  AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LlmClient,
   ModelInfo, PRDetails, PRFile, PRRecord, ReviewEvent, SessionRef, Settings, TranscriptMessage,
 } from "@meatfirewall/shared"
 
@@ -66,6 +66,8 @@ export interface Store {
 export interface ToolRunner {
   /** Absolute path, or undefined when not installed. */
   resolve(tool: "gh" | "git" | "opencode" | "agy"): Promise<string | undefined>
+  /** Forget found paths: the person changed a path or asked to check again. */
+  reset(): void
   /** Arguments are never passed through a shell. Throws AppError (tool_missing, timeout, aborted, ...). */
   run(tool: "gh" | "git" | "opencode" | "agy", args: string[], opts?: { cwd?: string; input?: string; timeoutMs?: number; signal?: AbortSignal; maxBytes?: number }): Promise<{ stdout: string; stderr: string }>
 }
@@ -73,13 +75,16 @@ export interface ToolRunner {
 export interface IssueComment { id: number; nodeId: string; author: string; body: string; url: string; createdAt: string; updatedAt: string }
 export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
 
+/** `cause` says why a stale cached copy was served. */
+export interface Fetched<T> { data: T; stale: boolean; cause?: AppError }
+
 export interface GitHub {
   viewer(): Promise<string | undefined>
   /** `stale` is true when the cache was served because GitHub failed. */
-  details(pr: PRKey, opts?: { force?: boolean }): Promise<{ data: PRDetails; stale: boolean }>
-  files(pr: PRKey, opts?: { force?: boolean }): Promise<{ data: PRFile[]; stale: boolean }>
+  details(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRDetails>>
+  files(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRFile[]>>
   /** Unified diff per file, keyed by new path. */
-  diffs(pr: PRKey, opts?: { force?: boolean }): Promise<{ data: Record<string, string>; stale: boolean }>
+  diffs(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<Record<string, string>>>
   /** Uncached: used right before publishing. */
   headSha(pr: PRKey): Promise<string>
   readFileAt(pr: PRKey, sha: string, path: string): Promise<string | undefined>
@@ -125,8 +130,8 @@ export interface DiffTools {
 export interface Llm {
   /** Throws AppError("no_model") when the connection is gone or has no key it needs. */
   client(connectionId: string): LlmClient
-  /** Runs `fn` within the connection's parallel limit. */
-  limit<T>(connectionId: string, fn: () => Promise<T>): Promise<T>
+  /** Runs `fn` within the connection's parallel limit. Aborting while queued gives up the place and throws "aborted". */
+  limit<T>(connectionId: string, fn: () => Promise<T>, signal?: AbortSignal): Promise<T>
   setSecret(connectionId: string, secret: string | null): void
 }
 

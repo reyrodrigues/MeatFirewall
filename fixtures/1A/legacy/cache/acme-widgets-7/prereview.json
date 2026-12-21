@@ -1,0 +1,116 @@
+{
+  "prId": "acme-widgets-7",
+  "status": "done",
+  "total": 5,
+  "done": 5,
+  "model": "example/model-1",
+  "briefs": {
+    "src/greet.ts": {
+      "path": "src/greet.ts",
+      "lowTouch": false,
+      "severity": 3,
+      "title": "Change the greeting",
+      "what": "Says hello.",
+      "why": "Asked for.",
+      "intent": "matches",
+      "concerns": [
+        "No test"
+      ],
+      "steps": [
+        {
+          "index": 0,
+          "note": "Check the wording."
+        },
+        {
+          "index": 1,
+          "note": "A comment."
+        }
+      ],
+      "stepCount": 2,
+      "sessions": [
+        "11111111-aaaa-bbbb-cccc-000000000001"
+      ],
+      "diffHash": "530fe74babd690a5",
+      "model": "example/model-1",
+      "createdAt": 1500
+    },
+    "src/stale.ts": {
+      "path": "src/stale.ts",
+      "lowTouch": false,
+      "severity": 3,
+      "title": "Change the greeting",
+      "what": "Says hello.",
+      "why": "Asked for.",
+      "intent": "matches",
+      "concerns": [
+        "No test"
+      ],
+      "steps": [
+        {
+          "index": 0,
+          "note": "Check the wording."
+        },
+        {
+          "index": 1,
+          "note": "A comment."
+        }
+      ],
+      "stepCount": 2,
+      "sessions": [
+        "11111111-aaaa-bbbb-cccc-000000000001"
+      ],
+      "diffHash": "0000000000000000",
+      "model": "example/model-1",
+      "createdAt": 1500
+    },
+    "bun.lock": {
+      "path": "bun.lock",
+      "lowTouch": true,
+      "lowTouchReason": "Dependency lockfile.",
+      "severity": 0,
+      "title": "Dependency lockfile.",
+      "what": "Dependency lockfile.",
+      "why": "",
+      "intent": "matches",
+      "concerns": [],
+      "steps": [],
+      "stepCount": 1,
+      "sessions": [],
+      "diffHash": "abcdabcdabcdabcd",
+      "createdAt": 1500
+    },
+    "src/failed.ts": {
+      "path": "src/failed.ts",
+      "lowTouch": false,
+      "severity": 3,
+      "title": "Change the greeting",
+      "what": "Says hello.",
+      "why": "Asked for.",
+      "intent": "matches",
+      "concerns": [
+        "No test"
+      ],
+      "steps": [
+        {
+          "index": 0,
+          "note": "Check the wording."
+        },
+        {
+          "index": 1,
+          "note": "A comment."
+        }
+      ],
+      "stepCount": 2,
+      "sessions": [
+        "11111111-aaaa-bbbb-cccc-000000000001"
+      ],
+      "diffHash": "530fe74babd690a5",
+      "model": "example/model-1",
+      "createdAt": 1500,
+      "error": "model unavailable"
+    },
+    "src/half.ts": {
+      "path": "src/half.ts"
+    }
+  }
+}
