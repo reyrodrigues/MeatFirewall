@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
 import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
+import { onCoreRestarted } from "../../bridge/status.ts"
 import { Composer, type ComposerHandle } from "./Composer.tsx"
 import { MessageList, questionFor } from "./MessageList.tsx"
 import { ChatStore, isRunning, threadKey, type Thread } from "./store.ts"
@@ -65,6 +66,7 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
   // Subscribe before loading, so nothing falls between the two.
   useEffect(() => store.start(), [store])
   useEffect(() => void store.load(prId, path), [store, prId, path])
+  useEffect(() => onCoreRestarted(core, () => void store.restarted(prId, path)), [core, store, prId, path])
   const thread = useSyncExternalStore(store.subscribe, () => store.get(prId, path))
   const key = threadKey(prId, path)
   const running = isRunning(thread)

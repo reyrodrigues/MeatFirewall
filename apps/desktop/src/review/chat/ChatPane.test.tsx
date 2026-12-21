@@ -45,4 +45,52 @@ describe("ChatPane", () => {
     fireEvent.click(screen.getByRole("button", { name: "src/b.ts:4" }))
     expect(onOpenFile).toHaveBeenCalledWith("src/b.ts", 4)
   })
+
+  it("does not leave an answer streaming after the core restarts", async () => {
+    const core = new ScriptedCore()
+    core.add({ prId: "p", path: "a.ts", role: "user", text: "why?", status: "done" })
+    const view = render(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    let saved = "", unsaved = ""
+    act(() => {
+      saved = core.answer("p", "a.ts")
+      core.delta(saved, "half an ")
+      unsaved = core.answer("p", "a.ts")
+      core.delta(unsaved, "never stored")
+    })
+    await settle()
+    expect(screen.getByRole("button", { name: "Stop the reviewer" })).toBeTruthy()
+
+    act(() => core.setState("restarting"))
+    // What the next process finds: one answer it marks stopped, one that never reached the disk.
+    Object.assign(core.history.find((m) => m.id === saved)!, { status: "stopped", text: "half" })
+    core.history.splice(core.history.findIndex((m) => m.id === unsaved), 1)
+    const lists = () => core.calls.filter((c) => c.method === "chat.list").length
+    const before = lists()
+    act(() => core.setState("running"))
+    await settle()
+
+    expect(lists()).toBe(before + 1)
+    expect(screen.queryByRole("button", { name: "Stop the reviewer" })).toBeNull()
+    expect(view.container.querySelectorAll('[data-status="stopped"]')).toHaveLength(2)
+    // Text already on screen is not taken away.
+    expect(view.container.textContent).toContain("half an")
+    expect(view.container.textContent).toContain("never stored")
+  })
+
+  it("settles a thread that was not open when the core restarted", async () => {
+    const core = new ScriptedCore()
+    const view = render(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    let id = ""
+    act(() => { id = core.answer("p", "a.ts") })
+    await settle()
+    view.rerender(<ChatPane core={core} prId="p" path="b.ts" />)
+    act(() => core.setState("restarting"))
+    core.history.find((m) => m.id === id)!.status = "stopped"
+    act(() => core.setState("running"))
+    view.rerender(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    expect(screen.queryByRole("button", { name: "Stop the reviewer" })).toBeNull()
+  })
 })

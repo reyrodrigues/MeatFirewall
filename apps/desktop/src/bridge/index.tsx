@@ -2,6 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { toAppError, type AppError, type CoreClient, type EventName, type EventPayload, type Input, type Method, type Output } from "@meatfirewall/shared"
 import { createMockCore } from "./mock/index.ts"
+import { superviseMock } from "./mockSupervisor.ts"
+import { isSupervised, onCoreRestarted, RUNNING, type CoreStatus } from "./status.ts"
 import { createTauriClient } from "./tauri.ts"
 
 export interface BridgeEnv {
@@ -31,7 +33,7 @@ function currentEnv(): BridgeEnv {
 
 export function createCoreClient(env: BridgeEnv = currentEnv()): CoreClient {
   if (chooseBridge(env) === "tauri") return createTauriClient()
-  const mock = createMockCore({ search: env.search })
+  const mock = superviseMock(createMockCore({ search: env.search }), env.search)
   // Lets tests and the console drive the mock (push a commit, wait for jobs).
   if (typeof window !== "undefined") (window as unknown as { __mfMock?: unknown }).__mfMock = mock
   return mock
@@ -40,11 +42,15 @@ export function createCoreClient(env: BridgeEnv = currentEnv()): CoreClient {
 // One per page: StrictMode runs state initialisers twice, and two mocks would not share data.
 let shared: CoreClient | undefined
 
+// The client the screens are using, for the commands that are plain functions.
+let active: CoreClient | undefined
+
 const CoreContext = createContext<CoreClient | null>(null)
 
 /** Pass `client` in tests; without it the client is chosen from the environment, once. */
 export function CoreProvider({ client, children }: { client?: CoreClient; children: ReactNode }) {
   const value = client ?? (shared ??= createCoreClient())
+  active = value
   return <CoreContext.Provider value={value}>{children}</CoreContext.Provider>
 }
 
@@ -96,6 +102,9 @@ export function useQuery<M extends Method>(method: M, input: Input<M>, options: 
     }
   }, [enabled, key, run])
 
+  // A core that came back may hold something else, and calls made while it was down failed.
+  useEffect(() => (enabled ? onCoreRestarted(client, () => void run()) : undefined), [client, enabled, run])
+
   const current = enabled && state.key === key
   return {
     data: current ? state.data : undefined,
@@ -112,3 +121,27 @@ export function useEvent<E extends EventName>(event: E, cb: (payload: EventPaylo
   ref.current = cb
   useEffect(() => client.on(event, (payload) => ref.current(payload)), [client, event])
 }
+
+/** What the core process is doing. A client without a supervisor is always "running". */
+export function useCoreStatus(): CoreStatus {
+  const client = useCore()
+  const [status, setStatus] = useState(() => (isSupervised(client) ? client.peekStatus() : RUNNING))
+  useEffect(() => (isSupervised(client) ? client.watchStatus(setStatus) : setStatus(RUNNING)), [client])
+  return status
+}
+
+const current = (): CoreClient => active ?? (shared ??= createCoreClient())
+
+/** For the "core stopped" screen. Does nothing while the core is starting or running. */
+export async function restartCore(): Promise<void> {
+  const client = current()
+  if (isSupervised(client)) await client.restartCore()
+}
+
+/** Shows the log folder in Finder. */
+export async function openLogs(): Promise<void> {
+  const client = current()
+  if (isSupervised(client)) await client.openLogs()
+}
+
+export { onCoreRestarted, type CoreState, type CoreStatus } from "./status.ts"
