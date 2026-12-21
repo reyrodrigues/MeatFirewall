@@ -1,5 +1,6 @@
 /** A small scripted CoreClient for this package's tests and harness. WP 0B-ui's mock core can replace it. */
 import type { ChatMessage, CoreClient, EventName, EventPayload, Input, Method, Output } from "@meatfirewall/shared"
+import { RUNNING, type CoreStatus } from "../../../bridge/status.ts"
 
 export class ScriptedCore implements CoreClient {
   readonly calls: { method: Method; input: unknown }[] = []
@@ -48,6 +49,24 @@ export class ScriptedCore implements CoreClient {
   }
 
   async setConnectionKey() {}
+
+  // The supervisor's side, as src/bridge/status.ts describes it.
+  private status: CoreStatus = RUNNING
+  private watchers = new Set<(status: CoreStatus) => void>()
+  peekStatus = () => this.status
+  watchStatus = (cb: (status: CoreStatus) => void) => {
+    this.watchers.add(cb)
+    cb(this.status)
+    return () => void this.watchers.delete(cb)
+  }
+  async restartCore() {}
+  async openLogs() {}
+  setState(state: CoreStatus["state"]) {
+    // A core that died streams nothing more.
+    if (state !== "running") this.stopStreams()
+    this.status = { ...RUNNING, state }
+    for (const cb of this.watchers) cb(this.status)
+  }
 
   emit<E extends EventName>(event: E, payload: EventPayload<E>) {
     for (const cb of this.listeners.get(event) ?? []) (cb as (p: EventPayload<E>) => void)(payload)

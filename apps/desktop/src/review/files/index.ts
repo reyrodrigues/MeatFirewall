@@ -1,4 +1,4 @@
-export { LeftPane, type LeftPaneProps } from "./LeftPane"
+export { LeftPane, type LeftPaneProps, type LeftPaneHandle } from "./LeftPane"
 export { PrPicker, type PrPickerProps } from "./PrPicker"
 export { FileList, type FileListProps } from "./FileList"
 export {
