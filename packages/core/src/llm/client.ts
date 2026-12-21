@@ -2,7 +2,7 @@
 import { AppError, type Connection, type LlmClient, type LlmEvent, type LlmRequest, type LlmTestResult, type ModelInfo } from "@meatfirewall/shared"
 import { checkBaseUrl, presetFor } from "@meatfirewall/shared/catalogue"
 import type { Clock, Llm, Logger } from "../ports.ts"
-import { parseData, unreadable, type Adapter, type Target } from "./adapter.ts"
+import { HEARTBEAT, parseData, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { anthropic } from "./anthropic.ts"
 import { appErrorFor, HostFailure, hostFailure, rejectedSetting, retryable } from "./errors.ts"
 import { exchange, type FetchLike } from "./http.ts"
@@ -173,7 +173,8 @@ export function createLlm(options: LlmOptions): Llm {
   async function* stream(id: string, req: LlmRequest, signal?: AbortSignal): AsyncGenerator<LlmEvent> {
     const t = target(id, req.modelId)
     const adapter = ADAPTERS[t.connection.kind]
-    const memoryKey = JSON.stringify([id, t.baseUrl, req.modelId])
+    // With tools apart: some hosts refuse a setting only for requests that carry them.
+    const memoryKey = JSON.stringify([id, t.baseUrl, req.modelId, Boolean(req.tools?.length)])
     const dropped = new Set(refused.get(memoryKey))
     let shown = false
 
@@ -198,9 +199,9 @@ export function createLlm(options: LlmOptions): Llm {
             throw unreadable(t.connection.name)
           }
           if (type.includes("text/html")) throw new AppError("invalid_url", `${t.connection.name} answered with a web page. Check the connection's address.`)
-          for await (const event of adapter.events(parseSse(res.body()), t, req)) {
+          for await (const event of adapter.events(parseSse(res.body(), { comments: true }), t, req)) {
             if (signal?.aborted) throw new AppError("aborted", "Stopped")
-            shown = true
+            if (event !== HEARTBEAT) shown = true
             if (event.type === "done") {
               limiter.succeeded(id)
               // Remembered only once a request without it has worked. A broken history is about

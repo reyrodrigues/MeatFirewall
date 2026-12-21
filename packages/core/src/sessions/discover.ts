@@ -47,7 +47,8 @@ async function remoteSlugs(tools: ToolRunner, dir: string, cache: Map<string, Se
       /* not a repo */
     }
   }
-  cache.set(dir, out)
+  // Nothing found is not remembered: the folder or remote may appear later.
+  if (out.size) cache.set(dir, out)
   return out
 }
 
@@ -157,13 +158,27 @@ function recentAntigravity(cutoff: number, homeDir: string): { id: string; dirs:
   return out
 }
 
-async function fileMentions(file: string | undefined, needles: string[]): Promise<string[]> {
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+/** The PR's address, not one that merely starts with it (`/pull/1` in `/pull/12`). */
+const urlNeedle = (url: string) => new RegExp(`${escape(url)}(?!\\d)`)
+
+async function fileMentions(file: string | undefined, needles: RegExp[]): Promise<boolean[]> {
   if (!file || needles.length === 0) return []
   try {
     const text = await readFile(file, "utf8")
-    return needles.filter((n) => text.includes(n))
+    return needles.map((n) => n.test(text))
   } catch {
     return []
+  }
+}
+
+/** The branch `origin/HEAD` points to in the checkout, when git knows it. */
+async function defaultBranch(tools: ToolRunner, dir: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await tools.run("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { cwd: dir, timeoutMs: 5000 })
+    return stdout.trim().replace(/^origin\//, "") || undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -267,7 +282,11 @@ export async function discoverSessions(
   })
 
   // Evidence: PR URL mentioned, head branch, edits to PR files.
-  const needles = [pr.url, ...(head ? [`"gitBranch":"${head}"`] : [])]
+  // A head branch such as `main` (usual for forks) is where unrelated work happens too.
+  let branch = head && head !== details?.baseRef && head !== "main" && head !== "master" ? head : undefined
+  if (branch && directory && (await defaultBranch(tools, directory)) === branch) branch = undefined
+  const url = urlNeedle(pr.url)
+  const needles = [url, ...(branch ? [new RegExp(escape(`"gitBranch":"${branch}"`))] : [])]
   const added: SessionRef[] = []
   for (const ref of candidates) {
     const evidence: string[] = []
@@ -275,12 +294,12 @@ export async function discoverSessions(
       let touches
       if (ref.agent === "claude-code") {
         touches = await claudeTouches(ref, store)
-        for (const hit of await fileMentions(ref.transcriptPath, needles)) {
-          evidence.push(hit === pr.url ? "mentions PR" : `on branch ${head}`)
-        }
+        const [mentions, onBranch] = await fileMentions(ref.transcriptPath, needles)
+        if (mentions) evidence.push("mentions PR")
+        if (onBranch) evidence.push(`on branch ${branch}`)
       } else if (ref.agent === "antigravity") {
         touches = await antigravityTouches(ref, store, homeDir)
-        if ((await fileMentions(ref.transcriptPath, [pr.url])).length) evidence.push("mentions PR")
+        if ((await fileMentions(ref.transcriptPath, [url]))[0]) evidence.push("mentions PR")
       } else if (ref.agent === "opencode") {
         const knownUpdated = ocUpdated.get(ref.sessionId)
         if (knownUpdated) {

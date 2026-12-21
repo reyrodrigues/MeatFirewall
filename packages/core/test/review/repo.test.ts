@@ -92,7 +92,23 @@ describe("repo tools", () => {
     expect((await tools.run("grep", { pattern: "NEEDLE", ignore_case: true, glob: "src/**" })).content).toContain("src/a.ts:1")
     expect((await tools.run("grep", { pattern: "needle", glob: "docs/**" })).content).toContain("No matches")
     expect((await tools.run("grep", { pattern: "absent_word" })).content).toContain("No matches")
-    expect((await tools.run("grep", { pattern: "(" })).content).toContain("search failed")
+    expect(await tools.run("grep", { pattern: "(" })).toMatchObject({ isError: true })
+  })
+
+  test("a search that fails says why and never claims there are no matches", async () => {
+    const failing = (error: AppError) =>
+      make({ runner: { ...runner, run: async (tool, args, opts) => (args.includes("grep") ? Promise.reject(error) : runner.run(tool, args, opts)) } })
+    for (const [error, says] of [
+      [new AppError("timeout", "git did not finish within 10 s"), "timed out"],
+      [new AppError("internal", "Output of git was larger than 4 MB", { reason: "output_too_large" }), "too many matches"],
+      [new AppError("internal", `git failed: fatal: ${dir}: bad`, { exitCode: 128, stderr: `fatal: command line, '(': Unmatched ( in ${dir}` }), "Unmatched ("],
+    ] as const) {
+      const r = await failing(error).run("grep", { pattern: "x" })
+      expect(r.isError).toBe(true)
+      expect(r.content).toContain(says)
+      expect(r.content).not.toContain("No matches")
+      expect(r.content).not.toContain(dir)
+    }
   })
 
   test("arguments never become options", async () => {
@@ -143,7 +159,7 @@ describe("repo tools", () => {
     expect((await tools.run("read_file", { path: "src/a.ts" })).content).toContain("const needle = 1")
     expect((await tools.run("grep", { pattern: "needle" })).content).toContain("src/a.ts:1: const needle = 1")
     expect((await tools.run("grep", { pattern: "absent_word" })).content).toBe(`No matches at PR head ${head.slice(0, 10)}.`)
-    expect((await tools.run("grep", { pattern: "(" })).content).toContain("search failed")
+    expect(await tools.run("grep", { pattern: "(" })).toMatchObject({ isError: true, content: expect.stringContaining("parenthes") })
   })
 
   test("path and secret rules", () => {

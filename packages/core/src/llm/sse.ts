@@ -7,9 +7,11 @@ export interface SseEvent {
   data: string
   /** The stream ended without the blank line that closes an event, so `data` may be cut off. */
   unterminated?: boolean
+  /** A comment line, which hosts send to keep a quiet connection open. Only reported when asked for. */
+  comment?: boolean
 }
 
-export function createSseParser() {
+export function createSseParser(opts: { comments?: boolean } = {}) {
   const decoder = new TextDecoder()
   let buffer = ""
   let event = ""
@@ -22,7 +24,10 @@ export function createSseParser() {
   }
   const line = (text: string, out: SseEvent[]) => {
     if (text === "") return flush(out)
-    if (text.startsWith(":")) return
+    if (text.startsWith(":")) {
+      if (opts.comments) out.push({ event: "", data: "", comment: true })
+      return
+    }
     const colon = text.indexOf(":")
     const field = colon < 0 ? text : text.slice(0, colon)
     let value = colon < 0 ? "" : text.slice(colon + 1)
@@ -61,8 +66,8 @@ export function createSseParser() {
   }
 }
 
-export async function* parseSse(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<SseEvent> {
-  const parser = createSseParser()
+export async function* parseSse(chunks: AsyncIterable<Uint8Array>, opts: { comments?: boolean } = {}): AsyncGenerator<SseEvent> {
+  const parser = createSseParser(opts)
   for await (const chunk of chunks) yield* parser.push(chunk)
   yield* parser.end()
 }
