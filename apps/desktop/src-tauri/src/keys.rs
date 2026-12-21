@@ -52,6 +52,32 @@ impl KeyStore {
     }
 }
 
+/// Where keys are kept. A trait so that tests never touch the Keychain.
+pub trait Keys {
+    fn all(&self) -> Result<BTreeMap<String, String>, AppError>;
+    fn set(&self, connection_id: &str, key: Option<&str>) -> Result<(), AppError>;
+}
+
+impl Keys for KeyStore {
+    fn all(&self) -> Result<BTreeMap<String, String>, AppError> {
+        KeyStore::all(self)
+    }
+    fn set(&self, connection_id: &str, key: Option<&str>) -> Result<(), AppError> {
+        KeyStore::set(self, connection_id, key)
+    }
+}
+
+/// Saves or clears a key, and returns what puts the store back as it was.
+pub fn save<'a, K: Keys>(
+    keys: &'a K,
+    connection_id: &'a str,
+    key: Option<&str>,
+) -> Result<impl FnOnce() -> Result<(), AppError> + 'a, AppError> {
+    let previous = keys.all()?.remove(connection_id);
+    keys.set(connection_id, key)?;
+    Ok(move || keys.set(connection_id, previous.as_deref()))
+}
+
 /// Trims and checks what the webview sent. Errors never quote the key.
 pub fn validate(connection_id: &str, key: Option<String>) -> Result<Option<String>, AppError> {
     let invalid = |m| Err(AppError::new("invalid_input", m));
@@ -59,7 +85,8 @@ pub fn validate(connection_id: &str, key: Option<String>) -> Result<Option<Strin
         return invalid("That connection id is not valid");
     }
     match key.map(|k| k.trim().to_string()) {
-        Some(k) if k.is_empty() || k.len() > 8192 || k.chars().any(char::is_control) => {
+        // As strict as the core, which sends it in a header: printable ASCII without spaces.
+        Some(k) if k.is_empty() || k.len() > 8192 || !k.chars().all(|c| c.is_ascii_graphic()) => {
             invalid("That key is not valid")
         }
         key => Ok(key),
@@ -78,6 +105,39 @@ mod tests {
         assert!(validate("c1", Some("   ".into())).is_err());
         let err = validate("c1", Some("secret\nvalue".into())).unwrap_err();
         assert!(!err.message.contains("secret"));
+        // The core takes printable ASCII without spaces, so nothing else may reach the Keychain.
+        for bad in ["two words", "clé", "a\u{a0}b", "sk-\u{2013}x"] {
+            assert!(validate("c1", Some(bad.into())).is_err(), "{bad}");
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeKeys(std::sync::Mutex<BTreeMap<String, String>>);
+    impl Keys for FakeKeys {
+        fn all(&self) -> Result<BTreeMap<String, String>, AppError> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn set(&self, id: &str, key: Option<&str>) -> Result<(), AppError> {
+            let mut keys = self.0.lock().unwrap();
+            match key {
+                Some(key) => keys.insert(id.into(), key.into()),
+                None => keys.remove(id),
+            };
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn saving_can_be_undone() {
+        let keys = FakeKeys::default();
+        let undo = save(&keys, "a", Some("one")).unwrap();
+        undo().unwrap();
+        assert!(keys.all().unwrap().is_empty());
+        let _keep = save(&keys, "a", Some("one")).unwrap();
+        save(&keys, "a", Some("two")).unwrap()().unwrap();
+        assert_eq!(keys.all().unwrap()["a"], "one");
+        save(&keys, "a", None).unwrap()().unwrap();
+        assert_eq!(keys.all().unwrap()["a"], "one");
     }
 
     /// Touches the login Keychain under a throwaway service, so it is opt-in:

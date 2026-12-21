@@ -76,7 +76,7 @@ async fn set_connection_key(core: State<'_, Core>, connection_id: String, key: O
     let (supervisor, store) = (core.supervisor.clone(), core.keys.clone());
     blocking(move || {
         supervisor.set_secret(&connection_id, key.as_deref(), || {
-            store.set(&connection_id, key.as_deref())
+            keys::save(store.as_ref(), &connection_id, key.as_deref())
         })
     })
     .await

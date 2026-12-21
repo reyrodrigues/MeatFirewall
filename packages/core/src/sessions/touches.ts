@@ -2,6 +2,7 @@ import { readFile, readdir, stat } from "node:fs/promises"
 import path from "node:path"
 import type { FileSessionLink, FileTouch, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
 import type { FileMap, Store, ToolRunner } from "../ports.ts"
+import { redactText } from "../publish/secrets.ts"
 import { mutatingSegments } from "./shell.ts"
 
 /**
@@ -14,7 +15,7 @@ import { mutatingSegments } from "./shell.ts"
  * keyed by a transcript signature.
  */
 
-export const CACHE_VERSION = 8
+export const CACHE_VERSION = 9
 
 export const PROMPT_MAX = 1200
 export const RATIONALE_MAX = 1200
@@ -23,11 +24,17 @@ const COMMAND_MAX = 400
 
 export type TouchStore = Pick<Store, "getTouches" | "putTouches">
 
+/**
+ * The first `max` characters, redacted first when something is cut off: half a secret is
+ * recognised by no rule, and would be published later.
+ */
+const head = (text: string, max: number): string => (text.length > max ? redactText(text, "transcript").text.slice(0, max) : text)
+
 export function clip(text: string | undefined, max: number): string | undefined {
   if (!text) return undefined
   const t = text.trim()
   if (!t) return undefined
-  return t.length > max ? `${t.slice(0, max)}…` : t
+  return t.length > max ? `${head(t, max)}…` : t
 }
 
 function stripReminders(text: string): string {
@@ -40,8 +47,7 @@ function editSummary(oldStr: unknown, newStr: unknown): string | undefined {
   if (!o && !n) return undefined
   const half = Math.floor(CHANGE_MAX / 2)
   const fmt = (s: string, sign: string) =>
-    s
-      .slice(0, half)
+    head(s, half)
       .split("\n")
       .map((l) => `${sign} ${l}`)
       .join("\n")
@@ -51,7 +57,7 @@ function editSummary(oldStr: unknown, newStr: unknown): string | undefined {
 function writeSummary(content: unknown): string | undefined {
   if (typeof content !== "string") return undefined
   const lines = content.split("\n").length
-  return `(wrote ${lines} lines)\n${content.slice(0, 300)}`
+  return `(wrote ${lines} lines)\n${head(content, 300)}`
 }
 
 /** Paths touched by an apply_patch-style envelope. */
@@ -136,7 +142,7 @@ export function touchesFromTool(
           tool,
           command: clip(segments.join(" ; "), COMMAND_MAX),
           change: scripts.length ? clip(scripts.join("\n…\n"), CHANGE_MAX) : undefined,
-          targets: targets.map((t) => t.slice(0, COMMAND_MAX)),
+          targets: targets.map((t) => head(t, COMMAND_MAX)),
         },
       ]
     }

@@ -220,7 +220,7 @@ fn sets_and_clears_keys_without_logging_them() {
     let mut saved = false;
     c.0.set_secret("conn-b", Some("very-secret-value-42"), || {
         saved = true;
-        Ok(())
+        Ok(|| Ok(()))
     })
     .unwrap();
     assert!(saved);
@@ -235,11 +235,11 @@ fn sets_and_clears_keys_without_logging_them() {
             .iter()
             .any(|l| l == "oops [redacted] leaked")
     });
-    c.0.set_secret("conn-b", None, || Ok(())).unwrap();
+    c.0.set_secret("conn-b", None, || Ok(|| Ok(()))).unwrap();
     assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!([]));
     // A failed Keychain write reaches the caller and nothing is sent.
     let err = c.0.set_secret("conn-c", Some("another-secret-99"), || {
-        Err(AppError::new("internal", "denied"))
+        Err::<fn() -> Result<(), AppError>, _>(AppError::new("internal", "denied"))
     });
     assert_eq!(err.unwrap_err().message, "denied");
     assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!([]));
@@ -322,7 +322,7 @@ fn replays_saved_keys_as_such_and_forgets_the_refused_ones() {
         json!([{ "id": "conn-a", "replay": true }, { "id": "gone-b", "replay": true }])
     );
     // A key entered now is not a replay.
-    c.0.set_secret("conn-c", Some("test-key-cccc"), || Ok(())).unwrap();
+    c.0.set_secret("conn-c", Some("test-key-cccc"), || Ok(|| Ok(()))).unwrap();
     assert_eq!(c.0.call("test.received", json!({})).unwrap()[2], json!({ "id": "conn-c", "replay": false }));
 }
 
@@ -333,7 +333,7 @@ fn a_key_entered_while_the_core_was_down_is_not_a_replay() {
     let saved = host.clone();
     sup.set_secret("gone-new", Some("test-key-dddd"), move || {
         saved.0.lock().unwrap().keys.push(("gone-new".into(), "test-key-dddd".into()));
-        Ok(())
+        Ok(|| Ok(()))
     })
     .unwrap();
     sup.start();
@@ -380,4 +380,19 @@ fn a_core_that_never_says_hello_ends_in_failed_however_slowly_it_fails() {
     wait_until("failure", || c.0.status().state == State::Failed);
     let restarting = c.1 .0.lock().unwrap().states.iter().filter(|s| **s == State::Restarting).count();
     assert_eq!(restarting, 3);
+}
+
+#[test]
+fn a_key_the_core_refuses_is_taken_back() {
+    let c = core();
+    c.0.call("test.echo", json!({})).unwrap();
+    let mut undone = false;
+    let err = c.0.set_secret("bad-a", Some("test-key-eeee"), || {
+        Ok(|| {
+            undone = true;
+            Ok(())
+        })
+    });
+    assert_eq!(err.unwrap_err().code, "invalid_input");
+    assert!(undone);
 }

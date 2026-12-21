@@ -235,18 +235,19 @@ impl Supervisor {
     }
 
     /// Runs `save` (the Keychain write) and tells a running core. A core that is not
-    /// running gets the saved keys when it next starts.
-    pub fn set_secret(
+    /// running gets the saved keys when it next starts. What `save` returns undoes it,
+    /// and is run when the core refuses the key.
+    pub fn set_secret<U: FnOnce() -> Result<(), AppError>>(
         &self,
         connection_id: &str,
         secret: Option<&str>,
-        save: impl FnOnce() -> Result<(), AppError>,
+        save: impl FnOnce() -> Result<U, AppError>,
     ) -> Result<(), AppError> {
         let _guard = lock(&self.0.secrets_lock);
         if let Some(s) = secret {
             lock(&self.0.known_secrets).push(s.to_string());
         }
-        save()?;
+        let undo = save()?;
         match secret {
             Some(_) => lock(&self.0.unsent).insert(connection_id.to_string()),
             None => lock(&self.0.unsent).remove(connection_id),
@@ -263,6 +264,14 @@ impl Supervisor {
             Err(_) if lock(&self.0.inner).generation != generation => Ok(()),
             result => {
                 lock(&self.0.unsent).remove(connection_id);
+                if let Err(e) = &result {
+                    // No answer says nothing about the key; an error from the core refuses it.
+                    if e.code != "timeout" {
+                        if let Err(e) = undo() {
+                            self.0.host.log(&format!("could not take back a refused key: {e}"));
+                        }
+                    }
+                }
                 result.map(drop)
             }
         }

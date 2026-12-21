@@ -13,7 +13,7 @@ import {
   type AgentKind, type Brief, type BriefStep, type PRFile, type PRRecord, type SessionRef,
 } from "@meatfirewall/shared"
 import { z } from "zod"
-import type { Store } from "../ports.ts"
+import type { DataStore, Store } from "../ports.ts"
 import type { ImportLedger } from "./sqlite-store.ts"
 
 /**
@@ -52,7 +52,7 @@ const safeName = (s: string) => /^[A-Za-z0-9_.-]+$/.test(s) && s !== "." && s !=
 /** The plugin's file name for a session's index entry and touch cache. */
 const sessionKey = (agent: string, sessionId: string) => `${agent}-${sessionId}`.replace(/[^A-Za-z0-9_.-]/g, "_")
 
-export function importLegacy({ legacyHome, store }: { legacyHome: string; store: Store & Partial<ImportLedger> }): ImportResult {
+export function importLegacy({ legacyHome, store }: { legacyHome: string; store: Store & Partial<ImportLedger> & Partial<Pick<DataStore, "saveImport">> }): ImportResult {
   const counts = Object.fromEntries(CATEGORIES.map((c) => [c, { found: 0, imported: 0, present: 0, dropped: 0 }])) as ImportResult["counts"]
   const skipped: ImportResult["skipped"] = []
   const skip = (item: string, reason: string) => void skipped.push({ item, reason })
@@ -260,6 +260,12 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
     return { files, diffs: isObject(diffs) ? diffs : {} }
   }
 
+  /** The PR's author as the plugin cached it, or "". */
+  function authorOf(dir: string): string {
+    const details = readJson(`${dir}/details.json`)
+    return details && !("error" in details) && isObject(details.value) && isObject(details.value.data) ? str(details.value.data.author) : ""
+  }
+
   function importBriefs(prId: string, dir: string): void {
     const rel = `${dir}/prereview.json`
     const r = readJson(rel)
@@ -267,6 +273,7 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
     if ("error" in r) return skip(rel, r.error)
     if (!isObject(r.value) || !isObject(r.value.briefs)) return skip(rel, "not a pre-review")
     const cache = cachedDiffs(dir)
+    const prAuthor = authorOf(dir).toLowerCase()
     const reviewModel = str(r.value.model)
     for (const [file, b] of Object.entries(r.value.briefs)) {
       found("briefs")
@@ -283,6 +290,12 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
         const converted = convertBrief(file, b, reviewModel, r.mtime, cache)
         if (!converted) {
           drop("briefs", item, "incomplete brief")
+          continue
+        }
+        // The plugin took briefs from a comment by anyone; only the PR author's are wanted.
+        const { origin, importedFrom } = converted.brief
+        if (origin === "imported" && (!prAuthor || importedFrom?.toLowerCase() !== prAuthor)) {
+          drop("briefs", item, "taken from a comment that cannot be confirmed as the PR author's")
           continue
         }
         if (converted.lostSteps) skip(`${item} steps`, "step notes dropped: they cannot be matched to rows of the current diff")
@@ -306,8 +319,7 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
     }
     if (Buffer.byteLength(JSON.stringify(context)) > MAX_CONTEXT_BYTES) return drop("remoteContexts", rel, "larger than 5 MB")
     // The plugin accepted a context comment from anyone, so prove it was the PR author's.
-    const details = readJson(`${dir}/details.json`)
-    const prAuthor = details && !("error" in details) && isObject(details.value) && isObject(details.value.data) ? str(details.value.data.author) : ""
+    const prAuthor = authorOf(dir)
     if (!prAuthor || prAuthor.toLowerCase() !== str(v.author).toLowerCase()) {
       return drop("remoteContexts", rel, "cannot confirm the PR author wrote it; it is fetched again from GitHub")
     }
@@ -381,6 +393,7 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
     }
   }
 
+  store.saveImport?.({ counts, skipped })
   return { counts, skipped }
 }
 

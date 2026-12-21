@@ -321,6 +321,7 @@ describe("adding, listing and discovery", () => {
     t.github.fail = { details: new AppError("offline", "Offline") }
     expect((await t.call("prs.list")).prs[0]).toMatchObject({ id: "o-r-1", title: null, files: null })
     t.github.fail = {}
+    t.clock.advance(31_000) // after a failure it is not asked again at once
     const gate = deferred()
     t.github.gate = { details: gate.promise }
     expect((await t.call("prs.list")).prs[0].title).toBeNull()

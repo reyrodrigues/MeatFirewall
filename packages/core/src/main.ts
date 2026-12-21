@@ -3,6 +3,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import pkg from "../package.json" with { type: "json" }
 import { composeCore } from "./compose.ts"
+import { degradedDispatcher } from "./server/degraded.ts"
 import { claimStdout, CoreEventBus, createDispatcher, createStderrLogger, errorInfo, serve } from "./server/index.ts"
 
 const output = claimStdout()
@@ -16,7 +17,8 @@ process.on("unhandledRejection", (err) => logger.error("unhandled rejection", er
 const events = new CoreEventBus(logger)
 const defaultHome = join(homedir(), ".local/share/meatfirewall")
 const home = process.env.MEATFIREWALL_HOME || defaultHome
-const core = await composeCore({
+// A core that cannot start still answers, so the app can say why instead of restarting it for ever.
+const started = await composeCore({
   home,
   // A core started with its own home is a test or a second copy: it must not touch the real agent settings.
   userHome: home === defaultHome ? homedir() : join(home, "user"),
@@ -25,14 +27,14 @@ const core = await composeCore({
   events,
   logger,
   shutdown: () => server.close(),
-})
-const server = serve({
-  input: process.stdin,
-  output,
-  dispatch: createDispatcher({ handlers: core.handlers, hostHandlers: core.hostHandlers, logger }),
-  events,
-  logger,
-})
+}).then(
+  (core) => ({ core, dispatch: createDispatcher({ handlers: core.handlers, hostHandlers: core.hostHandlers, logger }) }),
+  (cause: unknown) => {
+    logger.error("the core could not start", errorInfo(cause))
+    return { core: undefined, dispatch: degradedDispatcher({ version: pkg.version, home, cause, shutdown: () => server.close() }) }
+  },
+)
+const server = serve({ input: process.stdin, output, dispatch: started.dispatch, events, logger })
 await server.done
-await core.close()
+await started.core?.close()
 process.exit(0)

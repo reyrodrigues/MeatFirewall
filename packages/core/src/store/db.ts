@@ -90,6 +90,9 @@ export function openDatabase(opts: OpenDbOptions): { db: Database; file: string 
         continue
       }
       if (err instanceof AppError) throw err
+      if (err instanceof SQLiteError && (err.code?.startsWith("SQLITE_CORRUPT") || err.code === "SQLITE_NOTADB")) {
+        throw new AppError("conflict", `MeatFirewall's database is damaged (${file}). Move it aside or restore a backup, then restart.`, { sqlite: err.code })
+      }
       throw new AppError("internal", `MeatFirewall could not open its database: ${err instanceof Error ? err.message : String(err)}`)
     }
   }

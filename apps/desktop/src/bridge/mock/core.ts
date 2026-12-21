@@ -102,6 +102,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const prs = new Map<string, PRData>()
+  let cacheCleared = false
 
   const makePR = (source: MockPR, createdAt: number): PRData => {
     const files = new Map<string, FileData>()
@@ -330,12 +331,13 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const approved = decided.filter((f) => f.state.verdict!.verdict === "approved").map((f) => f.path)
     const changes = decided.filter((f) => f.state.verdict!.verdict === "changes").map((f) => ({ path: f.path, note: f.state.verdict!.note ?? "" }))
     const self = pr.source.author === "sam"
-    const ready = decided.length === required.length
+    const open = [...pr.files.values()].filter((f) => isLow(f) && stale(f) && f.state.verdict!.verdict === "changes")
+    const ready = decided.length === required.length && open.length === 0
     const event = changes.length ? (self ? "COMMENT" : "REQUEST_CHANGES") : ready ? (self ? "CONTEXT" : "APPROVE") : "COMMENT"
     const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
     const shown: Omit<SubmitPlan, "planHash"> = {
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
-      stale: required.filter(stale).map((f) => f.path), summary: text,
+      stale: [...required.filter(stale), ...open].map((f) => f.path), summary: text,
       body: [text, ...changes.map((c) => `- \`${c.path}\`: ${c.note}`)].join("\n"),
       headSha: pr.headSha, secrets: [],
       unseen: [...pr.files.values()].filter((f) => f.diff === null && !f.state.verdict).map((f) => f.path),
@@ -629,6 +631,29 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       pr.record.contextComment = { ...comment, resolved: true }
       touch(pr)
       return { url: comment.url, resolved: true }
+    },
+
+    "data.usage": () => ({
+      home: "/Users/sam/.local/share/meatfirewall",
+      databaseBytes: 3_145_728,
+      cacheBytes: cacheCleared ? 0 : 2_097_152,
+      logsBytes: 524_288,
+      legacyBytes: scenario === "empty" ? 0 : 1_572_864,
+      lastImport:
+        scenario === "empty"
+          ? null
+          : {
+              at: T0,
+              counts: { prs: { found: 2, imported: 2, present: 0, dropped: 0 }, briefs: { found: 3, imported: 2, present: 0, dropped: 1 } },
+              skipped: [{ item: "cache/acme-worker-412/prereview.json", reason: "a brief could not be read" }],
+            },
+    }),
+    "data.clearCaches": () => {
+      const freedBytes = cacheCleared ? 0 : 2_097_152
+      cacheCleared = true
+      emit("models.changed", {})
+      emit("prs.changed", {})
+      return { freedBytes }
     },
 
     "connections.list": () => ({ connections: [...connections.values()] }),
