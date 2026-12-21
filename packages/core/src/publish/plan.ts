@@ -1,5 +1,5 @@
 /** submit.plan: what publishing would do, without doing it. */
-import { isPureRename, type Input, type Output, type ReviewEvent } from "@meatfirewall/shared"
+import type { Input, Output, ReviewEvent } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { clean } from "./format.ts"
 import { scrubber, thisMachine } from "./scrub.ts"
@@ -53,7 +53,7 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
     stale: d.stale,
     summary,
     ...reviewBody(deps, s, d, input.summary?.trim() || summary, input.keepSecrets),
-    unseen: s.files.filter((f) => !f.diff && !f.verdict && !isPureRename(f.file)).map((f) => f.file.path),
+    unseen: s.files.filter((f) => !f.diff && !f.verdict).map((f) => f.file.path),
     headSha: s.headSha,
   }
 }

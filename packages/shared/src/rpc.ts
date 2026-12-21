@@ -28,6 +28,8 @@ export const fileRow = z.object({
   lowTouch: z.boolean(), lowTouchReason: z.string().nullable(),
   diffHash: z.string(), reviewed: z.boolean(), verdict: verdict.nullable(), verdictStale: z.boolean(),
   progress: chunkProgress.nullable(),
+  /** Set on a file that needs a verdict although there is nothing to show: why not. */
+  noDiffReason: z.string().nullable().optional(),
 })
 export type FileRow = z.infer<typeof fileRow>
 

@@ -1,6 +1,7 @@
 /** The prs.*, files.* and verdicts.set methods. */
 import { AppError, isLargeFile, isPureRename, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef } from "@meatfirewall/shared"
 import { keyedQueue, singleFlight } from "./async.ts"
+import { chunkKeys } from "./chunkkeys.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers } from "./dispatch.ts"
 import { errorInfo, safeError } from "./errors.ts"
@@ -95,9 +96,13 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
 
   const chunksOf = (file: PRFile, text: string | undefined): DiffChunk[] => (isLargeFile(file) && text ? diffTools.chunkDiff(text).chunks : [])
 
-  /** Saved progress only means something while the file splits into the same number of chunks. */
-  const currentProgress = (saved: ChunkProgress | undefined, total: number): ChunkProgress =>
-    saved && saved.total === total ? saved : { current: 0, reviewed: [], total }
+  /** A chunk stays reviewed only while its content is the same, wherever it now sits. */
+  function currentProgress(saved: ChunkProgress | undefined, keys: string[]): ChunkProgress {
+    const done = new Set((saved?.reviewed ?? []).flatMap((_, i) => saved!.keys?.[i] ?? []))
+    const reviewed = keys.flatMap((key, i) => (done.has(key) ? [i] : []))
+    const current = Math.min(saved?.current ?? 0, keys.length - 1)
+    return { current, total: keys.length, reviewed, keys: reviewed.map((i) => keys[i]!) }
+  }
 
   // -------------------------------------------------------------- discovery
 
@@ -153,7 +158,8 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
       const state = states.get(f.path)
       const brief = briefByPath.get(f.path)
       const ruled = lowTouchReason(f, text, patterns)
-      const briefed = brief?.lowTouch && brief.diffHash === hash ? (brief.lowTouchReason ?? "Low-touch change.") : undefined
+      // A brief cannot excuse a file with nothing to show: only the rules can prove that harmless.
+      const briefed = text && brief?.lowTouch && brief.diffHash === hash ? (brief.lowTouchReason ?? "Low-touch change.") : undefined
       const reason = ruled ?? briefed
       const chunks = chunksOf(f, text)
       return {
@@ -165,14 +171,15 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         hasDiff: Boolean(text),
         sessionCount: map?.byFile[f.path]?.length ?? 0,
         large: isLargeFile(f),
-        pureRename: isPureRename(f),
+        pureRename: isPureRename(f, text),
         lowTouch: reason !== undefined,
         lowTouchReason: reason ?? null,
+        noDiffReason: !text && reason === undefined ? "GitHub gave no diff" : null,
         diffHash: hash,
         reviewed: state?.reviewed ?? false,
         verdict: state?.verdict ?? null,
         verdictStale: Boolean(state?.verdict) && (unverifiable || state!.verdict!.diffHash !== hash),
-        progress: chunks.length ? currentProgress(state?.progress, chunks.length) : null,
+        progress: chunks.length ? currentProgress(state?.progress, chunkKeys(text!, chunks)) : null,
       }
     })
 
@@ -333,7 +340,8 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
       let progress: ChunkProgress | null = null
       if (chunks.length) {
         requirePR(prId)
-        progress = store.updateFileState(prId, path, (s) => ({ ...s, progress: currentProgress(s.progress, chunks.length) })).progress ?? null
+        const keys = chunkKeys(diff!, chunks)
+        progress = store.updateFileState(prId, path, (s) => ({ ...s, progress: currentProgress(s.progress, keys) })).progress ?? null
       }
       return { diff: diff ?? null, diffHash: hash, large: isLargeFile(file), chunks, progress }
     },
@@ -351,16 +359,22 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         store.updatePR(prId, (p) => ({ ...p, autopilotPath: path, updatedAt: clock.now() }))
         // Offline with nothing cached: the position is saved, there is just no chunk progress.
         const loaded = await optional("loading a focused file", () => fileDiffOf(pr, path))
-        const total = loaded ? chunksOf(loaded.file, loaded.diff).length : 0
+        const chunks = loaded ? chunksOf(loaded.file, loaded.diff) : []
+        const total = chunks.length
         if (!total) return { progress: null }
+        const keys = chunkKeys(loaded!.diff!, chunks)
+        // The index names a chunk of what was on screen. If that has changed since, mark nothing.
+        const seen = viewed.get(fileKey(prId, path))
+        const marked = seen === undefined || seen === loaded!.hash ? markReviewed : undefined
         requirePR(prId)
         const inRange = (i: number) => i >= 0 && i < total
         const state = store.updateFileState(prId, path, (s) => {
-          const before = currentProgress(s.progress, total)
-          const reviewed = new Set(before.reviewed)
-          if (markReviewed !== undefined && inRange(markReviewed)) reviewed.add(markReviewed)
+          const before = currentProgress(s.progress, keys)
+          const done = new Set(before.reviewed)
+          if (marked !== undefined && inRange(marked)) done.add(marked)
+          const reviewed = [...done].sort((a, b) => a - b)
           const current = chunkIndex === undefined ? before.current : Math.min(Math.max(0, chunkIndex), total - 1)
-          return { ...s, progress: { current, total, reviewed: [...reviewed].sort((a, b) => a - b) } }
+          return { ...s, progress: { current, total, reviewed, keys: reviewed.map((i) => keys[i]!) } }
         })
         return { progress: state.progress ?? null }
       }),
