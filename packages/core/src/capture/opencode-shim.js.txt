@@ -1,0 +1,102 @@
+// meatfirewall-opencode-shim v1. Installed by MeatFirewall; edits are overwritten.
+//
+// Writes one file to the MeatFirewall inbox when an OpenCode shell command
+// mentions `gh pr create`. The app does the strict check and everything else.
+// No dependencies, no UI, no server. It never throws into OpenCode.
+import { execFile } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import path from "node:path"
+
+const HOME = process.env.MEATFIREWALL_HOME || __MF_HOME__
+const MENTIONS = /gh\s+pr\s+create/
+
+const tail = (s, n) => (s.length > n ? s.slice(-n) : s)
+
+function resultText(result) {
+  if (typeof result === "string") return result
+  if (!result || typeof result !== "object") return ""
+  if (Array.isArray(result)) return result.map((p) => (typeof p === "string" ? p : typeof p?.text === "string" ? p.text : "")).join("\n")
+  return [result.content, result.output, result.stdout, result.stderr].map(resultText).filter(Boolean).join("\n")
+}
+
+/** Resolves to undefined instead of failing or hanging. */
+function bounded(work, ms) {
+  let timer
+  const timeout = new Promise((resolve) => (timer = setTimeout(resolve, ms)))
+  return Promise.race([Promise.resolve().then(work).catch(() => undefined), timeout]).finally(() => clearTimeout(timer))
+}
+
+const git = (cwd, args) =>
+  new Promise((resolve) => {
+    try {
+      execFile("git", ["-C", cwd, ...args], { timeout: 1000 }, (err, stdout) => resolve(err ? "" : stdout.trim()))
+    } catch {
+      resolve("")
+    }
+  })
+
+async function capture(ctx, event) {
+  if (event.status !== "completed") return
+  if (event.tool !== "bash" && event.tool !== "shell") return
+  const command = event.input?.command
+  if (typeof command !== "string" || !MENTIONS.test(command)) return
+
+  const cwd = typeof ctx.location?.directory === "string" ? ctx.location.directory : ""
+  const output = tail(resultText(event.result), 65536)
+  const listed = cwd ? await bounded(() => ctx.session.list({ directory: cwd, limit: 30 }), 1000) : undefined
+  const related = (listed?.data ?? [])
+    .filter((s) => s?.id && s.id !== event.sessionID && !String(s.agent ?? "").startsWith("meatfirewall"))
+    .map((s) => ({ id: String(s.id), updatedAt: Number(s.time?.updated) || 0 }))
+
+  const inbox = path.join(HOME, "inbox")
+  mkdirSync(inbox, { recursive: true, mode: 0o700 })
+  if (lstatSync(inbox).isSymbolicLink()) return
+  if (readdirSync(inbox).filter((n) => n.startsWith("p.")).length >= 1000) return
+
+  const [branch, head] = cwd
+    ? await Promise.all([git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]), git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"])])
+    : ["", ""]
+  const now = Date.now()
+  const data = JSON.stringify({
+    mf: 1,
+    agent: "opencode",
+    at: now,
+    cwd,
+    branch,
+    head,
+    payload: {
+      hook_event_name: "PostToolUse",
+      tool_name: event.tool,
+      session_id: event.sessionID,
+      cwd,
+      tool_input: { command: tail(command, 524288) },
+      tool_response: { stdout: output },
+      related_sessions: related,
+    },
+  })
+  const rand = randomBytes(6).toString("hex")
+  const tmp = path.join(inbox, `.tmp.${rand}`)
+  try {
+    writeFileSync(tmp, data, { mode: 0o600, flag: "wx" })
+    renameSync(tmp, path.join(inbox, `p.opencode.${now}.${process.pid}.${rand}.json`))
+  } finally {
+    rmSync(tmp, { force: true })
+  }
+}
+
+export default {
+  id: "meatfirewall-capture",
+  async setup(ctx) {
+    const registration = await ctx.tool.hook("execute.after", async (event) => {
+      try {
+        await capture(ctx, event)
+      } catch {
+        /* capture must never break the agent */
+      }
+    })
+    return async () => {
+      await registration?.dispose?.()
+    }
+  },
+}

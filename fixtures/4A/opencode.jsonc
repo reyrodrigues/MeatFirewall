@@ -1,0 +1,15 @@
+// personal settings
+{
+  "plugins": [
+    "some-plugin@latest",
+    // the review plugin
+    {
+      "package": "/nowhere/MeatFirewall",
+      "options": { "model": { "providerID": "example", "id": "example-model" } }
+    },
+    "@scope/another-plugin", /* keep me */
+  ],
+  "mcp": {
+    "Example": { "type": "remote", "url": "https://example.com/mcp" }, // trailing
+  },
+}

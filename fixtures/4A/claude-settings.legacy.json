@@ -1,0 +1,21 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "other-tool hook" }] },
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["/nowhere/MeatFirewall/scripts/claude-hook.mjs"], "async": true, "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["/nowhere/MeatFirewall/scripts/claude-hook.mjs"], "async": true, "timeout": 20 },
+          { "type": "command", "command": "node", "args": ["/nowhere/other-project/claude-hook.mjs"] }
+        ]
+      }
+    ]
+  }
+}

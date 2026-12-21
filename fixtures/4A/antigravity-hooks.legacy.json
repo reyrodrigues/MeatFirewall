@@ -1,0 +1,18 @@
+{
+  "meatfirewall-session": {
+    "SessionStart": [
+      { "type": "command", "command": "'/usr/bin/node' '/nowhere/MeatFirewall/scripts/antigravity-hook.mjs'", "timeout": 10 }
+    ]
+  },
+  "meatfirewall-pr-capture": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [{ "type": "command", "command": "'/usr/bin/node' '/nowhere/MeatFirewall/scripts/antigravity-hook.mjs'", "timeout": 20 }]
+      }
+    ]
+  },
+  "someone-elses": {
+    "SessionStart": [{ "type": "command", "command": "echo '{}'" }]
+  }
+}
