@@ -214,6 +214,22 @@ describe("parallel limit", () => {
     expect(order).toEqual([1, 2, 3, 4])
   })
 
+  test("a queued call can be cancelled without running or losing a slot", async () => {
+    const { llm } = setup("https://example.test/v1", { maxParallel: 1 })
+    const gate = Promise.withResolvers<void>()
+    const first = llm.limit("c1", () => gate.promise)
+    const stop = new AbortController()
+    let ran = false
+    const queued = llm.limit("c1", async () => void (ran = true), stop.signal)
+    const third = llm.limit("c1", async () => "third")
+    stop.abort()
+    await expect(queued).rejects.toMatchObject({ code: "aborted" })
+    gate.resolve()
+    await first
+    expect(await third).toBe("third")
+    expect(ran).toBe(false)
+  })
+
   test.each([["openai", 3], ["qwen-token-plan", 2]])("%s starts at %i", async (presetId, limit) => {
     const { llm } = setup("https://example.test/v1", { presetId })
     const order: number[] = []

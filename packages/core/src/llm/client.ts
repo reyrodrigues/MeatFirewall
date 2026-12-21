@@ -294,7 +294,7 @@ export function createLlm(options: LlmOptions): Llm {
       return client
     },
 
-    limit: (connectionId, fn) => limiter.run(connectionId, fn),
+    limit: (connectionId, fn, signal) => limiter.run(connectionId, fn, signal),
 
     setSecret(connectionId, secret) {
       models.delete(connectionId)

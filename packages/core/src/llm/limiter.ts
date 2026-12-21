@@ -1,3 +1,5 @@
+import { AppError } from "@meatfirewall/shared"
+
 /** A fair (first come, first served) limit on calls at once, lowered when a host pushes back. */
 const RECOVER_AFTER = 5
 
@@ -20,10 +22,21 @@ export function createLimiter(base: (id: string) => number) {
   }
 
   return {
-    async run<T>(id: string, fn: () => Promise<T>): Promise<T> {
+    async run<T>(id: string, fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       const l = lane(id)
-      await new Promise<void>((resolve) => {
-        l.queue.push(resolve)
+      const aborted = () => new AppError("aborted", "Stopped")
+      if (signal?.aborted) throw aborted()
+      await new Promise<void>((resolve, reject) => {
+        const enter = () => {
+          signal?.removeEventListener("abort", leave)
+          resolve()
+        }
+        const leave = () => {
+          l.queue.splice(l.queue.indexOf(enter), 1)
+          reject(aborted())
+        }
+        signal?.addEventListener("abort", leave, { once: true })
+        l.queue.push(enter)
         admit(id)
       })
       try {
