@@ -6,6 +6,7 @@ import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
 import { submitDrafts } from "./drafts"
 import { BrickWall } from "./BrickWall"
 import { computeSubmitReadiness, isVerdictStale } from "./readiness"
+import { keyLabel } from "../../platform.ts"
 import "./submit.css"
 
 export interface SubmitReadinessButtonProps {
@@ -356,7 +357,7 @@ export const VerdictBar = memo(function VerdictBar({
               disabled={verdictActionsDisabled}
               aria-pressed={isFreshApproved}
               className={cx(isFreshApproved && "mf-verdicts__btn-active")}
-              title={hasScreenDiffHash ? "⇧⌘A" : "Waiting for diff to load"}
+              title={hasScreenDiffHash ? keyLabel("⇧⌘A") : "Waiting for diff to load"}
               onClick={() => void handleApprove()}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">

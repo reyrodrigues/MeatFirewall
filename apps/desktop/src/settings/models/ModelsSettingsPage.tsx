@@ -31,6 +31,7 @@ import {
 import { formatRelativeTime, useSettings } from "../useSettings.ts"
 import { ConnectionForm } from "./ConnectionForm.tsx"
 import { cleanUpTempConnections } from "./tempConnections.ts"
+import { hasCommandKey, isWindows, KEY_STORE } from "../../platform.ts"
 import "./models-settings.css"
 
 export interface ModelsSettingsPageProps {
@@ -82,8 +83,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   useEffect(() => {
     if (modalOpen) return
     const onKey = (e: KeyboardEvent) => {
-      // ⌘ only: Ctrl+F moves the caret in a macOS text field.
-      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return
+      if (!hasCommandKey(e) || e.shiftKey || e.key.toLowerCase() !== "f") return
       e.preventDefault()
       filterRef.current?.focus()
     }
@@ -183,7 +183,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
         <h1>Models</h1>
         <p>
           Connect model hosts once, then pick the reviewer MeatFirewall uses to brief files and answer
-          questions. Keys are stored in the macOS Keychain.
+          questions. Keys are stored in {KEY_STORE}.
         </p>
       </div>
 
@@ -255,7 +255,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
                           <div className="mf-conn__meta">
                             <code>{conn.baseUrl}</code>
                             {" · "}
-                            {conn.hasKey ? "Key in Keychain" : "No key"}
+                            {conn.hasKey ? (isWindows ? "Key saved" : "Key in Keychain") : "No key"}
                             {" · "}
                             {count} {count === 1 ? "model" : "models"}
                             {testOk === true && latencyMs !== undefined ? ` · ${latencyMs} ms` : ""}
@@ -533,7 +533,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
         open={deletingConn !== null}
         onClose={() => setDeletingConn(null)}
         title={`Delete ${deletingConn?.name ?? "connection"}?`}
-        description="This removes the connection and deletes its API key from the macOS Keychain."
+        description={`This removes the connection and deletes its API key from ${KEY_STORE}.`}
         footer={
           <>
             <span className="mf-form-actions__spacer" />

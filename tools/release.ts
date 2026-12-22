@@ -1,13 +1,18 @@
 /**
- * Builds, signs and notarizes MeatFirewall for both kinds of Mac, with what the updater needs.
+ * Builds, signs and notarizes MeatFirewall for both kinds of Mac, with what the updater needs, and adds
+ * a Windows installer that was built on Windows.
  * docs/releasing.md explains the one-time setup.
  *
  *   bun tools/release.ts                 # both Macs, into dist-release/<version>
  *   bun tools/release.ts --arch x64      # or arm64
- *   bun tools/release.ts --draft         # and put it in a draft release on GitHub
+ *   bun tools/release.ts --windows <setup.exe>   # sign this installer for the updater too
+ *   bun tools/release.ts --draft         # and put it all in a draft release on GitHub
+ *   bun tools/release.ts draft           # only that, with what is in dist-release/<version>
  *   bun tools/release.ts version 0.2.0   # set the version everywhere
  *   bun tools/release.ts key             # make the key that signs updates, once
  *   bun tools/release.ts rust-target     # Rust's library for the other kind of Mac, without rustup
+ *
+ * On GitHub (.github/workflows/release.yml) the Apple login comes from NOTARY_KEY_PATH, NOTARY_KEY_ID and NOTARY_ISSUER.
  *
  * For trying it out: --skip-notarize, --config <file> instead of release.conf.json, --key <file>,
  * --assets-url <url>, --out <folder>.
@@ -30,6 +35,7 @@ const MACS = {
   x64: { triple: "x86_64-apple-darwin", platform: "darwin-x86_64", file: "x64" },
 } as const
 type Arch = keyof typeof MACS
+const WINDOWS = "windows-x86_64"
 
 function die(message: string): never {
   console.error(`release: ${message}`)
@@ -62,6 +68,7 @@ const { values: opt, positionals } = parseArgs({
   options: {
     arch: { type: "string", default: "both" },
     draft: { type: "boolean", default: false },
+    windows: { type: "string" },
     "skip-notarize": { type: "boolean", default: false },
     config: { type: "string", default: join(tauri, "release.conf.json") },
     key: { type: "string", default: join(homedir(), ".tauri/meatfirewall.key") },
@@ -150,33 +157,62 @@ function rustEnv(triple: string): Record<string, string> {
 
 // ------------------------------------------------------------------ release
 
+/** The Apple login: the one stored on this Mac, or a key file on GitHub's. */
+function login(): string[] {
+  const { NOTARY_KEY_PATH: key, NOTARY_KEY_ID: id, NOTARY_ISSUER: issuer } = process.env
+  if (!key) return ["--keychain-profile", PROFILE]
+  return id && issuer ? ["--key", key, "--key-id", id, "--issuer", issuer] : die("NOTARY_KEY_PATH also needs NOTARY_KEY_ID and NOTARY_ISSUER")
+}
+
 async function notarize(file: string) {
-  const args = ["--keychain-profile", PROFILE, "--output-format", "json"]
-  const answer = JSON.parse(await run(["xcrun", "notarytool", "submit", file, "--wait", ...args])) as { id: string; status: string }
+  const answer = JSON.parse(await run(["xcrun", "notarytool", "submit", file, "--wait", "--output-format", "json", ...login()])) as { id: string; status: string }
   if (answer.status === "Accepted") return
-  die(`Apple did not accept ${basename(file)} (${answer.status})\n${attempt(["xcrun", "notarytool", "log", answer.id, "--keychain-profile", PROFILE]) ?? ""}`)
+  die(`Apple did not accept ${basename(file)} (${answer.status})\n${attempt(["xcrun", "notarytool", "log", answer.id, ...login()]) ?? ""}`)
+}
+
+const baseConfig = () => JSON.parse(readFileSync(join(tauri, "tauri.conf.json"), "utf8")) as { version: string; productName: string }
+const names = (product: string, version: string, arch: Arch) => ["dmg", "app.tar.gz"].map((end) => `${product}_${version}_${MACS[arch].file}.${end}`)
+
+/** Tauri's own name for it. */
+const setupName = (product: string, version: string) => `${product}_${version}_x64-setup.exe`
+
+/** A release is built from a commit that everyone can see, and a version is used once. */
+async function checkDraft(version: string) {
+  if (attempt(["git", "status", "--porcelain"])) die("commit your changes first: a release is built from a commit")
+  await run(["git", "fetch", "origin", "main"])
+  if (attempt(["git", "merge-base", "--is-ancestor", "HEAD", "origin/main"]) === null) die("push this commit to main first")
+  if (attempt(["gh", "release", "view", `v${version}`, "--repo", REPO]) !== null) die(`v${version} exists already. Set a new version: bun tools/release.ts version <x.y.z>`)
+}
+
+async function draft(out: string) {
+  const { version, productName } = baseConfig()
+  await checkDraft(version)
+  const files = [...names(productName, version, "arm64"), ...names(productName, version, "x64"), setupName(productName, version), "latest.json"].map((f) => join(out, f))
+  for (const file of files) if (!existsSync(file)) die(`${file} is missing`)
+  if ((JSON.parse(readFileSync(join(out, "latest.json"), "utf8")) as { version: string }).version !== version) die("latest.json is for another version")
+  const link = await run(["gh", "release", "create", `v${version}`, "--repo", REPO, "--draft", "--generate-notes", "--title", `${productName} ${version}`, "--target", attempt(["git", "rev-parse", "HEAD"])!, ...files])
+  say(`draft: ${link}\nInstalled apps see it once you publish it there.`)
 }
 
 async function release() {
   const arches: Arch[] = opt.arch === "both" ? ["arm64", "x64"] : opt.arch in MACS ? [opt.arch as Arch] : die("--arch is arm64, x64 or both")
   const configPath = resolve(opt.config)
   const config = JSON.parse(readFileSync(configPath, "utf8")) as { version?: string; productName?: string; plugins: { updater: { pubkey: string } } }
-  const base = JSON.parse(readFileSync(join(tauri, "tauri.conf.json"), "utf8")) as { version: string; productName: string }
+  const base = baseConfig()
   const version = config.version ?? base.version
   const product = config.productName ?? base.productName
   const notarizing = !opt["skip-notarize"]
+  const setup = opt.windows && resolve(opt.windows)
+  if (setup && (!existsSync(setup) || basename(setup) !== setupName(product, version))) die(`--windows needs ${setupName(product, version)}`)
 
   // Everything that can be missing, before the long part.
   if (!config.plugins.updater.pubkey) die("there is no key for signing updates yet. Run: bun tools/release.ts key")
   if (!existsSync(opt.key)) die(`the updater's private key is not at ${opt.key}. See docs/releasing.md, step 3.`)
   const identity = attempt(["security", "find-identity", "-v", "-p", "codesigning"])?.match(/"(Developer ID Application: [^"]+)"/)?.[1] ?? die("no Developer ID Application certificate in the keychain")
-  if (notarizing && attempt(["xcrun", "notarytool", "history", "--keychain-profile", PROFILE]) === null) die(`the Apple login "${PROFILE}" is not stored or does not work. See docs/releasing.md, step 2.`)
+  if (notarizing && attempt(["xcrun", "notarytool", "history", ...login()]) === null) die(`the Apple login is not there or does not work. See docs/releasing.md, step 2.`)
   if (opt.draft) {
-    if (!notarizing || arches.length !== 2 || configPath !== join(tauri, "release.conf.json")) die("a draft needs both Macs, notarized, with the real config")
-    if (attempt(["git", "status", "--porcelain"])) die("commit your changes first: a release is built from a commit")
-    await run(["git", "fetch", "origin", "main"])
-    if (attempt(["git", "merge-base", "--is-ancestor", "HEAD", "origin/main"]) === null) die("push this commit to main first")
-    if (attempt(["gh", "release", "view", `v${version}`, "--repo", REPO]) !== null) die(`v${version} exists already. Set a new version: bun tools/release.ts version <x.y.z>`)
+    if (!notarizing || !setup || arches.length !== 2 || configPath !== join(tauri, "release.conf.json")) die("a draft needs both Macs, notarized, and Windows, with the real config")
+    await checkDraft(version)
   }
   const environments = arches.map((a) => rustEnv(MACS[a].triple))
 
@@ -184,7 +220,14 @@ async function release() {
   mkdirSync(out, { recursive: true })
   const work = mkdtempSync(join(tmpdir(), "mf-release-"))
   const assets = opt["assets-url"] ?? `https://github.com/${REPO}/releases/download/v${version}`
-  const signer = { TAURI_SIGNING_PRIVATE_KEY_PATH: opt.key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" }
+  const signer = { TAURI_SIGNING_PRIVATE_KEY_PATH: resolve(opt.key), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" }
+  /** The updater's signature. Apple's and Microsoft's are something else. */
+  const sign = async (file: string) => {
+    await run([process.execPath, "run", "tauri", "signer", "sign", "--app-version", version, file], { cwd: desktop, env: signer })
+    const signature = readFileSync(`${file}.sig`, "utf8").trim()
+    rmSync(`${file}.sig`)
+    return { signature, url: `${assets}/${basename(file)}` }
+  }
 
   try {
     const apps: string[] = []
@@ -202,7 +245,7 @@ async function release() {
       apps.push(app)
     }
 
-    const platforms = Object.fromEntries(
+    const platforms: Record<string, { signature: string; url: string }> = Object.fromEntries(
       await Promise.all(
         arches.map(async (arch, i) => {
           const app = apps[i]!
@@ -219,9 +262,7 @@ async function release() {
           const archive = join(out, `${name}.app.tar.gz`)
           // Without COPYFILE_DISABLE, tar adds ._ files that would break the app's signature.
           await run(["tar", "-czf", archive, "-C", resolve(app, ".."), basename(app)], { env: { COPYFILE_DISABLE: "1" } })
-          await run([process.execPath, "run", "tauri", "signer", "sign", "--app-version", version, archive], { cwd: desktop, env: signer })
-          const signature = readFileSync(`${archive}.sig`, "utf8").trim()
-          rmSync(`${archive}.sig`)
+          const update = await sign(archive)
 
           const disk = join(work, name)
           mkdirSync(disk)
@@ -236,18 +277,19 @@ async function release() {
             await run(["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", dmg])
           }
           say(`${basename(dmg)} (${(statSync(dmg).size / 1e6).toFixed(0)} MB)`)
-          return [platform, { signature, url: `${assets}/${basename(archive)}` }] as const
+          return [platform, update] as const
         }),
       ),
     )
+    if (setup) {
+      const copy = join(out, basename(setup))
+      if (copy !== setup) cpSync(setup, copy)
+      platforms[WINDOWS] = await sign(copy)
+    }
     writeFileSync(join(out, "latest.json"), `${JSON.stringify({ version, pub_date: new Date().toISOString(), platforms }, null, 2)}\n`)
     say(`everything is in ${out}`)
 
-    if (opt.draft) {
-      const files = arches.flatMap((a) => ["dmg", "app.tar.gz"].map((end) => join(out, `${product}_${version}_${MACS[a].file}.${end}`)))
-      const link = await run(["gh", "release", "create", `v${version}`, "--repo", REPO, "--draft", "--generate-notes", "--title", `${product} ${version}`, "--target", attempt(["git", "rev-parse", "HEAD"])!, ...files, join(out, "latest.json")])
-      say(`draft: ${link}\nInstalled apps see it once you publish it there.`)
-    }
+    if (opt.draft) await draft(out)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
@@ -256,6 +298,7 @@ async function release() {
 const [command] = positionals
 if (command === "version") await setVersion(positionals[1])
 else if (command === "key") await makeKey()
+else if (command === "draft") await draft(resolve(opt.out ?? join(root, "dist-release", baseConfig().version)))
 else if (command === "rust-target") await rustTarget()
 else if (command) die(`unknown command ${command}`)
 else await release()

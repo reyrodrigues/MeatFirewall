@@ -3,8 +3,9 @@ import type { Voice } from "./useVoice.ts"
 import "./voice.css"
 
 /** Sits in the chat's toolbar: hands-free commands on or off, and the microphone for dictation. */
-export function VoiceButtons({ voice }: { voice: Voice }) {
-  const { status, dictating, handsFree, error } = voice
+export function VoiceButtons({ voice, holdKey }: { voice: Voice; holdKey: boolean }) {
+  const { status, handsFree, error } = voice
+  const dictating = voice.dictating || voice.talking === "held"
   const unavailable = status === "unavailable"
   const live = status === "listening"
   return (
@@ -28,7 +29,7 @@ export function VoiceButtons({ voice }: { voice: Voice }) {
         aria-pressed={dictating}
         disabled={unavailable}
         data-live={(dictating && live) || undefined}
-        title={unavailable ? (error ?? "Voice is not available here") : dictating ? "Stop dictating" : "Dictate. Say “send” to send."}
+        title={unavailable ? (error ?? "Voice is not available here") : dictating ? "Stop dictating" : `Dictate${holdKey ? ", or hold V while you talk" : ""}. Say “send” to send.`}
         onClick={voice.toggleDictation}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -79,7 +80,8 @@ function MicrophonePicker({ voice }: { voice: Voice }) {
 
 /** One line above the text field: what is being heard, or why nothing is. */
 export function VoiceCaption({ voice }: { voice: Voice }) {
-  const { status, dictating, caption, error } = voice
-  const text = status === "preparing" ? "Getting the speech model ready…" : error && status !== "unavailable" ? error : caption ? caption : dictating ? (status === "listening" ? "Listening… say “send” to send" : "Starting the microphone…") : ""
+  const { status, dictating, talking, caption, error } = voice
+  const wait = talking === "held" ? "Listening… let go of V when you are done" : dictating ? "Listening… say “send” to send" : ""
+  const text = status === "preparing" ? "Getting the speech model ready…" : error && status !== "unavailable" ? error : caption ? caption : !wait || status === "listening" ? wait : "Starting the microphone…"
   return text ? <div className={error ? "mfv-caption mfv-caption--error" : "mfv-caption"} role={error ? "alert" : undefined}>{text}</div> : null
 }

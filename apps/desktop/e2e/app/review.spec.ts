@@ -243,6 +243,74 @@ test("voice: commands without pressing anything, and a dictated question", async
   expect(errors).toEqual([])
 })
 
+test("voice: holding V talks, and letting go keeps the last words", async ({ page }) => {
+  const errors = await open(page)
+  const voice = (call: "say" | "begin", text: string) => page.evaluate(([c, t]) => (window as any).__mfVoice[c!](t), [call, text])
+  const running = () => page.evaluate(() => (window as any).__mfVoice.running)
+  const sent = page.locator(".mfc-user").last()
+  const mic = page.getByRole("button", { name: /Dictate a question|Stop dictating/ })
+  // Hands-free may be on by choice, but without permission nothing listens yet.
+  await expect.poll(running).toBe(false)
+
+  await page.keyboard.down("v")
+  await expect.poll(running).toBe(true)
+  await expect(page.getByText("let go of V")).toBeVisible()
+  await expect(mic).toHaveAttribute("aria-pressed", "true")
+  await voice("say", "What could break")
+  await page.keyboard.down("v") // the key repeats
+  await voice("begin", "if this is empty?")
+  await page.keyboard.up("v")
+  // Quicker than the last words, which still go along.
+  await page.keyboard.press("Enter")
+  await expect(sent).toContainText("What could break if this is empty?")
+  await expect(chat(page)).toHaveValue("")
+  await expect(mic).toHaveAttribute("aria-pressed", "false")
+
+  // Commands work as well, and pressing again at once still listens.
+  const before = await header(page).textContent()
+  await page.keyboard.down("v")
+  await expect.poll(running).toBe(true)
+  await voice("begin", "Open chunks")
+  await page.keyboard.up("v")
+  await page.keyboard.down("v")
+  await expect(header(page)).toContainText("src/chunks.ts")
+  expect(before).not.toContain("src/chunks.ts")
+  await expect.poll(running).toBe(true)
+  await voice("begin", "Why?")
+  await page.keyboard.up("v")
+  await expect(chat(page)).toHaveValue("Why?")
+
+  // In a text field it is a letter, and the hold does not leave the cursor in one.
+  await expect(chat(page)).not.toBeFocused()
+  await chat(page).fill("")
+  await page.keyboard.press("v")
+  await expect(chat(page)).toHaveValue("v")
+  await chat(page).fill("")
+  await page.keyboard.press("Escape")
+
+  // A note takes several holds.
+  const note = page.getByRole("textbox", { name: /Change request note|Note for colleagues/ })
+  await page.keyboard.down("v")
+  await expect.poll(running).toBe(true)
+  await voice("begin", "Flag this")
+  await page.keyboard.up("v")
+  await expect(note).toBeVisible()
+  await expect(note).not.toBeFocused()
+  await page.keyboard.down("v")
+  await expect.poll(running).toBe(true)
+  await voice("begin", "This leaks")
+  await page.keyboard.up("v")
+  await expect(note).toHaveValue("This leaks")
+
+  // Not behind a dialog.
+  await page.keyboard.press("Meta+k")
+  await page.keyboard.press("Tab")
+  await page.keyboard.down("v")
+  expect(await page.evaluate(() => (window as any).__mfVoice.unsaid)).toBe("")
+  await page.keyboard.up("v")
+  expect(errors).toEqual([])
+})
+
 test("voice: a verdict needs a confirmation that is about this file", async ({ page }) => {
   const errors = await open(page, "&mic=granted")
   const say = (text: string) => page.evaluate((t) => (window as any).__mfVoice.say(t), text)

@@ -22,6 +22,7 @@ import { SearchPalette, type SearchAction } from "./SearchPalette.tsx"
 import { Titlebar, Toasts } from "./Titlebar.tsx"
 import type { Updates } from "./updates.ts"
 import { isSend, parseSpoken, spokenNames } from "../voice/spoken.ts"
+import { usePushToTalk } from "../voice/pushToTalk.ts"
 import { useVoice } from "../voice/useVoice.ts"
 import { SetupWelcome, type OnboardingStep } from "../onboarding/index.ts"
 import { SpokenPrompt, useSpokenReview } from "./useSpokenReview.tsx"
@@ -522,12 +523,13 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const diffMover = useRef<DiffMover>(null)
   const DIFF_LINES = ".app-diff .chunk-card.current .diff-scroll, .app-diff .diff-scroll, .app-diff .chunk-stack"
+  const leaveField = () => {
+    if (isTextEntry(document.activeElement)) document.activeElement.blur()
+    document.querySelector<HTMLElement>(DIFF_LINES)?.focus({ preventScroll: true })
+  }
   useLetterKeys({
     on: letters && !covered && !submitOpen && !searching && !pickerOpen && !keysOpen && !spoken.asking,
-    onLeaveField: () => {
-      if (isTextEntry(document.activeElement)) document.activeElement.blur()
-      document.querySelector<HTMLElement>(DIFF_LINES)?.focus({ preventScroll: true })
-    },
+    onLeaveField: leaveField,
     onAction: (action) => {
       if (action.do === "help") return setKeysOpen(true)
       if (action.do === "search") return setSearching(true)
@@ -560,16 +562,21 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const [voiceSource] = useState(createVoiceSource)
   const chatPane = useRef<ChatHandle>(null)
   const names = useMemo(() => spokenNames(files), [files])
+  const mayListen = Boolean(prId && path) && !covered && !pickerOpen && !searching && !keysOpen && (spoken.mode !== null || (!submitOpen && !composerOpen))
+  const heardByKey = useRef(false)
   const voice = useVoice({
     source: voiceSource,
     handsFree: settings?.voice.handsFree ?? false,
     onHandsFree: (handsFree) => onVoice({ handsFree }),
     microphone: settings?.voice.microphone ?? null,
     onMicrophone: (microphone) => onVoice({ microphone }),
-    allowed: Boolean(prId && path) && !covered && !pickerOpen && !searching && !keysOpen && (spoken.mode !== null || (!submitOpen && !composerOpen)),
+    allowed: mayListen,
     words: names,
-    onUtterance(text, dictating) {
+    onUtterance(text, dictating, byKey) {
+      heardByKey.current = byKey
       const done = spoken.hear(text)
+      // Text put into a field takes the focus there, where the next V would be typed.
+      if (byKey && isTextEntry(document.activeElement)) leaveField()
       if (done !== null) return done
       // Commands work in either mode. Anything else is dropped here unless it is being dictated.
       const m = parseSpoken(text, files)
@@ -586,8 +593,40 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       if (!dictating) return `Heard “${text}”, not a command`
       if (isSend(text)) return voice.stopDictation()
       chatPane.current?.insert(text)
+      if (byKey) leaveField()
     },
   })
+  const sendWhenHeard = useRef(false)
+  const sendSaid = () => {
+    if (chatPane.current?.hasText()) chatPane.current.submit()
+    leaveField()
+  }
+  usePushToTalk({
+    on: letters && mayListen,
+    inDialog: spoken.mode === "submit",
+    press: () => {
+      sendWhenHeard.current = false
+      voice.press()
+    },
+    release: voice.release,
+    onEnter: () => {
+      if (spoken.mode || spoken.asking) return
+      // Enter is quicker than the last words.
+      if (voice.talking === "no") sendSaid()
+      else sendWhenHeard.current = true
+    },
+  })
+  useEffect(() => {
+    if (voice.talking !== "no" || !sendWhenHeard.current) return
+    sendWhenHeard.current = false
+    sendSaid()
+  }, [voice.talking])
+  // A note that was opened by holding V takes the focus just after it appears.
+  useEffect(() => {
+    if (spoken.mode !== "note" || !heardByKey.current) return
+    const timer = setTimeout(leaveField)
+    return () => clearTimeout(timer)
+  }, [spoken.mode])
 
   const empty = prs !== undefined && prs.length === 0 && !prId
 
@@ -782,7 +821,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                   onBusyChange={setChatBusy}
                   onCommand={onCommand}
                   handle={chatPane}
-                  tools={<VoiceButtons voice={voice} />}
+                  tools={<VoiceButtons voice={voice} holdKey={letters} />}
                   caption={<VoiceCaption voice={voice} />}
                   notice={notice?.key === here ? notice : null}
                   before={<AuthorComments context={view?.remoteContext} path={path} />}

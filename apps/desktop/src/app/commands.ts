@@ -5,6 +5,7 @@
  */
 import { listen } from "@tauri-apps/api/event"
 import { useEffect, useRef } from "react"
+import { hasCommandKey } from "../platform.ts"
 import { isTauri } from "./client.ts"
 import { zoom, type ZoomStep } from "./zoom.ts"
 
@@ -26,9 +27,8 @@ const KEYS: Record<Command, { key: string; shift?: boolean; also?: string }> = {
   "zoom-reset": { key: "0" },
 }
 
-/** ⌘ only: Ctrl+F and Ctrl+N move the caret in every macOS text field. */
 export function commandFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): Command | null {
-  if (!e.metaKey || e.ctrlKey || e.altKey) return null
+  if (!hasCommandKey(e)) return null
   const key = e.key.toLowerCase()
   return (Object.keys(KEYS) as Command[]).find((c) => (KEYS[c].key === key || KEYS[c].also === key) && (KEYS[c].shift ?? e.shiftKey) === e.shiftKey) ?? null
 }

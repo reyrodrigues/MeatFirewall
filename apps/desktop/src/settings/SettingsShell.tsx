@@ -9,6 +9,7 @@ import { ModelsSettingsPage } from "./models/ModelsSettingsPage.tsx"
 import { ReviewSettings } from "./ReviewSettings.tsx"
 import "./settings.css"
 import type { SettingsSectionId, SettingsShellProps } from "./types.ts"
+import { isWindows } from "../platform.ts"
 
 interface NavEntry {
   id: SettingsSectionId
@@ -195,7 +196,7 @@ export function SettingsShell({
               </button>
             )
           })}
-          <div className="mf-sidebar-nav__footer">MeatFirewall {version ? `${version} · ` : ""}macOS</div>
+          <div className="mf-sidebar-nav__footer">MeatFirewall {version ? `${version} · ` : ""}{isWindows ? "Windows" : "macOS"}</div>
         </nav>
 
         <main className="settings-main" aria-live="polite">

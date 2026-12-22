@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 import { useEvent } from "../bridge/index.tsx"
 import { Button, IconButton, Logo, Pill } from "../components/index.ts"
 import { computeSubmitReadiness } from "../review/submit/index.ts"
+import { keyLabel } from "../platform.ts"
 import type { Updates } from "./updates.ts"
 
 /** Goes up by one when the last open file of the PR on screen gets its verdict. */
@@ -44,13 +45,13 @@ export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSe
           </Button>
         )}
         {model}
-        <IconButton aria-label="Search" title="Search (⌘K)" onClick={onSearch}>
+        <IconButton aria-label="Search" title={`Search (${keyLabel("⌘K")})`} onClick={onSearch}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <circle cx="11" cy="11" r="6.5" />
             <path d="m16 16 4.5 4.5" />
           </svg>
         </IconButton>
-        <IconButton aria-label="Settings" title="Settings (⌘,)" onClick={onOpenSettings}>
+        <IconButton aria-label="Settings" title={`Settings (${keyLabel("⌘,")})`} onClick={onOpenSettings}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
             <path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />

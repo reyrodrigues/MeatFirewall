@@ -1,5 +1,6 @@
 /** Every key in one place, opened with ? or from the search. */
 import { Kbd, Modal } from "../components/index.ts"
+import { isWindows } from "../platform.ts"
 
 type Keys = [what: string, ...keys: string[]][]
 
@@ -19,6 +20,8 @@ const REVIEW: Keys = [
   ["Start or pause autopilot", "p"],
   ["Show the brief, the comments", "b", "c"],
   ["Ask about this file", "i"],
+  ["Talk, while you hold it", "v"],
+  ["Send what you just said", "Enter"],
   ["Leave a text field", "Esc"],
   ["Search", "/"],
   ["This list", "?"],
@@ -56,7 +59,7 @@ export function Shortcuts({ open, letters, own, onClose }: { open: boolean; lett
       onClose={onClose}
       size="wide"
       title="Keyboard shortcuts"
-      description={letters ? "The keys without ⌘ can be turned off in Settings, under General." : "More keys, after vim, can be turned on in Settings, under General."}
+      description={letters ? `The keys without ${isWindows ? "Ctrl" : "⌘"} can be turned off in Settings, under General.` : "More keys, after vim, can be turned on in Settings, under General."}
     >
       <div className="app-keys">
         {letters && <Group title="In the diff" keys={DIFF} />}

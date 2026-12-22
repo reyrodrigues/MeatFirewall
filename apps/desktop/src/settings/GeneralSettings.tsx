@@ -6,6 +6,7 @@ import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner, Toggle } fro
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
 import type { SettingsCapabilities, SettingsHostActions } from "./types.ts"
 import { useSettings } from "./useSettings.ts"
+import { isWindows } from "../platform.ts"
 
 type ToolName = Output<"tools.status">["tools"][number]["name"]
 
@@ -220,7 +221,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
         <div className="block-head">
           <h3>Keyboard</h3>
         </div>
-        <FieldRow label="Single-letter shortcuts" help="Move through a review as in vim: j and k for lines, J and K for files. Press ? in the review for the whole list.">
+        <FieldRow label="Single-letter shortcuts" help="Move through a review as in vim: j and k for lines, J and K for files. Hold v to talk. Press ? in the review for the whole list.">
           <Toggle
             aria-label="Single-letter shortcuts"
             checked={settings.keyboard.letters}
@@ -232,7 +233,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
       <div className="block">
         <div className="block-head">
           <h3>External tools</h3>
-          <span className="sub">Resolved from override → login shell PATH → Homebrew / local bin</span>
+          <span className="sub">{isWindows ? "Resolved from override → PATH → the usual folders" : "Resolved from override → login shell PATH → Homebrew / local bin"}</span>
           <span className="spacer" />
           <Button
             variant="secondary"

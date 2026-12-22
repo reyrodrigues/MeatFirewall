@@ -97,10 +97,7 @@ fn core_restart(core: State<'_, Core>) {
 
 #[tauri::command]
 fn open_logs(core: State<'_, Core>) -> Result<(), AppError> {
-    std::process::Command::new("/usr/bin/open")
-        .arg(core.log.dir())
-        .status()
-        .map(drop)
+    links::open(core.log.dir().as_os_str())
         .map_err(|e| AppError::new("internal", e.to_string()))
 }
 
@@ -132,20 +129,37 @@ fn voice_stop(voice: State<'_, voice::Voice>, turn: u64) {
     voice.stop(turn)
 }
 
+#[tauri::command]
+fn voice_finish(voice: State<'_, voice::Voice>, turn: u64) {
+    voice.finish(turn)
+}
+
 /// Same rule as the core (plan D9).
 fn data_home() -> PathBuf {
     match std::env::var_os("MEATFIREWALL_HOME").filter(|v| !v.is_empty()) {
         Some(home) => home.into(),
-        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share/meatfirewall"),
+        None => {
+            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+            PathBuf::from(home.unwrap_or_default()).join(".local/share/meatfirewall")
+        }
     }
 }
 
 /// Tauri puts the `externalBin` sidecar next to the app's executable, in builds and in dev.
 fn core_program() -> PathBuf {
+    let name = format!("meatfirewall-core{}", std::env::consts::EXE_SUFFIX);
     let beside = std::env::current_exe()
         .ok()
-        .and_then(|exe| Some(exe.parent()?.join("meatfirewall-core")));
-    beside.unwrap_or_else(|| "meatfirewall-core".into())
+        .and_then(|exe| Some(exe.parent()?.join(&name)));
+    beside.unwrap_or_else(|| name.into())
+}
+
+/// Closes the microphone and lets the core finish.
+fn stop_helpers(app: &AppHandle) {
+    app.state::<voice::Voice>().close();
+    if let Some(core) = app.try_state::<Core>() {
+        core.supervisor.shutdown();
+    }
 }
 
 fn focus_main(app: &AppHandle) {
@@ -216,6 +230,7 @@ pub fn run() {
             set_zoom,
             voice_start,
             voice_stop,
+            voice_finish,
             voice_devices,
             update::update_status,
             update::update_check,
@@ -248,10 +263,7 @@ pub fn run() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            app.state::<voice::Voice>().close();
-            if let Some(core) = app.try_state::<Core>() {
-                core.supervisor.shutdown();
-            }
+            stop_helpers(app);
         }
     });
 }

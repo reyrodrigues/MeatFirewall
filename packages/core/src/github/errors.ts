@@ -20,7 +20,7 @@ export function classifyGh(err: unknown): AppError {
   const details = { status, exitCode: app.details?.exitCode }
 
   if (app.details?.exitCode === 4 || status === 401 || (!status && SIGNED_OUT.test(stderr)))
-    return new AppError("gh_unauthenticated", "GitHub CLI is not signed in. Run `gh auth login` in Terminal.", details)
+    return new AppError("gh_unauthenticated", "GitHub CLI is not signed in. Run `gh auth login` in a terminal.", details)
   if (status === 404 || (!status && /could not resolve to a/i.test(stderr)))
     return new AppError("not_found", "Not found on GitHub, or your gh account cannot see it.", details)
   if (status === 429 || /rate limit/i.test(stderr))

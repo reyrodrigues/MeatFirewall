@@ -34,6 +34,7 @@ import {
   validateConnectionForm,
 } from "./connectionValidation.ts"
 import { adoptConnection, rememberTempConnection, removeTempConnection } from "./tempConnections.ts"
+import { isWindows, KEY_STORE } from "../../platform.ts"
 import "./models-settings.css"
 
 /** Storing the key failed: shown under the key, whatever the error code. */
@@ -471,13 +472,13 @@ export function ConnectionForm({
         }}
         placeholder={
           existing?.hasKey && !moved
-            ? "Saved in macOS Keychain — enter a new key to replace"
+            ? `Saved in ${isWindows ? "protected storage" : "macOS Keychain"} — enter a new key to replace`
             : selectedPreset.keyRequired
               ? "Paste API key"
               : "Optional"
         }
         error={apiKeyFieldError}
-        help="Stored in the macOS Keychain. Sent only to this connection's address and never readable by the UI."
+        help={`Stored in ${KEY_STORE}. Sent only to this connection's address and never readable by the UI.`}
       />
 
       {selectedPreset.keyUrl && isSafeHttpsUrl(selectedPreset.keyUrl) && (

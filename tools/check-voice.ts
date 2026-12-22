@@ -40,5 +40,20 @@ await Promise.all(["Samantha", "Daniel", "Karen"].map(async (voice) => {
   if (heard.length !== script.length) wrong++
   console.log(`${voice} (${heard.length} phrases)\n  ${lines.join("\n  ")}`)
 }))
+// Letting go of the key in the middle of a sentence: what was said until then must come, and soon.
+if (!model) {
+  const recording = join(dir, "long.wav")
+  await Bun.spawn(["say", "-v", "Samantha", "--data-format=LEI16@22050", "-o", recording, "[[slnc 600]] what could break when this list is empty and somebody presses the button twice while the server is slow to answer"]).exited
+  const run = Bun.spawn([helper, "--file", recording], { stdin: "pipe", stdout: "pipe", stderr: "ignore" })
+  await Bun.sleep(3500)
+  const start = Date.now()
+  run.stdin.write('{"finish":true}\n')
+  run.stdin.flush()
+  const said = (await new Response(run.stdout).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.type === "utterance").map((e) => e.text)
+  const ms = Date.now() - start
+  const good = said.length === 1 && /what could break/i.test(said[0]) && !/answer/i.test(said[0]) && ms < 2500
+  if (!good) wrong++
+  console.log(`${good ? "ok   " : "WRONG"} let go after 3.5 s -> ${JSON.stringify(said)}, ${ms} ms later`)
+}
 rmSync(dir, { recursive: true })
 process.exit(wrong ? 1 : 0)

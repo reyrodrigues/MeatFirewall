@@ -12,18 +12,20 @@ function makeSource(wordsImpl?: (words: string[]) => Promise<void>) {
     for (const cb of listeners) cb({ type: "state", state: "listening" })
   })
   const stop = vi.fn(async () => {})
+  const finish = vi.fn(async () => {})
   const words = wordsImpl ? vi.fn(wordsImpl) : vi.fn(async () => {})
   const source: VoiceSource = {
     devices: async () => [],
     start,
     stop,
+    finish,
     words,
     on(cb) {
       listeners.add(cb)
       return () => void listeners.delete(cb)
     },
   }
-  return { source, start, stop, words }
+  return { source, start, stop, finish, words }
 }
 
 describe("useVoice words updates", () => {

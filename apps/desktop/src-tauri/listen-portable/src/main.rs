@@ -50,10 +50,18 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
     let words = Arc::new(Mutex::new(Vec::new()));
     let (first_words, got_words) = sync_channel(1);
     let from_file = file.is_some();
+    // About 20 s of sound: enough for a slow start, and bounded if the model ever hangs.
+    let (send, sound) = sync_channel(500);
+    let last = send.clone();
     let names = words.clone();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
             let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+            if message["finish"] == true {
+                // People let go of the key on the last syllable.
+                std::thread::sleep(Duration::from_millis(250));
+                let _ = last.send(Heard::Finish);
+            }
             let Some(list) = message["words"].as_array() else { continue };
             *names.lock().unwrap() = list.iter().filter_map(|w| w.as_str().map(str::to_owned)).collect();
             let _ = first_words.try_send(());
@@ -74,8 +82,6 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
     }
     let recogniser = Recogniser::open(&folder).ok_or_else(|| Failure("model", "The speech model could not be opened.".into()))?;
 
-    // About 20 s of sound: enough for a slow start, and bounded if the model ever hangs.
-    let (send, sound) = sync_channel(500);
     if let Some(path) = file {
         let _ = got_words.recv_timeout(Duration::from_secs(2));
         let wave = sherpa_onnx::Wave::read(&path).ok_or_else(|| Failure("microphone", "Unreadable recording.".into()))?;
@@ -84,9 +90,10 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
         std::thread::spawn(move || {
             for part in samples.chunks(rate as usize / 25) {
                 if send.send(Heard::Sound(part.to_vec())).is_err() {
-                    break;
+                    return;
                 }
             }
+            let _ = send.send(Heard::Finish);
         });
         emit(json!({ "type": "state", "state": "listening" }));
         hear(&recogniser, rate, &sound, &words);
@@ -96,15 +103,18 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
         // One that is unplugged gives way to the system's choice, and is used again once it is back.
         let (stream, rate) = microphone::open(device.as_deref(), send.clone())?;
         emit(json!({ "type": "state", "state": "listening" }));
-        hear(&recogniser, rate, &sound, &words);
+        let finished = hear(&recogniser, rate, &sound, &words);
         drop(stream);
+        if finished {
+            return Ok(());
+        }
         std::thread::sleep(Duration::from_millis(500));
         while sound.try_recv().is_ok() {}
     }
 }
 
-/// Returns when the sound ends or the microphone goes away.
-fn hear(recogniser: &Recogniser, rate: u32, sound: &Receiver<Heard>, words: &Mutex<Vec<String>>) {
+/// Returns when the sound ends or the microphone goes away: true when the app asked for the end.
+fn hear(recogniser: &Recogniser, rate: u32, sound: &Receiver<Heard>, words: &Mutex<Vec<String>>) -> bool {
     let mut phrases = Phrases::new(rate);
     let mut shown = String::new();
     let mut take = |step: Step| match step {
@@ -123,12 +133,14 @@ fn hear(recogniser: &Recogniser, rate: u32, sound: &Receiver<Heard>, words: &Mut
             }
         }
     };
-    loop {
+    let finished = loop {
         match sound.recv_timeout(Duration::from_secs(5)) {
             Ok(Heard::Sound(samples)) => phrases.push(&samples, &mut take),
             // A quiet microphone still sends silence; none at all is one that stopped.
-            Ok(Heard::Lost) | Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
+            Ok(Heard::Lost) | Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break false,
+            Ok(Heard::Finish) => break true,
         }
-    }
+    };
     phrases.end(&mut take);
+    finished
 }
