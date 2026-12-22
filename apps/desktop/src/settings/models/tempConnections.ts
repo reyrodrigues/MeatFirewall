@@ -8,6 +8,8 @@ import type { CoreClient } from "@meatfirewall/shared"
 const STORAGE_KEY = "meatfirewall.tempConnections"
 /** Temporary connections that a form on this page still owns. */
 const owned = new Set<string>()
+/** In-flight cleanup promises by id, so concurrent mounts never delete the same id twice. */
+const removing = new Map<string, Promise<void>>()
 
 function read(): string[] {
   try {
@@ -69,7 +71,15 @@ export async function removeTempConnection(client: CoreClient, id: string): Prom
 /** Deletes what an earlier page left behind. Call it when the app or a settings page opens. */
 export async function cleanUpTempConnections(client: CoreClient): Promise<void> {
   for (const id of read()) {
-    if (!owned.has(id)) await removeTempConnection(client, id)
+    if (owned.has(id)) continue
+    let pending = removing.get(id)
+    if (!pending) {
+      pending = removeTempConnection(client, id).finally(() => {
+        if (removing.get(id) === pending) removing.delete(id)
+      })
+      removing.set(id, pending)
+    }
+    await pending
   }
 }
 

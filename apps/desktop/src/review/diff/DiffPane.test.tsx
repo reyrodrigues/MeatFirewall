@@ -26,7 +26,7 @@ describe("DiffPane", () => {
     const user = userEvent.setup()
     const client = createMockCore({ latencyMs: 0 })
     const { file, brief } = await loadFileAndBrief(client, "src/reviewer.ts")
-    const onDiffHashChange = vi.fn()
+    const onDiffLoaded = vi.fn()
     const onAskWhy = vi.fn()
 
     render(
@@ -35,7 +35,7 @@ describe("DiffPane", () => {
           prId={PR_ID}
           file={file}
           brief={brief}
-          onDiffHashChange={onDiffHashChange}
+          onDiffLoaded={onDiffLoaded}
           onAskWhy={onAskWhy}
         />
       </CoreProvider>,
@@ -53,9 +53,11 @@ describe("DiffPane", () => {
       expect(within(header).getByText("OpenCode, 1 edit")).toBeTruthy()
     })
 
-    // diffHash is surfaced to parent for verdicts.set.
+    // diffHash is surfaced to parent via onDiffLoaded.
     await waitFor(() => {
-      expect(onDiffHashChange).toHaveBeenCalledWith("src/reviewer.ts", expect.stringMatching(/^[0-9a-f]+$/))
+      expect(onDiffLoaded).toHaveBeenCalledWith(
+        expect.objectContaining({ prId: PR_ID, path: "src/reviewer.ts", diffHash: expect.stringMatching(/^[0-9a-f]+$/) }),
+      )
     })
 
     // Diff rows render with hunk header and code lines.
@@ -137,12 +139,11 @@ describe("DiffPane", () => {
     expect(within(header).getByText("No agent session was recorded for this file")).toBeTruthy()
   })
 
-  it("renders large-file (>1,000 lines) chunked mode with reviewed chunk collapse, prefetch, and keyboard nav", async () => {
+  it("renders large-file (>1,000 lines) chunked mode with reviewed chunk collapse, keyboard nav, and no duplicate briefs.chunk RPC", async () => {
     const user = userEvent.setup()
     const client = createMockCore({ latencyMs: 0 })
+    const callSpy = vi.spyOn(client, "call")
     const { file, brief } = await loadFileAndBrief(client, "src/chunks.ts")
-    const onChunkBriefLoaded = vi.fn()
-    const onPrefetchChunk = vi.fn()
     const onChunkChange = vi.fn()
 
     expect(file.additions + file.deletions).toBeGreaterThan(1000)
@@ -153,8 +154,6 @@ describe("DiffPane", () => {
           prId={PR_ID}
           file={file}
           brief={brief}
-          onChunkBriefLoaded={onChunkBriefLoaded}
-          onPrefetchChunk={onPrefetchChunk}
           onChunkChange={onChunkChange}
         />
       </CoreProvider>,
@@ -172,11 +171,8 @@ describe("DiffPane", () => {
     expect(screen.getByTestId("chunk-card-3").getAttribute("data-expanded")).toBe("true")
     expect(screen.getByTestId("chunk-body-3")).toBeTruthy()
 
-    // Focusing chunk 3 requests its chunk brief and triggers next-chunk (4) prefetch.
-    await waitFor(() => {
-      expect(onChunkBriefLoaded).toHaveBeenCalledWith(3, expect.objectContaining({ chunkIndex: 3 }))
-      expect(onPrefetchChunk).toHaveBeenCalledWith(4)
-    })
+    // DiffPane does NOT make duplicate briefs.chunk calls (owned by useChunkBrief in ReviewWindow).
+    expect(callSpy).not.toHaveBeenCalledWith("briefs.chunk", expect.anything())
 
     // Marking chunk 3 reviewed collapses chunk 3 and advances to chunk 4.
     const markBtn = within(screen.getByTestId("chunk-body-3")).getByRole("button", {
@@ -188,9 +184,8 @@ describe("DiffPane", () => {
       expect(screen.getByTestId("chunk-card-3").getAttribute("data-reviewed")).toBe("true")
       expect(screen.getByTestId("chunk-card-3").getAttribute("data-expanded")).toBe("false")
       expect(screen.getByTestId("chunk-card-4").getAttribute("data-expanded")).toBe("true")
-      expect(onChunkBriefLoaded).toHaveBeenCalledWith(4, expect.objectContaining({ chunkIndex: 4 }))
-      expect(onPrefetchChunk).toHaveBeenCalledWith(5)
     })
+    expect(callSpy).not.toHaveBeenCalledWith("briefs.chunk", expect.anything())
 
     // Keyboard navigation moves focus between chunk header buttons.
     const chunk0Btn = within(chunkView).getByRole("button", { name: /Chunk 1/i })
@@ -223,7 +218,7 @@ describe("DiffPane", () => {
   it("renders binary/no-diff state with GitHub link and still surfaces diffHash for verdicts", async () => {
     const client = createMockCore({ latencyMs: 0 })
     const { file } = await loadFileAndBrief(client, "docs/media/review.png")
-    const onDiffHashChange = vi.fn()
+    const onDiffLoaded = vi.fn()
 
     render(
       <CoreProvider client={client}>
@@ -232,7 +227,7 @@ describe("DiffPane", () => {
           file={file}
           prUrl="https://github.com/acme/meatfirewall/pull/1"
           headSha="abcdef1234567890"
-          onDiffHashChange={onDiffHashChange}
+          onDiffLoaded={onDiffLoaded}
         />
       </CoreProvider>,
     )
@@ -244,7 +239,11 @@ describe("DiffPane", () => {
     expect(link.getAttribute("href")).toBe(
       "https://github.com/acme/meatfirewall/blob/abcdef1234567890/docs/media/review.png",
     )
-    await waitFor(() => expect(onDiffHashChange).toHaveBeenCalledWith("docs/media/review.png", expect.stringMatching(/^[0-9a-f]+$/)))
+    await waitFor(() =>
+      expect(onDiffLoaded).toHaveBeenCalledWith(
+        expect.objectContaining({ prId: PR_ID, path: "docs/media/review.png", diffHash: expect.stringMatching(/^[0-9a-f]+$/) }),
+      ),
+    )
   })
 
   it("renders empty state when no file is selected", () => {
@@ -292,55 +291,6 @@ describe("DiffPane", () => {
 
     const viewport = await screen.findByTestId("unified-diff-viewport")
     expect(viewport.textContent).toContain("ensureReviewSessionInner")
-  })
-
-  it("delivers in-flight chunk brief even when parent rerenders with a new inline callback", async () => {
-    const base = createMockCore({ latencyMs: 0 })
-    const { file, brief } = await loadFileAndBrief(base, "src/chunks.ts")
-
-    let resolveChunkBrief!: (res: { brief: Brief }) => void
-    const pendingClient: CoreClient = {
-      call: ((method, input) => {
-        if (method === "briefs.chunk") {
-          return new Promise((resolve) => {
-            resolveChunkBrief = resolve as (res: { brief: Brief }) => void
-          })
-        }
-        return base.call(method, input)
-      }) as CoreClient["call"],
-      on: base.on.bind(base),
-      setConnectionKey: base.setConnectionKey.bind(base),
-    }
-
-    const firstCb = vi.fn()
-    const secondCb = vi.fn()
-
-    const { rerender } = render(
-      <CoreProvider client={pendingClient}>
-        <DiffPane prId={PR_ID} file={file} brief={brief} onChunkBriefLoaded={firstCb} />
-      </CoreProvider>,
-    )
-
-    await screen.findByTestId("chunked-diff-view")
-    await waitFor(() => {
-      expect(resolveChunkBrief).toBeDefined()
-    })
-
-    // Parent rerenders with a brand-new inline callback while briefs.chunk is still in flight.
-    rerender(
-      <CoreProvider client={pendingClient}>
-        <DiffPane prId={PR_ID} file={{ ...file }} brief={brief} onChunkBriefLoaded={secondCb} />
-      </CoreProvider>,
-    )
-
-    const resolvedBrief = (await base.call("briefs.chunk", { prId: PR_ID, path: file.path, chunkIndex: 3 })).brief
-    resolveChunkBrief({ brief: resolvedBrief })
-
-    await waitFor(() => {
-      expect(secondCb).toHaveBeenCalledTimes(1)
-      expect(secondCb).toHaveBeenCalledWith(3, expect.objectContaining({ chunkIndex: 3 }))
-    })
-    expect(firstCb).not.toHaveBeenCalled()
   })
 
   it("does not yank scrollTop when rerendered with a structurally equal new activeStep object", async () => {

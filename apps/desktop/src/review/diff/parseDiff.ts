@@ -285,6 +285,15 @@ export function tokenizeCode(code: string, filePath?: string): CodeToken[] {
   if (code.length > MAX_HIGHLIGHT) return [{ kind: "plain", text: code }]
   const isHashCommentLang = Boolean(filePath && /\.(py|sh|bash|zsh|yaml|yml|toml|rb|dockerfile)$/i.test(filePath))
   const tokens: CodeToken[] = []
+  const push = (kind: TokenKind, text: string) => {
+    if (!text) return
+    const prev = tokens[tokens.length - 1]
+    if (kind === "plain" && prev?.kind === "plain") {
+      prev.text += text
+    } else {
+      tokens.push({ kind, text })
+    }
+  }
   let lastIndex = 0
   TOKEN_RE.lastIndex = 0
 
@@ -298,7 +307,7 @@ export function tokenizeCode(code: string, filePath?: string): CodeToken[] {
     }
 
     if (start > lastIndex) {
-      tokens.push({ kind: "plain", text: code.slice(lastIndex, start) })
+      push("plain", code.slice(lastIndex, start))
     }
 
     let kind: TokenKind = "plain"
@@ -317,12 +326,12 @@ export function tokenizeCode(code: string, filePath?: string): CodeToken[] {
       }
     }
 
-    tokens.push({ kind, text: value })
+    push(kind, value)
     lastIndex = start + value.length
   }
 
   if (lastIndex < code.length) {
-    tokens.push({ kind: "plain", text: code.slice(lastIndex) })
+    push("plain", code.slice(lastIndex))
   }
 
   return tokens

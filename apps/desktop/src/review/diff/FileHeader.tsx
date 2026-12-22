@@ -1,13 +1,11 @@
+import { memo } from "react"
 import type { AgentKind, FileRow, FileSessionLink } from "@meatfirewall/shared"
 import {
   Chip,
   DiffStats,
-  IconButton,
   Pill,
   SessionCountBadge,
-  SeverityPill,
   type ChipDotColor,
-  type SeverityLevel,
 } from "../../components"
 
 export interface AskWhyContext {
@@ -19,12 +17,10 @@ export interface AskWhyContext {
 export interface FileHeaderProps {
   file: FileRow
   sessions: FileSessionLink[]
-  severity?: SeverityLevel
   large?: boolean
   chunkCount?: number
   activeChunkIndex?: number
   onAskWhy?: (ctx: AskWhyContext) => void
-  onOpenFile?: (path: string) => void
 }
 
 const AGENT_LABEL: Record<AgentKind, string> = {
@@ -52,17 +48,14 @@ function formatEditCount(edits: number, shellMentions: number): string {
   return "no edits"
 }
 
-export function FileHeader({
+export const FileHeader = memo(function FileHeader({
   file,
   sessions,
-  severity,
   large = false,
   chunkCount = 0,
   activeChunkIndex = 0,
   onAskWhy,
-  onOpenFile,
 }: FileHeaderProps) {
-
   return (
     <div className="file-head" data-testid="diff-file-header">
       <div className="top">
@@ -77,19 +70,6 @@ export function FileHeader({
         ) : null}
         {file.verdictStale && <Pill variant="warn">Changed since you decided</Pill>}
         <span className="spacer" />
-        {onOpenFile && (
-          <IconButton
-            size="sm"
-            subtle
-            aria-label={`Open ${file.path}`}
-            title="Open file"
-            onClick={() => onOpenFile(file.path)}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
-            </svg>
-          </IconButton>
-        )}
       </div>
 
       <div className="touched">
@@ -133,4 +113,4 @@ export function FileHeader({
       </div>
     </div>
   )
-}
+})

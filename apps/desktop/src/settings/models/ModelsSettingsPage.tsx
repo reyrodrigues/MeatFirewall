@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toAppError, type Connection, type ModelInfo, type ModelRef, type Settings } from "@meatfirewall/shared"
-import { useCore, useEvent, useQuery } from "../../bridge/index.tsx"
+import { useConnectionsAndModels } from "../../bridge/hooks.ts"
+import { useCore } from "../../bridge/index.tsx"
 import {
   Badge,
   Button,
@@ -29,7 +30,7 @@ import {
 } from "../../model-picker/index.ts"
 import { formatRelativeTime, useSettings } from "../useSettings.ts"
 import { ConnectionForm } from "./ConnectionForm.tsx"
-import { cleanUpTempConnections, isUnsavedConnection } from "./tempConnections.ts"
+import { cleanUpTempConnections } from "./tempConnections.ts"
 import "./models-settings.css"
 
 export interface ModelsSettingsPageProps {
@@ -45,13 +46,21 @@ interface InlineTestStatus {
 
 export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   const client = useCore()
-  const connQuery = useQuery("connections.list", {})
-  const modelsQuery = useQuery("models.list", {})
+  const {
+    connections,
+    models,
+    modelErrors,
+    connQuery,
+    modelsQuery,
+    refreshing: refreshingAll,
+    refreshError,
+    clearRefreshError,
+    refetch: refetchModelsAndConns,
+    refreshAll,
+  } = useConnectionsAndModels()
   const { settings, saved, error: settingsError, update, retry, dismissError, refetch: refetchSettings } = useSettings()
 
-  const [refreshingAll, setRefreshingAll] = useState(false)
   const [catalogueFilter, setCatalogueFilter] = useState("")
-  const [refreshError, setRefreshError] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const filterRef = useRef<HTMLInputElement>(null)
   const [testByConn, setTestByConn] = useState<Record<string, InlineTestStatus>>({})
@@ -62,10 +71,8 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   const [deleting, setDeleting] = useState(false)
 
   const refetchAll = useCallback(async () => {
-    await Promise.all([connQuery.refetch(), modelsQuery.refetch(), refetchSettings()])
-  }, [connQuery, modelsQuery, refetchSettings])
-
-  useEvent("models.changed", () => void refetchAll())
+    await Promise.all([refetchModelsAndConns(), refetchSettings()])
+  }, [refetchModelsAndConns, refetchSettings])
 
   useEffect(() => {
     void cleanUpTempConnections(client)
@@ -84,10 +91,6 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     return () => window.removeEventListener("keydown", onKey)
   }, [modalOpen])
 
-  // What a form is still trying out is not a connection yet.
-  const connections = (connQuery.data?.connections ?? []).filter((c) => !isUnsavedConnection(c.id))
-  const models = (modelsQuery.data?.models ?? []).filter((m) => !isUnsavedConnection(m.connectionId))
-  const modelErrors = (modelsQuery.data?.errors ?? []).filter((e) => !isUnsavedConnection(e.connectionId))
   const reviewerModel = settings?.reviewerModel ?? null
   const selectedModelInfo: ModelInfo | undefined = useMemo(
     () =>
@@ -128,16 +131,8 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   const unknown = !settings
 
   const handleRefreshAll = async () => {
-    setRefreshingAll(true)
-    setRefreshError(null)
-    try {
-      await client.call("models.list", { refresh: true })
-    } catch (err) {
-      setRefreshError(toAppError(err).message)
-    } finally {
-      await refetchAll()
-      setRefreshingAll(false)
-    }
+    await refreshAll()
+    await refetchSettings()
   }
 
   const handleTestConnection = async (conn: Connection) => {
@@ -200,7 +195,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
           onDismiss={settings ? dismissError : undefined}
         />
       )}
-      {refreshError && <ErrorBanner message={refreshError} onDismiss={() => setRefreshError(null)} />}
+      {refreshError && <ErrorBanner message={refreshError} onDismiss={clearRefreshError} />}
 
       <div className="settings-cols">
         <div className="settings-left">

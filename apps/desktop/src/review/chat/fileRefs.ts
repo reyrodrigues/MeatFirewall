@@ -21,12 +21,23 @@ export function parseFileRef(text: string): FileRef | null {
   return found && found.index === 0 && found.raw.length === text.length ? found.ref : null
 }
 
-export function httpsUrl(href: string | undefined): string | null {
-  if (!href || !/^https:\/\//i.test(href)) return null
+/**
+ * Validates that a URL is strictly `https://` without credentials per §4.8 (Untrusted content).
+ * Rejects `http:`, `javascript:`, `data:`, `file:`, `mailto:`, protocol-relative `//`,
+ * relative paths, and URLs containing a username or password.
+ */
+export function isSafeHttpsUrl(raw: string | undefined | null): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!trimmed || !/^https:\/\//i.test(trimmed)) return null
   try {
-    const url = new URL(href)
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : null
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== "https:") return null
+    if (!parsed.hostname || parsed.username || parsed.password) return null
+    return parsed.toString()
   } catch {
     return null
   }
 }
+
+export const httpsUrl = isSafeHttpsUrl

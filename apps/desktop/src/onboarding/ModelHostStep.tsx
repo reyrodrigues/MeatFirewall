@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { toAppError, type Connection } from "@meatfirewall/shared"
-import { useCore, useEvent, useQuery } from "../bridge/index.tsx"
+import { useConnectionsAndModels } from "../bridge/hooks.ts"
+import { useCore } from "../bridge/index.tsx"
 import { Button, ErrorBanner, Modal } from "../components/index.ts"
 import { ConnectionForm } from "../settings/models/ConnectionForm.tsx"
-import { isUnsavedConnection } from "../settings/models/tempConnections.ts"
 import { OnboardingCard } from "./OnboardingCard.tsx"
 
 export interface ModelHostStepProps {
@@ -13,10 +13,7 @@ export interface ModelHostStepProps {
 
 export function ModelHostStep({ onBack, onNext }: ModelHostStepProps) {
   const client = useCore()
-  const connQuery = useQuery("connections.list", {})
-  useEvent("models.changed", () => void connQuery.refetch())
-  // What the form below is still trying out is not a connected host yet.
-  const connections = (connQuery.data?.connections ?? []).filter((c) => !isUnsavedConnection(c.id))
+  const { connections, connQuery } = useConnectionsAndModels({ models: false })
 
   const [editing, setEditing] = useState<Connection | null>(null)
   const [removing, setRemoving] = useState<Connection | null>(null)

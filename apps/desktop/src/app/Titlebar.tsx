@@ -1,5 +1,5 @@
 import type { PRView } from "@meatfirewall/shared"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 import { useEvent } from "../bridge/index.tsx"
 import { Button, IconButton, Logo, Pill } from "../components/index.ts"
 import { computeSubmitReadiness } from "../review/submit/index.ts"
@@ -19,7 +19,7 @@ function useFinished(view: PRView | undefined): number {
   return times
 }
 
-export function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, updates }: { view: PRView | undefined; reconnecting: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void; updates: Updates }) {
+export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, updates }: { view: PRView | undefined; reconnecting: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void; updates: Updates }) {
   const flare = useFinished(view)
   return (
     <header className="titlebar">
@@ -59,7 +59,7 @@ export function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, 
       </div>
     </header>
   )
-}
+})
 
 /** The core's `toast` events. */
 export function Toasts() {

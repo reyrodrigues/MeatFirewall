@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { toAppError, type FileRow, type Verdict } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
 import { Button, ErrorBanner, NoticeBanner, cx } from "../../components"
@@ -21,14 +21,14 @@ export interface SubmitReadinessButtonProps {
  * Submit review trigger button (§5.4).
  * Enabled only once every non-low-touch file has a fresh (non-stale) verdict.
  */
-export function SubmitReadinessButton({
+export const SubmitReadinessButton = memo(function SubmitReadinessButton({
   files,
   isSelfReview = false,
   onOpenSubmit,
   disabled = false,
   className,
 }: SubmitReadinessButtonProps) {
-  const readiness = computeSubmitReadiness(files)
+  const readiness = useMemo(() => computeSubmitReadiness(files), [files])
   const canSubmit = !disabled && readiness.ready
 
   let statusText: string
@@ -63,7 +63,7 @@ export function SubmitReadinessButton({
       </Button>
     </div>
   )
-}
+})
 
 /** An author checks and flags their own files for colleagues. Only someone else approves or requests changes. */
 const WORDS = {
@@ -96,7 +96,7 @@ export interface VerdictBarProps {
  * Per-file verdict controls (§5.4) and inline Request changes composer (§7.2).
  * Always sends `diffHash` to `verdicts.set` so unseen diffs are never approved.
  */
-export function VerdictBar({
+export const VerdictBar = memo(function VerdictBar({
   prId,
   file,
   diffHash,
@@ -138,7 +138,7 @@ export function VerdictBar({
   const isFreshChanges = currentVerdict?.verdict === "changes" && !stale
   const verdictActionsDisabled = disabled || busy || !hasScreenDiffHash
 
-  const readiness = files ? computeSubmitReadiness(files) : null
+  const readiness = useMemo(() => (files ? computeSubmitReadiness(files) : null), [files])
   const displayNext = nextPath !== undefined ? nextPath : readiness?.nextPath ?? null
 
   // Close the inline composer if the selected file changes. Its text stays in the draft store.
@@ -409,4 +409,4 @@ export function VerdictBar({
       )}
     </div>
   )
-}
+})

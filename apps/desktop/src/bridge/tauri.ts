@@ -23,6 +23,8 @@ export interface TauriClient extends CoreClient, CoreSupervisor {
   status(): Promise<unknown>
   /** Resolves once the event listener is attached (events sent before that are lost). */
   ready: Promise<void>
+  /** Unsubscribes Tauri event listeners owned by this client. */
+  dispose(): void
 }
 
 export const CORE_EVENT = "core://event"
@@ -93,8 +95,18 @@ export function createTauriClient(deps: TauriDeps = { invoke: tauriInvoke, liste
     }
   }
 
+  let disposed = false
+  const unlisteners: Array<() => void> = []
+  const trackUnlisten = (off: () => void) => {
+    if (disposed) off()
+    else unlisteners.push(off)
+  }
+
   const ready = deps.listen(CORE_EVENT, (e) => dispatch(e.payload)).then(
-    () => undefined,
+    (off) => {
+      trackUnlisten(off)
+      return undefined
+    },
     (err) => console.error("Could not listen for core events", err),
   )
 
@@ -121,10 +133,12 @@ export function createTauriClient(deps: TauriDeps = { invoke: tauriInvoke, liste
   const watch = async () => {
     try {
       // Listen before asking, so no change falls between the two.
-      await deps.listen(CORE_STATUS_EVENT, (e) => publish(e.payload))
+      const offStatus = await deps.listen(CORE_STATUS_EVENT, (e) => publish(e.payload))
+      trackUnlisten(offStatus)
+      if (disposed) return
       const first = await deps.invoke("core_status")
       // An event that arrived meanwhile is newer than this answer.
-      if (!known) publish(first)
+      if (!disposed && !known) publish(first)
     } catch (err) {
       console.error("Could not follow the core's status", err)
     }
@@ -168,5 +182,11 @@ export function createTauriClient(deps: TauriDeps = { invoke: tauriInvoke, liste
       await command("set_connection_key", { connectionId, key })
     },
     status: () => command("core_status"),
+    dispose() {
+      disposed = true
+      for (const off of unlisteners.splice(0)) off()
+      listeners.clear()
+      watchers.clear()
+    },
   }
 }

@@ -1,6 +1,6 @@
 /** ⌘K: files, text in this PR, pull requests, actions and settings in one list. */
 import { toAppError, type FileRow, type PRSummary, type SearchHit } from "@meatfirewall/shared"
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useCore } from "../bridge/index.tsx"
 
@@ -31,21 +31,25 @@ interface Item { id: string; group: string; body: ReactNode; aside?: ReactNode; 
 
 const has = (text: string, terms: string[]) => terms.every((t) => text.toLowerCase().includes(t))
 
-/** `text` with every match of `query` marked. */
-function Marked({ text, query }: { text: string; query: string }) {
-  if (!query) return text
-  const parts = text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"))
+/** `text` with every match of `regex` marked. */
+const Marked = memo(function Marked({ text, regex }: { text: string; regex: RegExp | null }) {
+  if (!regex) return text
+  const parts = text.split(regex)
   return parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : <Fragment key={i}>{part}</Fragment>))
-}
+})
 
 /** Best first: the name starts with it, then the name has it, then the folders do. */
 function rankFiles(files: readonly FileRow[], order: readonly string[], terms: string[]): FileRow[] {
   const place = new Map(order.map((p, i) => [p, i]))
-  const score = ({ path }: FileRow) => {
-    const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase()
-    return !terms.length ? 0 : name.startsWith(terms[0]!) ? 0 : has(name, terms) ? 1 : 2
+  const scored: { file: FileRow; score: number; orderIdx: number }[] = []
+  for (const f of files) {
+    if (!has(f.path, terms)) continue
+    const name = f.path.slice(f.path.lastIndexOf("/") + 1).toLowerCase()
+    const score = !terms.length ? 0 : name.startsWith(terms[0]!) ? 0 : has(name, terms) ? 1 : 2
+    scored.push({ file: f, score, orderIdx: place.get(f.path) ?? 1e6 })
   }
-  return files.filter((f) => has(f.path, terms)).sort((a, b) => score(a) - score(b) || (place.get(a.path) ?? 1e6) - (place.get(b.path) ?? 1e6))
+  scored.sort((a, b) => a.score - b.score || a.orderIdx - b.orderIdx)
+  return scored.map((s) => s.file)
 }
 
 export function SearchPalette(props: SearchPaletteProps) {
@@ -90,7 +94,11 @@ export function SearchPalette(props: SearchPaletteProps) {
   // The last answer stays up while the next one is on its way, so the list does not blink.
   const hits = wantsText ? (found?.hits ?? []) : []
   const waiting = wantsText && found?.query !== query
-  const mark = (value: string) => <Marked text={value} query={query} />
+  const highlightRe = useMemo(
+    () => (query ? new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi") : null),
+    [query],
+  )
+  const mark = (value: string) => <Marked text={value} regex={highlightRe} />
 
   const items = useMemo<Item[]>(() => {
     const act = (list: readonly SearchAction[]): Item[] =>
@@ -132,7 +140,7 @@ export function SearchPalette(props: SearchPaletteProps) {
       ...SETTINGS.filter(([, name]) => has(`${name} settings`, terms)).map(([id, name]): Item => ({ id: `set:${id}`, group: "Settings", body: mark(name), run: () => props.onOpenSettings(id) })),
       ...hits.map(hit),
     ]
-  }, [terms, files, order, prs, prId, hits, actions])
+  }, [terms, files, order, prs, prId, hits, actions, highlightRe, own])
 
   const active = Math.min(at, items.length - 1)
   useEffect(() => {

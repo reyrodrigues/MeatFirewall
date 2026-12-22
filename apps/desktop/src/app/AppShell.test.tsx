@@ -246,3 +246,30 @@ describe("autopilot and composers", () => {
     expect(playing()).toBe(false)
   })
 })
+
+describe("single-source PR & brief queries", () => {
+  it("fetches prs.list, prs.get, and briefs.get once on mount and patches brief.updated without refetching briefs.get", async () => {
+    const mock = superviseMock(createMockCore({ search: "?mock=default", latencyMs: 0 }), "?latency=0")
+    const calls: Method[] = []
+    const client: CoreClient = {
+      ...mock,
+      call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>> {
+        calls.push(method)
+        return mock.call(method, input)
+      },
+    }
+    render(<CoreProvider client={client}><AppShell /></CoreProvider>)
+    await ready()
+
+    const count = (m: Method) => calls.filter((c) => c === m).length
+    expect(count("prs.list")).toBe(1)
+    expect(count("prs.get")).toBe(1)
+    expect(count("briefs.get")).toBe(1)
+
+    act(() => {
+      mock.emit("briefs.progress", { prId: PR, status: "running", done: 1, total: 7 })
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    expect(count("briefs.get")).toBe(1)
+  })
+})

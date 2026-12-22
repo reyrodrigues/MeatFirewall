@@ -89,23 +89,31 @@ describe("chunk position", () => {
     expect(current()).toBe("0")
   })
 
-  it("yields to a new diff and to newer data from the core", async () => {
+  it("yields to a new diffHash and updated file progress without refetching on unrelated pr.updated", async () => {
     const fake = new Fake()
-    const view = show(fake)
+    const view = show(fake, { file: row("a.ts", { diffHash: "h1" }), headSha: "sha1" })
     await settle()
+    expect(fake.of("files.diff")).toHaveLength(1)
     open(3)
     await settle()
     expect(current()).toBe("2")
-    fake.current["p1/a.ts"] = 1
+    // Unrelated pr.updated (same diffHash and headSha) does NOT refetch files.diff.
     await fake.emit("pr.updated", { prId: "p1" })
     await settle()
+    expect(fake.of("files.diff")).toHaveLength(1)
+    // Newer progress from core updates chunk state in place without refetching files.diff.
+    view.change({ file: row("a.ts", { diffHash: "h1", progress: { current: 1, reviewed: [0], total: 3 } }), headSha: "sha1" })
+    await settle()
     expect(current()).toBe("1")
+    expect(fake.of("files.diff")).toHaveLength(1)
+    // A new diffHash refetches files.diff and resets to core's new position.
     open(3)
     await settle()
     fake.hash["p1/a.ts"] = "h2"
     fake.current["p1/a.ts"] = 0
-    await fake.emit("pr.updated", { prId: "p1" })
+    view.change({ file: row("a.ts", { diffHash: "h2" }), headSha: "sha2" })
     await settle()
+    expect(fake.of("files.diff")).toHaveLength(2)
     expect(current()).toBe("0")
     view.unmount()
   })
@@ -154,45 +162,12 @@ describe("a parent that sets the chunk", () => {
   })
 })
 
-describe("chunk brief", () => {
-  it("still arrives after switching away and back while it was being written", async () => {
-    const fake = new Fake()
-    fake.hold.add("briefs.chunk")
-    const onChunkBriefLoaded = vi.fn()
-    const view = show(fake, { onChunkBriefLoaded })
-    await settle()
-    fake.large = false
-    view.change({ file: row("small.ts", { large: false, additions: 1, deletions: 0 }), onChunkBriefLoaded })
-    await settle()
-    fake.large = true
-    view.change({ onChunkBriefLoaded })
-    await settle()
-    await fake.release()
-    await settle()
-    expect(onChunkBriefLoaded).toHaveBeenCalledWith(0, expect.objectContaining({ title: "brief a.ts 0" }))
-  })
-
-  it("is asked for again when the diff changes", async () => {
+describe("files.diff and briefs.chunk", () => {
+  it("never calls briefs.chunk from DiffPane (chunk briefs belong to useChunkBrief)", async () => {
     const fake = new Fake()
     show(fake)
     await settle()
-    fake.hash["p1/a.ts"] = "h2"
-    await fake.emit("pr.updated", { prId: "p1" })
-    await settle()
-    expect(fake.of("briefs.chunk")).toHaveLength(2)
-  })
-
-  it("shows a failure with a retry", async () => {
-    const fake = new Fake()
-    fake.failBriefs = 1
-    const onChunkBriefLoaded = vi.fn()
-    show(fake, { onChunkBriefLoaded })
-    await settle()
-    expect(screen.getByRole("alert").textContent).toContain("The model host is down")
-    fireEvent.click(screen.getByRole("button", { name: /retry/i }))
-    await settle()
-    expect(screen.queryByRole("alert")).toBeNull()
-    expect(onChunkBriefLoaded).toHaveBeenCalledOnce()
+    expect(fake.of("briefs.chunk")).toHaveLength(0)
   })
 })
 

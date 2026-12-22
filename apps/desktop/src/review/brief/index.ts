@@ -1,8 +1,6 @@
 export {
   BriefPane,
-  ConnectedBriefPane,
   type BriefPaneProps,
-  type ConnectedBriefPaneProps,
   type RemoteContextSummary,
 } from "./BriefPane.tsx"
 export {
@@ -22,6 +20,7 @@ export {
   isFileReviewedForAutopilot,
   findNextUnreviewedFile,
   AUTOPILOT_TICK_MS,
+  type AutopilotClock,
   type AutopilotState,
   type ShownDiff,
   type AutopilotStatus,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { toAppError, type ModelRef } from "@meatfirewall/shared"
-import { useCore, useEvent, useQuery } from "../bridge/index.tsx"
+import { useConnectionsAndModels } from "../bridge/hooks.ts"
+import { useCore, useQuery } from "../bridge/index.tsx"
 import { Button, ErrorBanner } from "../components/index.ts"
 import { ModelListPicker, modelRefFor, resolveEffort } from "../model-picker/index.ts"
 import { OnboardingCard } from "./OnboardingCard.tsx"
@@ -12,35 +13,28 @@ export interface ModelStepProps {
 
 export function ModelStep({ onBack, onNext }: ModelStepProps) {
   const client = useCore()
-  const connQuery = useQuery("connections.list", {})
-  const modelsQuery = useQuery("models.list", {})
+  const {
+    connections,
+    models,
+    modelErrors: errors,
+    connQuery,
+    modelsQuery,
+    loading,
+    refreshing: retrying,
+    refreshError,
+    clearRefreshError,
+    refreshAll,
+  } = useConnectionsAndModels({ filterUnsaved: false })
   const settingsQuery = useQuery("settings.get", {})
 
   const [selected, setSelected] = useState<ModelRef | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEvent("models.changed", () => {
-    void connQuery.refetch()
-    void modelsQuery.refetch()
-  })
-
-  const connections = connQuery.data?.connections ?? []
-  const models = modelsQuery.data?.models ?? []
-  const errors = modelsQuery.data?.errors ?? []
   const loadError = connQuery.error ?? modelsQuery.error
-  const [retrying, setRetrying] = useState(false)
-
   const retry = async () => {
-    setRetrying(true)
     setError(null)
-    try {
-      await client.call("models.list", { refresh: true })
-    } catch (err) {
-      setError(toAppError(err).message)
-    }
-    await Promise.all([connQuery.refetch(), modelsQuery.refetch()])
-    setRetrying(false)
+    await refreshAll()
   }
 
   // Pre-populate only if settings already has a valid reviewerModel matching a live model.
@@ -97,7 +91,15 @@ export function ModelStep({ onBack, onNext }: ModelStepProps) {
         </>
       }
     >
-      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {(error || refreshError) && (
+        <ErrorBanner
+          message={(error ?? refreshError)!}
+          onDismiss={() => {
+            setError(null)
+            clearRefreshError()
+          }}
+        />
+      )}
 
       {loadError && <ErrorBanner title="Could not load models" message={loadError.message} />}
       {(loadError || errors.length > 0) && (
@@ -114,7 +116,7 @@ export function ModelStep({ onBack, onNext }: ModelStepProps) {
         value={selected}
         onChange={setSelected}
         errors={errors}
-        loading={connQuery.loading || modelsQuery.loading}
+        loading={loading}
         searchPlaceholder="Search models or hosts…"
         emptyMessage="No models were returned by your connected host. Go back to check the connection or add manual model IDs."
       />

@@ -5,8 +5,8 @@ import type { ReactNode } from "react"
 import { AppError, type Brief, type CoreClient } from "@meatfirewall/shared"
 import { CoreProvider } from "../../bridge/index.tsx"
 import { createMockCore } from "../../bridge/mock/index.ts"
-import { BriefPane, ConnectedBriefPane } from "./BriefPane.tsx"
-import { useChunkBrief } from "./useBriefs.ts"
+import { BriefPane } from "./BriefPane.tsx"
+import { useBriefs, useChunkBrief } from "./useBriefs.ts"
 
 afterEach(cleanup)
 
@@ -32,9 +32,27 @@ function scripted(answer: (method: string, input: any) => unknown) {
   const emit = (e: string, p: unknown) => act(() => { for (const cb of listeners.get(e) ?? []) cb(p) })
   return { core, calls, emit }
 }
+function BriefHarness({ prId, path }: { prId: string; path: string }) {
+  const { state, briefsByPath, loading, error, loadError, startBriefs, rebrief, refetch } = useBriefs(prId)
+  const generate = () => void startBriefs()
+  return (
+    <BriefPane
+      key={prId}
+      brief={briefsByPath.get(path) ?? null}
+      loading={loading && !state}
+      briefsStatus={state?.status ?? "idle"}
+      progress={state ? { done: state.done, total: state.total } : undefined}
+      briefsError={error?.message ?? state?.error ?? null}
+      onRebrief={() => void rebrief()}
+      onGenerate={generate}
+      onRetry={loadError ? () => void refetch() : generate}
+    />
+  )
+}
+
 const wrap = (core: CoreClient) => ({ children }: { children: ReactNode }) => <CoreProvider client={core}>{children}</CoreProvider>
 const pane = (core: CoreClient, prId: string, path = "a.ts") => (
-  <CoreProvider client={core}><ConnectedBriefPane prId={prId} path={path} /></CoreProvider>
+  <CoreProvider client={core}><BriefHarness prId={prId} path={path} /></CoreProvider>
 )
 
 describe("briefs belong to one PR and one diff", () => {

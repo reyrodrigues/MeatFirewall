@@ -1,23 +1,9 @@
+import { Component, memo, useMemo, type ReactNode } from "react"
 import Markdown, { type Components } from "react-markdown"
+import { findFileRefs, isSafeHttpsUrl, parseFileRef, type FileRef } from "../review/chat/fileRefs.ts"
 import { cx } from "./cx"
 
-/**
- * Validates that a URL is strictly `https://` per §4.8 (Untrusted content).
- * Rejects `http:`, `javascript:`, `data:`, `file:`, `mailto:`, protocol-relative `//`, and relative paths.
- */
-export function isSafeHttpsUrl(raw: string | undefined | null): string | null {
-  if (!raw) return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== "https:") return null
-    if (!parsed.hostname) return null
-    return parsed.toString()
-  } catch {
-    return null
-  }
-}
+export { isSafeHttpsUrl }
 
 export interface MarkdownViewProps {
   content: string
@@ -26,64 +12,167 @@ export interface MarkdownViewProps {
    * in the user's default browser. When provided, default navigation is prevented.
    */
   onOpenExternalUrl?: (url: string) => void
+  /** Optional hook to open repo-relative `path/to/file.ts:12` references inside the app. */
+  onOpenFile?: (path: string, line?: number) => void
   className?: string
 }
 
+interface MdNode {
+  type: string
+  value?: string
+  url?: string
+  children?: MdNode[]
+  data?: unknown
+}
+
+const fileLink = (ref: FileRef, child: MdNode): MdNode => ({
+  type: "link",
+  url: "",
+  data: { hProperties: { "data-file": ref.path, "data-line": ref.line } },
+  children: [child],
+})
+
+function linkFiles(node: MdNode) {
+  if (!node.children || node.type === "link" || node.type === "linkReference") return
+  node.children = node.children.flatMap((child): MdNode[] => {
+    if (child.type === "inlineCode") {
+      const ref = parseFileRef(child.value!)
+      return ref ? [fileLink(ref, child)] : [child]
+    }
+    if (child.type !== "text") {
+      linkFiles(child)
+      return [child]
+    }
+    const text = child.value!
+    const out: MdNode[] = []
+    let at = 0
+    for (const { index, raw, ref } of findFileRefs(text)) {
+      if (index > at) out.push({ type: "text", value: text.slice(at, index) })
+      out.push(fileLink(ref, { type: "text", value: raw }))
+      at = index + raw.length
+    }
+    if (!at) return [child]
+    if (at < text.length) out.push({ type: "text", value: text.slice(at) })
+    return out
+  })
+}
+
+const remarkFileRefs = () => (tree: unknown) => linkFiles(tree as MdNode)
+const FILE_REF_PLUGINS = [remarkFileRefs]
 const DISALLOWED_ELEMENTS = ["script", "style", "iframe", "object", "embed", "form", "input"] as const
+
+const urlTransform = (url: string, key: string): string => {
+  if (key === "src") return ""
+  return isSafeHttpsUrl(url) ?? ""
+}
+
+/** Plain text fallback if the parser ever throws on hostile input. Resets automatically when `content` changes. */
+class MarkdownFallback extends Component<
+  { content: string; children: ReactNode },
+  { failed: boolean; failedOn: string | null }
+> {
+  state: { failed: boolean; failedOn: string | null } = { failed: false, failedOn: null }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  static getDerivedStateFromProps(
+    props: { content: string },
+    state: { failed: boolean; failedOn: string | null },
+  ) {
+    if (!state.failed) return null
+    if (state.failedOn === null) return { failedOn: props.content }
+    if (state.failedOn !== props.content) return { failed: false, failedOn: null }
+    return null
+  }
+
+  render() {
+    return this.state.failed ? <p className="mfc-plain">{this.props.content}</p> : this.props.children
+  }
+}
 
 /**
  * Sanitized Markdown renderer for untrusted PR descriptions, briefs, transcripts, and chat (§4.8).
  * - Never renders raw HTML (no `rehype-raw`, `skipHtml` enabled).
  * - Blocks all images (`<img>` is never rendered; a safe text placeholder is shown instead so zero requests are made).
- * - Allows only verified `https://` links; non-https links are rendered as inert text.
+ * - Allows only verified `https://` links without credentials; non-https links are rendered as inert text.
+ * - Optionally turns repo-relative `path/to/file.ts:12` references into clickable buttons when `onOpenFile` is provided.
  */
-export function MarkdownView({ content, onOpenExternalUrl, className }: MarkdownViewProps) {
-  const components: Components = {
-    a: ({ href, children }) => {
-      const safeUrl = isSafeHttpsUrl(href)
-      if (!safeUrl) {
+export const MarkdownView = memo(function MarkdownView({
+  content,
+  onOpenExternalUrl,
+  onOpenFile,
+  className,
+}: MarkdownViewProps) {
+  const components = useMemo<Components>(
+    () => ({
+      a: ({ node, href, children }) => {
+        if (onOpenFile) {
+          const props = node?.properties ?? {}
+          const file =
+            typeof props["data-file"] === "string"
+              ? { path: props["data-file"], line: Number(props["data-line"]) }
+              : parseFileRef(href ?? "")
+          if (file) {
+            return (
+              <button
+                type="button"
+                className="mfc-ref"
+                title={`Open ${file.path} at line ${file.line}`}
+                onClick={() => onOpenFile(file.path, file.line)}
+              >
+                {children}
+              </button>
+            )
+          }
+        }
+        const safeUrl = isSafeHttpsUrl(href)
+        if (!safeUrl) {
+          return (
+            <span className="mf-markdown__blocked-link" title="Blocked non-HTTPS link">
+              {children}
+            </span>
+          )
+        }
         return (
-          <span className="mf-markdown__blocked-link" title="Blocked non-HTTPS link">
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              if (onOpenExternalUrl) {
+                e.preventDefault()
+                onOpenExternalUrl(safeUrl)
+              }
+            }}
+          >
             {children}
-          </span>
+          </a>
         )
-      }
-      return (
-        <a
-          href={safeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => {
-            if (onOpenExternalUrl) {
-              e.preventDefault()
-              onOpenExternalUrl(safeUrl)
-            }
-          }}
-        >
-          {children}
-        </a>
-      )
-    },
-    img: ({ alt }) => (
-      <span className="mf-markdown__blocked-img" role="note" aria-label="Blocked image">
-        [image blocked{alt ? `: ${alt}` : ""}]
-      </span>
-    ),
-  }
+      },
+      img: ({ alt }) => (
+        <span className="mf-markdown__blocked-img" role="note" aria-label="Blocked image">
+          [image blocked{alt ? `: ${alt}` : ""}]
+        </span>
+      ),
+    }),
+    [onOpenExternalUrl, onOpenFile],
+  )
 
   return (
     <div className={cx("mf-markdown", className)}>
-      <Markdown
-        skipHtml
-        disallowedElements={DISALLOWED_ELEMENTS}
-        urlTransform={(url, key) => {
-          if (key === "src") return ""
-          return isSafeHttpsUrl(url) ?? ""
-        }}
-        components={components}
-      >
-        {content}
-      </Markdown>
+      <MarkdownFallback content={content}>
+        <Markdown
+          skipHtml
+          disallowedElements={DISALLOWED_ELEMENTS}
+          remarkPlugins={onOpenFile ? FILE_REF_PLUGINS : undefined}
+          urlTransform={urlTransform}
+          components={components}
+        >
+          {content}
+        </Markdown>
+      </MarkdownFallback>
     </div>
   )
-}
+})

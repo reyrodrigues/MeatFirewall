@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type Ref, useImperativeHandle } from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react"
 import { TextField, joinDrafts, type TextFieldHandle } from "./TextField.tsx"
 import type { DraftStore } from "./useDraft.ts"
 import type { PendingStore } from "./pending.ts"
@@ -22,14 +22,24 @@ export interface ComposerProps {
   hint?: string
   onSend: (text: string) => Promise<boolean>
   onStop: () => void
+  /** Reports whether the composer currently has focus or non-whitespace text. */
+  onBusyChange?: (busy: boolean) => void
   handle?: Ref<ComposerHandle>
   /** Buttons beside Send. */
   tools?: ReactNode
 }
 
-export function Composer({ draftKey, drafts, pending, label, placeholder, running, hint, onSend, onStop, handle, tools }: ComposerProps) {
+export function Composer({ draftKey, drafts, pending, label, placeholder, running, hint, onSend, onStop, onBusyChange, handle, tools }: ComposerProps) {
   const field = useRef<TextFieldHandle>(null)
   const [hasText, setHasText] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const onBusyChangeRef = useRef(onBusyChange)
+  onBusyChangeRef.current = onBusyChange
+  const busy = focused || hasText
+  useEffect(() => {
+    onBusyChangeRef.current?.(busy)
+  }, [busy])
+  useEffect(() => () => onBusyChangeRef.current?.(false), [])
   const restore = (key: string, text: string) => {
     if (field.current?.draftKey === key) field.current.restore(text)
     else {
@@ -76,6 +86,8 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
           onStop()
           return true
         }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onValueChange={(v) => setHasText(v.trim() !== "")}
       />
       <div className="mfc-toolbar">

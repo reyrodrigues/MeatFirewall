@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { toAppError, type AppError } from "@meatfirewall/shared"
-import { useCore, useQuery } from "../bridge/index.tsx"
+import { useToolsStatus } from "../bridge/hooks.ts"
 import { Badge, Button, ErrorBanner, FieldRow, NoticeBanner, Toggle } from "../components/index.ts"
 import type { CloudAccountState, SettingsCapabilities, SettingsHostActions } from "./types.ts"
 import { formatRelativeTime, useSettings } from "./useSettings.ts"
@@ -16,30 +16,18 @@ const DEFAULT_ACCOUNT: CloudAccountState = { status: "signed-out" }
 export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, capabilities = {} }: AccountSettingsProps) {
   const canSignIn = Boolean(capabilities.cloudAccount && hostActions?.onSignIn)
   const cloud = canSignIn || Boolean(capabilities.cloudSync)
-  const client = useCore()
-  const toolsQuery = useQuery("tools.status", {})
+  const tools = useToolsStatus()
   const { settings, saving, error: settingsError, update, retry } = useSettings()
 
-  const [rechecking, setRechecking] = useState(false)
-  const [toolsOverride, setToolsOverride] = useState<typeof toolsQuery.data>(undefined)
   const [actionError, setActionError] = useState<AppError | null>(null)
   const [busyAuth, setBusyAuth] = useState(false)
 
-  const toolsData = toolsOverride ?? toolsQuery.data
-  const ghTool = toolsData?.tools.find((t) => t.name === "gh")
-  const ghLogin = toolsData?.ghLogin ?? null
+  const ghTool = tools.data?.tools.find((t) => t.name === "gh")
+  const ghLogin = tools.data?.ghLogin ?? null
 
   const handleRecheckGh = async () => {
-    setRechecking(true)
     setActionError(null)
-    try {
-      const res = await client.call("tools.status", { recheck: true })
-      setToolsOverride(res)
-    } catch (err) {
-      setActionError(toAppError(err))
-    } finally {
-      setRechecking(false)
-    }
+    await tools.recheck()
   }
 
   const handleSignIn = async () => {
@@ -82,11 +70,11 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
         <p>{cloud ? "Check your local GitHub CLI sign-in and manage optional MeatFirewall Cloud." : "Check your local GitHub CLI sign-in."}</p>
       </div>
 
-      {(actionError || toolsQuery.error || settingsError) && (
+      {(actionError || tools.recheckError || tools.queryError || settingsError) && (
         <ErrorBanner
           title="Account status error"
-          message={(actionError ?? toolsQuery.error ?? settingsError)!.message}
-          code={(actionError ?? toolsQuery.error ?? settingsError)!.code}
+          message={(actionError ?? tools.recheckError ?? tools.queryError ?? settingsError)!.message}
+          code={(actionError ?? tools.recheckError ?? tools.queryError ?? settingsError)!.code}
           onRetry={() => void (settingsError ? retry() : handleRecheckGh())}
         />
       )}
@@ -107,7 +95,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
           <Button
             variant="secondary"
             size="sm"
-            loading={rechecking}
+            loading={tools.rechecking}
             onClick={() => void handleRecheckGh()}
           >
             Recheck gh

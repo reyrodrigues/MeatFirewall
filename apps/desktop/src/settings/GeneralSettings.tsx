@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { toAppError, type AppError, type Output } from "@meatfirewall/shared"
-import { openLogs, useCore, useQuery } from "../bridge/index.tsx"
+import { useToolsStatus } from "../bridge/hooks.ts"
+import { openLogs, useQuery } from "../bridge/index.tsx"
 import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner, Toggle } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
 import type { SettingsCapabilities, SettingsHostActions } from "./types.ts"
@@ -23,15 +24,12 @@ export interface GeneralSettingsProps {
 }
 
 export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSettingsProps) {
-  const client = useCore()
   const { settings, saving, saved, error: settingsError, update, retry, dismissError } = useSettings()
   const application = capabilities.launchAtLogin || capabilities.menuBar || capabilities.autoUpdate
-  const toolsQuery = useQuery("tools.status", {})
+  const tools = useToolsStatus()
   const helloQuery = useQuery("core.hello", {})
 
-  const [toolsOverride, setToolsOverride] = useState<Output<"tools.status"> | undefined>(undefined)
   const [checking, setChecking] = useState(false)
-  const [rechecking, setRechecking] = useState(false)
   const [actionError, setActionError] = useState<AppError | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
@@ -40,22 +38,13 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
   const fieldRefs = useRef<Partial<Record<ToolName, TextFieldHandle | null>>>({})
   const [drafts, setDrafts] = useState<Partial<Record<ToolName, string>>>({})
 
-  const toolsData = toolsOverride ?? toolsQuery.data
-  const toolsByName = new Map((toolsData?.tools ?? []).map((t) => [t.name, t]))
+  const toolsByName = new Map((tools.data?.tools ?? []).map((t) => [t.name, t]))
   const homePath = helloQuery.data?.home ?? "~/.local/share/meatfirewall"
   const logsPath = `${homePath.replace(/\/$/, "")}/logs/`
 
   const recheckTools = async () => {
-    setRechecking(true)
     setActionError(null)
-    try {
-      const res = await client.call("tools.status", { recheck: true })
-      setToolsOverride(res)
-    } catch (err) {
-      setActionError(toAppError(err))
-    } finally {
-      setRechecking(false)
-    }
+    await tools.recheck()
   }
 
   const handleSaveToolPath = async (name: ToolName, rawValue?: string) => {
@@ -158,11 +147,11 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
         <p>{application ? "Updates, keyboard, external tools and diagnostics." : "Keyboard, external tools and diagnostics."}</p>
       </div>
 
-      {(actionError || settingsError || toolsQuery.error) && (
+      {(actionError || tools.recheckError || settingsError || tools.queryError) && (
         <ErrorBanner
           title="General settings error"
-          message={(actionError ?? settingsError ?? toolsQuery.error)!.message}
-          code={(actionError ?? settingsError ?? toolsQuery.error)!.code}
+          message={(actionError ?? tools.recheckError ?? settingsError ?? tools.queryError)!.message}
+          code={(actionError ?? tools.recheckError ?? settingsError ?? tools.queryError)!.code}
           onRetry={() => void (settingsError ? retry().then((ok) => (ok ? recheckTools() : undefined)) : recheckTools())}
         />
       )}
@@ -248,7 +237,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
           <Button
             variant="secondary"
             size="sm"
-            loading={rechecking}
+            loading={tools.rechecking}
             onClick={() => void recheckTools()}
           >
             Recheck tools

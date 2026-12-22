@@ -1,7 +1,9 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
+import { memo, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
 import type { Brief, FileRow } from "@meatfirewall/shared"
-import { Button, DiffStats, SearchInput, SessionCountBadge, SeverityDot, cx } from "../../components"
+import { Button, DiffStats, SearchInput, SessionCountBadge, SeverityDot, cx, type SeverityLevel } from "../../components"
 import { computeFileCounts, filterFiles, getFileSeverity, isFileReviewed, orderReviewFiles } from "./ordering"
+
+const EMPTY_BRIEFS: ReadonlyArray<Brief> = []
 
 export interface FileListProps {
   files: ReadonlyArray<FileRow>
@@ -17,9 +19,159 @@ export interface FileListProps {
   onFilterQueryChange?: (query: string) => void
 }
 
-export function FileList({
+const NeedsReviewRow = memo(function NeedsReviewRow({
+  file,
+  isCurrent,
+  isAutopilot,
+  severity,
+  onSelectFile,
+}: {
+  file: FileRow
+  isCurrent: boolean
+  isAutopilot: boolean
+  severity: SeverityLevel | undefined
+  onSelectFile: (path: string) => void
+}) {
+  const reviewed = isFileReviewed(file)
+  const isChanges = !file.verdictStale && file.verdict?.verdict === "changes"
+
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={isCurrent}
+      data-file-path={file.path}
+      data-autopilot={isAutopilot ? "true" : undefined}
+      data-stale-verdict={file.verdictStale ? "true" : undefined}
+      className={cx("mf-file-row", isCurrent && "is-current")}
+      onClick={() => onSelectFile(file.path)}
+    >
+      {isAutopilot && (
+        <span className="mf-file-row__ptr" title="Autopilot position" aria-label="Autopilot position">
+          <svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden="true">
+            <path d="M0 0l8 5-8 5z" />
+          </svg>
+        </span>
+      )}
+
+      {severity !== undefined ? (
+        <SeverityDot severity={severity} />
+      ) : (
+        <span className="mf-file-row__pending-dot" title="Brief pending" aria-label="Brief pending" />
+      )}
+
+      <div className="mf-file-row__body">
+        <div className="mf-file-row__top">
+          <span className="mf-file-row__path" title={file.path}>
+            {file.path}
+          </span>
+        </div>
+        {file.verdictStale && (
+          <span className="mf-file-row__stale">Changed since you decided</span>
+        )}
+      </div>
+
+      <DiffStats additions={file.additions} deletions={file.deletions} />
+
+      {file.large && file.progress && (
+        <span
+          className="mf-file-row__prog"
+          title={`${file.progress.reviewed.length} of ${file.progress.total} chunks read`}
+        >
+          {file.progress.reviewed.length}/{file.progress.total}
+        </span>
+      )}
+
+      {/* Only the odd case is worth the room: nobody recorded why this file changed. */}
+      {file.sessionCount === 0 && <SessionCountBadge count={0} />}
+
+      {isChanges ? (
+        <span className="mf-file-row__changes" title="Changes requested" aria-label="Changes requested">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+            <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </span>
+      ) : reviewed ? (
+        <span className="mf-file-row__check" title="Reviewed" aria-label="Reviewed">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+            <path d="m5 13 4 4L19 7" />
+          </svg>
+        </span>
+      ) : null}
+    </button>
+  )
+})
+
+const MovedFileRow = memo(function MovedFileRow({
+  file,
+  isCurrent,
+  onSelectFile,
+}: {
+  file: FileRow
+  isCurrent: boolean
+  onSelectFile: (path: string) => void
+}) {
+  const label = file.previousPath ? `${file.previousPath} → ${file.path}` : file.path
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={isCurrent}
+      data-file-path={file.path}
+      className={cx("mf-file-row", "mf-moved-row", isCurrent && "is-current")}
+      title={label}
+      onClick={() => onSelectFile(file.path)}
+    >
+      <span className="mf-moved-row__paths">
+        {file.previousPath && (
+          <>
+            <span className="mf-moved-row__old">{file.previousPath}</span>
+            <span className="mf-moved-row__arrow" aria-hidden="true">
+              →
+            </span>
+          </>
+        )}
+        <span className="mf-moved-row__new">{file.path}</span>
+      </span>
+    </button>
+  )
+})
+
+const LowTouchRow = memo(function LowTouchRow({
+  file,
+  isCurrent,
+  onSelectFile,
+}: {
+  file: FileRow
+  isCurrent: boolean
+  onSelectFile: (path: string) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={isCurrent}
+      data-file-path={file.path}
+      className={cx("mf-file-row", isCurrent && "is-current")}
+      onClick={() => onSelectFile(file.path)}
+    >
+      <SeverityDot severity={0} />
+      <div className="mf-file-row__body">
+        <span className="mf-file-row__path" title={file.path}>
+          {file.path}
+        </span>
+        {file.lowTouchReason && (
+          <span className="mf-file-row__sub">{file.lowTouchReason}</span>
+        )}
+      </div>
+      <DiffStats additions={file.additions} deletions={file.deletions} />
+    </button>
+  )
+})
+
+export const FileList = memo(function FileList({
   files,
-  briefs = [],
+  briefs = EMPTY_BRIEFS,
   order,
   selectedPath,
   autopilotPath = null,
@@ -136,80 +288,16 @@ export function FileList({
                   <span className="count">Least severe first</span>
                 </div>
 
-                {needsReview.map((file) => {
-                  const isCurrent = file.path === selectedPath
-                  const isAutopilot = autopilotPath === file.path
-                  const severity = getFileSeverity(file, briefsByPath.get(file.path))
-                  const reviewed = isFileReviewed(file)
-                  const isChanges = !file.verdictStale && file.verdict?.verdict === "changes"
-
-                  return (
-                    <button
-                      key={file.path}
-                      type="button"
-                      role="option"
-                      aria-selected={isCurrent}
-                      data-file-path={file.path}
-                      data-autopilot={isAutopilot ? "true" : undefined}
-                      data-stale-verdict={file.verdictStale ? "true" : undefined}
-                      className={cx("mf-file-row", isCurrent && "is-current")}
-                      onClick={() => onSelectFile(file.path)}
-                    >
-                      {isAutopilot && (
-                        <span className="mf-file-row__ptr" title="Autopilot position" aria-label="Autopilot position">
-                          <svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden="true">
-                            <path d="M0 0l8 5-8 5z" />
-                          </svg>
-                        </span>
-                      )}
-
-                      {severity !== undefined ? (
-                        <SeverityDot severity={severity} />
-                      ) : (
-                        <span className="mf-file-row__pending-dot" title="Brief pending" aria-label="Brief pending" />
-                      )}
-
-                      <div className="mf-file-row__body">
-                        <div className="mf-file-row__top">
-                          <span className="mf-file-row__path" title={file.path}>
-                            {file.path}
-                          </span>
-                        </div>
-                        {file.verdictStale && (
-                          <span className="mf-file-row__stale">Changed since you decided</span>
-                        )}
-                      </div>
-
-                      <DiffStats additions={file.additions} deletions={file.deletions} />
-
-                      {file.large && file.progress && (
-                        <span
-                          className="mf-file-row__prog"
-                          title={`${file.progress.reviewed.length} of ${file.progress.total} chunks read`}
-                        >
-                          {file.progress.reviewed.length}/{file.progress.total}
-                        </span>
-                      )}
-
-                      {/* Only the odd case is worth the room: nobody recorded why this file changed. */}
-                      {file.sessionCount === 0 && <SessionCountBadge count={0} />}
-
-                      {isChanges ? (
-                        <span className="mf-file-row__changes" title="Changes requested" aria-label="Changes requested">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                            <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                          </svg>
-                        </span>
-                      ) : reviewed ? (
-                        <span className="mf-file-row__check" title="Reviewed" aria-label="Reviewed">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                            <path d="m5 13 4 4L19 7" />
-                          </svg>
-                        </span>
-                      ) : null}
-                    </button>
-                  )
-                })}
+                {needsReview.map((file) => (
+                  <NeedsReviewRow
+                    key={file.path}
+                    file={file}
+                    isCurrent={file.path === selectedPath}
+                    isAutopilot={autopilotPath === file.path}
+                    severity={getFileSeverity(file, briefsByPath.get(file.path))}
+                    onSelectFile={onSelectFile}
+                  />
+                ))}
               </>
             )}
 
@@ -242,34 +330,14 @@ export function FileList({
 
                     {showMovedItems && (
                       <div className="mf-group-items">
-                        {movedFiles.map((file) => {
-                          const isCurrent = file.path === selectedPath
-                          const label = file.previousPath ? `${file.previousPath} → ${file.path}` : file.path
-                          return (
-                            <button
-                              key={file.path}
-                              type="button"
-                              role="option"
-                              aria-selected={isCurrent}
-                              data-file-path={file.path}
-                              className={cx("mf-file-row", "mf-moved-row", isCurrent && "is-current")}
-                              title={label}
-                              onClick={() => onSelectFile(file.path)}
-                            >
-                              <span className="mf-moved-row__paths">
-                                {file.previousPath && (
-                                  <>
-                                    <span className="mf-moved-row__old">{file.previousPath}</span>
-                                    <span className="mf-moved-row__arrow" aria-hidden="true">
-                                      →
-                                    </span>
-                                  </>
-                                )}
-                                <span className="mf-moved-row__new">{file.path}</span>
-                              </span>
-                            </button>
-                          )
-                        })}
+                        {movedFiles.map((file) => (
+                          <MovedFileRow
+                            key={file.path}
+                            file={file}
+                            isCurrent={file.path === selectedPath}
+                            onSelectFile={onSelectFile}
+                          />
+                        ))}
                       </div>
                     )}
                   </div>
@@ -303,31 +371,14 @@ export function FileList({
 
                     {showLowTouchItems && (
                       <div className="mf-group-items">
-                        {lowTouchFiles.map((file) => {
-                          const isCurrent = file.path === selectedPath
-                          return (
-                            <button
-                              key={file.path}
-                              type="button"
-                              role="option"
-                              aria-selected={isCurrent}
-                              data-file-path={file.path}
-                              className={cx("mf-file-row", isCurrent && "is-current")}
-                              onClick={() => onSelectFile(file.path)}
-                            >
-                              <SeverityDot severity={0} />
-                              <div className="mf-file-row__body">
-                                <span className="mf-file-row__path" title={file.path}>
-                                  {file.path}
-                                </span>
-                                {file.lowTouchReason && (
-                                  <span className="mf-file-row__sub">{file.lowTouchReason}</span>
-                                )}
-                              </div>
-                              <DiffStats additions={file.additions} deletions={file.deletions} />
-                            </button>
-                          )
-                        })}
+                        {lowTouchFiles.map((file) => (
+                          <LowTouchRow
+                            key={file.path}
+                            file={file}
+                            isCurrent={file.path === selectedPath}
+                            onSelectFile={onSelectFile}
+                          />
+                        ))}
                       </div>
                     )}
                   </div>
@@ -339,4 +390,4 @@ export function FileList({
       </div>
     </>
   )
-}
+})

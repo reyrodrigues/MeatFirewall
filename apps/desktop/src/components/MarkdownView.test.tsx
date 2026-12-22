@@ -20,6 +20,8 @@ describe("isSafeHttpsUrl", () => {
     expect(isSafeHttpsUrl("//evil.example/path")).toBeNull()
     expect(isSafeHttpsUrl("/relative/path")).toBeNull()
     expect(isSafeHttpsUrl("")).toBeNull()
+    expect(isSafeHttpsUrl("https://user:pass@example.com/a")).toBeNull()
+    expect(isSafeHttpsUrl("https://user@example.com/a")).toBeNull()
   })
 })
 
@@ -81,5 +83,20 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
     expect(container.querySelector("img")).toBeNull()
     expect(container.textContent).toContain("Hello")
     expect(container.textContent).toContain("world")
+  })
+
+  it("renders file references as buttons when onOpenFile is provided and preserves DOM while streaming", async () => {
+    const user = userEvent.setup()
+    const onOpenFile = vi.fn()
+    const { container, rerender } = render(
+      <MarkdownView content="Check `src/app.ts:42` first" onOpenFile={onOpenFile} />,
+    )
+    const rootDiv = container.firstElementChild
+    const btn = screen.getByRole("button", { name: "src/app.ts:42" })
+    await user.click(btn)
+    expect(onOpenFile).toHaveBeenCalledWith("src/app.ts", 42)
+
+    rerender(<MarkdownView content="Check `src/app.ts:42` first, then continue." onOpenFile={onOpenFile} />)
+    expect(container.firstElementChild).toBe(rootDiv)
   })
 })

@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { Brief } from "@meatfirewall/shared"
 import { CoreProvider } from "../../bridge/index.tsx"
 import { createMockCore } from "../../bridge/mock/index.ts"
-import { BriefPane, ConnectedBriefPane } from "./BriefPane.tsx"
+import { BriefPane } from "./BriefPane.tsx"
+import { useBriefs } from "./useBriefs.ts"
 
 const SAMPLE_BRIEF: Brief = {
   v: 2,
@@ -150,13 +151,27 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Paired replacement slicing" })).toBeTruthy()
   })
 
-  it("ConnectedBriefPane loads briefs from mock core and triggers force rebrief", async () => {
+  it("useBriefs + BriefPane loads briefs from mock core and triggers force rebrief", async () => {
     const core = createMockCore({ latencyMs: 0 })
     const callSpy = vi.spyOn(core, "call")
 
+    function Harness() {
+      const { state, briefsByPath, loading, error, rebrief } = useBriefs("acme-meatfirewall-1")
+      return (
+        <BriefPane
+          brief={briefsByPath.get("src/reviewer.ts") ?? null}
+          loading={loading && !state}
+          briefsStatus={state?.status ?? "idle"}
+          progress={state ? { done: state.done, total: state.total } : undefined}
+          briefsError={error?.message ?? state?.error ?? null}
+          onRebrief={() => void rebrief()}
+        />
+      )
+    }
+
     render(
       <CoreProvider client={core}>
-        <ConnectedBriefPane prId="acme-meatfirewall-1" path="src/reviewer.ts" />
+        <Harness />
       </CoreProvider>,
     )
 
