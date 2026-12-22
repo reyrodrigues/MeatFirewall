@@ -301,9 +301,8 @@ mod tests {
         assert_eq!(resolve_data_home(Some(OsString::from("")), user.clone()), fallback);
         assert_eq!(resolve_data_home(Some(OsString::from("-a")), user.clone()), fallback);
         assert_eq!(resolve_data_home(Some(OsString::from("relative/path")), user.clone()), fallback);
-        assert_eq!(
-            resolve_data_home(Some(OsString::from("/tmp/custom-mf")), user),
-            PathBuf::from("/tmp/custom-mf")
-        );
+        // "/tmp" is not absolute on Windows, which wants a drive.
+        let custom = std::env::temp_dir().join("custom-mf");
+        assert_eq!(resolve_data_home(Some(custom.clone().into_os_string()), user), custom);
     }
 }
