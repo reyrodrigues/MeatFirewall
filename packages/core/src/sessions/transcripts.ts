@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import type { PRRecord, TranscriptMessage } from "@meatfirewall/shared"
 import type { SessionTranscript } from "../ports.ts"
+import { mapConcurrent } from "../server/async.ts"
 
 /**
  * Normalize a Claude Code JSONL transcript. Entries look like:
@@ -132,13 +133,12 @@ export function normalizeOpencodeMessages(messages: readonly unknown[]): Transcr
 
 /** Load every Claude Code transcript attached to a PR. */
 export async function loadClaudeTranscripts(pr: PRRecord): Promise<SessionTranscript[]> {
-  const out: SessionTranscript[] = []
-  for (const ref of pr.sessions) {
-    if (ref.agent !== "claude-code" || !ref.transcriptPath) continue
-    const messages = await normalizeClaudeTranscript(ref.transcriptPath)
-    if (messages.length) out.push({ ref, messages })
-  }
-  return out
+  const refs = pr.sessions.filter((ref) => ref.agent === "claude-code" && ref.transcriptPath)
+  const loaded = await mapConcurrent(refs, 6, async (ref) => {
+    const messages = await normalizeClaudeTranscript(ref.transcriptPath!)
+    return messages.length ? { ref, messages } : undefined
+  })
+  return loaded.filter((t): t is SessionTranscript => t !== undefined)
 }
 
 const DIGEST_LIMIT = 80_000

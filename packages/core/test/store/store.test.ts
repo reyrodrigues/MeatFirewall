@@ -316,4 +316,25 @@ describe("secrets", () => {
     expect(store.getModels("c")).toBeUndefined()
     store.close()
   })
+
+  test("SQL fast-paths: getConnection, listOtherUserMessages, latestSessionByAgent", () => {
+    const store = open(tempHome())
+    const c: Connection = { id: "c1", name: "Host", kind: "anthropic", presetId: "anthropic", baseUrl: "https://api.anthropic.com", hasKey: false, createdAt: 1 }
+    store.putConnection(c)
+    expect(store.getConnection("c1")).toEqual(c)
+    expect(store.getConnection("missing")).toBeUndefined()
+
+    store.putPR(pr("o-r-1"))
+    store.putMessage({ ...message("u1"), path: "a.ts", role: "user", status: "done", createdAt: 1 })
+    store.putMessage({ ...message("a1"), path: "a.ts", role: "assistant", status: "done", createdAt: 2 })
+    store.putMessage({ ...message("u2"), path: "b.ts", role: "user", status: "done", createdAt: 3 })
+    store.putMessage({ ...message("u3"), path: "b.ts", role: "user", status: "queued", createdAt: 4 })
+    expect(store.listOtherUserMessages!("o-r-1", "a.ts").map((m) => m.id)).toEqual(["u2"])
+
+    store.recordSession({ agent: "claude-code", sessionId: "s1", recordedAt: 100 })
+    store.recordSession({ agent: "claude-code", sessionId: "s2", recordedAt: 200, discovered: true })
+    expect(store.latestSessionByAgent!("claude-code")).toBe(100)
+    expect(store.latestSessionByAgent!("opencode")).toBeNull()
+    store.close()
+  })
 })

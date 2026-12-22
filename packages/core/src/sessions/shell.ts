@@ -76,7 +76,7 @@ const MUTATING_SEGMENT =
   /^(?:sudo\s+)?(?:sed\s+(?:-[a-zA-Z]*i|--in-place)|perl\s+-[a-zA-Z]*i|mv|cp|rm|touch|truncate|tee|patch|ln|git\s+(?:mv|rm|checkout|restore|apply|am|cherry-pick|revert|stash\s+pop))\b/
 // `>`/`>>` to a real target; not `2>`, `&>`, `=>`, `->`, `>=` or /dev/null.
 const WRITE_REDIRECT = /(?:^|[\s)])(?<![0-9&=<>-])>{1,2}(?!=)\s*(?!\/dev\/null|&)([^\s&|;)]+)/
-const HEREDOC_BODY = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|$)/g
+export const HEREDOC_BODY = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|$)/g
 const FORMATTER = /\b(?:prettier|eslint|biome|ruff|black|gofmt|rustfmt)\b.*(?:--write|--fix|\s-w\b|\sformat\b)/
 
 const INTERPRETER = /^(?:python3?|node|bun|deno|ruby|perl)$/

@@ -3,7 +3,7 @@ import type { Brief, ChatMessage, DiffChunk } from "./domain.ts"
 import type { SearchHit } from "./rpc.ts"
 
 export interface SearchSource {
-  files: { path: string; diff: string | null | undefined; chunks: readonly DiffChunk[] }[]
+  files: { path: string; diff: string | null | undefined; chunks: readonly DiffChunk[] | (() => readonly DiffChunk[]) }[]
   /** Only briefs of the diff as it is now, with the chunk they are about now. */
   briefs: readonly Brief[]
   messages: readonly ChatMessage[]
@@ -62,14 +62,17 @@ export function searchPR(source: SearchSource, query: string): { hits: SearchHit
 
   let found = 0
   for (const { path, diff, chunks } of source.files) {
-    if (!diff) continue
+    if (found >= MAX.diff && more) break
+    if (!diff || !diff.toLowerCase().includes(wanted)) continue
     let here = 0
+    let fileChunks: readonly DiffChunk[] | undefined
     for (const { row, line, kind, text } of diffLines(diff, wanted)) {
       if (found >= MAX.diff || here >= MAX.perFile) {
         more = true
         break
       }
-      const chunk = chunks.findIndex((c) => c.ranges.some(([from, to]) => row >= from && row < to))
+      fileChunks ??= typeof chunks === "function" ? chunks() : chunks
+      const chunk = fileChunks.findIndex((c) => c.ranges.some(([from, to]) => row >= from && row < to))
       hits.push({ kind: "diff", path, row, line, change: kind, text: find(text)!, ...(chunk >= 0 ? { chunkIndex: chunk } : {}) })
       found++, here++
     }

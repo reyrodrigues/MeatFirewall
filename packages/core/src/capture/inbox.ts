@@ -15,7 +15,7 @@ import { BadEvent, SESSION_MAX_AGE_MS, normalizeEvent, type CaptureEvent } from 
 import { assertSafeHome } from "./guard.ts"
 import { antigravityTranscript, headFlag, resolvePRUrl } from "./resolve.ts"
 
-export type CaptureStore = Pick<Store, "getPR" | "listPRs" | "putPR" | "updatePR" | "recordSession" | "listSessions">
+export type CaptureStore = Pick<Store, "getPR" | "listPRs" | "putPR" | "updatePR" | "recordSession" | "listSessions" | "latestSessionByAgent">
 
 export interface InboxDeps {
   /** The app's data folder. */

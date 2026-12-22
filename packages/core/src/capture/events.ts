@@ -2,6 +2,7 @@
 import path from "node:path"
 import { z } from "zod"
 import type { AgentKind, SessionRef } from "@meatfirewall/shared"
+import { decodeArg } from "../sessions/antigravity.ts"
 import { isPRCreateCommand } from "./detect.ts"
 
 export class BadEvent extends Error {}
@@ -88,20 +89,6 @@ function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
 
 /** Drops keys whose value is undefined, so stored records stay plain JSON. */
 const compact = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
-
-/** Tool args arrive as JSON-encoded strings in some Antigravity builds. */
-function decodeArg(value: unknown): unknown {
-  if (typeof value !== "string") return value
-  const t = value.trim()
-  if (t.startsWith('"') || t.startsWith("{") || t.startsWith("[")) {
-    try {
-      return JSON.parse(t)
-    } catch {
-      /* raw string */
-    }
-  }
-  return value
-}
 
 function responseText(response: unknown): string {
   if (typeof response === "string") return response

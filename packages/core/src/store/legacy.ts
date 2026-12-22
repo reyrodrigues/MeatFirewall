@@ -5,8 +5,7 @@
  * Repeatable: every imported item is noted in a ledger, so running again neither
  * duplicates it nor brings back what was since changed or deleted in the app.
  */
-import { createHash } from "node:crypto"
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 import {
   agentKind, brief as briefSchema, chunkProgress, fileTouch, intentMatch, isLargeFile, prFile, prRecord, sessionRef,
@@ -14,6 +13,7 @@ import {
 } from "@meatfirewall/shared"
 import { z } from "zod"
 import type { DataStore, Store } from "../ports.ts"
+import { diffHash, fileDiff } from "../sessions/diff.ts"
 import type { ImportLedger } from "./sqlite-store.ts"
 
 /**
@@ -52,9 +52,12 @@ const safeName = (s: string) => /^[A-Za-z0-9_.-]+$/.test(s) && s !== "." && s !=
 /** The plugin's file name for a session's index entry and touch cache. */
 const sessionKey = (agent: string, sessionId: string) => `${agent}-${sessionId}`.replace(/[^A-Za-z0-9_.-]/g, "_")
 
+const LEGACY_DIRS = ["prs", "cache", "sessions", "touches"] as const
+
 export function importLegacy({ legacyHome, store }: { legacyHome: string; store: Store & Partial<ImportLedger> & Partial<Pick<DataStore, "saveImport">> }): ImportResult {
   const counts = Object.fromEntries(CATEGORIES.map((c) => [c, { found: 0, imported: 0, present: 0, dropped: 0 }])) as ImportResult["counts"]
   const skipped: ImportResult["skipped"] = []
+  if (!LEGACY_DIRS.some((d) => existsSync(path.join(legacyHome, d)))) return { counts, skipped }
   const skip = (item: string, reason: string) => void skipped.push({ item, reason })
   const found = (c: Category) => void counts[c].found++
   const drop = (c: Category, item: string, reason: string) => {
@@ -434,16 +437,10 @@ function convertBrief(file: string, b: Json, reviewModel: string, mtime: number,
  * Old step k is the k-th @@ hunk. Rows can only be worked out from the very diff
  * the brief was written for; large files used chunk numbers, so they get none.
  */
-function stepsFromHunks(file: PRFile | undefined, cached: unknown, diffHash: string, notes: Json[]): BriefStep[] {
+function stepsFromHunks(file: PRFile | undefined, cached: unknown, expectedHash: string, notes: Json[]): BriefStep[] {
   if (!file || isLargeFile(file)) return []
-  // Same two functions as the plugin's fileDiff and diffHashFor.
-  let diff = typeof cached === "string" && cached ? cached : undefined
-  if (!diff && file.patch) {
-    const from = file.previousPath ?? file.path
-    diff = [`diff --git a/${from} b/${file.path}`, `--- ${file.status === "added" ? "/dev/null" : `a/${from}`}`, `+++ ${file.status === "removed" ? "/dev/null" : `b/${file.path}`}`, file.patch].join("\n")
-  }
-  const hash = createHash("sha1").update(`${diff ?? ""}|${file.status}|${file.previousPath ?? ""}`).digest("hex").slice(0, 16)
-  if (!diff || hash !== diffHash) return []
+  const diff = fileDiff(file, typeof cached === "string" && cached ? { [file.path]: cached } : {})
+  if (!diff || diffHash(file, diff) !== expectedHash) return []
   const lines = diff.split("\n")
   const starts = lines.flatMap((l, i) => (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(l) ? [i] : []))
   const last = lines.at(-1) === "" ? lines.length - 2 : lines.length - 1

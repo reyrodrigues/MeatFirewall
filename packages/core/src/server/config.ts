@@ -1,5 +1,7 @@
 /** connections.*, models.list, settings.*, tools.status and host.setSecret. */
 import { AppError, settings as settingsSchema, type Connection, type ModelInfo, type Output, type Settings } from "@meatfirewall/shared"
+import { checkBaseUrl as checkCatalogueBaseUrl } from "@meatfirewall/shared/catalogue"
+import { checkToolsStatus } from "../tools/runner.ts"
 import { singleFlight } from "./async.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers, HostHandlers } from "./dispatch.ts"
@@ -9,29 +11,11 @@ type ConfigMethods = Extract<keyof Handlers, `connections.${string}` | "models.l
 
 export const MODEL_CACHE_MS = 24 * 60 * 60 * 1000
 const MODEL_TIMEOUT_MS = 20_000
-const TOOLS = ["gh", "git", "opencode", "agy"] as const
 
 /** Plain http is only for this machine and private networks: the key travels with every request. */
 export function checkBaseUrl(value: string): void {
-  let url: URL
-  try {
-    url = new URL(value)
-  } catch {
-    throw new AppError("invalid_url", "The address is not a valid URL")
-  }
-  if (url.username || url.password) throw new AppError("invalid_url", "Put the key in the key field, not in the address")
-  if (url.protocol === "https:") return
-  const host = url.hostname.replace(/^\[|\]$/g, "")
-  const isPrivate =
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host === "::1" ||
-    /^f[cd][0-9a-f]{2}:/i.test(host) ||
-    /^(127|10)\.\d+\.\d+\.\d+$/.test(host) ||
-    /^192\.168\.\d+\.\d+$/.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host)
-  if (url.protocol !== "http:" || !isPrivate) throw new AppError("invalid_url", "Use https. Plain http is only allowed for local and private addresses")
+  const checked = checkCatalogueBaseUrl(value)
+  if (!checked.ok) throw new AppError("invalid_url", checked.reason)
 }
 
 export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handlers, ConfigMethods>; hostHandlers: Pick<HostHandlers, "host.setSecret"> } {
@@ -42,7 +26,7 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
   const outdated = new Set<string>()
   let toolCache: Output<"tools.status"> | undefined
 
-  const find = (id: string) => store.listConnections().find((c) => c.id === id)
+  const find = (id: string) => (store.getConnection ? store.getConnection(id) : store.listConnections().find((c) => c.id === id))
   const require = (id: string): Connection => {
     const c = find(id)
     if (!c) throw new AppError("not_found", "That connection no longer exists")
@@ -70,27 +54,18 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
     }
   }
 
-  async function toolStatus(force: boolean): Promise<Output<"tools.status">> {
-    const statuses = await Promise.all(
-      TOOLS.map(async (name) => {
-        let path: string | undefined
-        try {
-          path = await tools.resolve(name)
-          if (!path) return { name, path: null, version: null, ok: false, detail: "Not found" }
-          const { stdout } = await tools.run(name, ["--version"], { timeoutMs: 5000 })
-          const version = stdout.match(/\d+\.\d+(?:\.\d+)?[\w.+-]*/)?.[0] ?? null
-          return { name, path, version, ok: true, detail: null }
-        } catch (err) {
-          logger.warn("tool check failed", { tool: name, ...errorInfo(err) })
-          return { name, path: path ?? null, version: null, ok: false, detail: safeError(err).message }
-        }
-      }),
-    )
-    const gh = statuses.find((s) => s.name === "gh")!
-    const ghLogin = gh.ok ? ((await github.viewer({ force }).catch(() => undefined)) ?? null) : null
-    const withAuth = statuses.map((s) => (s === gh && s.ok && !ghLogin ? { ...s, detail: "Could not read the signed-in account. Check `gh auth status`." } : s))
-    return { tools: withAuth, ghLogin }
-  }
+  const toolStatus = (force: boolean): Promise<Output<"tools.status">> =>
+    checkToolsStatus(tools, {
+      timeoutMs: 5000,
+      onError: (tool, err) => {
+        logger.warn("tool check failed", { tool, ...errorInfo(err) })
+        return safeError(err).message
+      },
+      checkGhAuth: async () => {
+        const login = (await github.viewer({ force }).catch(() => undefined)) ?? null
+        return { login, ok: true, detail: login ? null : "Could not read the signed-in account. Check `gh auth status`." }
+      },
+    })
 
   const handlers: Pick<Handlers, ConfigMethods> = {
     "connections.list": () => ({ connections: store.listConnections() }),

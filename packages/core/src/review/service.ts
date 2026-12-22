@@ -1,4 +1,3 @@
-import type { ReviewService } from "../server/services.ts"
 import { createBriefs } from "./briefs.ts"
 import { createChat } from "./chat.ts"
 import type { ReviewDeps, ReviewRuntime } from "./types.ts"
@@ -33,5 +32,3 @@ export function createReviewRuntime(deps: ReviewDeps): ReviewRuntime {
     },
   }
 }
-
-export const createReviewService = (deps: ReviewDeps): ReviewService => createReviewRuntime(deps).service

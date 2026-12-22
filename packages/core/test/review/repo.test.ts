@@ -174,3 +174,20 @@ test("grep finds files when the PR was opened from a folder inside the repositor
   expect(r.content).toContain("src/a.ts:1: const needle = 1")
   expect(r.content).not.toContain("SECRET")
 })
+
+test("read_file uses single-path ls-tree when tree is not loaded, and grep narrows pathspecs for globs", async () => {
+  ran.length = 0
+  const tools = make()
+  const r = await tools.run("read_file", { path: "src/a.ts" })
+  expect(r.content).toContain("const needle = 1")
+  const lsTrees = ran.filter((a) => a.includes("ls-tree"))
+  expect(lsTrees).toHaveLength(1)
+  expect(lsTrees[0]).not.toContain("-r")
+  expect(lsTrees[0]!.slice(-2)).toEqual(["--", "src/a.ts"])
+
+  ran.length = 0
+  const g = await tools.run("grep", { pattern: "needle", glob: "src/**" })
+  expect(g.content).toContain("src/a.ts:1")
+  const grepCall = ran.find((a) => a.includes("grep"))!
+  expect(grepCall.slice(grepCall.indexOf("--") + 1)).toEqual([":(top,literal)src/a.ts"])
+})

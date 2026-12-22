@@ -1,9 +1,9 @@
 /** GitLab (gitlab.com or a company's own) through the person's own `glab` CLI. */
-import { AppError, codeHostOf, prDetails, prFile, reviewEvent, validGitLabRepo, type PRDetails, type PRFile } from "@meatfirewall/shared"
+import { AppError, codeHostOf, prDetails, reviewEvent, validGitLabRepo, type PRDetails, type PRFile } from "@meatfirewall/shared"
 import { z } from "zod"
-import { diffFromPatch, splitDiff } from "../github/diff.ts"
+import { splitDiff } from "../github/diff.ts"
 import type { DiffsResult } from "../github/client.ts"
-import { commitsEntry, createPRCache, keyOf } from "../hosts/prcache.ts"
+import { assertCommitAndPath, commitsEntry, createPRCache, diffsEntry, filesEntry, fillDiffsFromPatches, keyOf, parseResponse, sha, withMaybeApplied } from "../hosts/prcache.ts"
 import type { Clock, Fetched, GitHub, IssueComment, PRCommit, PRKey, Store, ToolRunner } from "../ports.ts"
 import { readLogins, type GitLabLogin } from "./auth.ts"
 import { classifyGlab, signedOut } from "./errors.ts"
@@ -29,7 +29,6 @@ const BIG_TIMEOUT_MS = 90_000
 const WRITE_TIMEOUT_MS = 60_000
 const MAX_PAGES = 100
 
-const sha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
 const rawMR = z.object({
   title: z.string().nullish(), description: z.string().nullish(), state: z.string(),
   source_branch: z.string(), target_branch: z.string(), sha: sha.nullish(),
@@ -53,23 +52,9 @@ const rawNote = z.object({
 const rawDiscussion = z.object({ id: z.string().min(1), notes: z.array(rawNote).nullish() })
 const rawCommit = z.object({ id: z.string(), message: z.string().nullish(), title: z.string().nullish() })
 
-const filesEntry = z.object({ head: z.string(), files: z.array(prFile) })
-const diffsEntry = z.object({
-  head: z.string(), diffs: z.record(z.string(), z.string()),
-  fromPatches: z.boolean().optional(), missing: z.array(z.string()).optional(),
-})
-
 const STATS = "query($path: ID!, $iid: String!) { project(fullPath: $path) { mergeRequest(iid: $iid) { diffStatsSummary { additions deletions } diffStats { path additions deletions } } } }"
 /** GitLab's words for the values GitHub uses. */
 const STATES: Record<string, string> = { opened: "OPEN", locked: "OPEN", closed: "CLOSED", merged: "MERGED" }
-
-function parseResponse<T>(schema: z.ZodType<T>, text: string): T {
-  try {
-    return schema.parse(JSON.parse(text))
-  } catch {
-    throw new AppError("github", "GitLab returned a response the app could not read.", { reason: "bad_response" })
-  }
-}
 
 function countLines(diff: string): { additions: number; deletions: number } {
   let additions = 0
@@ -89,8 +74,12 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     cache, clock, classify: classifyGlab, unreachable: "The connection to GitLab failed.", details, headSha,
   })
   let known: { at: number; logins: GitLabLogin[] } | undefined
-  /** The thread each comment starts, which is what GitLab resolves. */
+  /** The thread each comment starts, which is what GitLab resolves (bounded to prevent unbounded growth). */
   const threadOf = new Map<string, string>()
+  const MAX_THREADS = 2000
+  /** Shares one GraphQL diffStats read between concurrent `details` and `files` loads. */
+  const statsCache = new Map<string, { at: number; value: NonNullable<z.infer<typeof rawStats>["data"]["project"]>["mergeRequest"] }>()
+  const STATS_TTL_MS = 10_000
 
   // ------------------------------------------------------------ requests
 
@@ -130,24 +119,21 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     }
   }
   const get = async <T>(pr: PRKey, endpoint: string, schema: z.ZodType<T>, timeoutMs?: number): Promise<T> =>
-    parseResponse(schema, await glab(target(pr).host, ["--method", "GET", endpoint], { timeoutMs }))
+    parseResponse(schema, await glab(target(pr).host, ["--method", "GET", endpoint], { timeoutMs }), "GitLab")
 
   /** Without this header glab sends a body that GitLab refuses. */
   const JSON_BODY = ["-H", "Content-Type: application/json"]
 
   /** Exactly one attempt: a write that failed or timed out may still have worked. */
-  async function write<T>(pr: PRKey, method: "POST" | "PUT", endpoint: string, payload: unknown, schema: z.ZodType<T>): Promise<T> {
-    try {
-      const args = ["--method", method, ...JSON_BODY, endpoint, "--input", "-"]
-      return parseResponse(schema, await glab(target(pr).host, args, { input: JSON.stringify(payload), timeoutMs: WRITE_TIMEOUT_MS }))
-    } catch (err) {
-      const e = classifyGlab(err)
-      const unsure = e.code === "timeout" || e.code === "aborted" || e.code === "network" || e.code === "internal"
-        || (e.code === "github" && e.details?.reason === "bad_response")
-      if (!unsure) throw e
-      throw new AppError(e.code === "internal" ? "github" : e.code, `${e.message.replace(/\.?$/, ".")} The change may still have been made: check the merge request before trying again.`, { ...e.details, maybeApplied: true })
-    }
-  }
+  const write = <T>(pr: PRKey, method: "POST" | "PUT", endpoint: string, payload: unknown, schema: z.ZodType<T>): Promise<T> =>
+    withMaybeApplied(
+      async () => {
+        const args = ["--method", method, ...JSON_BODY, endpoint, "--input", "-"]
+        return parseResponse(schema, await glab(target(pr).host, args, { input: JSON.stringify(payload), timeoutMs: WRITE_TIMEOUT_MS }), "GitLab")
+      },
+      classifyGlab,
+      "merge request",
+    )
 
   async function pages<T>(pr: PRKey, endpoint: string, item: z.ZodType<T>, what: string, timeoutMs?: number): Promise<T[]> {
     const all: T[] = []
@@ -171,15 +157,23 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   }
 
   /** GitLab counts changed lines only here. Without them the files' own diffs are counted. */
-  async function readStats(pr: PRKey) {
-    const { host } = target(pr)
-    const input = JSON.stringify({ query: STATS, variables: { path: `${pr.owner}/${pr.repo}`, iid: String(pr.number) } })
-    const found = parseResponse(rawStats, await glab(host, ["--method", "POST", ...JSON_BODY, "graphql", "--input", "-"], { input }))
-    return found.data.project?.mergeRequest ?? undefined
+  async function readStats(pr: PRKey, force = false) {
+    const key = keyOf(pr)
+    const hit = statsCache.get(key)
+    if (!force && hit && clock.now() - hit.at < STATS_TTL_MS) return hit.value ?? undefined
+    return share(`stats:${key}`, async () => {
+      const { host } = target(pr)
+      const input = JSON.stringify({ query: STATS, variables: { path: `${pr.owner}/${pr.repo}`, iid: String(pr.number) } })
+      const found = parseResponse(rawStats, await glab(host, ["--method", "POST", ...JSON_BODY, "graphql", "--input", "-"], { input }), "GitLab")
+      const value = found.data.project?.mergeRequest ?? undefined
+      if (statsCache.size > 100) statsCache.clear()
+      statsCache.set(key, { at: clock.now(), value })
+      return value
+    })
   }
 
-  async function fetchDetails(pr: PRKey): Promise<PRDetails> {
-    const [mr, counted] = await Promise.all([readMR(pr), readStats(pr).catch(() => undefined)])
+  async function fetchDetails(pr: PRKey, force = false): Promise<PRDetails> {
+    const [mr, counted] = await Promise.all([readMR(pr), readStats(pr, force).catch(() => undefined)])
     const count = Number.parseInt(mr.changes_count ?? "0", 10) || 0
     return {
       title: mr.title ?? "",
@@ -201,7 +195,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     target(pr)
     const force = opts.force === true
     return shared(pr, "details", force, async () => {
-      const { entry, stale, cause } = await cached(pr, "details", prDetails, force, () => true, () => fetchDetails(pr))
+      const { entry, stale, cause } = await cached(pr, "details", prDetails, force, () => true, () => fetchDetails(pr, force))
       return fetched(entry, stale, cause)
     })
   }
@@ -267,15 +261,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
           if (text !== undefined && Object.keys(split).length >= d.changedFiles) return { diffs: split }
           const list = await files(pr)
           listFailure = list.stale ? (list.cause ?? new AppError("network", "The connection to GitLab failed.")) : undefined
-          const all = new Map(Object.entries(split))
-          const missing: string[] = []
-          for (const file of list.data) {
-            if (all.has(file.path)) continue
-            const built = diffFromPatch(file)
-            if (built !== undefined) all.set(file.path, built)
-            else if (file.additions + file.deletions > 0 || file.status !== "renamed") missing.push(file.path)
-          }
-          return { diffs: Object.fromEntries(all), fromPatches: true, missing }
+          return fillDiffsFromPatches(split, list.data)
         }, () => listFailure)
         return { head, ...value }
       })
@@ -304,7 +290,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     if (saved) return saved
     return share(`viewer:${host}${opts?.force ? ":now" : ""}`, async () => {
       try {
-        return parseResponse(z.object({ username: z.string().min(1) }), await glab(host, ["--method", "GET", "user"])).username
+        return parseResponse(z.object({ username: z.string().min(1) }), await glab(host, ["--method", "GET", "user"]), "GitLab").username
       } catch (err) {
         // Offline is not signed out, and saying so would send the person to the wrong fix.
         if ((err as AppError).code !== "gh_unauthenticated") throw err
@@ -315,8 +301,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
 
   async function readFileAt(pr: PRKey, commit: string, path: string): Promise<string | undefined> {
     const { host, path: project } = target(pr)
-    if (!sha.safeParse(commit).success) throw new AppError("invalid_input", "Not a full commit id.")
-    if (path.includes("\0") || path.split("/").some((p) => p === "" || p === "." || p === "..")) throw new AppError("invalid_input", "Not a file path inside the repository.")
+    assertCommitAndPath(commit, path)
     const endpoint = `${project}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`
     return share(`file:${host}:${endpoint}`, async () => {
       try {
@@ -332,8 +317,19 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
 
   const threadKey = (pr: PRKey, note: number) => `${keyOf(pr)}#${note}`
 
+  function rememberThread(pr: PRKey, note: number, thread: string): void {
+    const k = threadKey(pr, note)
+    threadOf.delete(k)
+    threadOf.set(k, thread)
+    while (threadOf.size > MAX_THREADS) {
+      const oldest = threadOf.keys().next().value
+      if (oldest === undefined) break
+      threadOf.delete(oldest)
+    }
+  }
+
   function toComment(pr: PRKey, thread: string, n: z.infer<typeof rawNote>): IssueComment {
-    threadOf.set(threadKey(pr, n.id), thread)
+    rememberThread(pr, n.id, thread)
     return {
       id: n.id, nodeId: thread, author: n.author?.username ?? "", body: n.body ?? "", url: `${pr.url}#note_${n.id}`,
       createdAt: n.created_at ?? "", updatedAt: n.updated_at ?? "",
@@ -343,6 +339,8 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   function comments(pr: PRKey): Promise<IssueComment[]> {
     return share(`comments:${keyOf(pr)}`, async () => {
       const threads = await pages(pr, `${mrPath(pr)}/discussions`, rawDiscussion, "comments")
+      const prefix = `${keyOf(pr)}#`
+      for (const k of threadOf.keys()) if (k.startsWith(prefix)) threadOf.delete(k)
       return threads.flatMap((t) => (t.notes ?? []).filter((n) => !n.system).map((n) => toComment(pr, t.id, n)))
     })
   }

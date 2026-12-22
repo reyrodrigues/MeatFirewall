@@ -4,23 +4,11 @@
 import type { ReviewDeps } from "./types.ts"
 import { AppError, toAppError, type LlmClient, type LlmEvent, type LlmMessage, type LlmRequest } from "@meatfirewall/shared"
 import { HEARTBEAT, QUIET_LIMIT_MS, quietError, refusedBy, type Refused } from "../llm/adapter.ts"
+import { sleep } from "../server/async.ts"
 
 export type Sleep = (ms: number, signal: AbortSignal) => Promise<void>
 
-export const realSleep: Sleep = (ms, signal) =>
-  new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(new AppError("aborted", "Stopped"))
-    const done = () => {
-      signal.removeEventListener("abort", stop)
-      resolve()
-    }
-    const timer = setTimeout(done, ms)
-    const stop = () => {
-      clearTimeout(timer)
-      reject(new AppError("aborted", "Stopped"))
-    }
-    signal.addEventListener("abort", stop, { once: true })
-  })
+export const realSleep: Sleep = sleep
 
 /** Resolves or rejects with the promise, or rejects when aborted or after `idleMs`. */
 export function bounded<T>(promise: Promise<T>, signal: AbortSignal, idleMs: number): Promise<T> {

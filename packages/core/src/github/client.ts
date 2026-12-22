@@ -1,12 +1,12 @@
 /** GitHub through the person's own `gh` CLI. */
 import { z } from "zod"
 import {
-  AppError, prDetails, prFile, reviewEvent,
+  AppError, prDetails, reviewEvent,
   type PRDetails, type PRFile,
 } from "@meatfirewall/shared"
-import { commitsEntry, createPRCache, keyOf } from "../hosts/prcache.ts"
+import { assertCommitAndPath, commitsEntry, createPRCache, diffsEntry, filesEntry, fillDiffsFromPatches, keyOf, parseResponse, sha, withMaybeApplied } from "../hosts/prcache.ts"
 import type { Clock, Fetched, GitHub, IssueComment, PRCommit, PRKey, Store, ToolRunner } from "../ports.ts"
-import { diffFromPatch, splitDiff } from "./diff.ts"
+import { splitDiff } from "./diff.ts"
 import { classifyGh } from "./errors.ts"
 import { assertPRKey } from "./url.ts"
 
@@ -36,7 +36,6 @@ const WRITE_TIMEOUT_MS = 60_000
 export const MAX_LISTED_FILES = 3000
 const MAX_COMMENT_PAGES = 100
 
-const sha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
 const rawPR = z.object({
   title: z.string().nullish(), body: z.string().nullish(), state: z.string(), merged: z.boolean().nullish(),
   head: z.object({ ref: z.string(), sha }), base: z.object({ ref: z.string(), sha }),
@@ -58,20 +57,6 @@ const toComment = (c: z.infer<typeof rawComment>): IssueComment => ({
 
 const rawCommit = z.object({ sha: z.string(), commit: z.object({ message: z.string() }) })
 
-const filesEntry = z.object({ head: z.string(), files: z.array(prFile) })
-const diffsEntry = z.object({
-  head: z.string(), diffs: z.record(z.string(), z.string()),
-  fromPatches: z.boolean().optional(), missing: z.array(z.string()).optional(),
-})
-
-function parseResponse<T>(schema: z.ZodType<T>, text: string): T {
-  try {
-    return schema.parse(JSON.parse(text))
-  } catch {
-    throw new AppError("github", "GitHub returned a response the app could not read.", { reason: "bad_response" })
-  }
-}
-
 export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub {
   const { share, forget, shared, cached, fetched, atStableHead, headCheck } = createPRCache({ cache, clock, classify: classifyGh, unreachable: "The connection to GitHub failed.", details, headSha })
   let login: { value: string; at: number } | undefined
@@ -90,22 +75,18 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     }
   }
   const get = async <T>(endpoint: string, schema: z.ZodType<T>, timeoutMs?: number): Promise<T> =>
-    parseResponse(schema, await gh(["--method", "GET", endpoint], { timeoutMs }))
+    parseResponse(schema, await gh(["--method", "GET", endpoint], { timeoutMs }), "GitHub")
 
   /** Exactly one attempt: a write that failed or timed out may still have worked. */
-  async function write<T>(method: "POST" | "PATCH" | undefined, endpoint: string, payload: unknown, schema: z.ZodType<T>): Promise<T> {
-    try {
-      const args = [...(method ? ["--method", method] : []), endpoint, "--input", "-"]
-      return parseResponse(schema, await gh(args, { input: JSON.stringify(payload), timeoutMs: WRITE_TIMEOUT_MS }))
-    } catch (err) {
-      const e = classifyGh(err)
-      const unsure = e.code === "timeout" || e.code === "aborted" || e.code === "network" || e.code === "internal"
-        || (e.code === "github" && e.details?.reason === "bad_response")
-      if (!unsure) throw e
-      // Not "internal": the server replaces those messages, and the warning must reach the person.
-      throw new AppError(e.code === "internal" ? "github" : e.code, `${e.message.replace(/\.?$/, ".")} The change may still have been made: check the pull request before trying again.`, { ...e.details, maybeApplied: true })
-    }
-  }
+  const write = <T>(method: "POST" | "PATCH" | undefined, endpoint: string, payload: unknown, schema: z.ZodType<T>): Promise<T> =>
+    withMaybeApplied(
+      async () => {
+        const args = [...(method ? ["--method", method] : []), endpoint, "--input", "-"]
+        return parseResponse(schema, await gh(args, { input: JSON.stringify(payload), timeoutMs: WRITE_TIMEOUT_MS }), "GitHub")
+      },
+      classifyGh,
+      "pull request",
+    )
 
   async function fetchDetails(pr: PRKey): Promise<PRDetails> {
     const raw = await get(`${repoPath(pr)}/pulls/${pr.number}`, rawPR)
@@ -198,15 +179,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
           // A second attempt must not fail for the first one's reason.
           listFailure = undefined
           if (list.stale) listFailure = list.cause ?? new AppError("network", "The connection to GitHub failed.")
-          const all = new Map(Object.entries(split))
-          const missing: string[] = []
-          for (const file of list.data) {
-            if (all.has(file.path)) continue
-            const built = diffFromPatch(file)
-            if (built !== undefined) all.set(file.path, built)
-            else if (file.additions + file.deletions > 0 || file.status !== "renamed") missing.push(file.path)
-          }
-          return { diffs: Object.fromEntries(all), fromPatches: true, missing }
+          return fillDiffsFromPatches(split, list.data)
         }, () => listFailure)
         return { head, ...value }
       })
@@ -246,9 +219,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
 
   async function readFileAt(pr: PRKey, commit: string, path: string): Promise<string | undefined> {
     const base = repoPath(pr)
-    if (!sha.safeParse(commit).success) throw new AppError("invalid_input", "Not a full commit id.")
-    const parts = path.split("/")
-    if (path.includes("\0") || parts.some((p) => p === "" || p === "." || p === "..")) throw new AppError("invalid_input", "Not a file path inside the repository.")
+    const parts = assertCommitAndPath(commit, path)
     const endpoint = `${base}/contents/${parts.map(encodeURIComponent).join("/")}?ref=${commit}`
     return share(`file:${endpoint}`, async () => {
       try {

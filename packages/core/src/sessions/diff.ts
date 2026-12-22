@@ -1,22 +1,13 @@
 import { createHash } from "node:crypto"
 import type { PRFile } from "@meatfirewall/shared"
+import { diffFromPatch } from "../github/diff.ts"
 
 /**
  * Build a standalone unified diff for one file. Prefers the real `gh pr diff`
  * chunk; falls back to synthesizing headers around the GitHub API patch body.
  */
 export function fileDiff(file: PRFile, diffs: Record<string, string>): string | undefined {
-  const real = diffs[file.path]
-  if (real) return real
-  if (!file.patch) return undefined
-  const oldPath = file.status === "added" ? "/dev/null" : `a/${file.previousPath ?? file.path}`
-  const newPath = file.status === "removed" ? "/dev/null" : `b/${file.path}`
-  return [
-    `diff --git a/${file.previousPath ?? file.path} b/${file.path}`,
-    `--- ${oldPath}`,
-    `+++ ${newPath}`,
-    file.patch,
-  ].join("\n")
+  return diffs[file.path] || diffFromPatch(file)
 }
 
 /**

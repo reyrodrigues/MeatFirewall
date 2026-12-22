@@ -343,6 +343,25 @@ describe("transcripts and touches parity with legacy src/", () => {
     })
     expect(modernScoped).toBe(legacyScoped)
     expect(modernScoped).toContain("whose snippets match chunk 1/2")
+
+    // Large multi-block history exceeding the 40 KB budget: O(T) newest-first trimming must match legacy byte-for-byte.
+    const makeTouches = (prefix: string, n: number): FileTouch[] =>
+      Array.from({ length: n }, (_, i) => ({
+        path: "/repo/src/auth.ts",
+        op: "edit" as const,
+        tool: "Edit",
+        timestamp: 1766228400000 + i * 1000,
+        prompt: i % 3 === 1 ? undefined : `${prefix}-prompt-${Math.floor(i / 4)} ${"p".repeat(120)}`,
+        rationale: i % 2 === 0 ? `${prefix}-rationale-${Math.floor(i / 3)} ${"r".repeat(120)}` : undefined,
+        change: `- old_${prefix}_${i}\n+ new_${prefix}_${i} ${"x".repeat(400)}`,
+      }))
+    const bigLinks = [
+      { agent: "claude-code" as const, sessionId: "s1", edits: 60, shellMentions: 0, touches: makeTouches("a", 60) },
+      { agent: "opencode" as const, sessionId: "s2", edits: 60, shellMentions: 0, touches: makeTouches("b", 60) },
+    ]
+    const trimmed = renderFileHistory("src/auth.ts", bigLinks)
+    expect(trimmed.length).toBeLessThanOrEqual(40_000)
+    expect(trimmed).toBe(legacyTouches.renderFileHistory("src/auth.ts", bigLinks))
   })
 
   test("createSessions.transcripts and fileMap integrate all three agents", async () => {

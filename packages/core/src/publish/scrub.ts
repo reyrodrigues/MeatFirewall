@@ -22,13 +22,16 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
  * `publicNames` are GitHub names that appear in the PR anyway, so they are not hidden.
  */
 export function scrubber(machine: Machine, roots: string[], publicNames: string[]): (text: string) => string {
-  const sorted = [...new Set(roots.map((r) => r.replace(/[\/\\]+$/, "")).filter((r) => r.length > 1))].sort((a, b) => b.length - a.length)
+  const rootRes = [...new Set(roots.map((r) => r.replace(/[\/\\]+$/, "")).filter((r) => r.length > 1))]
+    .sort((a, b) => b.length - a.length)
+    .map((root) => new RegExp(`${escapeRe(root)}(?:[\\/\\\\]|(?![\\w.-]))`, "g"))
+  const homeRe = machine.home.length > 1 ? new RegExp(`${escapeRe(machine.home)}(?![\\w-])`, "g") : undefined
   const hideUser = machine.user.length >= 3 && !GENERIC_USERS.has(machine.user.toLowerCase()) && !publicNames.some((n) => n.toLowerCase() === machine.user.toLowerCase())
   const userRe = hideUser ? new RegExp(`(?<![A-Za-z0-9])${escapeRe(machine.user)}(?![A-Za-z0-9])`, "gi") : undefined
   return (text) => {
     let t = text
-    for (const root of sorted) t = t.replace(new RegExp(`${escapeRe(root)}(?:[\\/\\\\]|(?![\\w.-]))`, "g"), (m) => (/[\/\\]$/.test(m) ? "" : "."))
-    if (machine.home.length > 1) t = t.replace(new RegExp(`${escapeRe(machine.home)}(?![\\w-])`, "g"), "~")
+    for (const re of rootRes) t = t.replace(re, (m) => (/[\/\\]$/.test(m) ? "" : "."))
+    if (homeRe) t = t.replace(homeRe, "~")
     t = t
       .replace(/(?:\/private)?\/var\/folders\/[^\s"'`)]+/g, "<tmp>")
       .replace(/(?:\/private)?\/tmp\/claude-[^\s"'`)]+/g, "<tmp>")

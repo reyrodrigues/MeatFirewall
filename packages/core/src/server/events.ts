@@ -26,23 +26,37 @@ export class CoreEventBus implements EventBus {
   }
 
   emit<E extends EventName>(event: E, payload: EventPayload<E>): void {
+    if (event === "chat.delta") {
+      const p = payload as Partial<EventPayload<"chat.delta">> | null | undefined
+      if (!p || typeof p.prId !== "string" || typeof p.path !== "string" || typeof p.messageId !== "string" || typeof p.delta !== "string") {
+        this.logger?.error("dropped an invalid event", { event })
+        return
+      }
+      return this.buffer({ prId: p.prId, path: p.path, messageId: p.messageId, delta: p.delta })
+    }
     const parsed = events[event]?.safeParse(payload)
     if (!parsed?.success) {
       this.logger?.error("dropped an invalid event", { event })
       return
     }
-    if (event === "chat.delta") return this.buffer(parsed.data as EventPayload<"chat.delta">)
     this.flush()
     this.deliver(event, parsed.data)
   }
 
-  /** Send buffered deltas now. */
+  /** Send buffered deltas now, validating each coalesced batch once. */
   flush(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = undefined
     const pending = [...this.deltas.values()]
     this.deltas.clear()
-    for (const delta of pending) this.deliver("chat.delta", delta)
+    for (const delta of pending) {
+      const parsed = events["chat.delta"].safeParse(delta)
+      if (!parsed.success) {
+        this.logger?.error("dropped an invalid event", { event: "chat.delta" })
+        continue
+      }
+      this.deliver("chat.delta", parsed.data)
+    }
   }
 
   private buffer(next: EventPayload<"chat.delta">): void {

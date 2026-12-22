@@ -87,7 +87,7 @@ export const unescapeInline = (s: string): string =>
 export const serialize = (c: ReviewContext): string => JSON.stringify(c).replace(/</g, "\\u003c").replace(/`/g, "\\u0060")
 
 function payloadOf(json: string): string {
-  return json.length < 40_000 ? json : `gz:${gzipSync(json, { level: 9 }).toString("base64")}`
+  return json.length < 40_000 ? json : `gz:${gzipSync(json).toString("base64")}`
 }
 
 export function summaryOf(c: ReviewContext): string {

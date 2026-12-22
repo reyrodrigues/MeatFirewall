@@ -4,7 +4,7 @@
 // between the final abort check and the write.
 import { createHash } from "node:crypto"
 import {
-  AppError, isLargeFile, isPureRename, toAppError,
+  AppError, isLargeFile, toAppError,
   type Brief, type BriefsState, type DiffChunk, type LlmMessage, type ModelRef, type PRFile, type PRRecord,
 } from "@meatfirewall/shared"
 import type { z } from "zod"
@@ -313,12 +313,13 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const ref = run.override ?? pr.reviewModel ?? deps.store.getSettings().reviewerModel
     run.headSha = data.details?.headSha
     deps.store.deleteBriefsExcept(pr.id, data.files.map((f) => f.path))
+    const storedByPath = new Map(deps.store.listBriefs(pr.id).map((b) => [b.path, b]))
     run.total = data.files.length
     run.done = 0
     for (const file of data.files) {
       const diff = diffOf(deps, data, file)
-      const hash = hashOf(deps, data, file)
-      const stored = deps.store.getBrief(pr.id, file.path)
+      const hash = deps.diff.diffHash(file, diff)
+      const stored = storedByPath.get(file.path)
       const item: Item = { file, diff: diff ?? "", hash }
       const reason = lowTouchReason(file, diff)
       let fresh: Brief | undefined
@@ -362,38 +363,41 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     return same || hashOf(deps, fresh, file) === item.hash
   }
 
-  /** What a pull request that came without context is for. The briefs do without it if this fails. */
-  async function writeContext(run: Run, pr: PRRecord, data: PRData, model: Model): Promise<void> {
-    if (!data.details || !lacksContext(deps.store, pr)) return
+  /** What a pull request that came without context is for. Returns true only when new context was written. */
+  async function writeContext(run: Run, pr: PRRecord, data: PRData, model: Model, existingHistory?: History): Promise<boolean> {
+    if (!data.details || !lacksContext(deps.store, pr)) return false
     const key = writtenKey(data)
-    if (!run.force && noContextFor.get(pr.id) === key) return
-    if (run.force ? run.wroteContext === key : readWritten(deps.store, pr.id)?.key === key) return
+    if (!run.force && noContextFor.get(pr.id) === key) return false
+    if (run.force ? run.wroteContext === key : readWritten(deps.store, pr.id)?.key === key) return false
     // Sessions may be found under another name than the record's.
-    if ((await loadHistory(deps, pr, data.files)).origin === "recorded") return
+    const history = existingHistory ?? (await loadHistory(deps, pr, data.files))
+    if (history.origin === "recorded") return false
     const signal = run.controller.signal
     try {
-      const commits = await Promise.resolve().then(() => deps.github.commits(pr)).catch(() => [])
+      const commits = history.commits ?? (await Promise.resolve().then(() => deps.github.commits(pr)).catch(() => []))
       const shown = data.files.flatMap((file) => {
         const diff = diffOf(deps, data, file)
         return diff && lowTouchReason(file, diff) === undefined ? [{ file, diff }] : []
       })
       const { data: r } = await askJSON(model, (b) => ({ system: CONTEXT_SYSTEM, ...contextPrompt(wrap, { pr, data, commits, shown }, b) }), contextReply, signal)
-      if (!live(run)) return
+      if (!live(run)) return false
       saveWritten(deps.store, pr.id, key, { ...r, files: purposes(r.files, data.files), commits: commits.length, model: model.ref.modelId, createdAt: deps.clock.now() })
       run.wroteContext = key
       deps.events.emit("pr.updated", { prId: pr.id })
+      return true
     } catch (err) {
-      if (signal.aborted) return
+      if (signal.aborted) return false
       const error = toAppError(err)
       if (isFatal(error)) {
         run.fatal = error
         run.controller.abort()
-        return
+        return false
       }
       // Not paid for again on every open.
       noContextFor.set(pr.id, key)
       run.wroteContext = key
       deps.logger.warn("context not written", { prId: pr.id, code: error.code })
+      return false
     }
   }
 
@@ -457,15 +461,16 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       // Briefed before, but perhaps never told what it is for. Nobody asked, so no model is no error.
       let any: Model | undefined
       try { any = resolveModel(deps, record, run.override) } catch { return }
-      return writeContext(run, record, data, any)
+      await writeContext(run, record, data, any)
+      return
     }
     model ??= resolveModel(deps, record, run.override)
     const chosen = model
     let history = await loadHistory(deps, record, data.files)
     // Reading the whole pull request can take minutes. The briefs have the commit messages already,
     // so they do not wait; those that start later also get what was worked out.
-    const context = writeContext(run, record, data, chosen).then(async () => {
-      if (live(run)) history = await loadHistory(deps, record, data.files)
+    const context = writeContext(run, record, data, chosen, history).then(async (wrote) => {
+      if (wrote && live(run)) history = await loadHistory(deps, record, data.files)
     })
     const parallel = Math.max(1, Math.min(deps.store.getSettings().prereview.concurrency, chosen.client.connection.maxParallel ?? 8))
     let next = 0
@@ -576,16 +581,19 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const pr = requirePR(deps, prId)
     const data = await loadPR(deps, pr).catch(() => undefined)
     let briefs = deps.store.listBriefs(prId)
-    if (data) {
-      const hashes = new Map(data.files.map((f) => [f.path, hashOf(deps, data, f)]))
+    const fileInfo = data?.files.map((f) => {
+      const diff = diffOf(deps, data, f)
+      return { file: f, diff, hash: deps.diff.diffHash(f, diff) }
+    })
+    if (fileInfo) {
+      const hashes = new Map(fileInfo.map((f) => [f.file.path, f.hash]))
       briefs = briefs.filter((b) => hashes.get(b.path) === b.diffHash)
     }
-    const order = data
+    const order = fileInfo
       ? orderFiles(
-          data.files.map((f) => {
-            const diff = diffOf(deps, data, f)
-            return { path: f.path, additions: f.additions, deletions: f.deletions, diffHash: hashOf(deps, data, f), lowTouch: lowTouchReason(f, diff) !== undefined }
-          }),
+          fileInfo.map(({ file: f, diff, hash }) => ({
+            path: f.path, additions: f.additions, deletions: f.deletions, diffHash: hash, lowTouch: lowTouchReason(f, diff) !== undefined,
+          })),
           briefs,
         )
       : [...briefs].sort((a, b) => (a.lowTouch ? 100 : a.severity) - (b.lowTouch ? 100 : b.severity)).map((b) => b.path)
@@ -599,7 +607,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
 
   // ------------------------------------------------------------ chunk briefs
 
-  interface Located { pr: PRRecord; data: PRData; file: PRFile; diff: string; chunks: DiffChunk[] }
+  interface Located { pr: PRRecord; data: PRData; file: PRFile; diff: string; preambleEnd: number; chunks: DiffChunk[] }
 
   async function locate(prId: string, path: string): Promise<Located> {
     const pr = requirePR(deps, prId)
@@ -607,7 +615,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const file = data.files.find((f) => f.path === path)
     if (!file) throw new AppError("not_found", "That file is not part of the pull request.")
     const diff = diffOf(deps, data, file) ?? ""
-    return { pr, data, file, diff, chunks: isLargeFile(file) && diff ? deps.diff.chunkDiff(diff).chunks : [] }
+    const chunked = isLargeFile(file) && diff ? deps.diff.chunkDiff(diff) : { preambleEnd: 0, chunks: [] }
+    return { pr, data, file, diff, preambleEnd: chunked.preambleEnd, chunks: chunked.chunks }
   }
 
   function chunkKey(file: PRFile, diff: string, chunk: DiffChunk): string {
@@ -632,7 +641,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const model = resolveModel(deps, pr)
     const history = await loadHistory(deps, pr, data.files)
     const label = `chunk ${chunk.index + 1}/${at.chunks.length}`
-    const c = context(pr, data, file, history, { label, lines: deps.diff.changedLines(deps.diff.chunkText(diff, deps.diff.chunkDiff(diff).preambleEnd, chunk)) })
+    const c = context(pr, data, file, history, { label, lines: deps.diff.changedLines(deps.diff.chunkText(diff, at.preambleEnd, chunk)) })
     const scope = diffScope(diff, chunk)
     const rows = [...scope.rows]
     const save = (brief: Brief) => {
@@ -745,6 +754,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     runs.get(prId)?.controller.abort()
     runs.delete(prId)
     states.delete(prId)
+    forcedAt.delete(prId)
+    noContextFor.delete(prId)
     abortChunks(prId)
   }
 

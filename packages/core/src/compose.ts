@@ -6,7 +6,6 @@ import type { Clock, EventBus, Logger } from "./ports.ts"
 import { createPublishService, createRemoteContext } from "./publish/index.ts"
 import { createReviewRuntime } from "./review/index.ts"
 import { createHandlers, errorInfo, type ReviewService } from "./server/index.ts"
-import { awaitDiscovery } from "./server/prs.ts"
 import { createSessions, diffTools } from "./sessions/index.ts"
 import { importLegacy, openStore } from "./store/index.ts"
 import { createToolRunner, type ToolRunnerOptions } from "./tools/index.ts"
@@ -38,10 +37,11 @@ export async function composeCore(o: CoreOptions) {
   const tools = createToolRunner({ ...o.tools, overrides: () => store.getSettings().toolPaths })
   const github = createGitHub({ tools, cache: store, clock })
   const sessions = createSessions({ store, tools, clock, logger })
-  const llm = createLlm({ getConnection: (id) => store.listConnections().find((c) => c.id === id), clock, logger })
+  const llm = createLlm({ getConnection: (id) => store.getConnection(id), clock, logger })
   const base = { store, github, tools, sessions, diff: diffTools, llm, clock, logger, events }
   const remoteContext = createRemoteContext({ store, github, diff: diffTools })
-  const review = createReviewRuntime({ ...base, remoteContext, discovery: (prId) => awaitDiscovery(store, prId) })
+  let awaitDiscovery: (prId: string) => Promise<void> = () => Promise.resolve()
+  const review = createReviewRuntime({ ...base, remoteContext, discovery: (prId) => awaitDiscovery(prId) })
   const reviews: ReviewService = {
     ...review.service,
     async startBriefs(input) {
@@ -57,6 +57,7 @@ export async function composeCore(o: CoreOptions) {
     capture: capture.service,
     version: o.version, home, shutdown: o.shutdown,
   })
+  awaitDiscovery = core.awaitDiscovery
   return {
     ...core,
     store,

@@ -56,6 +56,63 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
+export interface ToolsStatusOptions {
+  recheck?: boolean
+  timeoutMs?: number
+  overrideOf?: (tool: Tool) => string | undefined
+  onError?: (tool: Tool, err: unknown) => string
+  checkGhAuth?: () => Promise<{ login: string | null; ok: boolean; detail: string | null }>
+}
+
+/** Shared `tools.status` probe used by both the server handler and `MeatToolRunner.status()`. */
+export async function checkToolsStatus(runner: ToolRunner, opts: ToolsStatusOptions = {}): Promise<ToolsStatus> {
+  if (opts.recheck) runner.reset()
+  let ghLogin: string | null = null
+  const tools = await Promise.all(
+    TOOLS.map(async (name): Promise<ToolsStatus["tools"][number]> => {
+      let path: string | null = null
+      try {
+        path = (await runner.resolve(name)) ?? null
+        if (!path) {
+          const override = opts.overrideOf?.(name)
+          return { name, path: null, version: null, ok: false, detail: override ? `Configured path is not a working program: ${override}` : "Not found" }
+        }
+        const { stdout } = await runner.run(name, ["--version"], { timeoutMs: opts.timeoutMs ?? 10_000, maxBytes: 64 * 1024 })
+        const version = stdout.match(/\d+\.\d+(?:\.\d+)?[\w.+-]*/)?.[0] ?? (stdout.trim().split("\n")[0] || null)
+        return { name, path, version, ok: true, detail: null }
+      } catch (err) {
+        const detail = opts.onError ? opts.onError(name, err) : (err as Error).message
+        return { name, path, version: null, ok: false, detail }
+      }
+    }),
+  )
+  const gh = tools.find((t) => t.name === "gh")!
+  if (gh.ok) {
+    if (opts.checkGhAuth) {
+      const auth = await opts.checkGhAuth()
+      ghLogin = auth.login
+      gh.ok = auth.ok
+      gh.detail = auth.detail
+    } else {
+      try {
+        const { stdout } = await runner.run("gh", ["api", "--hostname", "github.com", "user", "--jq", ".login"], { timeoutMs: 15_000 })
+        ghLogin = stdout.trim() || null
+      } catch (err) {
+        const typed = classifyGh(err)
+        if (typed.code === "gh_unauthenticated") {
+          gh.ok = false
+          gh.detail = "Not signed in. Run `gh auth login` in Terminal."
+        } else {
+          // gh itself works; being offline is not a setup problem.
+          gh.ok = typed.code === "offline" || typed.code === "network" || typed.code === "timeout"
+          gh.detail = `Could not check sign-in: ${typed.message}`
+        }
+      }
+    }
+  }
+  return { tools, ghLogin }
+}
+
 export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunner {
   const env = options.env ?? process.env
   const home = options.home ?? env.HOME ?? homedir()
@@ -200,37 +257,9 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     devTools = undefined
   }
 
-  async function status(opts: { recheck?: boolean } = {}): Promise<ToolsStatus> {
-    if (opts.recheck) reset()
-    let ghLogin: string | null = null
-    const tools = await Promise.all(TOOLS.map(async (name): Promise<ToolsStatus["tools"][number]> => {
-      const path = (await resolve(name)) ?? null
-      if (!path) {
-        const override = overrideOf(name)
-        return { name, path: null, version: null, ok: false, detail: override ? `Configured path is not a working program: ${override}` : "Not found" }
-      }
-      let version: string | null = null
-      try {
-        const { stdout } = await run(name, ["--version"], { timeoutMs: 10_000, maxBytes: 64 * 1024 })
-        version = stdout.match(/\d+(\.\d+)+[0-9A-Za-z.+\-]*/)?.[0] ?? (stdout.trim().split("\n")[0] || null)
-      } catch (err) {
-        return { name, path, version, ok: false, detail: (err as Error).message }
-      }
-      if (name !== "gh") return { name, path, version, ok: true, detail: null }
-      try {
-        const { stdout } = await run("gh", ["api", "--hostname", "github.com", "user", "--jq", ".login"], { timeoutMs: 15_000 })
-        ghLogin = stdout.trim() || null
-        return { name, path, version, ok: true, detail: null }
-      } catch (err) {
-        const typed = classifyGh(err)
-        if (typed.code === "gh_unauthenticated") return { name, path, version, ok: false, detail: "Not signed in. Run `gh auth login` in Terminal." }
-        // gh itself works; being offline is not a setup problem.
-        const offline = typed.code === "offline" || typed.code === "network" || typed.code === "timeout"
-        return { name, path, version, ok: offline, detail: `Could not check sign-in: ${typed.message}` }
-      }
-    }))
-    return { tools, ghLogin }
+  const self: ToolRunner = { resolve, run, reset }
+  return {
+    ...self,
+    status: (opts = {}) => checkToolsStatus(self, { recheck: opts.recheck, overrideOf }),
   }
-
-  return { resolve, run, reset, status }
 }

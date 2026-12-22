@@ -5,6 +5,7 @@ import { homedir } from "node:os"
 import path from "node:path"
 import type { PRDetails, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
 import type { Clock, Logger, Store, ToolRunner } from "../ports.ts"
+import { mapConcurrent } from "../server/async.ts"
 import { ANTIGRAVITY_APP_DIRS, antigravityTouches, antigravityTranscript } from "./antigravity.ts"
 import { exportOpencodeSession, listOpencodeSessions, opencodeTouchesCached } from "./opencode.ts"
 import { claudeTouches, gitRoot, mapTouchesToFiles, sessionKeyOf } from "./touches.ts"
@@ -72,7 +73,7 @@ async function claudeCwd(file: string): Promise<string | undefined> {
 
 interface ClaudeCandidate {
   cwd: string
-  files: string[]
+  files: { file: string; mtime: number }[]
 }
 
 /** Recent Claude sessions grouped by project folder (main transcripts only; subagents ride along). */
@@ -84,32 +85,33 @@ async function recentClaudeProjects(cutoff: number, homeDir: string): Promise<Cl
   } catch {
     return []
   }
-  const out: ClaudeCandidate[] = []
-  for (const d of dirs) {
+  const candidates = await mapConcurrent(dirs, 8, async (d): Promise<ClaudeCandidate | undefined> => {
     const dir = path.join(base, d)
     let names: string[] = []
     try {
       names = (await readdir(dir)).filter((n) => n.endsWith(".jsonl"))
     } catch {
-      continue
+      return undefined
     }
-    const recent: { file: string; mtime: number }[] = []
-    for (const n of names) {
+    const stated = await mapConcurrent(names, 8, async (n) => {
+      const file = path.join(dir, n)
       try {
-        const s = await stat(path.join(dir, n))
-        if (s.mtimeMs >= cutoff) recent.push({ file: path.join(dir, n), mtime: s.mtimeMs })
+        const s = await stat(file)
+        return s.mtimeMs >= cutoff ? { file, mtime: s.mtimeMs } : undefined
       } catch {
         /* vanished */
+        return undefined
       }
-    }
-    if (recent.length === 0) continue
+    })
+    const recent = stated.filter((r): r is { file: string; mtime: number } => r !== undefined)
+    if (recent.length === 0) return undefined
     recent.sort((a, b) => b.mtime - a.mtime)
     const newest = recent[0]
-    if (!newest) continue
+    if (!newest) return undefined
     const cwd = await claudeCwd(newest.file)
-    if (cwd) out.push({ cwd, files: recent.map((r) => r.file) })
-  }
-  return out
+    return cwd ? { cwd, files: recent } : undefined
+  })
+  return candidates.filter((c): c is ClaudeCandidate => c !== undefined)
 }
 
 interface AgSummaryRow {
@@ -162,8 +164,10 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 /** The PR's address, not one that merely starts with it (`/pull/1` in `/pull/12`). */
 const urlNeedle = (url: string) => new RegExp(`${escape(url)}(?!\\d)`)
 
-async function fileMentions(file: string | undefined, needles: RegExp[]): Promise<boolean[]> {
-  if (!file || needles.length === 0) return []
+async function fileMentions(file: string | undefined, needles: RegExp[], preloaded?: string): Promise<boolean[]> {
+  if (needles.length === 0) return []
+  if (preloaded !== undefined) return needles.map((n) => n.test(preloaded))
+  if (!file) return []
   try {
     const text = await readFile(file, "utf8")
     return needles.map((n) => n.test(text))
@@ -216,43 +220,44 @@ export async function discoverSessions(
   // Candidates per agent, restricted to checkouts of this repo.
   const claude = await recentClaudeProjects(cutoff, homeDir)
   const claudeRefs: SessionRef[] = []
-  for (const project of claude) {
-    if (!(await matches(project.cwd))) continue
-    for (const file of project.files) {
-      const sessionId = path.basename(file, ".jsonl")
-      try {
-        const s = await stat(file)
-        claudeRefs.push({ agent: "claude-code", sessionId, transcriptPath: file, cwd: project.cwd, recordedAt: s.mtimeMs })
-      } catch {
-        /* vanished */
-      }
+  const claudeMatches = await mapConcurrent(claude, 6, (project) => matches(project.cwd))
+  claude.forEach((project, i) => {
+    if (!claudeMatches[i]) return
+    for (const { file, mtime } of project.files) {
+      claudeRefs.push({
+        agent: "claude-code",
+        sessionId: path.basename(file, ".jsonl"),
+        transcriptPath: file,
+        cwd: project.cwd,
+        recordedAt: mtime,
+      })
     }
-  }
+  })
 
-  const agRefs: SessionRef[] = []
-  for (const conv of recentAntigravity(cutoff, homeDir)) {
+  const agConvs = recentAntigravity(cutoff, homeDir)
+  const agFound = await mapConcurrent(agConvs, 6, async (conv): Promise<SessionRef | undefined> => {
     for (const dir of conv.dirs) {
       if (!(await matches(dir))) continue
-      agRefs.push({
+      return {
         agent: "antigravity",
         sessionId: conv.id,
         transcriptPath: antigravityTranscript(conv.id, undefined, homeDir),
         cwd: dir,
         recordedAt: now,
-      })
-      break
+      }
     }
-  }
+    return undefined
+  })
+  const agRefs = agFound.filter((r): r is SessionRef => r !== undefined)
 
-  const indexed: SessionRef[] = []
-  for (const ref of store.listSessions({ since: cutoff })) {
-    if (await matches(ref.cwd)) indexed.push(ref)
-  }
+  const storedSessions = store.listSessions({ since: cutoff })
+  const storedMatches = await mapConcurrent(storedSessions, 6, (ref) => matches(ref.cwd))
+  const indexed = storedSessions.filter((_, i) => storedMatches[i])
 
   // The PR's local checkout, when not known yet.
   const roots = new Set<string>()
-  for (const ref of [...claudeRefs, ...agRefs, ...indexed]) {
-    const root = await gitRoot(tools, ref.cwd, rootCache)
+  const uniqueCwds = [...new Set([...claudeRefs, ...agRefs, ...indexed].map((r) => r.cwd).filter((c): c is string => Boolean(c)))]
+  for (const root of await mapConcurrent(uniqueCwds, 6, (cwd) => gitRoot(tools, cwd, rootCache))) {
     if (root) roots.add(root)
   }
   if (pr.directory) roots.add(pr.directory)
@@ -261,8 +266,11 @@ export async function discoverSessions(
 
   const ocRefs: SessionRef[] = []
   const ocUpdated = new Map<string, number>()
-  for (const root of roots) {
-    const listed = await listOpencodeSessions(tools, root, 50, logger)
+  const ocLists = await mapConcurrent([...roots], 4, async (root) => ({
+    root,
+    listed: await listOpencodeSessions(tools, root, 50, logger),
+  }))
+  for (const { root, listed } of ocLists) {
     for (const s of listed) {
       const updated = s.updated ?? s.created ?? 0
       if (updated < cutoff) continue
@@ -287,19 +295,20 @@ export async function discoverSessions(
   if (branch && directory && (await defaultBranch(tools, directory)) === branch) branch = undefined
   const url = urlNeedle(pr.url)
   const needles = [url, ...(branch ? [new RegExp(escape(`"gitBranch":"${branch}"`))] : [])]
-  const added: SessionRef[] = []
-  for (const ref of candidates) {
+  const evaluated = await mapConcurrent(candidates, 6, async (ref): Promise<SessionRef | undefined> => {
     const evidence: string[] = []
     try {
       let touches
       if (ref.agent === "claude-code") {
-        touches = await claudeTouches(ref, store)
-        const [mentions, onBranch] = await fileMentions(ref.transcriptPath, needles)
+        let rawText: string | undefined
+        touches = await claudeTouches(ref, store, (raw) => { rawText = raw })
+        const [mentions, onBranch] = await fileMentions(ref.transcriptPath, needles, rawText)
         if (mentions) evidence.push("mentions PR")
         if (onBranch) evidence.push(`on branch ${branch}`)
       } else if (ref.agent === "antigravity") {
-        touches = await antigravityTouches(ref, store, homeDir)
-        if ((await fileMentions(ref.transcriptPath, [url]))[0]) evidence.push("mentions PR")
+        let rawText: string | undefined
+        touches = await antigravityTouches(ref, store, homeDir, { onMainRead: (raw) => { rawText = raw } })
+        if ((await fileMentions(ref.transcriptPath, [url], rawText))[0]) evidence.push("mentions PR")
       } else if (ref.agent === "opencode") {
         const knownUpdated = ocUpdated.get(ref.sessionId)
         if (knownUpdated) {
@@ -315,21 +324,22 @@ export async function discoverSessions(
           )
         } else {
           const exported = await exportOpencodeSession(tools, ref.sessionId, logger)
-          if (!exported) continue
+          if (!exported) return undefined
           const sig = exported.info?.time?.updated ? String(exported.info.time.updated) : undefined
           touches = await opencodeTouchesCached(ref, sig, async () => exported.messages, store)
         }
       } else {
-        continue
+        return undefined
       }
       const map = await mapTouchesToFiles(tools, { ...pr, directory }, files, [{ ref, touches }], rootCache)
       const edited = map.sessionHits[sessionKeyOf(ref)] ?? 0
       if (edited) evidence.push(`edited ${edited} PR file${edited === 1 ? "" : "s"}`)
     } catch {
-      continue
+      return undefined
     }
-    if (evidence.length) added.push({ ...ref, evidence, discovered: true })
-  }
+    return evidence.length ? { ...ref, evidence, discovered: true } : undefined
+  })
+  const added = evaluated.filter((r): r is SessionRef => r !== undefined)
 
   return { sessions: added, directory, candidates: candidates.length }
 }

@@ -77,7 +77,7 @@ export function openDatabase(opts: OpenDbOptions): { db: Database; file: string 
       // Before anything that writes: a newer database must be left as it was.
       refuseNewer(userVersion(db), migrations.at(-1)?.version ?? 0)
       db.exec("PRAGMA journal_mode = WAL")
-      db.exec("PRAGMA synchronous = FULL")
+      db.exec("PRAGMA synchronous = NORMAL")
       db.exec("PRAGMA foreign_keys = ON")
       db.exec("PRAGMA secure_delete = ON")
       migrate(db, file, opts.clock, migrations)
