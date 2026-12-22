@@ -5,6 +5,8 @@ import { onCoreRestarted, useCore, useEvent } from "../../bridge/index.tsx"
 export interface UseBriefsResult {
   state: BriefsState | null
   briefsByPath: ReadonlyMap<string, Brief>
+  /** False after incremental `brief.updated` patches arrive, until server `order` is resynced via `briefs.get`. */
+  orderSynced: boolean
   loading: boolean
   error: AppError | null
   /** Set when `briefs.get` itself failed, so trying again means asking again, not briefing. */
@@ -17,6 +19,7 @@ export interface UseBriefsResult {
 interface Entry {
   prId: string
   state: BriefsState | null
+  orderSynced: boolean
   loading: boolean
   loadError: AppError | null
   startError: AppError | null
@@ -37,7 +40,10 @@ export function useBriefs(prId: string | null): UseBriefsResult {
   const update = useCallback((id: string, change: (entry: Entry) => Partial<Entry>) => {
     if (current.current !== id) return
     setStored((prev) => {
-      const entry = prev?.prId === id ? prev : { prId: id, state: null, loading: true, loadError: null, startError: null }
+      const entry =
+        prev?.prId === id
+          ? prev
+          : { prId: id, state: null, orderSynced: true, loading: true, loadError: null, startError: null }
       return { ...entry, ...change(entry) }
     })
   }, [])
@@ -48,7 +54,7 @@ export function useBriefs(prId: string | null): UseBriefsResult {
     update(prId, () => ({ loading: true }))
     try {
       const res = await core.call("briefs.get", { prId })
-      if (request === seq.current) update(prId, () => ({ state: res, loading: false, loadError: null }))
+      if (request === seq.current) update(prId, () => ({ state: res, orderSynced: true, loading: false, loadError: null }))
     } catch (err) {
       if (request === seq.current) update(prId, () => ({ loading: false, loadError: toAppError(err) }))
     }
@@ -84,8 +90,8 @@ export function useBriefs(prId: string | null): UseBriefsResult {
       },
       ...(payload.status === "running" ? { startError: null } : {}),
     }))
-    // The event carries no reason: ask for it.
-    if (payload.status === "error") void refetch()
+    // On error, ask for the reason; on done, resync the authoritative server order once.
+    if (payload.status === "error" || payload.status === "done") void refetch()
   })
 
   useEvent("pr.updated", (payload) => {
@@ -97,6 +103,7 @@ export function useBriefs(prId: string | null): UseBriefsResult {
     // File briefs have chunkIndex === undefined; chunk briefs are handled by useChunkBrief.
     if (payload.brief.chunkIndex !== undefined) return
     update(prId, (entry) => ({
+      orderSynced: false,
       state: entry.state
         ? { ...entry.state, briefs: [...entry.state.briefs.filter((b) => b.path !== payload.brief.path), payload.brief] }
         : { status: "running", done: 1, total: 1, error: null, briefs: [payload.brief], order: [payload.brief.path] },
@@ -137,6 +144,7 @@ export function useBriefs(prId: string | null): UseBriefsResult {
   return {
     state,
     briefsByPath,
+    orderSynced: entry?.orderSynced ?? true,
     loading: Boolean(prId) && (entry?.loading ?? true),
     error: entry?.loadError ?? entry?.startError ?? null,
     loadError: entry?.loadError ?? null,

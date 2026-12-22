@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toAppError, type ContextPreview, type Output } from "@meatfirewall/shared"
-import { onCoreRestarted, useCore } from "../../bridge"
-import { Button, Checkbox, ErrorBanner, Modal, NoticeBanner, cx, isSafeHttpsUrl } from "../../components"
+import { useCore } from "../../bridge"
+import { Button, Checkbox, ErrorBanner, Modal, NoticeBanner, isSafeHttpsUrl } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
-import { ConflictNotice, type Conflict } from "./ConflictNotice"
+import { ConflictNotice } from "./ConflictNotice"
 import { submitDrafts } from "./drafts"
 import { HeadMovedNotice } from "./HeadMovedNotice"
 import { describePreviewChanges, isInterrupted, publishOnce, useHeadGuard, type ShownFile } from "./publish"
 import { SecretsSection } from "./SecretsSection"
 import { formatCharSize } from "./readiness"
+import { PreviewDisclosure, UnseenFilesNotice, useSubmitPreview } from "./useSubmitPreview"
 import "./submit.css"
 
 export interface CloudUploadInput {
@@ -46,18 +47,6 @@ export interface SelfReviewPublishDialogProps {
   shownFiles?: ReadonlyArray<ShownFile>
 }
 
-/** How long typing must pause before the preview is made again. */
-const REPREVIEW_MS = 350
-
-/** A preview together with what it was made from: `previewHash` stands for exactly these. */
-interface Shown {
-  preview: ContextPreview
-  note: string
-  keep: string[]
-}
-
-const sameIds = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) => a.length === b.length && a.every((id) => b.includes(id))
-
 interface PartialFailureState {
   note?: string
   keep: string[]
@@ -71,21 +60,12 @@ interface PartialFailureState {
   cloudError: string | null
 }
 
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
+
 /**
  * The author's upload: their first pass and the context behind the PR, for the colleagues who
  * review it next. It approves nothing.
- *
- * - Sends the hash of the preview on screen. On `conflict` it shows the new one, says what changed,
- *   and waits for another click.
- * - Offers Preview button for the exact comment text.
- * - Lists secret scan findings redacted by default with per-finding `keepSecrets` opt-in.
- * - Shows trimmed-content notice if anything was dropped to fit GitHub's limit.
- * - Uses a Checkbox (not a radio button) for "Also store full context in MeatFirewall Cloud",
- *   offering sign-in when signed out and noting link readability (§4.9).
- * - Recovers cleanly from partial failures (minimizing comment or cloud upload) by retrying only the failed part.
  */
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
-
 export function SelfReviewPublishDialog({
   open,
   prId,
@@ -104,114 +84,52 @@ export function SelfReviewPublishDialog({
   const core = useCore()
   const noteRef = useRef<TextFieldHandle>(null)
   const draftKey = `context-note:${prId}`
-  const [shown, setShown] = useState<Shown | null>(null)
-  const [loading, setLoading] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [retryingMinimize, setRetryingMinimize] = useState(false)
   const [retryingCloud, setRetryingCloud] = useState(false)
   const [signingIn, setSigningIn] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [conflict, setConflict] = useState<Conflict | null>(null)
-  const [interrupted, setInterrupted] = useState<string | null>(null)
-  const [keepSecrets, setKeepSecrets] = useState<string[]>([])
-  const [note, setNote] = useState("")
-  const [previewExpanded, setPreviewExpanded] = useState(false)
   const [storeInCloud, setStoreInCloud] = useState(false)
   const [partial, setPartial] = useState<PartialFailureState | null>(null)
-
-  const shownRef = useRef<Shown | null>(null)
-  shownRef.current = shown
-  const wanted = useRef({ note, keep: keepSecrets })
-  wanted.current = { note, keep: keepSecrets }
-  const requestSeq = useRef(0)
   const busyRef = useRef(false)
   const { headMoved, expected, report } = useHeadGuard(core, prId, open, shownHeadSha, shownFiles)
-  const preview = shown?.preview ?? null
 
-  const fetchPreview = useCallback(
-    async (next: { note: string; keep: string[] } = wanted.current): Promise<ContextPreview | null> => {
-      const seq = ++requestSeq.current
-      setLoading(true)
-      setError(null)
-      try {
-        const res = await core.call("submit.contextPreview", {
-          prId,
-          note: next.note.trim() || undefined,
-          keepSecrets: next.keep,
-        })
-        if (seq !== requestSeq.current) return null
-        setShown({ preview: res, note: next.note, keep: next.keep })
-        return res
-      } catch (err) {
-        if (seq === requestSeq.current) setError(toAppError(err).message)
-        return null
-      } finally {
-        if (seq === requestSeq.current) setLoading(false)
-      }
+  const state = useSubmitPreview<ContextPreview>({
+    core,
+    open,
+    prId,
+    draftStore,
+    draftKey,
+    paused: Boolean(partial),
+    restartMessage: "MeatFirewall's core restarted, and this comment is different now.",
+    fetch: ({ text, keep }) =>
+      core.call("submit.contextPreview", {
+        prId,
+        note: text.trim() || undefined,
+        keepSecrets: keep,
+      }),
+    describeChanges: describePreviewChanges,
+    onReset: () => {
+      setStoreInCloud(false)
+      setPartial(null)
     },
-    [core, prId],
-  )
+  })
 
-  /** Fetches again and, when the comment differs from the one on screen, says how. */
-  const reload = useCallback(
-    async (message: string, always: boolean) => {
-      const before = shownRef.current?.preview
-      const after = await fetchPreview()
-      const diff = before && after ? describePreviewChanges(before, after) : { changes: [], added: "" }
-      if (always || diff.changes.length) setConflict({ message, ...diff })
-      if (diff.changes.length) setPreviewExpanded(true)
-    },
-    [fetchPreview],
-  )
-
-  useEffect(() => {
-    if (!open) return
-    const draft = draftStore.get(draftKey) ?? ""
-    setShown(null)
-    setError(null)
-    setConflict(null)
-    setInterrupted(null)
-    setKeepSecrets([])
-    setNote(draft)
-    setPreviewExpanded(false)
-    setStoreInCloud(false)
-    setPartial(null)
-    void fetchPreview({ note: draft, keep: [] })
-  }, [open, prId])
-
-  // Refresh the preview shortly after typing stops.
-  useEffect(() => {
-    if (!open || !shown || partial || note.trim() === shown.note.trim()) return
-    const timer = setTimeout(() => void fetchPreview(), REPREVIEW_MS)
-    return () => clearTimeout(timer)
-  }, [open, note, shown, partial, fetchPreview])
-
-  useEffect(() => {
-    if (!open || partial) return
-    return onCoreRestarted(core, () => void reload("MeatFirewall's core restarted, and this comment is different now.", false))
-  }, [core, open, partial, reload])
+  const preview = state.shown?.data ?? null
 
   useEffect(() => {
     if (open && expectedHeadSha !== expected(expectedHeadSha)) void report(expectedHeadSha)
   }, [open, expectedHeadSha, expected, report])
 
-  const outOfDate = !shown || note.trim() !== shown.note.trim() || !sameIds(keepSecrets, shown.keep)
   const cloudAvailable = cloudSignedIn && Boolean(onCloudUpload)
-
-  const handleToggleKeepSecret = (secretId: string, keep: boolean) => {
-    const next = keep ? [...new Set([...keepSecrets, secretId])] : keepSecrets.filter((id) => id !== secretId)
-    setKeepSecrets(next)
-    void fetchPreview({ note: wanted.current.note, keep: next })
-  }
 
   const handleSignIn = async () => {
     if (!onCloudSignIn) return
     setSigningIn(true)
-    setError(null)
+    state.setError(null)
     try {
       await onCloudSignIn()
     } catch (err) {
-      setError(toAppError(err).message)
+      state.setError(toAppError(err).message)
     } finally {
       setSigningIn(false)
     }
@@ -225,17 +143,18 @@ export function SelfReviewPublishDialog({
   }
 
   const handlePublish = async () => {
-    if (!shown || busyRef.current) return
-    const typed = noteRef.current?.getValue() ?? note
-    if (typed.trim() !== shown.note.trim()) return setNote(typed)
+    if (!state.shown || busyRef.current) return
+    const { data: currentPreview, text: shownNote, keep: shownKeep } = state.shown
+    const typed = noteRef.current?.getValue() ?? state.text
+    if (typed.trim() !== shownNote.trim()) return state.setText(typed)
     const headSha = expected(expectedHeadSha)
 
     busyRef.current = true
     setPublishing(true)
-    setError(null)
-    setConflict(null)
-    setInterrupted(null)
-    const sent = { note: shown.note.trim() || undefined, keep: shown.keep }
+    state.setError(null)
+    state.setConflict(null)
+    state.setInterrupted(null)
+    const sent = { note: shownNote.trim() || undefined, keep: shownKeep }
 
     try {
       const result = await publishOnce(core, () =>
@@ -244,7 +163,7 @@ export function SelfReviewPublishDialog({
           note: sent.note,
           keepSecrets: sent.keep,
           expectedHeadSha: headSha,
-          previewHash: shown.preview.previewHash,
+          previewHash: currentPreview.previewHash,
         }),
       )
 
@@ -279,11 +198,11 @@ export function SelfReviewPublishDialog({
       finish(result)
     } catch (err) {
       const appErr = toAppError(err)
-      if (isInterrupted(appErr)) setInterrupted(appErr.message)
-      else if (appErr.code === "conflict") await reload(appErr.message, true)
+      if (isInterrupted(appErr)) state.setInterrupted(appErr.message)
+      else if (appErr.code === "conflict") await state.reload(appErr.message, true)
       else if (appErr.code === "head_moved") {
         await report(typeof appErr.details?.headSha === "string" ? appErr.details.headSha : null)
-      } else setError(appErr.message)
+      } else state.setError(appErr.message)
     } finally {
       busyRef.current = false
       setPublishing(false)
@@ -294,7 +213,7 @@ export function SelfReviewPublishDialog({
   const handleRetryMinimize = async () => {
     if (!partial) return
     setRetryingMinimize(true)
-    setError(null)
+    state.setError(null)
     try {
       const res = await core.call("submit.resolveContext", { prId })
       const next: PartialFailureState = {
@@ -393,7 +312,7 @@ export function SelfReviewPublishDialog({
               variant="primary"
               size="lg"
               data-voice="publish"
-              disabled={busy || loading || outOfDate || Boolean(headMoved)}
+              disabled={busy || state.loading || state.outOfDate || Boolean(headMoved)}
               onClick={() => void handlePublish()}
             >
               {publishing
@@ -444,17 +363,17 @@ export function SelfReviewPublishDialog({
         ) : (
           <>
             {headMoved && <HeadMovedNotice {...headMoved} />}
-            {interrupted && <ErrorBanner message={interrupted} />}
-            {conflict && <ConflictNotice {...conflict} />}
-            {error && (
+            {state.interrupted && <ErrorBanner message={state.interrupted} />}
+            {state.conflict && <ConflictNotice {...state.conflict} />}
+            {state.error && (
               <ErrorBanner
-                message={error}
-                onRetry={!busy ? () => void fetchPreview() : undefined}
-                onDismiss={() => setError(null)}
+                message={state.error}
+                onRetry={!busy ? () => void state.load() : undefined}
+                onDismiss={() => state.setError(null)}
               />
             )}
 
-            {loading && !preview && <div className="mf-submit-section__desc">Preparing the comment…</div>}
+            {state.loading && !preview && <div className="mf-submit-section__desc">Preparing the comment…</div>}
 
             {preview && (
               <>
@@ -479,20 +398,14 @@ export function SelfReviewPublishDialog({
                   <div><dt>Your questions</dt><dd>{preview.counts.qa === 0 ? "None" : `${preview.counts.qa}, with the answers`}</dd></div>
                 </dl>
 
-                <div className="mf-disclosure">
-                  <span>The exact comment, {formatCharSize(preview.chars)}</span>
-                  {outOfDate && <span className="mf-disclosure__meta" role="status">Updating…</span>}
-                  <span className="mf-disclosure__spacer" />
-                  <Button variant="outline" size="sm" onClick={() => setPreviewExpanded((v) => !v)}>
-                    {previewExpanded ? "Hide preview" : "Preview"}
-                  </Button>
-                </div>
-
-                {previewExpanded && (
-                  <pre className={cx("mf-preview-box", outOfDate && "mf-preview-box--stale")} data-testid="context-preview-body">
-                    {preview.body}
-                  </pre>
-                )}
+                <PreviewDisclosure
+                  label={`The exact comment, ${formatCharSize(preview.chars)}`}
+                  outOfDate={state.outOfDate}
+                  expanded={state.previewExpanded}
+                  onToggle={() => state.setPreviewExpanded((v) => !v)}
+                  body={preview.body}
+                  testId="context-preview-body"
+                />
 
                 {preview.dropped.length > 0 && (
                   <NoticeBanner variant="warn" title="Left out to fit GitHub's comment limit">
@@ -504,55 +417,46 @@ export function SelfReviewPublishDialog({
                   </NoticeBanner>
                 )}
 
-                {unseenFiles.length > 0 && (
-                  <NoticeBanner variant="warn" title={`Nobody has read ${unseenFiles.length === 1 ? "this file" : `these ${unseenFiles.length} files`}`}>
-                    GitHub shows no text for {unseenFiles.length === 1 ? "it" : "them"} (binary or too large):
-                    <ul className="mf-list-compact" style={{ marginTop: 4 }}>
-                      {unseenFiles.map((path) => (
-                        <li key={path} className="mono">
-                          {path}
-                        </li>
-                      ))}
-                    </ul>
-                  </NoticeBanner>
-                )}
+                <UnseenFilesNotice files={unseenFiles} variant="banner" />
 
                 <SecretsSection
                   secrets={preview.secrets}
-                  keepSecrets={keepSecrets}
-                  onToggleKeep={handleToggleKeepSecret}
-                  disabled={busy || loading}
+                  keepSecrets={state.keepSecrets}
+                  onToggleKeep={state.handleToggleKeepSecret}
+                  disabled={busy || state.loading}
                 />
 
-                {(onCloudSignIn || onCloudUpload) && <div className="mf-cloud-option">
-                  <Checkbox
-                    card
-                    checked={storeInCloud && cloudAvailable}
-                    disabled={busy || !cloudAvailable}
-                    label="Also store full context in MeatFirewall Cloud"
-                    description="Keeps the untrimmed snapshot and adds a short token link to the comment. Anyone holding the link can read that context, which matches who can already read the PR comment."
-                    onChange={setStoreInCloud}
-                  />
-                  {!cloudAvailable && (
-                    <div className="mf-cloud-signin" data-testid="cloud-signin-prompt">
-                      <span>
-                        {!cloudSignedIn
-                          ? "Sign in to MeatFirewall Cloud to use this."
-                          : "Cloud storage isn't available in this version yet."}
-                      </span>
-                      {!cloudSignedIn && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={signingIn || !onCloudSignIn}
-                          onClick={() => void handleSignIn()}
-                        >
-                          {signingIn ? "Signing in…" : "Sign in"}
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </div>}
+                {(onCloudSignIn || onCloudUpload) && (
+                  <div className="mf-cloud-option">
+                    <Checkbox
+                      card
+                      checked={storeInCloud && cloudAvailable}
+                      disabled={busy || !cloudAvailable}
+                      label="Also store full context in MeatFirewall Cloud"
+                      description="Keeps the untrimmed snapshot and adds a short token link to the comment. Anyone holding the link can read that context, which matches who can already read the PR comment."
+                      onChange={setStoreInCloud}
+                    />
+                    {!cloudAvailable && (
+                      <div className="mf-cloud-signin" data-testid="cloud-signin-prompt">
+                        <span>
+                          {!cloudSignedIn
+                            ? "Sign in to MeatFirewall Cloud to use this."
+                            : "Cloud storage isn't available in this version yet."}
+                        </span>
+                        {!cloudSignedIn && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={signingIn || !onCloudSignIn}
+                            onClick={() => void handleSignIn()}
+                          >
+                            {signingIn ? "Signing in…" : "Sign in"}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="mf-note-box">
                   <div className="mf-note-box__label">A note to go on top (optional)</div>
@@ -566,7 +470,7 @@ export function SelfReviewPublishDialog({
                     disabled={busy}
                     rows={2}
                     maxHeight={120}
-                    onValueChange={setNote}
+                    onValueChange={state.setText}
                   />
                 </div>
 

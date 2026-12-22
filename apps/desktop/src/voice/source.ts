@@ -17,6 +17,8 @@ export interface VoiceSource {
   devices(): Promise<Microphone[]>
   /** `ask` may show the microphone prompt and fetch Apple's speech model: only for a click. */
   start(ask: boolean, words: string[], device?: string): Promise<void>
+  /** Updates recognition hint words without restarting the helper. Optional on older/mock hosts. */
+  words?(words: string[]): Promise<void>
   stop(): Promise<void>
   /** Closes the microphone, still says what was heard until now, and then "ended". */
   finish(): Promise<void>
@@ -30,6 +32,7 @@ const nextTurn = () => (turn = Math.max(turn + 1, Date.now()))
 export const tauriVoice = (): VoiceSource => ({
   devices: () => invoke("voice_devices"),
   start: (ask, words, device) => invoke("voice_start", { turn: nextTurn(), ask, words, device }),
+  words: (words) => invoke("voice_words", { words }),
   stop: () => invoke("voice_stop", { turn: nextTurn() }),
   finish: () => invoke("voice_finish", { turn: nextTurn() }),
   on(cb) {
@@ -54,6 +57,7 @@ export function mockVoice(): VoiceSource & { say(text: string): void; begin(text
       mock.running = mock.granted
       queueMicrotask(() => mock.emit(mock.granted ? { type: "state", state: "listening" } : { type: "error", code: "permission", message: "MeatFirewall may not use the microphone yet." }))
     },
+    async words(_words: string[]) {},
     async stop() {
       mock.running = false
       mock.unsaid = ""

@@ -155,8 +155,15 @@ export interface UseAutopilotOptions {
   onSelectStep?: (stepIndex: number, step: BriefStep) => void
 }
 
+export interface AutopilotClock {
+  subscribe: (listener: () => void) => () => void
+  getElapsedMs: () => number
+}
+
 export interface UseAutopilotResult {
   state: AutopilotState
+  /** Subscribable 4 Hz elapsed-tick store consumed by `AutopilotBar` so parent trees stay idle between step transitions. */
+  clock: AutopilotClock
   play: () => void
   pause: (reason?: AutopilotPauseReason) => void
   toggle: () => void
@@ -244,12 +251,24 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
     initialChunkFor(initialFileFor(reviewable, activePath, initialPath), activeChunkIndex),
   )
   const [stepIndex, setStepIndex] = useState(0)
-  const [stepElapsedMs, setStepElapsedMs] = useState(0)
   /** True after autopilot finished the last unreviewed file, until something else is selected. */
   const [finished, setFinished] = useState(false)
   /** The PR the position above belongs to. */
   const [ownerPr, setOwnerPr] = useState(prId)
   const elapsedRef = useRef(0)
+  const clockListenersRef = useRef<Set<() => void>>(new Set())
+  const emitClock = useCallback(() => {
+    for (const listener of clockListenersRef.current) listener()
+  }, [])
+  const [clock] = useState<AutopilotClock>(() => ({
+    subscribe(listener) {
+      clockListenersRef.current.add(listener)
+      return () => {
+        clockListenersRef.current.delete(listener)
+      }
+    },
+    getElapsedMs: () => elapsedRef.current,
+  }))
   /** Files finished here, as `path\0diffHash`, until the core's rows say so too. */
   const locallyReviewedRef = useRef<Set<string>>(new Set())
   /** Steps the timer ran on, or the person moved past with Next, per file (or chunk) and diff. */
@@ -258,9 +277,10 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   const announcedRef = useRef<string | null>(null)
 
   const resetElapsed = useCallback(() => {
+    if (elapsedRef.current === 0) return
     elapsedRef.current = 0
-    setStepElapsedMs(0)
-  }, [])
+    emitClock()
+  }, [emitClock])
 
   const isFileDone = useCallback(
     (file: FileRow) => isFileReviewedForAutopilot(file) || locallyReviewedRef.current.has(`${file.path}\0${file.diffHash}`),
@@ -682,15 +702,15 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
       const next = elapsedRef.current + passed
       if (next >= tickRef.current.currentStepDurationMs && tickRef.current.currentStepDurationMs > 0) {
         elapsedRef.current = 0
-        setStepElapsedMs(0)
+        emitClock()
         tickRef.current.advance(true)
       } else {
         elapsedRef.current = next
-        setStepElapsedMs(next)
+        emitClock()
       }
     }, AUTOPILOT_TICK_MS)
     return () => clearInterval(timer)
-  }, [status])
+  }, [status, emitClock])
 
   const play = useCallback(() => {
     setRunning(true)
@@ -739,35 +759,63 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
 
   const manualNextStep = useCallback(() => advance(false), [advance])
 
-  const clampedStepElapsed = Math.min(stepElapsedMs, currentStepDurationMs)
-  const fileElapsedMs = Math.min(fileDurationMs, elapsedPriorStepsMs + clampedStepElapsed)
-  const remainingMs = Math.max(0, fileDurationMs - fileElapsedMs)
-  const stepProgress = currentStepDurationMs > 0 ? clampedStepElapsed / currentStepDurationMs : 0
-  const fileProgress = fileDurationMs > 0 ? fileElapsedMs / fileDurationMs : 0
+  const currentPath = currentFile?.path ?? null
+  const currentStep = steps[safeStepIndex] ?? null
+  const reviewableCount = reviewable.length
 
-  const state: AutopilotState = {
+  const state = useMemo<AutopilotState>(() => {
+    const stepElapsed = () => Math.min(elapsedRef.current, currentStepDurationMs)
+    const fileElapsed = () => Math.min(fileDurationMs, elapsedPriorStepsMs + stepElapsed())
+    return {
+      status,
+      running,
+      pausedBy: activePauseReasons,
+      currentPath,
+      currentFileIndex,
+      reviewableCount,
+      currentChunkIndex: effectiveChunkIndex,
+      chunkCount,
+      stepIndex: safeStepIndex,
+      stepCount,
+      stepDurationMs: currentStepDurationMs,
+      fileDurationMs,
+      currentStep,
+      get stepElapsedMs() {
+        return stepElapsed()
+      },
+      get fileElapsedMs() {
+        return fileElapsed()
+      },
+      get remainingMs() {
+        return Math.max(0, fileDurationMs - fileElapsed())
+      },
+      get stepProgress() {
+        return currentStepDurationMs > 0 ? stepElapsed() / currentStepDurationMs : 0
+      },
+      get fileProgress() {
+        return fileDurationMs > 0 ? fileElapsed() / fileDurationMs : 0
+      },
+    }
+  }, [
     status,
     running,
-    pausedBy: activePauseReasons,
-    currentPath: currentFile?.path ?? null,
+    activePauseReasons,
+    currentPath,
     currentFileIndex,
-    reviewableCount: reviewable.length,
-    currentChunkIndex: effectiveChunkIndex,
+    reviewableCount,
+    effectiveChunkIndex,
     chunkCount,
-    stepIndex: safeStepIndex,
+    safeStepIndex,
     stepCount,
-    stepElapsedMs: clampedStepElapsed,
-    stepDurationMs: currentStepDurationMs,
-    fileElapsedMs,
+    currentStepDurationMs,
     fileDurationMs,
-    stepProgress,
-    fileProgress,
-    remainingMs,
-    currentStep: steps[safeStepIndex] ?? null,
-  }
+    elapsedPriorStepsMs,
+    currentStep,
+  ])
 
   return {
     state,
+    clock,
     play,
     pause,
     toggle,

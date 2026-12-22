@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { toAppError } from "@meatfirewall/shared"
-import { useCore, useQuery } from "../bridge/index.tsx"
+import { useConnectionsAndModels } from "../bridge/hooks.ts"
+import { useCore } from "../bridge/index.tsx"
 import { ErrorBanner } from "../components/index.ts"
-import { cleanUpTempConnections, isUnsavedConnection } from "../settings/models/tempConnections.ts"
+import { cleanUpTempConnections } from "../settings/models/tempConnections.ts"
 import { CodeHostStep } from "./CodeHostStep.tsx"
 import { ModelHostStep } from "./ModelHostStep.tsx"
 import { ModelStep } from "./ModelStep.tsx"
@@ -22,7 +23,7 @@ export function OnboardingFlow({ initialStep = 1, onComplete }: OnboardingFlowPr
   /** In step 2: the person's own choice of screen. Until then a connected host decides. */
   const [part, setPart] = useState<"host" | "model" | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const connections = useQuery("connections.list", {})
+  const { connections, connQuery } = useConnectionsAndModels({ models: false })
 
   useEffect(() => {
     void cleanUpTempConnections(client)
@@ -38,8 +39,8 @@ export function OnboardingFlow({ initialStep = 1, onComplete }: OnboardingFlowPr
     }
   }
 
-  const hasHost = connections.data?.connections.some((c) => !isUnsavedConnection(c.id))
-  const shown = part ?? (connections.data ? (hasHost ? "model" : "host") : connections.error ? "host" : null)
+  const hasHost = connections.length > 0
+  const shown = part ?? (connQuery.data ? (hasHost ? "model" : "host") : connQuery.error ? "host" : null)
 
   return (
     <div className="mf-onboarding-backdrop">

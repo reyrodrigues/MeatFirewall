@@ -14,8 +14,6 @@ import "./app.css"
 
 export function AppShell() {
   const client = useCore()
-  // Called on this client, not through the bridge's plain functions: those act on whichever
-  // CoreProvider rendered last, which here may be the diff pane's.
   const supervisor = isSupervised(client) ? client : null
   const status = useCoreStatus()
   const { route, open, close } = useSettingsRoute()

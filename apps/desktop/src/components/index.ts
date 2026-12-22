@@ -84,4 +84,3 @@ export {
 } from "./Navigation"
 export { Tooltip, Kbd, type TooltipProps, type KbdProps } from "./Tooltip"
 export { MarkdownView, isSafeHttpsUrl, type MarkdownViewProps } from "./MarkdownView"
-export { ComponentShowcase } from "./ComponentShowcase"

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import type { ChatMessage } from "@meatfirewall/shared"
-import { Markdown, type MarkdownProps } from "./Markdown.tsx"
+import { MarkdownView } from "../../components/index.ts"
 import type { Outgoing, Thread } from "./store.ts"
 
 export const SUGGESTIONS = [
@@ -17,8 +17,8 @@ interface RowProps {
   modelId?: string
   retryable: boolean
   onRetry: (message: ChatMessage) => void
-  onOpenFile?: MarkdownProps["onOpenFile"]
-  onOpenLink: MarkdownProps["onOpenLink"]
+  onOpenFile?: (path: string, line?: number) => void
+  onOpenLink: (url: string) => void
 }
 
 const chunkLabel = (chunkIndex: number | undefined) => (chunkIndex === undefined ? null : <span>on chunk {chunkIndex + 1}</span>)
@@ -35,7 +35,7 @@ const Row = memo(function Row({ message: m, modelId, retryable, onRetry, onOpenF
       {user
         ? <div className="mfc-bubble mfc-plain">{m.text}</div>
         : m.text
-          ? <div className="mfc-bubble mfc-md"><Markdown text={m.text} onOpenFile={onOpenFile} onOpenLink={onOpenLink} /></div>
+          ? <MarkdownView className="mfc-bubble mfc-md" content={m.text} onOpenFile={onOpenFile} onOpenExternalUrl={onOpenLink} />
           : m.status === "streaming" ? <div className="mfc-state">Thinking…</div> : null}
       {m.status === "queued" ? <div className="mfc-state">Queued</div> : null}
       {m.status === "stopped" ? <div className="mfc-state">Stopped</div> : null}
@@ -66,12 +66,12 @@ export interface MessageListProps {
   onRetry: (message: ChatMessage) => void
   onReload: () => void
   onSuggest: (question: string) => void
-  onOpenFile?: MarkdownProps["onOpenFile"]
-  onOpenLink: MarkdownProps["onOpenLink"]
+  onOpenFile?: (path: string, line?: number) => void
+  onOpenLink: (url: string) => void
 }
 
 /** Give one per thread (by React key): scroll position starts fresh for each. */
-export function MessageList({ modelId, thread, commands, before, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
+export const MessageList = memo(function MessageList({ modelId, thread, commands, before, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -106,7 +106,7 @@ export function MessageList({ modelId, thread, commands, before, onRetry, onRelo
     if (thread.outbox.length > sending.current) stick.current = true
     sending.current = thread.outbox.length
     follow()
-  })
+  }, [thread.messages, thread.outbox.length, follow])
   // The list also changes height when the composer grows.
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return
@@ -151,7 +151,7 @@ export function MessageList({ modelId, thread, commands, before, onRetry, onRelo
       ) : null}
     </div>
   )
-}
+})
 
 /** The question a failed or stopped message belongs to: itself, or the nearest one above. */
 export function questionFor(messages: readonly ChatMessage[], index: number): ChatMessage | undefined {

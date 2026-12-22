@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
 import { onCoreRestarted } from "../../bridge/status.ts"
 import { Composer, type ComposerHandle } from "./Composer.tsx"
@@ -22,6 +22,8 @@ export interface ChatPaneProps {
   onOpenLink?: (url: string) => void
   /** A question is about to be sent, e.g. to pause autopilot. */
   onSend?: () => void
+  /** Reports whether the chat composer has focus or holds text (e.g. to pause autopilot). */
+  onBusyChange?: (busy: boolean) => void
   /** Typed text goes here first. True when it was an instruction to the app, so nothing is sent. */
   onCommand?: (text: string) => boolean
   /** What the last instruction did, with one thing to do about it. */
@@ -71,7 +73,7 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export function ChatPane({ core, prId, path, chunkIndex, model, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, notice, handle, tools, caption, before, frame, hint }: ChatPaneProps) {
+export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onCommand, notice, handle, tools, caption, before, frame, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
@@ -106,6 +108,11 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenFile, onOp
   })
   const openFile = useStable((file: string, line?: number) => onOpenFile?.(file, line))
   const openLink = useStable(onOpenLink)
+  const reload = useStable(() => void store.load(prId, path))
+  const suggest = useStable((q: string) => {
+    composer.current?.focus()
+    void send(q)
+  })
 
   const stop = () => void store.stop(prId, path)
   const escape = (e: KeyboardEvent) => {
@@ -122,11 +129,8 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenFile, onOp
       before={before}
       commands={Boolean(onCommand)}
       onRetry={retry}
-      onReload={() => void store.load(prId, path)}
-      onSuggest={(q) => {
-        composer.current?.focus()
-        void send(q)
-      }}
+      onReload={reload}
+      onSuggest={suggest}
       onOpenFile={onOpenFile ? openFile : undefined}
       onOpenLink={openLink}
     />
@@ -154,7 +158,8 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenFile, onOp
         hint={hint}
         onSend={submit}
         onStop={stop}
+        onBusyChange={onBusyChange}
       />
     </section>
   )
-}
+})

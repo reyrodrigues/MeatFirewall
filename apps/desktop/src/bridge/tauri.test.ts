@@ -60,4 +60,29 @@ describe("tauri bridge", () => {
     expect(error).toHaveBeenCalledTimes(1)
     error.mockRestore()
   })
+
+  test("tracks unlisten handles and cleans them up on dispose (even before listen resolves)", async () => {
+    const offEvent = vi.fn()
+    const offStatus = vi.fn()
+    let resolveEvent!: (fn: () => void) => void
+    const client = createTauriClient({
+      invoke: async () => ({ state: "running", version: "1.0.0", home: "/tmp", restarts: 0, error: null }),
+      listen: (event) => {
+        if (event === "core://event") {
+          return new Promise((r) => {
+            resolveEvent = r
+          })
+        }
+        return Promise.resolve(offStatus)
+      },
+    })
+    const unwatch = client.watchStatus(() => {})
+    await Promise.resolve()
+    client.dispose()
+    resolveEvent(offEvent)
+    await client.ready
+    expect(offEvent).toHaveBeenCalledTimes(1)
+    expect(offStatus).toHaveBeenCalledTimes(1)
+    unwatch()
+  })
 })

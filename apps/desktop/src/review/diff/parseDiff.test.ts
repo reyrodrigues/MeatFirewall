@@ -76,5 +76,9 @@ describe("parseDiff", () => {
     expect(tokens.some((t) => t.kind === "c" && t.text === "// comment")).toBe(true)
     // Concatenated token text must equal original code verbatim.
     expect(tokens.map((t) => t.text).join("")).toBe(`const x = "<script>alert(1)</script>" // comment`)
+    // Adjacent plain tokens are coalesced to avoid unnecessary DOM nodes.
+    for (let i = 1; i < tokens.length; i++) {
+      expect(tokens[i - 1]!.kind === "plain" && tokens[i]!.kind === "plain").toBe(false)
+    }
   })
 })

@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
-import { useCore, useQuery } from "../bridge/index.tsx"
+import { useQuery } from "../bridge/index.tsx"
 import { cx } from "../components/index.ts"
 import { AccountSettings } from "./AccountSettings.tsx"
 import { AgentsSettings } from "./AgentsSettings.tsx"
 import { DataPrivacySettings } from "./DataPrivacySettings.tsx"
 import { GeneralSettings } from "./GeneralSettings.tsx"
 import { ModelsSettingsPage } from "./models/ModelsSettingsPage.tsx"
-import { cleanUpTempConnections } from "./models/tempConnections.ts"
 import { ReviewSettings } from "./ReviewSettings.tsx"
 import "./settings.css"
 import type { SettingsSectionId, SettingsShellProps } from "./types.ts"
@@ -100,10 +99,6 @@ export function SettingsShell({
   className,
   capabilities,
 }: SettingsShellProps) {
-  const client = useCore()
-  useEffect(() => {
-    void cleanUpTempConnections(client)
-  }, [client])
   const helloQuery = useQuery("core.hello", {})
   const [uncontrolledSection, setUncontrolledSection] = useState<SettingsSectionId>(
     defaultSection ?? (modelsSlot ? "models" : "review"),

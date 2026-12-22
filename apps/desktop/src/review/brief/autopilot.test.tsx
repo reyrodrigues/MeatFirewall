@@ -488,4 +488,46 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     expect(onNext).toHaveBeenCalledTimes(1)
     expect(onRestart).toHaveBeenCalledTimes(1)
   })
+
+  it("ticks at 4 Hz inside AutopilotBar via clock without re-rendering the host component", async () => {
+    const core = createMockCore({ latencyMs: 0 })
+    const files = [makeFile({ path: "src/detect.ts", additions: 20, deletions: 10 })] // 30s
+    const brief = makeBrief("src/detect.ts", [{ title: "Step 1", note: "", rows: [[0, 9]] }])
+    let hostRenders = 0
+
+    function Host() {
+      hostRenders++
+      const ap = useAutopilot({
+        core,
+        prId: "acme-meatfirewall-1",
+        files,
+        order: ["src/detect.ts"],
+        currentBrief: brief,
+        briefsStatus: "done",
+        shown: shownAt("src/detect.ts"),
+        autoStart: true,
+      })
+      return (
+        <AutopilotBar
+          state={ap.state}
+          clock={ap.clock}
+          onToggle={ap.toggle}
+          onPrev={ap.prevStep}
+          onNext={ap.nextStep}
+          onRestart={ap.restartFile}
+        />
+      )
+    }
+
+    render(<Host />)
+    expect(screen.getByText("0:30")).toBeTruthy()
+    const rendersAfterMount = hostRenders
+
+    // Advance 5 seconds (20 ticks at 250 ms): countdown updates in AutopilotBar, host renders 0 times.
+    await act(async () => {
+      vi.advanceTimersByTime(5_000)
+    })
+    expect(screen.getByText("0:25")).toBeTruthy()
+    expect(hostRenders).toBe(rendersAfterMount)
+  })
 })

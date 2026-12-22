@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { CoreClient, EventName } from "@meatfirewall/shared"
 import { CoreProvider } from "../../bridge"
 import { createMockCore } from "../../bridge/mock"
-import { LeftPane, type LeftPaneHandle, type LeftPaneProps } from "./LeftPane"
+import { useBriefs } from "../brief/useBriefs"
+import { LeftPane, type LeftPaneHandle } from "./LeftPane"
+import { usePrData } from "./usePrData"
 
 afterEach(cleanup)
 
@@ -28,13 +30,78 @@ function spied() {
     },
     setConnectionKey: mock.setConnectionKey,
   }
-  const emit = (event: EventName, payload: object) => act(async () => listeners.get(event)?.forEach((cb) => cb(payload as never)))
+  const emitRaw = (event: EventName, payload: object) => listeners.get(event)?.forEach((cb) => cb(payload as never))
+  const emit = (event: EventName, payload: object) => act(async () => emitRaw(event, payload))
   const count = (method: string) => calls.filter((c) => c === method).length
-  return { mock, client, emit, count, muted }
+  return { mock, client, emit, emitRaw, count, muted }
 }
 
-const show = (client: CoreClient, props: LeftPaneProps & { ref?: React.Ref<LeftPaneHandle> } = {}) =>
-  render(<CoreProvider client={client}><LeftPane {...props} /></CoreProvider>)
+function Harness({
+  shortcuts,
+  paneRef,
+  initialPr = null,
+  initialFile = null,
+  onFallbackPr,
+  expose,
+}: {
+  shortcuts?: boolean
+  paneRef?: React.Ref<LeftPaneHandle>
+  initialPr?: string | null
+  initialFile?: string | null
+  onFallbackPr?: (id: string | null) => void
+  expose?: (set: (pr: string) => void) => void
+}) {
+  const [pr, setPr] = useState<string | null>(initialPr)
+  const [file, setFile] = useState<string | null>(initialFile)
+  expose?.(setPr)
+  const prData = usePrData(pr, (next) => {
+    setPr(next)
+    onFallbackPr?.(next)
+  })
+  const briefs = useBriefs(prData.prId)
+  const order = briefs.state?.order.length ? briefs.state.order : (prData.view?.order ?? [])
+  const files = prData.view?.files ?? []
+  const activeFile =
+    (file && files.some((f) => f.path === file) ? file : null) ??
+    (prData.view?.pr.autopilotPath && files.some((f) => f.path === prData.view!.pr.autopilotPath)
+      ? prData.view.pr.autopilotPath
+      : null) ??
+    order[0] ??
+    files[0]?.path ??
+    null
+
+  return (
+    <LeftPane
+      ref={paneRef}
+      shortcuts={shortcuts}
+      prs={prData.prs}
+      prsLoading={prData.prsLoading}
+      prsError={prData.prsError}
+      selectedPrId={prData.prId}
+      onSelectPr={setPr}
+      prView={prData.view}
+      prViewLoading={prData.viewLoading}
+      prViewError={prData.viewError}
+      briefs={briefs.state?.briefs}
+      order={order}
+      selectedFilePath={activeFile}
+      onSelectFile={setFile}
+      refreshing={prData.refreshing}
+      onAddPr={async (url) => setPr(await prData.addPr(url))}
+      onRefreshPr={async () => {
+        await prData.refreshPr()
+        await briefs.refetch()
+      }}
+      onRemovePr={async (id) => {
+        const next = await prData.removePr(id)
+        if (id === prData.prId) setPr(next)
+      }}
+    />
+  )
+}
+
+const show = (client: CoreClient, props: { shortcuts?: boolean; paneRef?: React.Ref<LeftPaneHandle> } = {}) =>
+  render(<CoreProvider client={client}><Harness {...props} /></CoreProvider>)
 const ready = () => screen.findByRole("listbox", { name: "Pull request files" })
 const filter = () => screen.getByRole("searchbox", { name: "Filter files" })
 
@@ -55,7 +122,7 @@ describe("LeftPane shortcuts", () => {
 
   it("can leave the keys to native menus, which call the same actions", async () => {
     const ref = createRef<LeftPaneHandle>()
-    show(spied().client, { shortcuts: false, ref })
+    show(spied().client, { shortcuts: false, paneRef: ref })
     await ready()
     fireEvent.keyDown(window, { key: "f", metaKey: true })
     fireEvent.keyDown(window, { key: "n", metaKey: true })
@@ -71,79 +138,62 @@ describe("LeftPane shortcuts", () => {
   })
 })
 
-describe("LeftPane selection", () => {
-  function Parent({ spy, initialPr = null, initialFile = null, expose }: {
-    spy: { pr: (id: string | null) => void; file: (p: string) => void }
-    initialPr?: string | null
-    initialFile?: string | null
-    expose?: (set: (pr: string) => void) => void
-  }) {
-    const [pr, setPr] = useState(initialPr)
-    const [file, setFile] = useState(initialFile)
-    expose?.(setPr)
-    return (
-      <LeftPane
-        selectedPrId={pr}
-        onSelectPr={(id) => (spy.pr(id), setPr(id))}
-        selectedFilePath={file}
-        onSelectFile={(p) => (spy.file(p), setFile(p))}
-      />
-    )
-  }
-  const spies = () => ({ pr: vi.fn(), file: vi.fn() })
+describe("usePrData selection & fallback", () => {
   const highlighted = () => document.querySelector(".is-current[data-file-path]")?.getAttribute("data-file-path")
 
-  it("tells the parent which PR and file it fell back to", async () => {
-    const spy = spies()
-    render(<CoreProvider client={spied().client}><Parent spy={spy} /></CoreProvider>)
+  it("falls back to the first PR when none is selected", async () => {
+    const onFallbackPr = vi.fn()
+    render(<CoreProvider client={spied().client}><Harness onFallbackPr={onFallbackPr} /></CoreProvider>)
     await ready()
     await settle()
-    expect(spy.pr.mock.calls).toEqual([[MAIN]])
-    expect(spy.file.mock.calls).toEqual([[highlighted()]])
+    expect(onFallbackPr.mock.calls).toEqual([[MAIN]])
   })
 
-  it("says nothing when the parent's choice is good, and replaces a path from another PR", async () => {
-    const spy = spies()
+  it("keeps a valid parent choice and replaces a path from another PR", async () => {
+    const onFallbackPr = vi.fn()
     let select!: (pr: string) => void
-    render(<CoreProvider client={spied().client}><Parent spy={spy} initialPr={MAIN} initialFile="src/detect.ts" expose={(s) => (select = s)} /></CoreProvider>)
+    render(
+      <CoreProvider client={spied().client}>
+        <Harness initialPr={MAIN} initialFile="src/detect.ts" onFallbackPr={onFallbackPr} expose={(s) => (select = s)} />
+      </CoreProvider>,
+    )
     await ready()
     await settle()
-    expect(spy.pr).not.toHaveBeenCalled()
-    expect(spy.file).not.toHaveBeenCalled()
+    expect(onFallbackPr).not.toHaveBeenCalled()
+    expect(highlighted()).toBe("src/detect.ts")
     act(() => select(WORKER))
     await settle()
-    expect(spy.pr).not.toHaveBeenCalled()
-    expect(spy.file.mock.calls).toEqual([[highlighted()]])
+    expect(onFallbackPr).not.toHaveBeenCalled()
     expect(highlighted()).not.toBe("src/detect.ts")
   })
 
   it("asks the list again before giving up on a PR the parent knows first", async () => {
     const { mock, client, muted } = spied()
-    const spy = spies()
+    const onFallbackPr = vi.fn()
     let select!: (pr: string) => void
-    render(<CoreProvider client={client}><Parent spy={spy} expose={(s) => (select = s)} /></CoreProvider>)
+    render(<CoreProvider client={client}><Harness onFallbackPr={onFallbackPr} expose={(s) => (select = s)} /></CoreProvider>)
     await ready()
     await settle()
-    spy.pr.mockClear()
+    onFallbackPr.mockClear()
     muted.add("prs.changed")
     const { prId } = await act(() => mock.call("prs.add", { url: "https://github.com/a/b/pull/1" }))
     act(() => select(prId))
     await settle()
-    expect(spy.pr).not.toHaveBeenCalled()
+    expect(onFallbackPr).not.toHaveBeenCalled()
   })
 
   it("reports the fallback when the chosen PR is really gone", async () => {
-    const spy = spies()
-    render(<CoreProvider client={spied().client}><Parent spy={spy} initialPr="gone-1" /></CoreProvider>)
+    const onFallbackPr = vi.fn()
+    render(<CoreProvider client={spied().client}><Harness initialPr="gone-1" onFallbackPr={onFallbackPr} /></CoreProvider>)
     await ready()
     await settle()
-    expect(spy.pr.mock.calls).toEqual([[MAIN]])
+    expect(onFallbackPr.mock.calls).toEqual([[MAIN]])
   })
 })
 
-describe("LeftPane freshness", () => {
-  it("refetches the shown PR on pr.updated and on prs.changed, once per burst, and does not loop", async () => {
-    const { client, emit, count } = spied()
+describe("usePrData + useBriefs freshness", () => {
+  it("refetches the shown PR on pr.updated and on prs.changed once per burst, and patches brief.updated without refetching briefs.get", async () => {
+    const { client, emit, emitRaw, count } = spied()
     show(client)
     await ready()
     await settle()
@@ -153,13 +203,18 @@ describe("LeftPane freshness", () => {
     expect(count("prs.get")).toBe(before.get)
     await emit("prs.changed", {})
     await settle()
-    expect([count("prs.get"), count("prs.list"), count("briefs.get")]).toEqual([before.get + 1, before.list + 1, before.briefs + 1])
+    expect([count("prs.get"), count("prs.list")]).toEqual([before.get + 1, before.list + 1])
     await act(async () => {
-      void emit("pr.updated", { prId: MAIN })
-      void emit("prs.changed", {})
+      emitRaw("pr.updated", { prId: MAIN })
+      emitRaw("prs.changed", {})
     })
     await settle()
     expect(count("prs.get")).toBe(before.get + 2)
     expect(count("prs.list")).toBe(before.list + 2)
+    // brief.updated and briefs.progress patch incrementally without refetching briefs.get.
+    const briefsBefore = count("briefs.get")
+    await emit("briefs.progress", { prId: MAIN, status: "running", done: 1, total: 5 })
+    await settle()
+    expect(count("briefs.get")).toBe(briefsBefore)
   })
 })

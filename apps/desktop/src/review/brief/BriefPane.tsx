@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react"
-import type { Brief, BriefsState, BriefStep, ModelRef, PRView } from "@meatfirewall/shared"
+import { memo, useEffect, useRef, useState } from "react"
+import type { Brief, BriefsState, BriefStep, PRView } from "@meatfirewall/shared"
 import {
   Badge,
   Button,
@@ -12,7 +12,6 @@ import {
   cx,
   type SeverityLevel,
 } from "../../components/index.ts"
-import { useBriefs, useChunkBrief } from "./useBriefs.ts"
 import { WalkthroughSteps } from "./WalkthroughSteps.tsx"
 import "./brief.css"
 
@@ -63,7 +62,7 @@ function clampSeverity(n: number): SeverityLevel {
   return n as SeverityLevel
 }
 
-export function BriefPane({
+export const BriefPane = memo(function BriefPane({
   brief,
   briefsStatus = "idle",
   progress,
@@ -306,74 +305,4 @@ export function BriefPane({
       )}
     </section>
   )
-}
-
-export interface ConnectedBriefPaneProps {
-  prId: string | null
-  path: string | null
-  /** Set for large files (>1,000 changed lines) to show the active chunk brief. */
-  chunkIndex?: number
-  /** The file's current diff hash. A chunk brief is dropped the moment it changes. */
-  diffHash?: string
-  model?: ModelRef
-  remoteContext?: RemoteContextSummary | null
-  activeStepIndex?: number
-  onSelectStep?: (stepIndex: number, step: BriefStep) => void
-  onOpenExternalUrl?: (url: string) => void
-  className?: string
-}
-
-/**
- * Core-connected wrapper around `BriefPane` that reads file briefs via `useBriefs`
- * and chunk briefs via `useChunkBrief`, and wires Re-brief / Retry to RPC.
- */
-export function ConnectedBriefPane({
-  prId,
-  path,
-  chunkIndex,
-  diffHash,
-  model,
-  remoteContext,
-  activeStepIndex = 0,
-  onSelectStep,
-  onOpenExternalUrl,
-  className,
-}: ConnectedBriefPaneProps) {
-  const { state, briefsByPath, loading, error: briefsErr, loadError, startBriefs, rebrief, refetch } = useBriefs(prId)
-  const chunk = useChunkBrief(prId, path, chunkIndex, diffHash)
-
-  const fileBrief = path ? (briefsByPath.get(path) ?? null) : null
-  const isChunk = chunkIndex !== undefined
-  const activeBrief = isChunk ? chunk.brief : fileBrief
-  // Without force, only files with no current brief are briefed: imported and finished ones are kept.
-  const generate = () => void (isChunk ? chunk.retry() : startBriefs({ model }))
-
-  return (
-    <BriefPane
-      key={prId ?? ""}
-      brief={activeBrief}
-      loading={loading && !state}
-      briefsStatus={state?.status ?? "idle"}
-      progress={state ? { done: state.done, total: state.total } : undefined}
-      briefsError={briefsErr?.message ?? state?.error ?? null}
-      chunkIndex={chunkIndex}
-      chunkLoading={chunk.loading}
-      chunkError={chunk.error?.message ?? null}
-      remoteContext={remoteContext}
-      activeStepIndex={activeStepIndex}
-      onSelectStep={onSelectStep}
-      onRebrief={() => void rebrief(model).then(chunk.invalidate)}
-      onGenerate={generate}
-      onRetry={
-        loadError
-          ? () => {
-              void refetch()
-              if (isChunk) void chunk.retry()
-            }
-          : generate
-      }
-      onOpenExternalUrl={onOpenExternalUrl}
-      className={className}
-    />
-  )
-}
+})

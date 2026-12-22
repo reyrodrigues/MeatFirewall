@@ -1,5 +1,5 @@
 /** How the UI reaches the core. See docs/reports/0B-ui.md. */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toAppError, type AppError, type CoreClient, type EventName, type EventPayload, type Input, type Method, type Output } from "@meatfirewall/shared"
 import { createMockCore } from "./mock/index.ts"
 import { superviseMock } from "./mockSupervisor.ts"
@@ -106,12 +106,13 @@ export function useQuery<M extends Method>(method: M, input: Input<M>, options: 
   useEffect(() => (enabled ? onCoreRestarted(client, () => void run()) : undefined), [client, enabled, run])
 
   const current = enabled && state.key === key
-  return {
-    data: current ? state.data : undefined,
-    error: current ? state.error : undefined,
-    loading: enabled && (!current || state.pending !== 0 || (state.data === undefined && state.error === undefined)),
-    refetch: run,
-  }
+  const data = current ? state.data : undefined
+  const error = current ? state.error : undefined
+  const loading = enabled && (!current || state.pending !== 0 || (state.data === undefined && state.error === undefined))
+  return useMemo(
+    () => ({ data, error, loading, refetch: run }),
+    [data, error, loading, run],
+  )
 }
 
 /** Subscribes for as long as the component is mounted. `cb` may change freely. */

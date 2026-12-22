@@ -44,7 +44,7 @@ const HighlightedCode = memo(function HighlightedCode({ content, filePath }: { c
     <>
       {tokens.map((tok, i) =>
         tok.kind === "plain" ? (
-          <span key={i}>{tok.text}</span>
+          tok.text
         ) : (
           <span key={i} className={`tok-${tok.kind}`}>
             {tok.text}
@@ -94,10 +94,21 @@ export function UnifiedDiffView({
     return undefined
   }, [])
 
+  const scrollRaf = useRef<number | null>(null)
   const handleScroll = useCallback(() => {
-    const el = scrollRef.current
-    if (el) setScrollTop(el.scrollTop)
+    if (scrollRaf.current !== null) return
+    scrollRaf.current = requestAnimationFrame(() => {
+      scrollRaf.current = null
+      const el = scrollRef.current
+      if (el) setScrollTop(el.scrollTop)
+    })
   }, [])
+  useEffect(
+    () => () => {
+      if (scrollRaf.current !== null) cancelAnimationFrame(scrollRaf.current)
+    },
+    [],
+  )
 
   /** Null until a key moves it: people who scroll with a mouse never see it. */
   const [cursor, setCursor] = useState<number | null>(null)

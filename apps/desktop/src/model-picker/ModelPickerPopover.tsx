@@ -1,6 +1,6 @@
-import { useCallback, useState, type ReactNode } from "react"
+import { type ReactNode } from "react"
 import type { Connection, ModelInfo, ModelRef } from "@meatfirewall/shared"
-import { useCore, useEvent, useQuery } from "../bridge/index.tsx"
+import { useConnectionsAndModels } from "../bridge/hooks.ts"
 import { Button, Popover } from "../components/index.ts"
 import { ModelListPicker } from "./ModelListPicker.tsx"
 import { formatModelRefLabel } from "./modelUtils.ts"
@@ -45,35 +45,24 @@ export function ModelPickerPopover({
   trigger,
   className,
 }: ModelPickerPopoverProps) {
-  const client = useCore()
   const shouldFetchConnections = providedConnections === undefined
   const shouldFetchModels = providedModels === undefined
 
-  const connQuery = useQuery("connections.list", {}, { enabled: shouldFetchConnections })
-  const modelsQuery = useQuery("models.list", {}, { enabled: shouldFetchModels })
-  const [refreshing, setRefreshing] = useState(false)
-
-  useEvent("models.changed", () => {
-    if (shouldFetchConnections) void connQuery.refetch()
-    if (shouldFetchModels) void modelsQuery.refetch()
+  const fetched = useConnectionsAndModels({
+    connections: shouldFetchConnections,
+    models: shouldFetchModels,
+    filterUnsaved: false,
   })
 
-  const connections = providedConnections ?? connQuery.data?.connections ?? []
-  const models = providedModels ?? modelsQuery.data?.models ?? []
-  const errors = providedModels ? [] : (modelsQuery.data?.errors ?? [])
-  const loading = (shouldFetchConnections && connQuery.loading) || (shouldFetchModels && modelsQuery.loading)
+  const connections = providedConnections ?? fetched.connections
+  const models = providedModels ?? fetched.models
+  const errors = providedModels ? [] : fetched.modelErrors
+  const loading = fetched.loading
+  const refreshing = fetched.refreshing
 
   const label = formatModelRefLabel(value, models, connections)
 
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true)
-    try {
-      await client.call("models.list", { refresh: true })
-      await modelsQuery.refetch()
-    } finally {
-      setRefreshing(false)
-    }
-  }, [client, modelsQuery])
+  const handleRefresh = fetched.refreshAll
 
   return (
     <Popover

@@ -134,24 +134,42 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
 
   const deviceId = microphone?.id
   const wordsKey = words.join("\n")
+  const wordsRef = useRef(words)
+  wordsRef.current = words
+  const sentWordsKeyRef = useRef<string | null>(null)
   const want = Boolean(source) && status !== "unavailable" && allowed && (focused || asking) && !refused && (dictating || handsFree || talking !== "no")
   useEffect(() => {
     if (!source || !want) return
     setStatus("starting")
     setError(null)
-    source.start(latest.current.asking, wordsKey ? wordsKey.split("\n") : [], deviceId).catch(() => {
+    const initialWords = wordsRef.current
+    sentWordsKeyRef.current = initialWords.join("\n")
+    source.start(latest.current.asking, initialWords, deviceId).catch(() => {
       setStatus("unavailable")
       setAsking(false)
       setDictating(false)
       setError("Voice is not available in this build.")
     })
     return () => {
+      sentWordsKeyRef.current = null
       void source.stop().catch(() => {})
       setStatus((s) => (s === "unavailable" ? s : "off"))
       if (!keepCaption.current) setCaption("")
       keepCaption.current = false
     }
-  }, [source, want, wordsKey, asks, deviceId])
+  }, [source, want, asks, deviceId])
+
+  // Send updated recognition hint words without restarting the voice helper.
+  useEffect(() => {
+    if (!source || !want || status !== "listening") return
+    if (sentWordsKeyRef.current === wordsKey) return
+    sentWordsKeyRef.current = wordsKey
+    try {
+      void source.words?.(wordsKey ? wordsKey.split("\n") : [])?.catch(() => {})
+    } catch {
+      // Older/mock host without voice_words support.
+    }
+  }, [source, want, status, wordsKey])
 
   // What was heard is shown for a moment, not kept.
   useEffect(() => {

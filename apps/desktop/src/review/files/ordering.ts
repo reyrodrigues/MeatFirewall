@@ -47,6 +47,27 @@ export function isFileReviewed(file: FileRow): boolean {
 }
 
 /**
+ * Computes live review order matching `packages/core/src/server/order.ts`:
+ * least severe first, unbriefed/stale-hash files in the middle (2.5), low-touch/pureRename last (100).
+ * Ties: smaller change first (`additions + deletions`), then original PR file order.
+ */
+export function computeReviewOrder(
+  files: ReadonlyArray<FileRow>,
+  briefsByPath: ReadonlyMap<string, Brief>,
+): string[] {
+  const rankOf = (f: FileRow): number => {
+    if (f.pureRename || f.lowTouch) return 100
+    const b = briefsByPath.get(f.path)
+    if (!b || b.error || b.diffHash !== f.diffHash) return 2.5
+    return b.lowTouch ? 100 : b.severity
+  }
+  return files
+    .map((f, i) => ({ f, i, rank: rankOf(f), size: f.additions + f.deletions }))
+    .sort((a, b) => a.rank - b.rank || a.size - b.size || a.i - b.i)
+    .map(({ f }) => f.path)
+}
+
+/**
  * Order files matching `packages/core/src/server/order.ts` (`reviewOrder`):
  * least severe first, unbriefed files in the middle (2.5), low-touch last.
  * Ties: smaller change first, then original PR order.

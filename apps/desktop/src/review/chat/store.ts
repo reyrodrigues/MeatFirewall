@@ -51,15 +51,19 @@ function upsert(list: readonly ChatMessage[], next: ChatMessage): ChatMessage[] 
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-const nextFrame = (fn: () => void) => {
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(fn)
-  else setTimeout(fn, 16)
+function scheduleFrame(fn: () => void): () => void {
+  if (typeof requestAnimationFrame === "function") {
+    const id = requestAnimationFrame(fn)
+    return () => cancelAnimationFrame(id)
+  }
+  const id = setTimeout(fn, 16)
+  return () => clearTimeout(id)
 }
 
 export class ChatStore {
   private threads = new Map<string, Thread>()
   private listeners = new Set<() => void>()
-  private scheduled = false
+  private cancelFrame: (() => void) | null = null
   private sent = 0
 
   constructor(private readonly core: CoreClient) {}
@@ -87,6 +91,8 @@ export class ChatStore {
     return () => {
       offDelta()
       offUpdated()
+      this.cancelFrame?.()
+      this.cancelFrame = null
     }
   }
 
@@ -188,10 +194,9 @@ export class ChatStore {
     this.threads.set(key, after)
     if (!batched) return this.emit()
     // A fast stream renders at most once a frame.
-    if (this.scheduled) return
-    this.scheduled = true
-    nextFrame(() => {
-      this.scheduled = false
+    if (this.cancelFrame) return
+    this.cancelFrame = scheduleFrame(() => {
+      this.cancelFrame = null
       this.emit()
     })
   }

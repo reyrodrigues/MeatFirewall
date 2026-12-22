@@ -1,10 +1,16 @@
+import { memo, useSyncExternalStore } from "react"
 import { cx } from "../../components/index.ts"
-import type { AutopilotPauseReason, AutopilotState } from "./autopilot.ts"
+import type { AutopilotClock, AutopilotPauseReason, AutopilotState } from "./autopilot.ts"
 import { formatCountdown } from "./timing.ts"
 import "./brief.css"
 
+const NOOP_SUBSCRIBE = () => () => {}
+const ZERO = () => 0
+
 export interface AutopilotBarProps {
   state: AutopilotState
+  /** Subscribable 4 Hz tick store from `useAutopilot().clock`. */
+  clock?: AutopilotClock
   onToggle: () => void
   onPrev: () => void
   onNext: () => void
@@ -53,20 +59,25 @@ function statusSubtitle(state: AutopilotState): string {
   return state.currentPath ?? "Ready"
 }
 
-export function AutopilotBar({
+export const AutopilotBar = memo(function AutopilotBar({
   state,
+  clock,
   onToggle,
   onPrev,
   onNext,
   onRestart,
   className,
 }: AutopilotBarProps) {
+  // Re-renders only this bar on 250 ms ticks; getters on `state` read live elapsed ms.
+  useSyncExternalStore(clock?.subscribe ?? NOOP_SUBSCRIBE, clock?.getElapsedMs ?? ZERO, clock?.getElapsedMs ?? ZERO)
+
   const isWaiting = state.status === "waiting"
   // Waiting resumes by itself, so the button still offers to pause.
   const isPlaying = state.status === "playing" || (isWaiting && state.running)
   const isIdle = state.status === "idle"
-  const progressPct = Math.round(state.fileProgress * 100)
-  const dashOffset = RING_CIRCUMFERENCE * (1 - state.fileProgress)
+  const fileProgress = state.fileProgress
+  const progressPct = Math.round(fileProgress * 100)
+  const dashOffset = RING_CIRCUMFERENCE * (1 - fileProgress)
   const isChunked = state.currentChunkIndex !== undefined && state.chunkCount > 0
 
   return (
@@ -184,4 +195,4 @@ export function AutopilotBar({
       </div>
     </div>
   )
-}
+})

@@ -1,17 +1,80 @@
+import { useState } from "react"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { CoreClient } from "@meatfirewall/shared"
 import { CoreProvider } from "../../bridge"
 import { createMockCore } from "../../bridge/mock"
+import { useBriefs } from "../brief/useBriefs"
 import { LeftPane, type LeftPaneProps } from "./LeftPane"
+import { CoreStoppedState } from "./States"
+import { usePrData } from "./usePrData"
 
 afterEach(cleanup)
 
-function renderLeftPane(client: CoreClient, props: LeftPaneProps = {}) {
+function ConnectedLeftPane(props: Partial<LeftPaneProps>) {
+  const [selectedPr, setSelectedPr] = useState<string | null>(props.selectedPrId ?? null)
+  const [selectedFile, setSelectedFile] = useState<string | null>(props.selectedFilePath ?? null)
+  const prData = usePrData(selectedPr, (next) => {
+    setSelectedPr(next)
+    props.onSelectPr?.(next)
+  })
+  const briefs = useBriefs(prData.prId)
+  const order = briefs.state?.order.length ? briefs.state.order : (prData.view?.order ?? [])
+  const files = prData.view?.files ?? []
+  const filePath =
+    (selectedFile && files.some((f) => f.path === selectedFile) ? selectedFile : null) ??
+    (prData.view?.pr.autopilotPath && files.some((f) => f.path === prData.view!.pr.autopilotPath)
+      ? prData.view.pr.autopilotPath
+      : null) ??
+    order[0] ??
+    files[0]?.path ??
+    null
+
+  return (
+    <LeftPane
+      prs={prData.prs}
+      prsLoading={prData.prsLoading}
+      prsError={prData.prsError}
+      selectedPrId={prData.prId}
+      onSelectPr={(id) => {
+        setSelectedPr(id)
+        props.onSelectPr?.(id)
+      }}
+      prView={prData.view}
+      prViewLoading={prData.viewLoading}
+      prViewError={prData.viewError}
+      briefs={briefs.state?.briefs}
+      order={order}
+      selectedFilePath={filePath}
+      onSelectFile={(p) => {
+        setSelectedFile(p)
+        props.onSelectFile?.(p)
+      }}
+      refreshing={prData.refreshing}
+      onAddPr={async (url) => {
+        const id = await prData.addPr(url)
+        setSelectedPr(id)
+      }}
+      onRefreshPr={async () => {
+        await prData.refreshPr()
+        await briefs.refetch()
+      }}
+      onRemovePr={async (id) => {
+        const next = await prData.removePr(id)
+        if (id === prData.prId) setSelectedPr(next)
+      }}
+      onRetryList={() => void prData.refetchList()}
+      onRetryView={() => void prData.refetchView()}
+      onOpenSettings={props.onOpenSettings}
+    />
+  )
+}
+
+function renderLeftPane(client: CoreClient, props: Partial<LeftPaneProps> = {}) {
   return render(
     <CoreProvider client={client}>
-      <LeftPane {...props} />
+      <ConnectedLeftPane {...props} />
     </CoreProvider>,
   )
 }
@@ -239,13 +302,13 @@ describe("LeftPane (WP 2A)", () => {
     const user = userEvent.setup()
     const onRestartCore = vi.fn()
     const onOpenLogs = vi.fn()
-    const mock = createMockCore({ latencyMs: 0 })
-    renderLeftPane(mock, {
-      coreStopped: true,
-      coreError: "Process exited with code 137",
-      onRestartCore,
-      onOpenLogs,
-    })
+    render(
+      <CoreStoppedState
+        message="Process exited with code 137"
+        onRestart={onRestartCore}
+        onOpenLogs={onOpenLogs}
+      />,
+    )
 
     expect(screen.getByText("MeatFirewall core stopped")).toBeTruthy()
     expect(screen.getByText("Process exited with code 137")).toBeTruthy()

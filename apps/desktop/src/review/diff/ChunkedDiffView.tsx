@@ -45,16 +45,7 @@ export function ChunkedDiffView({
 
   // Keep the active chunk expanded; collapse reviewed chunks automatically when focus moves away (§5.3).
   useEffect(() => {
-    setExpandedChunks((prev) => {
-      const next = new Set<number>()
-      for (const idx of prev) {
-        if (idx === activeChunkIndex || !reviewedSet.has(idx)) {
-          if (idx === activeChunkIndex) next.add(idx)
-        }
-      }
-      next.add(activeChunkIndex)
-      return next
-    })
+    setExpandedChunks((prev) => (prev.size === 1 && prev.has(activeChunkIndex) ? prev : new Set([activeChunkIndex])))
   }, [activeChunkIndex, reviewedSet])
 
   const reviewedCount = reviewedSet.size
