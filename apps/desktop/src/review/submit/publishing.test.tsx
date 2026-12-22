@@ -67,7 +67,7 @@ async function open(prId: string, core: ReturnType<typeof wrap>, props: Partial<
   return { onClose, onReviewPublished, onContextPublished }
 }
 
-const publishButton = () => screen.findByRole("button", { name: /^(Publish (approval|change requests|comment review)|Post context & resolve|Update context & resolve)$/ }) as Promise<HTMLButtonElement>
+const publishButton = () => screen.findByRole("button", { name: /^(Publish (approval|change requests|comment review)|Upload context|Update context)$/ }) as Promise<HTMLButtonElement>
 const ready = async () => {
   const button = await publishButton()
   await waitFor(() => expect(button.disabled).toBe(false))

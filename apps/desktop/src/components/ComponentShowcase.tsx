@@ -349,16 +349,16 @@ export function ComponentShowcase() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         size="wide"
-        eyebrow="Submit review · 22 files approved"
-        title="Approve your own PR?"
-        description="MeatFirewall will publish your review context as one comment and immediately resolve it."
+        eyebrow="First pass · 22 files checked"
+        title="Upload context for your colleagues"
+        description="This posts one comment to the pull request, already resolved. It does not approve anything."
         footer={
           <>
             <Button onClick={() => setModalOpen(false)}>Cancel</Button>
             <span className="spacer" />
-            <span className="muted" style={{ fontSize: 11 }}>Nothing is sent until you press publish</span>
+            <span className="muted" style={{ fontSize: 11 }}>Nothing is sent until you press upload</span>
             <Button variant="primary" size="lg" onClick={() => setModalOpen(false)}>
-              Post context &amp; resolve
+              Upload context
             </Button>
           </>
         }

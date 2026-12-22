@@ -12,7 +12,7 @@ web
 
 Small teams whose pull requests are written by coding agents. Teammates review each other's agent-written PRs, usually several a day, and need the reasoning that produced the code as well as the code.
 
-- **The author** ran the agent. They review their own PR first and publish the review context with it.
+- **The author** ran the agent. They do a first pass over their own PR, flag what colleagues should look at, and upload the context. They approve nothing.
 - **The next reviewer** did not see the agent work. Their app imports that context, so they start from the same briefs.
 
 One person reviewing alone also works, but it is not the case that decides trade-offs.
@@ -28,7 +28,7 @@ It reads the agent's own sessions, works out which session made each edit, and e
 ## Operating Context
 
 - PRs arrive by themselves when an agent runs `gh pr create` (Claude Code, OpenCode, Antigravity). They can also be added by URL.
-- The loop: a brief for each file, autopilot from least to most severe, questions in the chat, Approve or Changes for each file, then Publish.
+- The loop: a brief for each file, autopilot from least to most severe, questions in the chat, Approve or Changes for each file, then Publish. On your own PR: Looks good or Flag for each file, then Upload context.
 - Used beside an editor and a terminal, for long stretches, with the hands on the keyboard or free.
 - The reviewer model runs on a host the person chooses and connects with their own key.
 

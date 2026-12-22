@@ -23,8 +23,10 @@ export interface SelfReviewPublishDialogProps {
   prId: string
   /** Head SHA expected when publishing (usually from `submit.plan` or `prView.details.headSha`). */
   expectedHeadSha: string
-  /** Optional count of approved files for the eyebrow line. */
-  approvedCount?: number
+  /** Files the author has been through, for the eyebrow line. */
+  checkedCount?: number
+  /** Files the author flagged, with their notes. They go with the context. */
+  flags?: ReadonlyArray<{ path: string; note: string }>
   /** Optional list of unseen files (no diff shown) from `submit.plan`. */
   unseenFiles?: ReadonlyArray<string>
   /** Whether the user is signed in to MeatFirewall Cloud (defaults to false). */
@@ -72,7 +74,8 @@ interface PartialFailureState {
 }
 
 /**
- * Self-review publish dialog (design 05 + §5.5 + 5A contract).
+ * The author's upload: their first pass and the context behind the PR, for the colleagues who
+ * review it next. It approves nothing.
  *
  * - Sends the hash of the preview on screen. On `conflict` it shows the new one, says what changed,
  *   and waits for another click.
@@ -87,7 +90,8 @@ export function SelfReviewPublishDialog({
   open,
   prId,
   expectedHeadSha,
-  approvedCount,
+  checkedCount,
+  flags = [],
   unseenFiles = [],
   cloudSignedIn = false,
   onCloudSignIn,
@@ -339,7 +343,7 @@ export function SelfReviewPublishDialog({
   }
 
   const busy = publishing || retryingMinimize || retryingCloud
-  const countApproved = approvedCount ?? preview?.counts.verdicts ?? 0
+  const checked = checkedCount ?? preview?.counts.verdicts ?? 0
   const close = () => {
     if (!busyRef.current) onClose()
   }
@@ -355,15 +359,15 @@ export function SelfReviewPublishDialog({
       eyebrow={
         <span className="mf-submit-eyebrow">
           <span>
-            Submit review · {countApproved} {countApproved === 1 ? "file" : "files"} approved
+First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length ? `, ${flags.length} flagged` : ""}
           </span>
         </span>
       }
-      title={partial ? "Published with incomplete steps" : "Approve your own PR?"}
+      title={partial ? "Uploaded with incomplete steps" : "Upload context for your colleagues"}
       description={
         partial
           ? "Your review context comment is live on GitHub, but one or more follow-up steps failed. Retry only the failed step below."
-          : "GitHub doesn't let you approve a PR you authored. MeatFirewall will publish your review context as one long comment and immediately resolve it, so a third-party reviewer using MeatFirewall can import it."
+          : "This posts one comment to the pull request, already resolved so it stays out of the way. Colleagues who open the PR in MeatFirewall start from your agent sessions, briefs, questions and flags. It does not approve anything."
       }
       footer={
         partial ? (
@@ -393,7 +397,7 @@ export function SelfReviewPublishDialog({
               Cancel
             </Button>
             <span className="mf-submit-foot__spacer" />
-            <span className="mf-submit-foot__note">Nothing is sent until you press publish</span>
+            <span className="mf-submit-foot__note">Nothing is sent until you press upload</span>
             <Button
               variant="primary"
               size="lg"
@@ -402,10 +406,10 @@ export function SelfReviewPublishDialog({
               onClick={() => void handlePublish()}
             >
               {publishing
-                ? "Publishing…"
+                ? "Uploading…"
                 : preview?.updatesExisting
-                  ? "Update context & resolve"
-                  : "Post context & resolve"}
+                  ? "Update context"
+                  : "Upload context"}
             </Button>
           </div>
         )
@@ -463,6 +467,19 @@ export function SelfReviewPublishDialog({
 
             {preview && (
               <>
+                {flags.length > 0 && (
+                  <section className="mf-submit-section" aria-label="Flagged files">
+                    <div className="mf-submit-section__head">
+                      <span>Flagged for your colleagues ({flags.length})</span>
+                    </div>
+                    {flags.map((item) => (
+                      <div key={item.path} className="mf-change-item">
+                        <span className="mf-change-item__path">{item.path}</span>
+                        <span className="mf-change-item__note">{item.note || "(No note)"}</span>
+                      </div>
+                    ))}
+                  </section>
+                )}
                 <div className="mf-kv-list">
                   <div className="mf-kv">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
@@ -630,7 +647,7 @@ export function SelfReviewPublishDialog({
                     <path d="M8 10V7a4 4 0 0 1 8 0v3" />
                   </svg>
                   <span>
-                    This comment will contain prompts, code snippets, briefs and Q&amp;A from your authoring sessions. Anyone who can see this PR can read it. GitHub blocks approvals on your own PR; change requests are posted as a comment review instead.
+                    This comment will contain prompts, code snippets, briefs and Q&amp;A from your authoring sessions. Anyone who can see this PR can read it.
                   </span>
                 </div>
               </>

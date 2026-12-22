@@ -23,7 +23,7 @@ test("design 02: large file", async ({ page }) => {
 
 test("design 05: self-review publish", async ({ page }) => {
   await page.goto("/?mock=self&latency=0")
-  await page.getByRole("button", { name: "Publish context…" }).click()
+  await page.getByRole("button", { name: "Upload context…" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Preview" }).waitFor()
   await page.waitForTimeout(500)
   await page.screenshot({ path: `${dir}/05-publish.png` })

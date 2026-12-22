@@ -469,3 +469,7 @@
   min-height: 0;
   overflow-y: auto;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-skeleton-row { animation: none; }
+}

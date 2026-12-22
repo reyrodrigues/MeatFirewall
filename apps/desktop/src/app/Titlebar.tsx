@@ -1,13 +1,29 @@
 import type { PRView } from "@meatfirewall/shared"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useEvent } from "../bridge/index.tsx"
 import { IconButton, Logo, Pill } from "../components/index.ts"
+import { computeSubmitReadiness } from "../review/submit/index.ts"
 
-export function Titlebar({ view, reconnecting, playing, model, onOpenSettings }: { view: PRView | undefined; reconnecting: boolean; playing: boolean; model: ReactNode; onOpenSettings(): void }) {
+/** Goes up by one when the last open file of the PR on screen gets its verdict. */
+function useFinished(view: PRView | undefined): number {
+  const [times, setTimes] = useState(0)
+  const last = useRef<{ prId: string; ready: boolean } | null>(null)
+  useEffect(() => {
+    if (!view) return
+    const { ready, required } = computeSubmitReadiness(view.files)
+    const before = last.current
+    last.current = { prId: view.pr.id, ready }
+    if (ready && required.length > 0 && before?.prId === view.pr.id && !before.ready) setTimes((n) => n + 1)
+  }, [view])
+  return times
+}
+
+export function Titlebar({ view, reconnecting, playing, model, onSearch, onOpenSettings }: { view: PRView | undefined; reconnecting: boolean; playing: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void }) {
+  const flare = useFinished(view)
   return (
     <header className="titlebar">
       <div className="brand">
-        <Logo />
+        <Logo flare={flare} />
         MeatFirewall
       </div>
       {view && <div className="title">{view.pr.repo} #{view.pr.number} — {view.details?.title}</div>}
@@ -16,6 +32,12 @@ export function Titlebar({ view, reconnecting, playing, model, onOpenSettings }:
           {reconnecting ? <Pill variant="warn">Reconnecting…</Pill> : view?.stale ? <Pill variant="warn">Offline · cached</Pill> : view ? <Pill>{playing ? "Autopilot" : "Reviewing"}</Pill> : null}
         </span>
         {model}
+        <IconButton aria-label="Search" title="Search (⌘K)" onClick={onSearch}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+        </IconButton>
         <IconButton aria-label="Settings" title="Settings (⌘,)" onClick={onOpenSettings}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />

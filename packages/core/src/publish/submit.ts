@@ -140,7 +140,7 @@ export function submitter(deps: PublishDeps) {
       const { s, existing, preview } = await build(prId, input, Number.isSafeInteger(createdAt) && createdAt > 0 ? createdAt : undefined)
       if (s.headSha !== expectedHeadSha) throw moved(s.headSha)
       const d = decide(s)
-      if (!d.ready || d.changes.length) throw new AppError("conflict", "The context is published once every file is approved for its current diff")
+      if (!d.ready) throw new AppError("conflict", "The context is uploaded once you have gone through every file as it is now")
       if (previewHash(createdAt, preview.body) !== input.previewHash) throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
 
       await assertHead(s.pr, expectedHeadSha)

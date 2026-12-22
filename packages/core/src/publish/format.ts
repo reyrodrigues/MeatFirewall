@@ -102,6 +102,7 @@ export function summaryOf(c: ReviewContext): string {
     .sort((a, b) => (b[1].severity ?? 0) - (a[1].severity ?? 0))
     .slice(0, 40)
     .map(([p, f]) => `| ${pathCell(p)} | ${f.severity ? PUBLISHED_SEVERITY[f.severity] : "–"} | ${f.intent ? escapeInline(f.intent) : "–"} | ${escapeInline(clip(f.title, 140))} |`)
+  const flagged = entries.filter(([, f]) => f.verdict === "changes")
   const by = c.by && /^[A-Za-z0-9-]+(\[bot\])?$/.test(c.by) ? ` by @${c.by}` : ""
   const model = c.model ? ` with \`${clean(c.model).replace(/[`\r\n<>]/g, "").slice(0, 100)}\`` : ""
   return [
@@ -111,6 +112,9 @@ export function summaryOf(c: ReviewContext): string {
     `Self-reviewed${by}${model}: ${reviewed.length} file${reviewed.length === 1 ? "" : "s"} reviewed${counts ? ` (${counts})` : ""}, ${entries.length - reviewed.length} low-touch. ${c.sessions.length} authoring session${c.sessions.length === 1 ? "" : "s"}.`,
     "",
     ...(c.note ? [c.note.split(/\r?\n/).map((l) => `> ${escapeInline(l)}`).join("\n"), ""] : []),
+    ...(flagged.length
+      ? ["**Flagged by the author:**", "", ...flagged.slice(0, 40).map(([p, f]) => `- ${pathCell(p)}${f.note ? `: ${escapeInline(clip(f.note, 300))}` : ""}`), ...(flagged.length > 40 ? [`- and ${flagged.length - 40} more`] : []), ""]
+      : []),
     "Reviewers using MeatFirewall get the authoring history, per-file briefs and Q&A below automatically.",
     "",
     rows.length ? "| File | Severity | Intent | Summary |\n|---|---|---|---|\n" + rows.join("\n") : "",

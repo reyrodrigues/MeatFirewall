@@ -85,6 +85,36 @@
   font-weight: 600;
 }
 
+.mfb-import-banner--flag {
+  border-color: var(--yellow-border);
+  background: var(--yellow-soft);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mfb-import-banner--flag svg {
+  color: var(--yellow);
+}
+
+.mfb-author-note {
+  font-size: var(--fs-ui);
+  line-height: 1.45;
+}
+
+.mfb-author-note summary {
+  cursor: pointer;
+  padding: 4px 0;
+  color: var(--text-2);
+}
+
+.mfb-author-note p {
+  margin: 2px 0 0;
+  max-height: 9em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .mfb-body {
   padding: 13px 14px 12px;
   display: flex;

@@ -239,9 +239,7 @@ export function NormalSubmitDialog({
       }
       title={plan ? eventLabel(plan.event) : "Preparing review…"}
       description={
-        plan?.self
-          ? "GitHub does not allow requesting changes on your own PR, so MeatFirewall will post your notes as a comment review."
-          : "Check your verdicts, change requests, and scan results before publishing to GitHub."
+        "Check your verdicts, change requests, and scan results before publishing to GitHub."
       }
       footer={
         <div className="mf-submit-foot">

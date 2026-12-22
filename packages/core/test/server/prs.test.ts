@@ -56,10 +56,10 @@ describe("prs.get", () => {
   })
 
   test("counts remote context and reused briefs", async () => {
-    const t = setup({ remoteContext: { brief: (_, path) => (path === "a.ts" ? brief("a.ts", 1, "x") : undefined), fileHistory: () => undefined, digest: () => undefined, asks: () => undefined } })
+    const t = setup({ remoteContext: { brief: (_, path) => (path === "a.ts" ? brief("a.ts", 1, "x") : undefined), fileHistory: () => undefined, forReviewer: () => ({ note: "start here", flags: [{ path: "a.ts", note: "look", diffHash: "old" }] }), digest: () => undefined, asks: () => undefined } })
     t.addPR()
     t.store.putRemoteContext("o-r-1", { url: "u", author: "bot", updatedAt: "now", context: { files: { "a.ts": {} }, sessions: [{}, {}] } })
-    expect((await t.call("prs.get", PR)).remoteContext).toEqual({ url: "u", author: "bot", updatedAt: "now", files: 1, sessions: 2, reusedBriefs: 1 })
+    expect((await t.call("prs.get", PR)).remoteContext).toEqual({ url: "u", author: "bot", updatedAt: "now", files: 1, sessions: 2, reusedBriefs: 1, note: "start here", flags: [] })
   })
 
   test("returns cached data with an error when GitHub or gh is unavailable", async () => {
@@ -124,6 +124,19 @@ describe("prs.get", () => {
     await t.call("prs.remove", PR)
     gate.resolve()
     await expect(pending).rejects.toMatchObject({ code: "not_found" })
+  })
+})
+
+describe("search.pr", () => {
+  test("leaves out briefs of an older diff, and says when GitHub gave no diff", async () => {
+    const t = setup()
+    t.addPR()
+    const { diffHash } = await t.call("files.diff", { ...PR, path: "a.ts" })
+    t.store.putBrief("o-r-1", { ...brief("a.ts", 1, diffHash), why: "for the sprockets" })
+    t.store.putBrief("o-r-1", { ...brief("b.ts", 1, "old"), why: "for the sprockets" })
+    const found = await t.call("search.pr", { ...PR, query: "sprocket" })
+    expect(found).toMatchObject({ more: false, noDiff: false, hits: [{ kind: "brief", path: "a.ts" }] })
+    expect((await t.call("search.pr", { ...PR, query: "x" })).hits.map((h: { path: string }) => h.path)).toEqual(["a.ts", "b.ts"])
   })
 })
 

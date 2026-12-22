@@ -49,6 +49,7 @@ test("every method and event satisfies the contract", async () => {
   for (const file of view.files) {
     await call("files.diff", { prId: MAIN, path: file.path })
     await call("files.sessions", { prId: MAIN, path: file.path })
+    await call("search.pr", { prId: MAIN, query: "review" })
   }
   await call("files.focus", { prId: MAIN, path: "src/chunks.ts", chunkIndex: 4, markReviewed: 3 })
   await call("files.setReviewed", { prId: MAIN, path: "src/detect.ts", reviewed: false })

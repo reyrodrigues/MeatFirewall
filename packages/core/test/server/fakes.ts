@@ -225,7 +225,7 @@ export function setup(overrides: Partial<ServerDeps> = {}) {
   const deps: ServerDeps = {
     store, github, sessions, llm, tools, events, clock, logger,
     diff: fakeDiffTools,
-    remoteContext: { brief: () => undefined, fileHistory: () => undefined, digest: () => undefined, asks: () => undefined },
+    remoteContext: { brief: () => undefined, fileHistory: () => undefined, forReviewer: () => undefined, digest: () => undefined, asks: () => undefined },
     reviews: service<ReviewService>({ getBriefs: { status: "idle", done: 0, total: 0, error: null, briefs: [], order: [] }, listMessages: { messages: [] } }),
     publish: service<PublishService>({}),
     capture: service<CaptureService>({ status: [agent], install: agent, testCapture: { received: true } }),

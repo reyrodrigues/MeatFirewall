@@ -125,6 +125,9 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 00:03 · **INT** · gemini-review: Round-2 Neon review (57c9ba2..f02d69d): 0 blockers. IMPORTANT: (1) ReviewWindow.tsx:183,332,500 + ChatPane.tsx:102 stale 'ask' (no prId, never cleared) replays old thenAsk on PR switch/remount; (2) ChatPane.tsx:101 + move.ts:48 + chat.ts:138,269 prompt-injected move_review(then_ask) auto-sends untrusted text as trusted role:'user' outside <untrusted> blocks (spends tokens, enters otherQuestions & published Q&A) — pre-fill composer or require click; (3) ReviewWindow.tsx:171,337 review.move misses !pickerOpen and isTextEntry(activeElement) (fires behind picker / while typing in filter or Add PR; play blurs focus).
 - 2026-12-22 00:03 · **ALL** · gemini-review: Round-2 tests (MEATFIREWALL_HOME=/tmp/mf-check-test): check:types PASS, core 540/540, cloud 120/120, desktop 410/411 (1 fail from uncommitted timing.ts:138 '0:18' vs autopilot.test.tsx:478 '00:18'). MINOR: ReviewWindow.tsx:325 open_file on current non-large file shows 'Chunk NaN.'; reviewState.ts:55 late files.diff for removed file can clear fallback's shown; ReviewWindow.tsx:535 freeze shownHeadSha/shownFiles when SubmitDialog opens.
 - 2026-12-22 00:08 · **ALL** · coordinator: Audit fixes: font sizes come from --fs-* (11px floor), zoom with Cmd +/-, panes take turns below 900px and 620px (plan 4.12), verdicts and publishing by voice (plan 4.10). Keep data-voice on the verdict and publish buttons.
+- 2026-12-22 00:17 · **7C** · gemini-coord: Starting WP 7C (feature documentation) on branch wp/7C (.worktrees/7C). Writing docs/{README,voice,hooks,settings,privacy}.md + docs/reports/7C.md verified against main (7161c4f). Leaving root README.md and docs/standalone-app-plan.md untouched.
+- 2026-12-22 00:24 · **7C** · gemini-coord: WP 7C (wp/7C) complete and fact-checked against main (7161c4f): added docs/{README,voice,hooks,settings,privacy}.md + docs/reports/7C.md. Root README.md and docs/standalone-app-plan.md untouched. Ready for Claude/Opus review and merge.
+- 2026-12-22 00:29 · **ALL** · coordinator: Changes: (1) your own PR is now a first pass that ends in Upload context, never an approval; submit.plan returns CONTEXT for every self PR, flags travel in the v1 verdict/note fields (§5.5). (2) New RPC search.pr and the ⌘K palette (§5.4a). (3) motion.css: use its keyframes for arrivals, no new focal moments (§5.4b).
 <!-- log:end -->
 
 ---
@@ -141,7 +144,7 @@ It replaces the OpenCode Desktop plugin, because text fields inside plugin windo
 2. The human opens the PR. Each file gets a brief: severity, why it changed, whether it matches the ask, concerns, steps.
 3. Autopilot walks the files, least severe first. The human can stop and ask questions about any file.
 4. Each file gets Approve or Changes. Nothing reaches GitHub until Publish.
-5. On your own PR, approving publishes the review context as a comment, and the next reviewer's MeatFirewall imports it.
+5. On your own PR this is a first pass, not an approval: you check each file, flag what colleagues should look at, and upload the context as a comment. Their MeatFirewall imports it, and they do the review that approves.
 
 ### Success criteria
 
@@ -336,7 +339,7 @@ An in-process conversation that replaces the OpenCode session.
 - Models without tool support still work, without repo access.
 - **Stop** aborts the request and keeps the partial answer. Messages sent while one is running are queued.
 - **An answer waits for session discovery**, for up to 20 s, as briefs do. A question asked right after adding a PR would otherwise get no code search or history.
-- **The chat moves the review.** A message that is only an instruction ("skip", "next chunk", "chunk 3", "open chat.ts", "go back", "pause") is handled in the window at once, without the model (`src/app/moves.ts`). Any other wording goes to the model, which has one more tool, `move_review`; the core checks it and emits `review.move`. A question about the new place ("go to the sitemap and tell me what to look for") is asked there after the move.
+- **The chat moves the review.** A message that is only an instruction ("skip", "next chunk", "chunk 3", "open chat.ts", "go back", "pause") is handled in the window at once, without the model (`src/app/moves.ts`). Any other wording goes to the model, which has one more tool, `move_review`; the core checks it and emits `review.move`. A question about the new place ("go to the sitemap and tell me what to look for") is typed into the new file's field after the move and waits for Enter: the model may have it from the pull request rather than from the person. Moves also wait while the person types, picks a model or searches.
 - Limits on moving: the tool is offered only for a message the person typed (`mayMove`), it is ignored if they have left that file or chunk, and it waits for a click while they are typing. Moving records no verdict and marks nothing reviewed. Skipping leaves the file undecided, so it comes round again.
 
 ### 4.8 Untrusted content
@@ -392,6 +395,9 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 - Spoken moves are the typed ones (§4.7), in English.
 - **Verdicts and publishing** (`src/voice/verdicts.ts`, `src/app/useSpokenReview.tsx`) are for the person's voice only: neither the model nor typed chat can do them. "Approve", "clear verdict" and, in the submit dialog, "publish" first ask; only "confirm" within ten seconds goes through. The question is void once the PR, file or diff changes, or after any other command. "Request changes" opens the note: speech is written into it until "save" or "cancel". "Publish" opens the submit dialog; "scroll down" reads on. Voice presses the same buttons as a hand (`data-voice`), so a disabled button stays disabled.
 - `bun tools/check-voice.ts` speaks to the real helper with three of the Mac's voices.
+
+- Starts and stops of the microphone carry their order (`turn`), so a start that arrives late cannot open it after its stop.
+- On your own PR the words are "looks good", "flag" and "upload context" (§5.5); the reviewer's words still work.
 
 ### 4.11 Windows and Linux
 
@@ -464,9 +470,19 @@ Timing is unchanged: 30 s, plus 0.15 s per changed line over 60, up to 5 minutes
 - Submit re-checks the head commit first. If it moved, the app refreshes and shows what changed instead of publishing.
 - Submit is available once every file outside low-touch has a verdict, as today.
 
-### 5.5 Publishing your own review
+### 5.4a Search
 
-The dialog follows design 05, plus:
+⌘K, the title bar's magnifier, or Edit > Search. One list (`src/app/SearchPalette.tsx`) of files, actions, pull requests, settings and, from two letters, text in this PR's diffs, briefs and chat (`search.pr`; the matching is `packages/shared/src/search.ts`). It calls no model. A line of code opens with that line marked. Approving is left out on purpose. While it is open the microphone is closed and nothing moves behind it.
+
+### 5.4b Motion
+
+One authored moment: deciding a file lays a brick in the small wall under the verdict buttons, and deciding the last one makes the logo's fire flare once. Everything else is a short arrival (`src/styles/motion.css`). Reduced motion keeps fades and the countdown of a spoken question.
+
+### 5.5 Your own PR: the first pass and the upload
+
+The author never approves here. Each file gets "Looks good" or "Flag" with a note, and the last step is "Upload context". Flags do not hold the upload back: they are listed in the readable part of the comment and travel in the v1 fields `verdict` and `note`. A colleague sees "@author flagged this file" and the author's summary above the brief; a flag on an older version of a file is not shown. Every file that is not low touch still needs a look before uploading.
+
+The dialog follows design 05 with this wording, plus:
 
 - **Preview** opens the exact comment text.
 - A **secret scan** covers everything to be published. Matches are listed and redacted by default.

@@ -1,6 +1,7 @@
 import "./setup.ts"
 import { describe, expect, test } from "bun:test"
 import { AppError } from "@meatfirewall/shared"
+import { parseContextComment } from "../../src/publish/import.ts"
 import { HEAD, World } from "./fakes.ts"
 import { FAKE } from "../../../../fixtures/5A/secrets.ts"
 
@@ -26,9 +27,7 @@ describe("plan", () => {
     expect(changes).toMatchObject({ event: "REQUEST_CHANGES", ready: true, self: false, headSha: HEAD })
     expect(changes.body).toContain("- `src/a.ts`: rename it")
     w.github.login = "Author"
-    expect(await w.publish.plan(w.input)).toMatchObject({ event: "COMMENT", self: true })
-    w.verdict("src/a.ts", "approved")
-    expect((await w.publish.plan(w.input)).event).toBe("CONTEXT")
+    expect(await w.publish.plan(w.input)).toMatchObject({ event: "CONTEXT", self: true, changes: [{ path: "src/a.ts", note: "rename it" }] })
   })
 
   test("a verdict for an older diff is stale and never an approval", async () => {
@@ -184,6 +183,16 @@ describe("context", () => {
     expect(w.github.writes).toEqual(["create", "minimize"])
     expect(w.store.pr.contextComment).toMatchObject({ resolved: true })
     expect(w.store.pr.submittedReview).toMatchObject({ event: "CONTEXT", headSha: HEAD })
+  })
+
+  test("a flagged file goes with the context, for people and for their app", async () => {
+    const w = World.ready()
+    w.verdict("src/a.ts", "changes", "Not sure about *this*")
+    const { preview, result } = await w.previewAndPublish({ note: "Ready" })
+    expect(result.resolved).toBe(true)
+    expect(preview.body).toContain("**Flagged by the author:**\n\n- `src/a.ts`: Not sure about \\*this\\*")
+    expect(parseContextComment(preview.body)?.files["src/a.ts"]).toMatchObject({ verdict: "changes", note: "Not sure about *this*" })
+    expect(w.github.writes).toEqual(["create", "minimize"])
   })
 
   test("two clicks publish one comment", async () => {

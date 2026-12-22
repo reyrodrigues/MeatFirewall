@@ -40,7 +40,7 @@ function setup(search = "?mock=default") {
 }
 
 const row = (path: string) => screen.getByRole("option", { name: new RegExp(path.replaceAll(".", "\\.")) })
-const approve = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Re-approve|Approved?)$/ })
+const approve = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Re-approve|Approved?|Looks good)$/ })
 const autopilot = () => screen.getByRole("region", { name: "Autopilot controls" })
 const playing = () => within(autopilot()).queryByRole("button", { name: "Pause autopilot" }) !== null
 const play = () => fireEvent.click(within(autopilot()).getByRole("button", { name: "Play autopilot" }))
@@ -149,8 +149,8 @@ describe("autopilot", () => {
 
   it("never moves the file while a change request is being written", async () => {
     await started()
-    fireEvent.click(screen.getByRole("button", { name: "Request changes" }))
-    const note = await screen.findByRole("textbox", { name: /Change request note/ })
+    fireEvent.click(screen.getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ }))
+    const note = await screen.findByRole("textbox", { name: /Change request note|Note for colleagues/ })
     vi.useFakeTimers()
     await act(async () => void (await vi.advanceTimersByTimeAsync(20 * 60_000)))
     expect(header()).toContain("src/reviewer.ts")

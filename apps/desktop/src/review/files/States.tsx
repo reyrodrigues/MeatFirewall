@@ -20,7 +20,7 @@ export function EmptyPrsState({ onAddPr, onOpenSettings }: EmptyPrsStateProps) {
           </svg>
         }
         title="No pull requests yet"
-        description="Pull requests appear automatically when an agent runs gh pr create, or paste a GitHub PR URL to review it now."
+        description="Pull requests appear automatically when an agent runs gh pr create, or paste a GitHub PR URL to review it now. Until then, the grill is cold."
         actions={
           <>
             <Button variant="primary" size="sm" onClick={onAddPr}>

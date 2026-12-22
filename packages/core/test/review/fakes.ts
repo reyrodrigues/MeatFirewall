@@ -194,7 +194,7 @@ export function harness(opts: { files?: PRFile[]; script?: Script; directory?: s
     remoteContext: {
       brief: (_id, p, hash) => (remoteBriefs.get(p)?.diffHash === hash ? remoteBriefs.get(p) : undefined),
       fileHistory: () => undefined,
-      digest: () => undefined,
+      forReviewer: () => undefined, digest: () => undefined,
       asks: () => undefined,
     },
     events: { emit: (event, payload) => void events.push({ event, payload }) },

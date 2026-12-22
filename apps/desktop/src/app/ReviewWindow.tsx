@@ -1,5 +1,5 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
-import type { Brief, BriefStep, FileRow, ModelRef, PRView, ReviewMove, Settings } from "@meatfirewall/shared"
+import type { Brief, BriefStep, FileRow, ModelRef, PRView, ReviewMove, SearchHit, Settings } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { CoreProvider, onCoreRestarted, useCore, useEvent, useQuery } from "../bridge/index.tsx"
@@ -17,6 +17,7 @@ import { openExternal } from "./external.ts"
 import { destination, nextUndecided, parseCommand, type Place } from "./moves.ts"
 import { fileKey, initialReviewState, reviewReducer, shownFor, type ShownDiff } from "./reviewState.ts"
 import { isTextEntry } from "./textEntry.ts"
+import { SearchPalette, type SearchAction } from "./SearchPalette.tsx"
 import { Titlebar, Toasts } from "./Titlebar.tsx"
 import { isSend, parseSpoken, spokenNames } from "../voice/spoken.ts"
 import { useVoice } from "../voice/useVoice.ts"
@@ -45,6 +46,9 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
   /** What the window showed when the dialog opened. New commits may arrive behind it. */
   const submitted = useRef<{ shownHeadSha?: string; shownFiles?: PRView["files"] }>({})
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [searching, setSearching] = useState(false)
+  /** The line a search led to. Shown like a walkthrough step, until the person moves on. */
+  const [foundRow, setFoundRow] = useState<{ key: string; step: BriefStep } | null>(null)
   /** Which pane shows when the window is too narrow for all three (app.css). */
   const [pane, setPane] = useState<Pane>("diff")
   // At once: what is focused next may be in a pane that is hidden until then.
@@ -139,7 +143,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
 
   const note = useRef<TextFieldHandle>(null)
   const spoken = useSpokenReview({
-    path,
+    path, own: Boolean(view?.viewer?.isAuthor),
     where: `${key}\u0000${diffHash ?? ""}`,
     noteOpen: composerOpen,
     submitOpen,
@@ -165,7 +169,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     briefPending: chunkIndex !== undefined && chunkQuery.loading,
     chunks: shown?.chunks,
     config: settings?.autopilot,
-    pausedBy: { chat: chatBusy, changeRequest: composerOpen || Boolean(spoken.asking), submit: submitOpen, modelPicker: pickerOpen || covered || reconnecting },
+    pausedBy: { chat: chatBusy, changeRequest: composerOpen || Boolean(spoken.asking), submit: submitOpen, modelPicker: pickerOpen || searching || covered || reconnecting },
     ...seen,
     onSelectFile: (p) => prId && dispatch({ type: "selectFile", prId, path: p }),
     onSelectChunk: (p, chunk) => {
@@ -219,8 +223,10 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
 
   const onAutopilotFile = autopilot.state.currentPath === path
   const stepIndex = onAutopilotFile ? autopilot.state.stepIndex : Math.min(state.steps[key] ?? 0, Math.max(0, (brief?.steps.length ?? 1) - 1))
-  const activeStep: BriefStep | null = brief?.steps[stepIndex] ?? null
+  const found = foundRow?.key === `${key}\u0000${chunkIndex ?? ""}` ? foundRow.step : null
+  const activeStep: BriefStep | null = found ?? brief?.steps[stepIndex] ?? null
   const selectStep = (index: number) => {
+    setFoundRow(null)
     if (onAutopilotFile) autopilot.selectStep(index)
     else if (prId && path) dispatch({ type: "setStep", prId, path, step: index })
   }
@@ -271,6 +277,8 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
 
   useCommands({
     blocked: covered || submitOpen,
+    searching,
+    onSearch: () => setSearching((open) => !open),
     onSettings: () => !submitOpen && onOpenSettings(),
     onNewPr: () => {
       showPane("files")
@@ -286,6 +294,53 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
       buttons[0]?.click()
     },
   })
+
+  // ------------------------------------------------------------------ search
+
+  /** Once what was opened is on screen, the keyboard goes there too. */
+  const focusOn = (selector: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus())
+  const openHit = (hit: SearchHit) => {
+    if (!prId) return
+    goTo({ path: hit.path, chunk: hit.chunkIndex })
+    if (hit.kind === "diff" && hit.row !== undefined) {
+      // A new title each time, so that the same line is scrolled to again.
+      setFoundRow({ key: `${fileKey(prId, hit.path)}\u0000${hit.chunkIndex ?? ""}`, step: { title: `found ${Date.now()}`, note: "", rows: [[hit.row, hit.row]] } })
+      showPane("diff")
+      return void focusOn(".app-diff .diff-scroll, .app-diff .chunk-stack")
+    }
+    showPane("brief")
+    foundMessage.current = hit.messageId ?? null
+  }
+  const foundMessage = useRef<string | null>(null)
+  // The other file's messages arrive after the move.
+  useEffect(() => {
+    if (searching || !foundMessage.current) return
+    const until = Date.now() + 3000
+    const look = setInterval(() => {
+      const id = foundMessage.current
+      const message = id && document.querySelector<HTMLElement>(`.app-chat [data-id="${CSS.escape(id)}"]`)
+      if (message) message.scrollIntoView({ block: "center" })
+      if (message || !id || Date.now() > until) {
+        foundMessage.current = null
+        clearInterval(look)
+      }
+    }, 80)
+    return () => clearInterval(look)
+  }, [searching])
+  const press = (selector: string) => () => document.querySelector<HTMLButtonElement>(selector)?.click()
+  // Approving is left out on purpose: a list is too easy to run by accident.
+  const searchActions: SearchAction[] = [
+    { name: "Next file that needs a look", run: () => move({ action: "next_file" }) },
+    { name: autopilot.state.running ? "Pause autopilot" : "Start autopilot", run: toggleAutopilot },
+    ...(view?.viewer?.isAuthor
+      ? [{ name: "Flag this file for colleagues", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) }, { name: "Upload context…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) }]
+      : [{ name: "Request changes on this file", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) }, { name: "Submit review…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) }]),
+    { name: "Ask about this file", run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) },
+  ].filter(() => Boolean(prId && path))
+  searchActions.push(
+    { name: "Add a pull request", keys: "⌘N", run: () => (showPane("files"), leftPane.current?.openAddPr()) },
+    { name: "Choose the reviewer model", run: () => onOpenSettings("models") },
+  )
 
   // Keep the active walkthrough step in view inside the brief.
   useEffect(() => {
@@ -380,7 +435,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     if (e.prId !== prId || e.path !== path || e.chunkIndex !== chunkIndex) return
     const active = document.activeElement
     const typing = Boolean(document.querySelector<HTMLTextAreaElement>(".app-chat .mfc-input")?.value.trim()) || (isTextEntry(active) && !active.closest(".mfc-composer"))
-    if (!typing && !composerOpen && !submitOpen && !covered && !pickerOpen && !spoken.asking) return move(e.move)
+    if (!typing && !composerOpen && !submitOpen && !covered && !pickerOpen && !searching && !spoken.asking) return move(e.move)
     setNotice({ key: here, text: "Ready to move when you are done here.", action: { label: "Go now", run: () => latestMove.current(e.move) } })
   })
   const onCommand = (text: string) => {
@@ -401,7 +456,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     onHandsFree: (handsFree) => onVoice({ handsFree }),
     microphone: settings?.voice.microphone ?? null,
     onMicrophone: (microphone) => onVoice({ microphone }),
-    allowed: Boolean(prId && path) && !covered && !pickerOpen && (spoken.mode !== null || (!submitOpen && !composerOpen)),
+    allowed: Boolean(prId && path) && !covered && !pickerOpen && !searching && (spoken.mode !== null || (!submitOpen && !composerOpen)),
     words: names,
     onUtterance(text, dictating) {
       const done = spoken.hear(text)
@@ -434,6 +489,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
         reconnecting={reconnecting}
         playing={playing}
         onOpenSettings={() => onOpenSettings()}
+        onSearch={() => setSearching(true)}
         model={
           <ModelPickerPopover
             value={model}
@@ -542,6 +598,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
                   </NoticeBanner>
                 )}
                 <BriefPane
+                  path={path}
                   brief={brief}
                   briefsStatus={briefs?.status ?? "idle"}
                   progress={briefs ? { done: briefs.done, total: briefs.total } : undefined}
@@ -599,6 +656,25 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
           onContextPublished={() => void viewQuery.refetch()}
           // The head and files of the PR on screen, not of the plan the dialog fetches.
           {...submitted.current}
+        />
+      )}
+      {searching && (
+        <SearchPalette
+          prId={view ? prId : null}
+          files={files}
+          order={order}
+          prs={prs ?? []}
+          own={Boolean(view?.viewer?.isAuthor)}
+          actions={searchActions}
+          onClose={() => setSearching(false)}
+          onOpenFile={(p) => {
+            goTo({ path: p })
+            showPane("diff")
+            focusOn(".app-diff .diff-scroll, .app-diff .chunk-stack")
+          }}
+          onOpenPr={selectPr}
+          onOpenSettings={onOpenSettings}
+          onOpenHit={openHit}
         />
       )}
       <SpokenPrompt spoken={spoken} caption={voice.caption} />

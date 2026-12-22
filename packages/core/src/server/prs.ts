@@ -1,5 +1,5 @@
 /** The prs.*, files.* and verdicts.set methods. */
-import { AppError, isLargeFile, isPureRename, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef, type Verdict } from "@meatfirewall/shared"
+import { AppError, isLargeFile, isPureRename, searchPR, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef, type Verdict } from "@meatfirewall/shared"
 import { validRepo } from "../github/url.ts"
 import { keyedQueue, singleFlight } from "./async.ts"
 import { chunkKeys } from "./chunkkeys.ts"
@@ -10,7 +10,7 @@ import type { Fetched, Store } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
 
-type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set">
+type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set" | "search.pr">
 
 /** GitHub was not reached, so a failed diff says nothing about whether GitHub has one. */
 const UNREACHABLE: ReadonlySet<ErrorCode> = new Set(["offline", "network", "timeout", "tool_missing", "gh_unauthenticated", "aborted", "conflict"])
@@ -204,6 +204,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
     let remoteContext: PRView["remoteContext"] = null
     if (remote) {
       const context = remote.context as { files?: Record<string, unknown>; sessions?: unknown[] } | null
+      const said = deps.remoteContext.forReviewer(prId)
       remoteContext = {
         url: remote.url,
         author: remote.author,
@@ -211,6 +212,9 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         files: Object.keys(context?.files ?? {}).length,
         sessions: context?.sessions?.length ?? 0,
         reusedBriefs: rows.filter((r) => deps.remoteContext.brief(prId, r.path, r.diffHash)).length,
+        note: said?.note,
+        // A flag on an older version may already be dealt with.
+        flags: (said?.flags ?? []).filter((f) => rows.some((r) => r.path === f.path && r.diffHash === f.diffHash)).map(({ path, note }) => ({ path, note })),
       }
     }
 
@@ -381,6 +385,27 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
         progress = store.updateFileState(prId, path, (s) => ({ ...s, progress: currentProgress(s.progress, keys) })).progress ?? null
       }
       return { diff: diff ?? null, diffHash: hash, large: isLargeFile(file), chunks, progress }
+    },
+
+    "search.pr": async ({ prId, query }) => {
+      const pr = requirePR(prId)
+      const [list, byFile] = await Promise.all([files(pr), settle(diffs(pr))])
+      const sources = list.data.map((file) => {
+        const text = diffTools.fileDiff(file, byFile.ok ? byFile.data : {})
+        return { path: file.path, diff: text, hash: diffTools.diffHash(file, text), chunks: chunksOf(file, text) }
+      })
+      const byPath = new Map(sources.map((s) => [s.path, s]))
+      const keys = new Map<string, string[]>()
+      const briefs = store.listBriefs(prId).flatMap((b) => {
+        const source = byPath.get(b.path)
+        if (!source) return []
+        if (b.chunkIndex === undefined) return source.hash === b.diffHash ? [b] : []
+        // Chunks move when the diff changes: point at where this one is now, if it is still there.
+        if (!keys.has(b.path)) keys.set(b.path, source.diff && source.chunks.length ? chunkKeys(source.diff, source.chunks) : [])
+        const chunkIndex = keys.get(b.path)!.indexOf(b.diffHash)
+        return chunkIndex < 0 ? [] : [{ ...b, chunkIndex }]
+      })
+      return { ...searchPR({ files: sources, briefs, messages: store.listMessages(prId) }, query), noDiff: !byFile.ok && !sources.some((s) => s.diff) }
     },
 
     "files.sessions": async ({ prId, path }) => {

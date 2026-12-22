@@ -17,6 +17,7 @@
   gap: 8px;
   font-size: var(--fs-small);
   color: var(--muted);
+  min-height: 28px;
 }
 
 .mf-verdicts__next {

@@ -165,4 +165,6 @@ export interface RemoteContextReader {
   digest(prId: string): string | undefined
   /** Opening asks per session, for the brief prompt. */
   asks(prId: string): string | undefined
+  /** What the author wrote for the next reviewer. `diffHash` is the version of the file a flag is about. */
+  forReviewer(prId: string): { note?: string; flags: { path: string; note: string; diffHash: string }[] } | undefined
 }

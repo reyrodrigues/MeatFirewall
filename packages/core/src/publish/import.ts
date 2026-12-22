@@ -182,6 +182,13 @@ export function contextReader(store: Pick<Store, "getRemoteContext">): RemoteCon
       return parts.join("\n\n").slice(0, 60_000)
     },
 
+    forReviewer(prId) {
+      const c = storedContext(store, prId)?.context
+      if (!c) return undefined
+      const flags = Object.entries(c.files).flatMap(([path, f]) => (f.verdict === "changes" ? [{ path, note: f.note ?? "", diffHash: f.hash }] : []))
+      return { note: c.note, flags }
+    },
+
     asks(prId) {
       const out = (storedContext(store, prId)?.context.sessions ?? [])
         .map((s) => `- ${s.agent} ${s.id.slice(0, 8)}: ${s.asks.slice(0, 3).map((a) => `"${a.replace(/\s+/g, " ").slice(0, 400)}"`).join(" → ")}`)

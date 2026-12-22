@@ -35,6 +35,8 @@ export interface BriefPaneProps {
   /** Error message if loading the active chunk brief failed. */
   chunkError?: string | null
   /** Author's imported review context metadata, if this PR uses imported context. */
+  /** The file on screen, also before it has a brief. */
+  path?: string
   remoteContext?: RemoteContextSummary | null
   /** 0-based active step index, synced with autopilot & manual selection. */
   activeStepIndex?: number
@@ -73,6 +75,7 @@ export function BriefPane({
   chunkIndex,
   chunkLoading = false,
   chunkError,
+  path,
   remoteContext,
   activeStepIndex = 0,
   onSelectStep,
@@ -104,6 +107,7 @@ export function BriefPane({
   const isRunning = briefsStatus === "running" || chunkLoading
   const errorMessage = chunkError ?? brief?.error ?? (!brief && !isRunning ? briefsError : null)
 
+  const flag = path === undefined ? undefined : remoteContext?.flags?.find((f) => f.path === path)
   const eyebrow = isChunk ? `Brief · Chunk ${effectiveChunkIndex + 1}` : "Brief"
 
   return (
@@ -181,6 +185,25 @@ export function BriefPane({
               </Button>
             </div>
           </div>
+        )}
+
+        {remoteContext && flag && (
+          <div className="mfb-import-banner mfb-import-banner--flag" role="note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M5 21V4h13l-2.5 4.5L18 13H5" />
+            </svg>
+            <span>
+              <b>@{remoteContext.author} flagged this file</b>
+              {flag.note ? `: ${flag.note}` : "."}
+            </span>
+          </div>
+        )}
+
+        {remoteContext?.note && (
+          <details className="mfb-author-note">
+            <summary>Note from @{remoteContext.author}</summary>
+            <p>{remoteContext.note}</p>
+          </details>
         )}
 
         {brief?.origin === "imported" && (
@@ -393,6 +416,7 @@ export function ConnectedBriefPane({
       chunkIndex={chunkIndex}
       chunkLoading={chunk.loading}
       chunkError={chunk.error?.message ?? null}
+      path={path ?? undefined}
       remoteContext={remoteContext}
       activeStepIndex={activeStepIndex}
       onSelectStep={onSelectStep}

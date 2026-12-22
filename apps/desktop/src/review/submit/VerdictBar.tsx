@@ -4,11 +4,13 @@ import { useCore } from "../../bridge"
 import { Badge, Button, ErrorBanner, NoticeBanner, cx } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
 import { submitDrafts } from "./drafts"
+import { BrickWall } from "./BrickWall"
 import { computeSubmitReadiness, isVerdictStale } from "./readiness"
 import "./submit.css"
 
 export interface SubmitReadinessButtonProps {
   files: ReadonlyArray<FileRow>
+  /** The author's first pass: it ends in uploading context, not in a review. */
   isSelfReview?: boolean
   onOpenSubmit: () => void
   disabled?: boolean
@@ -31,17 +33,17 @@ export function SubmitReadinessButton({
 
   let statusText: string
   if (readiness.ready) {
-    if (readiness.changesCount > 0) {
+    if (isSelfReview) {
+      statusText = `First pass done${readiness.changesCount ? ` · ${readiness.changesCount} flagged` : ""} · ready to upload`
+    } else if (readiness.changesCount > 0) {
       statusText = `${readiness.changesCount} change ${readiness.changesCount === 1 ? "request" : "requests"} ready`
-    } else if (isSelfReview) {
-      statusText = "All files approved · ready to publish context"
     } else {
       statusText = "All files approved · ready to submit"
     }
   } else if (readiness.stale.length > 0) {
     statusText = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} changed since verdict`
   } else if (readiness.undecided.length > 0) {
-    statusText = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to review`
+    statusText = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"}`
   } else {
     statusText = "No files to submit"
   }
@@ -57,10 +59,16 @@ export function SubmitReadinessButton({
         title={canSubmit ? "Open submit preview" : statusText}
         onClick={onOpenSubmit}
       >
-        {isSelfReview && readiness.changesCount === 0 ? "Publish context…" : "Submit review…"}
+        {isSelfReview ? "Upload context…" : "Submit review…"}
       </Button>
     </div>
   )
+}
+
+/** An author checks and flags their own files for colleagues. Only someone else approves or requests changes. */
+const WORDS = {
+  author: { approve: "Looks good", flag: "Flag for colleagues", flagged: "Flagged for colleagues", didApprove: "checked it", didFlag: "flagged it" },
+  reviewer: { approve: "Approve", flag: "Request changes", flagged: "Changes requested", didApprove: "approved it", didFlag: "requested changes" },
 }
 
 export interface VerdictBarProps {
@@ -125,6 +133,7 @@ export function VerdictBar({
   const hasScreenDiffHash = Boolean(diffHash)
   const stale = isVerdictStale(file, diffHash)
   const currentVerdict = file.verdict
+  const words = WORDS[isSelfReview ? "author" : "reviewer"]
   const isFreshApproved = currentVerdict?.verdict === "approved" && !stale
   const isFreshChanges = currentVerdict?.verdict === "changes" && !stale
   const verdictActionsDisabled = disabled || busy || !hasScreenDiffHash
@@ -208,7 +217,7 @@ export function VerdictBar({
     if (!diffHash) return
     const text = (rawText ?? fieldRef.current?.getValue() ?? noteText).trim()
     if (!text) {
-      setFailure({ key, message: "Add a short note describing the change you want before saving." })
+      setFailure({ key, message: isSelfReview ? "Say what your colleagues should look at before saving." : "Add a short note describing the change you want before saving." })
       fieldRef.current?.focus()
       return
     }
@@ -227,25 +236,44 @@ export function VerdictBar({
   const draftKey = `changes:${prId}:${file.path}`
   const existingNote = currentVerdict?.verdict === "changes" ? currentVerdict.note ?? "" : ""
 
+  // In the count row, whose height is fixed: in its own row it would push the other buttons from under the pointer.
+  const clear = currentVerdict && !composerOpen && (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={disabled || busy}
+      aria-label="Clear verdict"
+      data-voice="clear"
+      title="Clear verdict"
+      style={{ flex: "none" }}
+      onClick={() => void handleClear()}
+    >
+      Clear
+    </Button>
+  )
+
   return (
     <div className={cx("mf-verdicts", className)} data-testid="verdict-bar">
       {readiness && (
         <div className="mf-verdicts__meta">
           <span>
-            Reviewed {readiness.decided.length} of {readiness.required.length}
+            {isSelfReview ? "Checked" : "Reviewed"} {readiness.decided.length} of {readiness.required.length}
           </span>
-          {displayNext && (
+          {readiness.ready && readiness.required.length > 0 ? (
+            <span className="mf-verdicts__done">Well done.</span>
+          ) : displayNext && (
             <span className="mf-verdicts__next">
               Next: <span className="mono">{displayNext}</span>
             </span>
           )}
+          {clear}
         </div>
       )}
 
       {stale && (
         <NoticeBanner variant="warn" title="Changed since your verdict">
           This file&apos;s diff changed after you{" "}
-          {currentVerdict?.verdict === "changes" ? "requested changes" : "approved it"}. Review the updated diff and give a new verdict.
+          {currentVerdict?.verdict === "changes" ? words.didFlag : words.didApprove}. {isSelfReview ? "Check it again." : "Review the updated diff and give a new verdict."}
         </NoticeBanner>
       )}
 
@@ -267,14 +295,14 @@ export function VerdictBar({
       )}
 
       {composerOpen ? (
-        <div className="mf-change-composer" role="region" aria-label="Request changes composer">
+        <div className="mf-change-composer" role="region" aria-label={`${words.flag} composer`}>
           <div className="mf-change-composer__banner">
             <span className="mf-change-composer__banner-title">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
               </svg>
               <span>
-                Requesting changes on <code className="mono">{file.path}</code>
+                {isSelfReview ? "A note for your colleagues on" : "Requesting changes on"} <code className="mono">{file.path}</code>
               </span>
             </span>
             <Button variant="ghost" size="sm" data-voice="cancel-note" disabled={busy} onClick={closeComposer}>
@@ -288,8 +316,8 @@ export function VerdictBar({
             store={draftStore}
             initialValue={existingNote}
             className="mf-change-composer__field"
-            placeholder="Describe what needs to change in this file…"
-            aria-label={`Change request note for ${file.path}`}
+            placeholder={isSelfReview ? "What should they look at here?" : "Describe what needs to change in this file…"}
+            aria-label={`${isSelfReview ? "Note for colleagues" : "Change request note"} for ${file.path}`}
             disabled={disabled || busy}
             rows={2}
             maxHeight={160}
@@ -316,7 +344,7 @@ export function VerdictBar({
                 disabled={verdictActionsDisabled || noteText.trim().length === 0}
                 onClick={() => void handleSubmitChanges()}
               >
-                {busy ? "Saving…" : "Save change request"}
+                {busy ? "Saving…" : isSelfReview ? "Save flag" : "Save change request"}
               </Button>
             </div>
           </div>
@@ -337,7 +365,7 @@ export function VerdictBar({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
                 <path d="m5 13 4 4L19 7" />
               </svg>
-              {isFreshApproved ? "Approved" : stale && currentVerdict?.verdict === "approved" ? "Re-approve" : "Approve"}
+              {isSelfReview ? words.approve : isFreshApproved ? "Approved" : stale && currentVerdict?.verdict === "approved" ? "Re-approve" : "Approve"}
             </Button>
             <Button
               ref={changesRef}
@@ -345,30 +373,17 @@ export function VerdictBar({
               variant="danger"
               disabled={verdictActionsDisabled}
               aria-pressed={isFreshChanges}
-              aria-label={isFreshChanges ? "Changes requested" : "Request changes"}
+              aria-label={isFreshChanges ? words.flagged : words.flag}
               className={cx(isFreshChanges && "mf-verdicts__btn-active")}
-              title={hasScreenDiffHash ? (isFreshChanges ? "Changes requested" : "Request changes") : "Waiting for diff to load"}
+              title={hasScreenDiffHash ? (isFreshChanges ? words.flagged : words.flag) : "Waiting for diff to load"}
               onClick={() => openComposer("changes")}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
               </svg>
-              Changes
+              {isSelfReview ? (isFreshChanges ? "Flagged" : "Flag") : "Changes"}
             </Button>
-            {currentVerdict && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={disabled || busy}
-                aria-label="Clear verdict"
-                data-voice="clear"
-                title="Clear verdict"
-                style={{ flex: "none" }}
-                onClick={() => void handleClear()}
-              >
-                Clear
-              </Button>
-            )}
+            {!readiness && clear}
           </div>
           {!hasScreenDiffHash && (
             <div className="mf-verdicts__meta" data-testid="verdict-loading-diff">
@@ -384,6 +399,9 @@ export function VerdictBar({
           <span>{file.lowTouchReason ?? "Optional — not required to submit"}</span>
         </div>
       )}
+
+      {/* Under the buttons: they can take another line, and the wall must not move as a brick lands. */}
+      {readiness && <BrickWall prId={prId} files={readiness.required} />}
 
       {files && onOpenSubmit && (
         <SubmitReadinessButton

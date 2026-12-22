@@ -7,9 +7,12 @@ export type SpokenAct = "approve" | "changes" | "clear" | "publish" | "confirm" 
 
 const ACTS: [RegExp, SpokenAct][] = [
   [/^approve(?: (?:it|this|(?:this |the )?file))?$/, "approve"],
+  // What the buttons say on your own PR.
+  [/^(?:(?:it |this )?looks good|(?:mark (?:it |this |the file )?(?:as )?)?checked)$/, "approve"],
   [/^request (?:a )?changes?$/, "changes"],
+  [/^flag(?: (?:it|this|(?:this |the )?file|for colleagues))?$/, "changes"],
   [/^clear (?:the |my )?verdict$/, "clear"],
-  [/^(?:publish|submit)(?: (?:it|(?:the |my |this )?(?:review|context)))?$/, "publish"],
+  [/^(?:publish|submit|upload)(?: (?:it|(?:the |my |this )?(?:review|context)))?$/, "publish"],
   [/^confirm$/, "confirm"],
   [/^(?:cancel|counsel|council|consol|console|pencil|never ?mind)$/, "cancel"],
   [/^save(?: (?:it|(?:the )?note))?$/, "save"],

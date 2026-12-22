@@ -1,6 +1,6 @@
 /** A stateful, in-browser stand-in for the core. Everything it returns satisfies the zod contract. */
 import {
-  AppError, defaultSettings, isLargeFile, isPureRename, methods, settings as settingsSchema,
+  AppError, defaultSettings, isLargeFile, isPureRename, methods, searchPR, settings as settingsSchema,
   type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
   type EventName, type EventPayload, type FileRow, type FileState, type Input, type Method, type ModelInfo, type ModelRef,
   type Output, type PRRecord, type PRView, type Settings, type SubmitPlan,
@@ -317,7 +317,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       })),
       viewer: broken ? null : { login: "sam", isAuthor: s.author === "sam" },
       remoteContext: imported(pr)
-        ? { url: commentUrl(pr), author: s.author, updatedAt: new Date(T0 - 2 * 3_600_000).toISOString(), files: files.length, sessions: s.sessions.length, reusedBriefs: files.filter((f) => f.brief?.origin === "imported").length }
+        ? { url: commentUrl(pr), author: s.author, updatedAt: new Date(T0 - 2 * 3_600_000).toISOString(), files: files.length, sessions: s.sessions.length, reusedBriefs: files.filter((f) => f.brief?.origin === "imported").length,
+            note: "The model switch is the part I am least sure about.", flags: files.slice(0, 1).map((f) => ({ path: f.path, note: "I would like a second opinion on the error handling here." })) }
         : null,
       stale: offline,
       error: err ? { code: err.code, message: err.message } : null,
@@ -335,7 +336,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const self = pr.source.author === "sam"
     const open = [...pr.files.values()].filter((f) => isLow(f) && stale(f) && f.state.verdict!.verdict === "changes")
     const ready = decided.length === required.length && open.length === 0
-    const event = changes.length ? (self ? "COMMENT" : "REQUEST_CHANGES") : ready ? (self ? "CONTEXT" : "APPROVE") : "COMMENT"
+    const event = self ? "CONTEXT" : changes.length ? "REQUEST_CHANGES" : ready ? "APPROVE" : "COMMENT"
     const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
     const shown: Omit<SubmitPlan, "planHash"> = {
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
@@ -492,6 +493,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "files.diff": ({ prId, path }) => {
       const f = getFile(getPR(prId), path)
       return { diff: f.diff, diffHash: diffHashOf(f), large: large(f), chunks: chunksOf(f), progress: f.state.progress ?? null }
+    },
+    "search.pr": ({ prId, query }) => {
+      const pr = getPR(prId)
+      const all = [...pr.files.values()]
+      return { ...searchPR({ files: all.map((f) => ({ path: f.path, diff: f.diff, chunks: chunksOf(f) })), briefs: all.flatMap((f) => (f.brief ? [f.brief] : [])), messages: pr.messages }, query), noDiff: false }
     },
     "files.sessions": ({ prId, path }) => ({ sessions: getFile(getPR(prId), path).links }),
     "files.focus": ({ prId, path, chunkIndex, markReviewed }) => {

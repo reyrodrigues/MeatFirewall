@@ -33,7 +33,9 @@ export const fileRow = z.object({
 })
 export type FileRow = z.infer<typeof fileRow>
 
-export const remoteContextInfo = z.object({ url: z.string(), author: z.string(), updatedAt: z.string(), files: z.number(), sessions: z.number(), reusedBriefs: z.number() })
+export const remoteContextInfo = z.object({ url: z.string(), author: z.string(), updatedAt: z.string(), files: z.number(), sessions: z.number(), reusedBriefs: z.number(),
+  /** What the author wrote for their colleagues: a summary, and notes on files that have not changed since. */
+  note: z.string().optional(), flags: z.array(z.object({ path: z.string(), note: z.string() })).optional() })
 export const prView = z.object({
   pr: prRecord,
   details: prDetails.nullable(),
@@ -57,7 +59,7 @@ export type BriefsState = z.infer<typeof briefsState>
 
 export const secretFinding = z.object({ id: z.string(), kind: z.string(), where: z.string(), preview: z.string() })
 export const submitPlan = z.object({
-  /** CONTEXT: a fully approved self-review, published as a context comment. */
+  /** CONTEXT: the author's first pass, uploaded as a context comment for their colleagues. */
   event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]),
   self: z.boolean(), ready: z.boolean(), decided: z.number(), total: z.number(),
   approved: z.array(z.string()), changes: z.array(z.object({ path: z.string(), note: z.string() })),
@@ -104,6 +106,14 @@ export const dataUsage = z.object({
 })
 export type DataUsage = z.infer<typeof dataUsage>
 
+export const searchHit = z.object({
+  kind: z.enum(["diff", "brief", "chat"]), path: z.string(), text: z.string(), chunkIndex: z.number().int().optional(),
+  /** diff: the 0-based line of the file's whole diff, and the line number in the file (the old one for a removed line). */
+  row: z.number().int().optional(), line: z.number().int().optional(), change: z.enum(["add", "del", "same"]).optional(),
+  messageId: z.string().optional(), role: z.enum(["user", "assistant"]).optional(),
+})
+export type SearchHit = z.infer<typeof searchHit>
+
 const m = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({ input, output })
 
 export const methods = {
@@ -120,6 +130,9 @@ export const methods = {
   /** Remember where the reviewer is. For large files, also moves the chunk pointer. */
   "files.focus": m(prPath.extend({ chunkIndex: z.number().int().optional(), markReviewed: z.number().int().optional() }), z.object({ progress: chunkProgress.nullable() })),
   "files.setReviewed": m(prPath.extend({ reviewed: z.boolean() }), ok),
+
+  /** Text in this PR's diffs, briefs and chat. Calls no model. `noDiff`: GitHub could not give the diffs, so they were not searched. */
+  "search.pr": m(pr.extend({ query: z.string().min(1).max(200) }), z.object({ hits: z.array(searchHit), more: z.boolean(), noDiff: z.boolean() })),
 
   "briefs.get": m(pr, briefsState),
   /** Runs in the background; follow briefs.progress and brief.updated. */

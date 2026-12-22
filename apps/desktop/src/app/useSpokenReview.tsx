@@ -22,6 +22,8 @@ function scroll(box: Element | null | undefined, by: 1 | -1): void {
 
 export interface SpokenReviewOptions {
   path: string | null
+  /** The person wrote this PR: they check files and upload context, and approve nothing. */
+  own: boolean
   /** Changes with the PR, file and diff on screen: a question about one is void for the next. */
   where: string
   noteOpen: boolean
@@ -32,7 +34,7 @@ export interface SpokenReviewOptions {
   onCloseSubmit(): void
 }
 
-export function useSpokenReview({ path, where, noteOpen, submitOpen, note, onShow, onCloseSubmit }: SpokenReviewOptions) {
+export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, onShow, onCloseSubmit }: SpokenReviewOptions) {
   const [ask, setAsk] = useState<Ask | null>(null)
   /** What was opened by voice can be finished by voice. What a hand opened closes the microphone. */
   const [opened, setOpened] = useState<"note" | "submit" | null>(null)
@@ -79,7 +81,7 @@ export function useSpokenReview({ path, where, noteOpen, submitOpen, note, onSho
       if (act === "save") {
         const save = button("save-note")
         save?.click()
-        return save ? "" : "Say what needs to change first."
+        return save ? "" : own ? "Say what they should look at first." : "Say what needs to change first."
       }
       if (act === "erase") note.current?.clear()
       else note.current?.insert(text)
@@ -93,15 +95,15 @@ export function useSpokenReview({ path, where, noteOpen, submitOpen, note, onSho
       }
       else if (act === "publish") {
         if (!button("publish")) return "This cannot be published yet. See the dialog for why."
-        setAsk({ press: "publish", question: "Publish this to GitHub?", yes: "Publish", where: place })
-      } else return `Heard “${text}”. Say “scroll down”, “publish” or “cancel”.`
+        setAsk({ press: "publish", question: own ? "Upload this to GitHub?" : "Publish this to GitHub?", yes: own ? "Upload" : "Publish", where: place })
+      } else return `Heard “${text}”. Say “scroll down”, “${own ? "upload" : "publish"}” or “cancel”.`
       return ""
     }
 
     if (act === "approve" || act === "clear") {
       if (!button(act)) return act === "clear" ? "There is no verdict to clear." : "The diff is not on screen yet."
       onShow("diff")
-      setAsk({ press: act, question: act === "approve" ? `Approve ${path}?` : `Clear the verdict on ${path}?`, yes: act === "approve" ? "Approve" : "Clear", where: place })
+      setAsk({ press: act, question: act === "approve" ? (own ? `Mark ${path} as checked?` : `Approve ${path}?`) : `Clear the verdict on ${path}?`, yes: act === "approve" ? (own ? "Looks good" : "Approve") : "Clear", where: place })
       return ""
     }
     if (act === "changes") {
@@ -126,14 +128,14 @@ export function useSpokenReview({ path, where, noteOpen, submitOpen, note, onSho
     return null
   }
 
-  return { hear, asking, mode, confirm, cancel }
+  return { hear, asking, mode, own, confirm, cancel }
 }
 
 /** On top of everything, dialogs included: what is being asked, or what can be said. */
 export function SpokenPrompt({ spoken, caption }: { spoken: ReturnType<typeof useSpokenReview>; caption: string }) {
-  const { asking, mode, confirm, cancel } = spoken
+  const { asking, mode, own, confirm, cancel } = spoken
   if (!asking && !mode) return null
-  const hint = mode === "note" ? "Say what needs to change, then “save” or “cancel”." : "Say “scroll down”, “publish” or “cancel”."
+  const hint = mode === "note" ? `Say what ${own ? "they should look at" : "needs to change"}, then “save” or “cancel”.` : `Say “scroll down”, “${own ? "upload" : "publish"}” or “cancel”.`
   return createPortal(
     <div className="app-spoken" role={asking ? "alert" : "status"} data-asking={asking ? "" : undefined}>
       <span className="app-spoken__text">
@@ -147,6 +149,7 @@ export function SpokenPrompt({ spoken, caption }: { spoken: ReturnType<typeof us
       </span>
       {asking && (
         <>
+          <span key={asking.where + asking.press} className="app-spoken__time" aria-hidden="true" />
           <Button size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
           <Button size="sm" variant="primary" onClick={confirm}>{asking.yes}</Button>
         </>

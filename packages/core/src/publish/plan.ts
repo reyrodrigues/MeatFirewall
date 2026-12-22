@@ -18,9 +18,9 @@ export function planHash(s: Snapshot, d: Decision, shown: { event: PlanEvent; bo
   return createHash("sha256").update(JSON.stringify(all)).digest("hex")
 }
 
-/** GitHub refuses approvals and change requests on your own PR. */
+/** An author publishes the context their colleagues start from, whatever they flagged on the way: they are not the one who approves. */
 export function eventFor(self: boolean, d: Decision): PlanEvent {
-  if (self) return d.changes.length ? "COMMENT" : "CONTEXT"
+  if (self) return "CONTEXT"
   return d.changes.length ? "REQUEST_CHANGES" : "APPROVE"
 }
 

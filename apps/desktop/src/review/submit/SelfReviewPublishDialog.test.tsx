@@ -45,7 +45,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
           open
           prId={prId}
           expectedHeadSha={view.details!.headSha}
-          approvedCount={8}
+          checkedCount={8}
           cloudSignedIn={false}
           onCloudSignIn={onCloudSignIn}
           onClose={vi.fn()}
@@ -54,7 +54,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     )
 
     // Wait for initial preview to load
-    expect(await screen.findByText(/approve your own pr\?/i)).toBeTruthy()
+    expect(await screen.findByText(/upload context for your colleagues/i)).toBeTruthy()
 
     // Trimmed-content notice (mock MAIN_PR has a large file so dropped is populated)
     expect(screen.getByText(/some content was trimmed to fit github's comment limit/i)).toBeTruthy()
@@ -125,22 +125,22 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
       </CoreProvider>,
     )
 
-    await screen.findByText(/approve your own pr\?/i)
+    await screen.findByText(/upload context for your colleagues/i)
 
     // Type a summary note
     const noteField = screen.getByLabelText(/context publish summary/i)
     await user.type(noteField, "Ready for external review.")
 
-    await waitFor(() => expect((screen.getByRole("button", { name: /post context & resolve/i }) as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+    await waitFor(() => expect((screen.getByRole("button", { name: /^upload context$/i }) as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
 
     // First publish triggers conflict -> re-previews automatically and opens preview
-    await user.click(screen.getByRole("button", { name: /post context & resolve/i }))
+    await user.click(screen.getByRole("button", { name: /^upload context$/i }))
 
     expect((await screen.findByTestId("publish-conflict")).textContent).toContain("The comment differs from the preview.")
     expect(onPublished).not.toHaveBeenCalled()
 
     // Second publish sends the hash of the preview fetched after the conflict
-    await user.click(screen.getByRole("button", { name: /post context & resolve/i }))
+    await user.click(screen.getByRole("button", { name: /^upload context$/i }))
 
     await waitFor(() => {
       expect(onPublished).toHaveBeenCalledTimes(1)
@@ -197,8 +197,8 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
       </CoreProvider>,
     )
 
-    await screen.findByText(/approve your own pr\?/i)
-    await user.click(screen.getByRole("button", { name: /post context & resolve/i }))
+    await screen.findByText(/upload context for your colleagues/i)
+    await user.click(screen.getByRole("button", { name: /^upload context$/i }))
 
     // Enters partial-failure recovery showing comment succeeded and minimize failed
     expect(await screen.findByTestId("partial-failure-recovery")).toBeTruthy()
@@ -245,9 +245,9 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
       </CoreProvider>,
     )
 
-    await screen.findByText(/approve your own pr\?/i)
+    await screen.findByText(/upload context for your colleagues/i)
     await user.click(screen.getByRole("checkbox", { name: /also store full context in meatfirewall cloud/i }))
-    await user.click(screen.getByRole("button", { name: /post context & resolve/i }))
+    await user.click(screen.getByRole("button", { name: /^upload context$/i }))
 
     expect(await screen.findByTestId("partial-failure-recovery")).toBeTruthy()
     expect(screen.getByText(/context comment posted to github/i)).toBeTruthy()
@@ -278,6 +278,6 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
       </CoreProvider>,
     )
 
-    expect(await screen.findByText(/approve your own pr\?/i)).toBeTruthy()
+    expect(await screen.findByText(/upload context for your colleagues/i)).toBeTruthy()
   })
 })
