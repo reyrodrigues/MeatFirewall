@@ -1,5 +1,5 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
-import type { Brief, BriefStep, ModelRef, PRView, ReviewMove, SearchHit, Settings } from "@meatfirewall/shared"
+import { codeHostOf, pageOf, pathDigest, type Brief, type BriefStep, type ModelRef, type PRView, type ReviewMove, type SearchHit, type Settings } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { useCore, useEvent } from "../bridge/index.tsx"
@@ -7,7 +7,8 @@ import { Button, NoticeBanner, Tabs } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot, useBriefs, useChunkBrief } from "../review/brief/index.ts"
 import { AuthorComments, browserStorage, ChatPane, createDraftStore, type ChatHandle, type TextFieldHandle } from "../review/chat/index.ts"
 import { LineComments, useLineComments, type LineItem } from "../review/comments/index.ts"
-import { DiffPane, type AskWhyContext, type DiffMover, type LoadedDiff } from "../review/diff/index.ts"
+import { BlameBar } from "../review/blame/index.ts"
+import { createLineSelection, DiffPane, type AskWhyContext, type DiffMover, type LoadedDiff } from "../review/diff/index.ts"
 import { computeReviewOrder, LeftPane, usePrData, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
 import { ModelPickerPopover } from "../model-picker/index.ts"
@@ -509,6 +510,26 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const latestMove = useRef(move)
   latestMove.current = move
 
+  // Ready beforehand: a page may only be opened right as the key is pressed, not after waiting.
+  const prUrl = view?.pr.url
+  const [digest, setDigest] = useState<{ of: string; is: string } | null>(null)
+  useEffect(() => {
+    if (!prUrl || !path) return
+    let stale = false
+    void pathDigest(prUrl, path).then((is) => !stale && setDigest({ of: `${prUrl} ${path}`, is }))
+    return () => {
+      stale = true
+    }
+  }, [prUrl, path])
+  const openPage = (what: "line" | "file") => {
+    if (!prUrl || !path) return
+    const line = what === "line" ? diffMover.current?.line() : undefined
+    openExternal(pageOf({ prUrl, headSha, path, removed: file?.status === "removed", digest: digest?.of === `${prUrl} ${path}` ? digest.is : undefined, line }))
+  }
+  const latestOpenPage = useRef(openPage)
+  latestOpenPage.current = openPage
+  const hostName = prUrl ? codeHostOf(prUrl).name : "GitHub"
+
   const onOpenSettingsRef = useRef(onOpenSettings)
   onOpenSettingsRef.current = onOpenSettings
   const hasActiveFile = Boolean(prId && path)
@@ -532,6 +553,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                 { name: "Submit review…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) },
               ]),
           { name: "Comment on the current line", keys: letters ? "a" : undefined, run: () => (showPane("diff"), requestAnimationFrame(() => diffMover.current?.comment())) },
+          { name: `Open this line on ${hostName}`, keys: letters ? "o" : undefined, run: () => latestOpenPage.current("line") },
+          { name: `Open this file on ${hostName}`, keys: letters ? "O" : undefined, run: () => latestOpenPage.current("file") },
           { name: "Ask about this file", keys: letters ? "i" : undefined, run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) },
         ]
       : []
@@ -541,7 +564,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       { name: "Keyboard shortcuts", keys: letters ? "?" : undefined, run: () => setKeysOpen(true) },
     )
     return list
-  }, [hasActiveFile, letters, isAutopilotRunning, isAuthor, toggleAutopilot, showPane])
+  }, [hasActiveFile, letters, isAutopilotRunning, isAuthor, toggleAutopilot, showPane, hostName])
 
   useEvent("review.move", (e) => {
     // Only from the place it was asked in: the person may have gone elsewhere while waiting.
@@ -561,6 +584,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   // ------------------------------------------------------------------ keys without ⌘
 
   const diffMover = useRef<DiffMover>(null)
+  const [selection] = useState(createLineSelection)
   const DIFF_LINES = ".app-diff .chunk-card.current .diff-scroll, .app-diff .diff-scroll, .app-diff .chunk-stack"
   const leaveField = () => {
     if (isTextEntry(document.activeElement)) document.activeElement.blur()
@@ -579,6 +603,13 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         return showTab(action.do)
       }
       if (action.do === "pin") return stepComment(action.by)
+      if (action.do === "unselect") return diffMover.current?.select(false)
+      if (action.do === "select") {
+        showPane("diff")
+        return diffMover.current?.select()
+      }
+      if (action.do === "openLine") return openPage("line")
+      if (action.do === "openFile") return openPage("file")
       if (action.do === "comment") {
         // Before the diff is hidden in a narrow window: the line is taken from what is in view.
         showPane("diff")
@@ -830,7 +861,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
               onOpenExternalUrl={openExternal}
               mover={diffMover}
               comments={lineComments.diff}
+              selection={selection}
             />
+            {prId && file && !empty && <BlameBar prId={prId} headSha={headSha} file={file} selection={selection} letters={letters} onOpen={openExternal} />}
           </div>
         )}
 

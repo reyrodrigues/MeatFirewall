@@ -31,7 +31,21 @@ describe("keys without ⌘", () => {
     expect(read(press("j", { metaKey: true }))).toBeNull()
     expect(read(press("n", { ctrlKey: true }))).toBeNull()
     expect(read(press("d", { ctrlKey: true }))).toEqual({ do: "diff", move: { to: "half", by: 1 } })
-    for (const key of ["Enter", " ", "Tab", "Escape", "q", "constructor"]) expect(read(press(key))).toBeNull()
+    for (const key of ["Enter", " ", "Tab", "q", "constructor"]) expect(read(press(key))).toBeNull()
+  })
+
+  it("selects lines with Shift+V, but not with caps lock, where V talks", () => {
+    const read = createKeyReader()
+    expect(read({ ...press("V"), shiftKey: true })).toEqual({ do: "select" })
+    expect(read({ ...press("V"), shiftKey: false })).toBeNull()
+    expect(read(press("Escape"))).toEqual({ do: "unselect" })
+  })
+
+  it("opens the line or the file, once however long it is held", () => {
+    const read = createKeyReader()
+    expect(read(press("o"))).toEqual({ do: "openLine" })
+    expect(read(press("O"))).toEqual({ do: "openFile" })
+    expect(read(press("o", { repeat: true }))).toBe("wait")
   })
 
   it("comments on the line, and goes from comment to comment", () => {

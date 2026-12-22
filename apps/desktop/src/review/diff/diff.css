@@ -108,6 +108,11 @@
   outline-offset: -1px;
 }
 
+/* Whole lines selected, above their own colour. */
+.dline.picked {
+  background-image: linear-gradient(rgba(226, 153, 91, 0.14), rgba(226, 153, 91, 0.14));
+}
+
 .dline.at .no {
   color: var(--accent-strong);
 }

@@ -834,6 +834,82 @@ test("vim keys move through the lines, the files and the steps, and stay out of 
   expect(errors).toEqual([])
 })
 
+test("the foot of the diff names who last changed the selected lines", async ({ page }) => {
+  await page.addInitScript(() => {
+    ;(window as any).opened = []
+    window.open = (url) => ((window as any).opened.push(String(url)), null)
+  })
+  const errors = await open(page)
+  const bar = page.getByRole("contentinfo", { name: "Blame" })
+  const lines = page.locator(".app-diff .dline")
+  await expect(bar).toContainText("to see who last changed it")
+  // Autopilot sits above it.
+  const [pilot, foot] = [(await autopilot(page).boundingBox())!, (await bar.boundingBox())!]
+  expect(pilot.y + pilot.height).toBeLessThanOrEqual(foot.y)
+
+  await page.keyboard.press("]")
+  await page.keyboard.press("c")
+  await expect(bar).toContainText("Removed line 214")
+  await page.keyboard.press("j")
+  await page.keyboard.press("j")
+  await expect(bar).toContainText("Line 214")
+  await expect(bar).toContainText("Let people switch the reviewer model")
+  await bar.getByRole("button", { name: /Let people switch/ }).click()
+  expect(await page.evaluate(() => (window as any).opened)).toEqual([expect.stringMatching(/\/commit\/[0-9a-f]{40}$/)])
+
+  await lines.nth(1).click()
+  await expect(page.locator(".dline.picked")).toHaveCount(0)
+  await lines.nth(6).click({ modifiers: ["Shift"] })
+  await expect(page.locator(".dline.picked")).toHaveCount(6)
+  await expect(bar).toContainText(/Lines \d+–\d+/)
+  await bar.getByRole("button", { name: /more$/ }).click()
+  await expect(page.getByRole("dialog", { name: "Commits that changed these lines" }).getByRole("button")).not.toHaveCount(1)
+  await page.keyboard.press("Escape")
+
+  await lines.nth(2).click()
+  await page.keyboard.press("Shift+V")
+  await page.keyboard.press("j")
+  await page.keyboard.press("j")
+  await expect(page.locator(".dline.picked")).toHaveCount(3)
+  await page.keyboard.press("Escape")
+  await expect(page.locator(".dline.picked")).toHaveCount(0)
+
+  // Dragging over text.
+  const [a, b] = [(await lines.nth(1).locator(".code").boundingBox())!, (await lines.nth(3).locator(".code").boundingBox())!]
+  await page.mouse.move(a.x + 20, a.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(b.x + 60, b.y + 10, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator(".dline.picked")).toHaveCount(3)
+  expect(errors).toEqual([])
+})
+
+test("o opens the line and O the file on GitHub", async ({ page }) => {
+  await page.addInitScript(() => {
+    ;(window as any).opened = []
+    window.open = (url) => ((window as any).opened.push(String(url)), null)
+  })
+  await open(page)
+  const opened = () => page.evaluate(() => (window as any).opened as string[])
+  await page.keyboard.press("]")
+  await page.keyboard.press("c")
+  await page.keyboard.press("o")
+  await page.keyboard.press("j")
+  await page.keyboard.press("j")
+  await page.keyboard.press("o")
+  await page.keyboard.press("Shift+O")
+  await expect.poll(opened).toHaveLength(3)
+  const [removed, added, file] = await opened()
+  // A removed line is only in the changes, the others in the file.
+  expect(removed).toMatch(/\/acme\/meatfirewall\/pull\/1\/files#diff-[0-9a-f]{64}L214$/)
+  expect(added).toMatch(/\/acme\/meatfirewall\/blob\/[0-9a-f]+\/src\/reviewer\.ts#L214$/)
+  expect(file).toBe(added!.replace("#L214", ""))
+  await page.keyboard.press("Meta+k")
+  await page.getByRole("combobox").fill("open this file")
+  await page.keyboard.press("Enter")
+  await expect.poll(opened).toHaveLength(4)
+})
+
 test("vim keys move between chunks, and can be switched off", async ({ page }) => {
   await page.goto("/?mock=large&latency=0")
   const current = page.locator(".chunk-card.current")

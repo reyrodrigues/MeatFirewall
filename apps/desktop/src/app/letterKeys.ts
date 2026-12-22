@@ -10,10 +10,10 @@ import { isTextEntry } from "./textEntry.ts"
 export type LetterAction =
   | { do: "diff"; move: DiffMove }
   | { do: "review"; move: ReviewMove }
-  | { do: "autopilot" | "ask" | "brief" | "comments" | "comment" | "search" | "help" }
+  | { do: "autopilot" | "ask" | "brief" | "comments" | "comment" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
   | { do: "pin"; by: 1 | -1 }
 
-type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "repeat">
+type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "repeat"> & { shiftKey?: boolean }
 
 const diff = (move: DiffMove): LetterAction => ({ do: "diff", move })
 const review = (action: ReviewMove["action"]): LetterAction => ({ do: "review", move: { action } })
@@ -27,6 +27,10 @@ const SINGLE: Record<string, LetterAction> = {
   N: review("previous_step"),
   p: { do: "autopilot" },
   a: { do: "comment" },
+  o: { do: "openLine" },
+  O: { do: "openFile" },
+  V: { do: "select" },
+  Escape: { do: "unselect" },
   i: { do: "ask" },
   b: { do: "brief" },
   c: { do: "comments" },
@@ -68,7 +72,8 @@ export function createKeyReader(now: () => number = Date.now) {
     if (e.key === "j" || e.key === "k") return diff({ to: "lines", by: (e.key === "j" ? 1 : -1) * (count ?? 1) })
     if (e.key === "G") return diff(count === null ? { to: "end" } : { to: "line", line: count })
     if (/^[g[\]]$/.test(e.key)) return hold(e.key)
-    if (!Object.hasOwn(SINGLE, e.key)) return null
+    // With caps lock on, V without shift is the key to talk.
+    if (!Object.hasOwn(SINGLE, e.key) || (e.key === "V" && e.shiftKey === false)) return null
     // Held down, only scrolling repeats: a file must not fly past.
     return e.repeat && e.key !== "h" && e.key !== "l" ? "wait" : SINGLE[e.key]!
   }
@@ -102,6 +107,8 @@ export function useLetterKeys({ on, onAction, onLeaveField }: {
       if ((e.key === "j" || e.key === "k") && target.closest(".files, .mf-chunk-head-btn")) return
       const action = read(e)
       if (!action) return
+      // Escape has other uses, such as leaving full screen.
+      if (action !== "wait" && action.do === "unselect") return onAction(action)
       e.preventDefault()
       if (action !== "wait") onAction(action)
     }

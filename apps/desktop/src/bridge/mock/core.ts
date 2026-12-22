@@ -1,13 +1,13 @@
 /** A stateful, in-browser stand-in for the core. Everything it returns satisfies the zod contract. */
 import {
   AppError, defaultSettings, diffLines, placeComment, isLargeFile, isPureRename, methods, searchPR, settings as settingsSchema,
-  type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
+  type BlameRange, type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
   type EventName, type EventPayload, type FileRow, type FileState, type FoundPR, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
   type Output, type PRRecord, type PRView, type Settings, type SubmitPlan,
 } from "@meatfirewall/shared"
 import { chunkDiff } from "./chunks.ts"
 import { countLines, hashText } from "./diff.ts"
-import { addedPR, FOUND_PRS, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
+import { addedPR, BLAME, FOUND_PRS, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
 import { readOptions, type MockOptions, type Scenario } from "./scenarios.ts"
 
 export interface MockCore extends CoreClient {
@@ -18,6 +18,12 @@ export interface MockCore extends CoreClient {
   pushCommit(prId: string, path?: string): void
   /** Sends an event as the core would, for tests. */
   emit<E extends EventName>(event: E, payload: EventPayload<E>): void
+}
+
+/** The lines a diff adds, by their number in the new file. */
+function addedLines(diff: string): number[] {
+  const rows = diff.split("\n")
+  return diffLines(diff).filter((l) => rows[l.row]!.startsWith("+")).map((l) => l.line)
 }
 
 interface FileData extends MockFile {
@@ -521,6 +527,18 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const pr = getPR(prId)
       const all = [...pr.files.values()]
       return { ...searchPR({ files: all.map((f) => ({ path: f.path, diff: f.diff, chunks: chunksOf(f) })), briefs: all.flatMap((f) => (f.brief ? [f.brief] : [])), messages: pr.messages }, query), noDiff: false }
+    },
+    "files.blame": ({ prId, path, side }) => {
+      const pr = getPR(prId)
+      const added = new Set(side === "new" ? addedLines(getFile(pr, path).diff ?? "") : [])
+      const ranges: BlameRange[] = []
+      for (let line = 1; line <= 1200; line++) {
+        const c = added.has(line) ? BLAME[0]! : BLAME[1 + (Math.floor(line / 4) % (BLAME.length - 1))]!
+        const last = ranges.at(-1)
+        if (last?.sha === c.sha) last.end = line
+        else ranges.push({ ...c, start: line, end: line })
+      }
+      return { ranges }
     },
     "files.sessions": ({ prId, path }) => ({ sessions: scenario === "no-context" ? [] : getFile(getPR(prId), path).links }),
     "files.focus": ({ prId, path, chunkIndex, markReviewed }) => {

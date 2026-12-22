@@ -547,6 +547,11 @@ Timing is unchanged: 30 s, plus 0.15 s per changed line over 60, up to 5 minutes
 - **Author:** they travel in the context comment, in the readable part and as `files[path].comments`, which older versions ignore. Uploading again replaces them. The code line is left out for `.env` files.
 - Only the person writes them. The model, the typed chat and voice commands have no way to add or send one. They are not synced through the cloud.
 
+### 5.4d Blame, and the host's own pages
+The bar under the diff (`apps/desktop/src/review/blame/`) names the commits that last changed the selected lines, latest first; autopilot floats above it. Lines are selected with a click, Shift-click, by dragging over text, or with `V`. `files.blame` reads a whole file once per commit: GitHub over GraphQL, GitLab over REST. Removed lines are numbered as of the merge base, which GitHub has to be asked for (its base commit is the tip of the target branch), under the file's old name.
+
+`o` and `O` open the line and the file in the browser (`packages/shared/src/links.ts`), at the reviewed commit. A removed line or file only exists in the changes, so it opens there. Both link formats were checked against public pages on github.com and gitlab.com. GitLab itself is not connected yet.
+
 ### 5.4a Search
 
 ⌘K, the title bar's magnifier, or Edit > Search. One list (`src/app/SearchPalette.tsx`) of files, actions, pull requests, settings and, from two letters, text in this PR's diffs, briefs and chat (`search.pr`; the matching is `packages/shared/src/search.ts`). It calls no model. A line of code opens with that line marked. Approving is left out on purpose. While it is open the microphone is closed and nothing moves behind it.

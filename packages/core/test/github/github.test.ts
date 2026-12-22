@@ -364,3 +364,33 @@ describe("15: viewer", () => {
     expect(await s.github.viewer({ force: true })).toBe("two")
   })
 })
+
+describe("blame", () => {
+  const commit = (oid: string, user: string | null) => ({ oid, url: `https://github.com/octo/repo/commit/${oid}`, messageHeadline: "Why", authoredDate: "2026-01-02T00:00:00Z", author: { name: "Ann Lee", user: user && { login: user } } })
+  const answer = (object: unknown) => JSON.stringify({ data: { repository: { object } } })
+
+  test("names the commit of each part, asks once per commit and file, and again after a failure", async () => {
+    const s = setup()
+    s.rules(
+      { match: "graphql", ...http(502, "Bad gateway"), times: 1 },
+      { match: '"path":"a.ts"', stdout: answer({ blame: { ranges: [{ startingLine: 1, endingLine: 4, commit: commit("c1", "ann") }, { startingLine: 5, endingLine: 5, commit: commit("c2", null) }] } }) },
+      { match: '"path":"gone.ts"', stdout: answer({ blame: { ranges: [] } }) },
+    )
+    expect(await code(s.github.blame(PR, HEAD, "a.ts"))).not.toBe("resolved")
+    const found = await s.github.blame(PR, HEAD, "a.ts")
+    expect(found).toMatchObject([{ start: 1, end: 4, sha: "c1", author: "ann", title: "Why" }, { start: 5, end: 5, author: "Ann Lee" }])
+    const asked = s.calls().length
+    await s.github.blame(PR, HEAD, "a.ts")
+    expect(s.calls()).toHaveLength(asked)
+    expect(await s.github.blame(PR, HEAD, "gone.ts")).toEqual([])
+    expect(await code(s.github.blame(PR, "main", "a.ts"))).toBe("invalid_input")
+  })
+
+  test("the merge base is read once", async () => {
+    const s = setup()
+    s.rules({ match: `repos/octo/repo/compare/${HEAD2}...${HEAD}`, stdout: JSON.stringify({ merge_base_commit: { sha: "4".repeat(40) } }) })
+    expect(await s.github.mergeBase(PR, HEAD2, HEAD)).toBe("4".repeat(40))
+    await s.github.mergeBase(PR, HEAD2, HEAD)
+    expect(s.calls()).toHaveLength(1)
+  })
+})

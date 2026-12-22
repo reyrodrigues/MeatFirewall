@@ -2,6 +2,7 @@ import type { BriefStep, ChunkProgress, DiffChunk } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react"
 import { Button, cx, DiffStats, Pill } from "../../components"
 import type { DiffComments, DiffMover } from "./cursor"
+import type { LineSelection } from "./selection"
 import { extractChunkRows, type ParsedDiff } from "./parseDiff"
 import { UnifiedDiffView } from "./UnifiedDiffView"
 
@@ -17,6 +18,8 @@ export interface ChunkedDiffViewProps {
   onMarkChunkReviewed: (chunkIndex: number, nextChunkIndex?: number) => void
   mover?: Ref<DiffMover>
   comments?: DiffComments
+  /** Told which lines are selected. */
+  selection?: LineSelection
 }
 
 function getChunkTitle(chunk: DiffChunk, chunkTitles?: string[]): string {
@@ -39,6 +42,7 @@ export function ChunkedDiffView({
   onMarkChunkReviewed,
   mover,
   comments,
+  selection,
 }: ChunkedDiffViewProps) {
   const reviewedSet = useMemo(() => new Set(progress?.reviewed ?? []), [progress?.reviewed])
   // Tracks chunks explicitly expanded by the user (e.g. reopening a reviewed chunk).
@@ -195,6 +199,7 @@ export function ChunkedDiffView({
                   onMarkReviewed={() => handleMarkReviewed(chunk.index)}
                   mover={isCurrent ? mover : undefined}
                   comments={comments}
+                  selection={selection}
                 />
               </div>
             )}
@@ -215,6 +220,8 @@ interface ChunkBodyProps {
   onMarkReviewed: () => void
   mover?: Ref<DiffMover>
   comments?: DiffComments
+  /** Told which lines are selected. */
+  selection?: LineSelection
 }
 
 function ChunkBody({
@@ -227,6 +234,7 @@ function ChunkBody({
   onMarkReviewed,
   mover,
   comments,
+  selection,
 }: ChunkBodyProps) {
   const { rows, hasPairedReplacement } = useMemo(() => extractChunkRows(parsed, chunk), [parsed, chunk])
 
@@ -245,6 +253,7 @@ function ChunkBody({
           aria-label={`Chunk ${chunk.index + 1} diff`}
           mover={mover}
           comments={comments}
+          selection={selection}
         />
       </div>
       <div className="mf-chunk-actions">

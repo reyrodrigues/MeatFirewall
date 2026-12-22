@@ -1,4 +1,5 @@
 export { DiffPane, type DiffPaneProps, type LoadedDiff } from "./DiffPane"
+export { createLineSelection, type LineSelection } from "./selection"
 export type { DiffComments, DiffMove, DiffMover, DiffPin } from "./cursor"
 export { FileHeader, type FileHeaderProps, type AskWhyContext } from "./FileHeader"
 export { UnifiedDiffView, type UnifiedDiffViewProps } from "./UnifiedDiffView"

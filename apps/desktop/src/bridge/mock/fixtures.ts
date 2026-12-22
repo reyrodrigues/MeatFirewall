@@ -1,5 +1,5 @@
 /** Synthetic PRs for the mock core. No real code, sessions or accounts. */
-import type { AgentKind, BriefStep, FileSessionLink, FoundPR, IntentMatch, SessionRef, WrittenContext } from "@meatfirewall/shared"
+import type { AgentKind, BlameRange, BriefStep, FileSessionLink, FoundPR, IntentMatch, SessionRef, WrittenContext } from "@meatfirewall/shared"
 import { fillerHunk, hunkRows, renameDiff, rowsBetween, unifiedDiff, type Hunk } from "./diff.ts"
 
 export const T0 = Date.UTC(2026, 11, 21, 12, 0, 0)
@@ -312,3 +312,14 @@ export const WRITTEN_CONTEXT: WrittenContext = {
   files: { "src/retry.ts": "Replaces the fixed delay with backoff." },
   commits: 3, model: "glm-5.4", createdAt: T0,
 }
+
+const commit = (sha: string, title: string, author: string, daysAgo: number): Omit<BlameRange, "start" | "end"> => ({
+  sha: sha.repeat(40).slice(0, 40), title, author, at: Date.now() - daysAgo * 86_400_000, url: `https://github.com/acme/meatfirewall/commit/${sha.repeat(40).slice(0, 40)}`,
+})
+/** The first one is the pull request's own. */
+export const BLAME = [
+  commit("4be19c2", "Let people switch the reviewer model without losing the draft", "dana", 1),
+  commit("a07d3f1", "Keep one reviewer per pull request", "sam-ortiz", 96),
+  commit("91c5e80", "Read the pull request before the first brief", "dana", 210),
+  commit("e2f6b47", "First version of the reviewer", "kim", 640),
+]

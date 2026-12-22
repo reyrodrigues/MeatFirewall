@@ -374,6 +374,14 @@ export function createPrHandlers(deps: ServerDeps): {
       return { ...searchPR({ files: sources, briefs, messages: store.listMessages(prId) }, query), noDiff: !byFile.ok && !sources.some((s) => s.diff) }
     },
 
+    "files.blame": async ({ prId, path, side, headSha }) => {
+      const pr = requirePR(prId)
+      if (side === "new") return { ranges: await github.blame(pr, headSha, path) }
+      const [list, { data }] = await Promise.all([files(pr), details(pr)])
+      const file = list.data.find((f) => f.path === path)
+      return { ranges: await github.blame(pr, await github.mergeBase(pr, data.baseSha, headSha), file?.previousPath ?? path) }
+    },
+
     "files.sessions": async ({ prId, path }) => {
       const pr = requirePR(prId)
       const list = await files(pr)

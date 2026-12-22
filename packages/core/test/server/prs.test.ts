@@ -357,6 +357,15 @@ describe("adding, listing and discovery", () => {
   })
 })
 
+test("blame: new lines as of the commit on screen, removed ones as before the pull request, under the old name", async () => {
+  const t = setup()
+  t.addPR()
+  t.github.list = [{ ...t.github.list[0]!, path: "n.ts", previousPath: "o.ts", status: "renamed" }]
+  const blame = (side: "old" | "new") => t.call("files.blame", { ...PR, path: "n.ts", side, headSha: "h1" })
+  expect((await blame("new")).ranges).toMatchObject([{ sha: "h1", title: "n.ts" }])
+  expect((await blame("old")).ranges).toMatchObject([{ sha: "base of b1", title: "o.ts" }])
+})
+
 describe("awaiting discovery", () => {
   test("starts a discovery that never ran and resolves once its sessions are stored", async () => {
     const t = setup()

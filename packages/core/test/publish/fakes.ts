@@ -57,6 +57,8 @@ export class FakeGitHub implements GitHub {
   }
   async commits() { return [] }
   async readFileAt() { return undefined }
+  async blame(_pr: unknown, commit: string, path: string) { return [{ start: 1, end: 1, sha: commit, url: "", title: path, author: "ann", at: 0 }] }
+  async mergeBase(_pr: unknown, base: string) { return `base of ${base}` }
   async comments() { return structuredClone(this.commentList) }
   addComment(author: string, body: string, updatedAt = "2026-12-01T00:00:00Z"): IssueComment {
     const id = this.nextId++

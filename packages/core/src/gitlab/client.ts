@@ -2,6 +2,7 @@
 import { AppError, codeHostOf, prDetails, reviewEvent, validGitLabRepo, type PRDetails, type PRFile } from "@meatfirewall/shared"
 import { z } from "zod"
 import { splitDiff } from "../github/diff.ts"
+import { createBlameCache } from "../hosts/blame.ts"
 import type { DiffsResult } from "../github/client.ts"
 import { assertCommitAndPath, commitsEntry, createPRCache, diffsEntry, filesEntry, fillDiffsFromPatches, keyOf, parseResponse, sha, withMaybeApplied } from "../hosts/prcache.ts"
 import type { Clock, Fetched, GitHub, IssueComment, PRCommit, PRKey, Store, ToolRunner } from "../ports.ts"
@@ -50,6 +51,7 @@ const rawNote = z.object({
   created_at: z.string().nullish(), updated_at: z.string().nullish(),
 })
 const rawDiscussion = z.object({ id: z.string().min(1), notes: z.array(rawNote).nullish() })
+const rawBlame = z.object({ commit: z.object({ id: z.string(), message: z.string(), author_name: z.string(), authored_date: z.string() }), lines: z.array(z.string()) })
 const rawCommit = z.object({ id: z.string(), message: z.string().nullish(), title: z.string().nullish() })
 
 const STATS = "query($path: ID!, $iid: String!) { project(fullPath: $path) { mergeRequest(iid: $iid) { diffStatsSummary { additions deletions } diffStats { path additions deletions } } } }"
@@ -313,6 +315,26 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     })
   }
 
+  const blameOf = createBlameCache()
+  async function blame(pr: PRKey, commit: string, path: string) {
+    const { host, path: project } = target(pr)
+    assertCommitAndPath(commit, path)
+    return blameOf(`${host}/${project}@${commit}:${path}`, async () => {
+      try {
+        const parts = await get(pr, `${project}/repository/files/${encodeURIComponent(path)}/blame?ref=${commit}`, z.array(rawBlame), BIG_TIMEOUT_MS)
+        let next = 1
+        return parts.map(({ commit: c, lines }) => {
+          const start = next
+          next += lines.length
+          return { start, end: next - 1, sha: c.id, url: `https://${host}/${pr.owner}/${pr.repo}/-/commit/${c.id}`, title: c.message.split("\n")[0]!, author: c.author_name, at: Date.parse(c.authored_date) }
+        })
+      } catch (err) {
+        if ((err as AppError).code === "not_found") return []
+        throw err
+      }
+    })
+  }
+
   // ------------------------------------------------------------ comments
 
   const threadKey = (pr: PRKey, note: number) => `${keyOf(pr)}#${note}`
@@ -385,6 +407,9 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     headSha,
     commits,
     readFileAt,
+    blame,
+    // GitLab already gives the commit its own diff starts from.
+    mergeBase: async (_pr, base) => base,
     comments,
     /** As a thread, since only those can be resolved. */
     async createComment(pr, body) {

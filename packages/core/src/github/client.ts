@@ -5,6 +5,7 @@ import {
   type PRDetails, type PRFile,
 } from "@meatfirewall/shared"
 import { assertCommitAndPath, commitsEntry, createPRCache, diffsEntry, filesEntry, fillDiffsFromPatches, keyOf, parseResponse, sha, withMaybeApplied } from "../hosts/prcache.ts"
+import { createBlameCache } from "../hosts/blame.ts"
 import type { Clock, Fetched, GitHub, IssueComment, PRCommit, PRKey, Store, ToolRunner } from "../ports.ts"
 import { splitDiff } from "./diff.ts"
 import { classifyGh } from "./errors.ts"
@@ -46,6 +47,11 @@ const rawFile = z.object({
   filename: z.string().min(1), previous_filename: z.string().nullish(), status: z.string(),
   additions: z.number(), deletions: z.number(), patch: z.string().nullish(), sha: z.string().nullish(),
 })
+const rawBlame = z.object({ data: z.object({ repository: z.object({ object: z.object({ blame: z.object({ ranges: z.array(z.object({
+  startingLine: z.number(), endingLine: z.number(),
+  commit: z.object({ oid: z.string(), url: z.string(), messageHeadline: z.string(), authoredDate: z.string(), author: z.object({ name: z.string().nullish(), user: z.object({ login: z.string() }).nullish() }).nullish() }),
+})) }) }).nullable() }) }) })
+const BLAME = "query($owner: String!, $name: String!, $commit: GitObjectID!, $path: String!) { repository(owner: $owner, name: $name) { object(oid: $commit) { ... on Commit { blame(path: $path) { ranges { startingLine endingLine commit { oid url messageHeadline authoredDate author { name user { login } } } } } } } } }"
 const rawComment = z.object({
   id: z.number(), node_id: z.string(), user: z.object({ login: z.string() }).nullish(), body: z.string().nullish(),
   html_url: z.string().nullish(), created_at: z.string().nullish(), updated_at: z.string().nullish(),
@@ -237,6 +243,29 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     })
   }
 
+  const blameOf = createBlameCache()
+  async function blame(pr: PRKey, commit: string, path: string) {
+    repoPath(pr)
+    assertCommitAndPath(commit, path)
+    return blameOf(`${pr.owner}/${pr.repo}@${commit}:${path}`, async () => {
+      const input = JSON.stringify({ query: BLAME, variables: { owner: pr.owner, name: pr.repo, commit, path } })
+      const found = parseResponse(rawBlame, await gh(["graphql", "--input", "-"], { input }), "GitHub")
+      return (found.data.repository.object?.blame.ranges ?? []).map(({ startingLine, endingLine, commit: c }) => ({
+        start: startingLine, end: endingLine, sha: c.oid, url: c.url, title: c.messageHeadline, author: c.author?.user?.login ?? c.author?.name ?? "Unknown", at: Date.parse(c.authoredDate),
+      }))
+    })
+  }
+
+  const bases = new Map<string, string>()
+  async function mergeBase(pr: PRKey, base: string, head: string): Promise<string> {
+    if (![base, head].every((s) => sha.safeParse(s).success)) throw new AppError("invalid_input", "Not a full commit id.")
+    const key = `${repoPath(pr)}/compare/${base}...${head}`
+    // The first page would bring every changed file along.
+    const found = bases.get(key) ?? (await get(`${key}?per_page=1&page=2`, z.object({ merge_base_commit: z.object({ sha }) }))).merge_base_commit.sha
+    bases.set(key, found)
+    return found
+  }
+
   async function comments(pr: PRKey): Promise<IssueComment[]> {
     const base = `${repoPath(pr)}/issues/${pr.number}/comments`
     return share(`comments:${keyOf(pr)}`, async () => {
@@ -258,6 +287,8 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     headSha,
     commits,
     readFileAt,
+    blame,
+    mergeBase,
     comments,
     async createComment(pr, body) {
       const created = await write("POST", `${repoPath(pr)}/issues/${pr.number}/comments`, { body }, rawComment)

@@ -68,6 +68,7 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 - **Brief and Comments** are two tabs. The number on Comments counts what is in it: your questions, the answers, and what the author left. It turns orange when the author flagged the file.
 - **Comments on lines:** press `a`, or click the + beside a line, type, and press Enter. The line gets a numbered pin, the comment a card with the same number, and you are back in the code. They stay on your computer until you submit your review, or upload the context of your own PR. On GitHub they are posted on their lines. If a line has changed since, its comment goes into the review text.
 - **Asking** works from both tabs. The model answers from the diff, the repo and the agent's history. You can also tell it where to go: "skip", "next chunk", "open queue.ts", "go back".
+- **Blame:** the bar under the diff names the commit that last changed the selected lines. Click a line, Shift-click or drag for more, and click the commit to open it.
 - **Finding pull requests:** ⌘K lists the latest open ones from GitHub and searches the rest as you type, merged and closed ones included. It covers the repositories you own, your organizations' repositories, those you collaborate on, and pull requests elsewhere that involve you. A repository's name, a number and GitHub's own words such as `author:dana` work too. Picking one adds it to the app.
 - **Stale verdicts:** when a file changes after you decided, it asks again.
 
@@ -94,6 +95,8 @@ While you are not typing, these work as in vim:
 | h l | Scroll sideways |
 | a | Comment on this line |
 | ]a [a | Next, previous comment |
+| V | Select lines, Esc to stop |
+| o O | Open this line, this file on GitHub or GitLab |
 | J K | Next file to review, previous file |
 | ]] [[ | Next, previous chunk |
 | n N | Next, previous step of the brief |

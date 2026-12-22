@@ -1,12 +1,12 @@
 /* Window layout only; the panes bring their own styles. */
 .app-window .titlebar .title { pointer-events: none; }
 .app-window .review { position: relative; }
-.app-window { --left-w: clamp(240px, 21vw, 300px); --right-w: clamp(300px, 27vw, 392px); }
+.app-window { --left-w: clamp(240px, 21vw, 300px); --right-w: clamp(300px, 27vw, 392px); --blame-h: 32px; }
 
 .app-diff { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
-/* Floats over the foot of the diff: the middle column, between the two side panes. */
-.app-autopilot { position: absolute; left: var(--left-w); right: var(--right-w); padding: 0 8px; bottom: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+/* Floats over the foot of the diff, above the blame: the middle column, between the two side panes. */
+.app-autopilot { position: absolute; left: var(--left-w); right: var(--right-w); padding: 0 8px; bottom: calc(var(--blame-h) + 12px); display: flex; justify-content: center; pointer-events: none; z-index: 5; }
 .app-autopilot > * { pointer-events: auto; }
 .app-diff .diff-scroll, .app-diff .chunk-stack { scroll-padding-bottom: 76px; }
 /* So the last lines can be scrolled clear of it. */
@@ -97,7 +97,8 @@
   .app-diff .touched > *, .app-diff .touched .chips > * { flex: none; }
   .app-diff .touched > .chips { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; }
   /* The step it names is in the brief. */
-  .app-autopilot { bottom: 6px; }
+  .app-window { --blame-h: 28px; }
+  .app-autopilot { bottom: calc(var(--blame-h) + 6px); }
   .app-autopilot .mfb-autopilot { padding-block: 2px; }
   .app-autopilot :is(.mfb-autopilot__label, .mfb-autopilot__divider) { display: none; }
   .app-diff .diff-scroll, .app-diff .chunk-stack { padding-bottom: 54px; scroll-padding-bottom: 54px; }

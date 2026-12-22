@@ -16,6 +16,10 @@ export type DiffMove =
 
 export interface DiffMover {
   move(move: DiffMove): void
+  /** Starts selecting whole lines from the cursor on, or stops. */
+  select(on?: boolean): void
+  /** The line of the cursor, or the first line in view that has a number. */
+  line(): DiffLine | undefined
   /** Starts a comment on the line of the cursor, or on the first line in view that can take one. */
   comment(): void
 }

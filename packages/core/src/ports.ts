@@ -5,7 +5,7 @@
  */
 import type {
   AgentKind, ImportReport,
-  AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, FoundPR, LineComment, LlmClient,
+  AppError, BlameRange, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, FoundPR, LineComment, LlmClient,
   ModelInfo, PRDetails, PRFile, PRRecord, RemoteContextInfo, ReviewEvent, SessionRef, Settings, TranscriptMessage,
 } from "@meatfirewall/shared"
 
@@ -127,6 +127,10 @@ export interface GitHub {
   /** The first 100, oldest first. */
   commits(pr: PRKey): Promise<PRCommit[]>
   readFileAt(pr: PRKey, sha: string, path: string): Promise<string | undefined>
+  /** Who last changed each line of a file, as of a commit. Empty when the file is not there. */
+  blame(pr: PRKey, commit: string, path: string): Promise<BlameRange[]>
+  /** Where the pull request's changes start from: removed lines are numbered as of this commit. */
+  mergeBase(pr: PRKey, base: string, head: string): Promise<string>
   comments(pr: PRKey): Promise<IssueComment[]>
   createComment(pr: PRKey, body: string): Promise<IssueComment>
   updateComment(pr: PRKey, id: number, body: string): Promise<IssueComment>

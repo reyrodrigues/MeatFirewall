@@ -137,6 +137,8 @@ export class FakeGitHub implements GitHub {
   async headSha() { return this.info.headSha }
   async commits() { return [] }
   async readFileAt() { return undefined }
+  async blame(_pr: unknown, commit: string, path: string) { return [{ start: 1, end: 1, sha: commit, url: "", title: path, author: "ann", at: 0 }] }
+  async mergeBase(_pr: unknown, base: string) { return `base of ${base}` }
   async comments() { return [] }
   createComment(): never { throw new Error("no writes to GitHub from the server") }
   updateComment(): never { throw new Error("no writes to GitHub from the server") }

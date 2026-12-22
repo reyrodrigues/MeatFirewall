@@ -106,6 +106,19 @@ describe("reading", () => {
   })
 })
 
+test("blame: whole parts of the file, numbered, and nothing for a file that is not there", async () => {
+  const c = (id: string, message: string) => ({ id, message, author_name: "Ann", authored_date: "2026-01-02T00:00:00Z" })
+  routes[`GET projects/group%2Fsub%2Fapp/repository/files/src%2Fa.ts/blame?ref=${HEAD}`] = [{ commit: c("c1", "one\n\nbody"), lines: ["a", "b"] }, { commit: c("c2", "two"), lines: ["c"] }]
+  const gl = client()
+  expect(await gl.blame(PR, HEAD, "src/a.ts")).toEqual([
+    { start: 1, end: 2, sha: "c1", url: "https://gitlab.com/group/sub/app/-/commit/c1", title: "one", author: "Ann", at: Date.UTC(2026, 0, 2) },
+    { start: 3, end: 3, sha: "c2", url: "https://gitlab.com/group/sub/app/-/commit/c2", title: "two", author: "Ann", at: Date.UTC(2026, 0, 2) },
+  ])
+  expect(await gl.blame(PR, HEAD, "gone.ts")).toEqual([])
+  expect((await thrown(gl.blame(PR, HEAD, "../x"))).code).toBe("invalid_input")
+  expect(await gl.mergeBase(PR, BASE, HEAD)).toBe(BASE)
+})
+
 describe("hosts", () => {
   test("a server glab does not know is never contacted", async () => {
     const e = await thrown(client().details(OWN))

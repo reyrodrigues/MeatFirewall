@@ -11,6 +11,8 @@ const DIFF: Keys = [
   ["Next, previous change", "]c", "[c"],
   ["Comment on this line", "a"],
   ["Next, previous comment", "]a", "[a"],
+  ["Select lines, stop", "V", "Esc"],
+  ["Open this line, this file on GitHub or GitLab", "o", "O"],
   ["First, last line", "gg", "G"],
   ["Line 42", "42G"],
   ["Left, right", "h", "l"],

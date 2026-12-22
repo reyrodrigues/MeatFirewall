@@ -1,5 +1,7 @@
 import {
+  codeHostOf,
   isLargeFile,
+  pageOf,
   type Brief,
   type BriefStep,
   type ChunkProgress,
@@ -11,6 +13,7 @@ import { useCore, useEvent, useQuery } from "../../bridge"
 import { cx, EmptyState, ErrorBanner, isSafeHttpsUrl } from "../../components"
 import { ChunkedDiffView } from "./ChunkedDiffView"
 import type { DiffComments, DiffMover } from "./cursor"
+import type { LineSelection } from "./selection"
 import { FileHeader, type AskWhyContext } from "./FileHeader"
 import { MovedFileView } from "./MovedFileView"
 import { parseDiff } from "./parseDiff"
@@ -48,7 +51,7 @@ export interface DiffPaneProps {
   onAskWhy?: (ctx: AskWhyContext) => void
   /** Optional PR URL (e.g. https://github.com/owner/repo/pull/1) for linking to GitHub when no diff is returned. */
   prUrl?: string
-  /** Optional head commit SHA to build a direct blob URL on GitHub for binary/oversized files. */
+  /** Optional head commit SHA to build a address of the file for binary/oversized files. */
   headSha?: string
   /** Optional handler for opening external https URLs (defaults to standard anchor with rel="noopener noreferrer"). */
   onOpenExternalUrl?: (url: string) => void
@@ -57,22 +60,8 @@ export interface DiffPaneProps {
   mover?: Ref<DiffMover>
   /** Pins on lines, and starting one. */
   comments?: DiffComments
-}
-
-function buildGithubFileUrl(prUrl: string | undefined, filePath: string, headSha?: string): string | null {
-  if (!prUrl || !isSafeHttpsUrl(prUrl)) return null
-  const clean = prUrl.replace(/\/+$/, "")
-  const repoMatch = clean.match(/^(https:\/\/github\.com\/[^/]+\/[^/]+)\/pull\/\d+$/)
-  if (repoMatch && headSha && /^[0-9a-f]{7,40}$/i.test(headSha)) {
-    const encodedPath = filePath
-      .split("/")
-      .map((seg) => encodeURIComponent(seg))
-      .join("/")
-    const candidate = `${repoMatch[1]}/blob/${headSha}/${encodedPath}`
-    return isSafeHttpsUrl(candidate) ? candidate : null
-  }
-  const fallback = `${clean}/files`
-  return isSafeHttpsUrl(fallback) ? fallback : null
+  /** Told which lines are selected. */
+  selection?: LineSelection
 }
 
 export const DiffPane = memo(function DiffPane({
@@ -91,6 +80,7 @@ export const DiffPane = memo(function DiffPane({
   className,
   mover,
   comments,
+  selection,
 }: DiffPaneProps) {
   const client = useCore()
   const filePath = file?.path ?? ""
@@ -323,7 +313,7 @@ export const DiffPane = memo(function DiffPane({
           (() => {
             // Only the row or the diff can say a file is binary; a missing diff does not.
             const isBinary = binaryDiff || Boolean(file.lowTouchReason?.startsWith("Binary"))
-            const githubUrl = buildGithubFileUrl(prUrl, file.path, headSha)
+            const page = prUrl && isSafeHttpsUrl(prUrl) ? pageOf({ prUrl, headSha, path: file.path, removed: file.status === "removed" }) : null
             return (
               <div className="mf-diff-state" data-testid="diff-binary-state">
                 <EmptyState
@@ -341,22 +331,22 @@ export const DiffPane = memo(function DiffPane({
                       : "You can view it on GitHub and still record a verdict."
                   }
                   actions={
-                    githubUrl ? (
+                    page ? (
                       <a
                         className="mf-btn mf-btn--outline mf-btn--sm"
-                        href={githubUrl}
+                        href={page}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={
                           onOpenExternalUrl
                             ? (e) => {
                                 e.preventDefault()
-                                onOpenExternalUrl(githubUrl)
+                                onOpenExternalUrl(page)
                               }
                             : undefined
                         }
                       >
-                        View file on GitHub
+                        View file on {codeHostOf(prUrl!).name}
                       </a>
                     ) : undefined
                   }
@@ -385,6 +375,7 @@ export const DiffPane = memo(function DiffPane({
             onMarkChunkReviewed={handleMarkChunkReviewed}
             mover={mover}
             comments={comments}
+            selection={selection}
           />
         ) : (
           <UnifiedDiffView
@@ -394,6 +385,7 @@ export const DiffPane = memo(function DiffPane({
             aria-label={`Diff for ${file.path}`}
             mover={mover}
             comments={comments}
+            selection={selection}
           />
         )}
       </div>

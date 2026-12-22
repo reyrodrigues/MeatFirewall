@@ -2,6 +2,7 @@ import type { BriefStep, DiffLine } from "@meatfirewall/shared"
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
 import { cx } from "../../components"
 import { moveFrom, type DiffComments, type DiffMove, type DiffMover, type DiffPin } from "./cursor"
+import type { LineSelection } from "./selection"
 import { isRowInRanges, tokenizeCode, type DiffDisplayRow } from "./parseDiff"
 
 const LINE_HEIGHT = 20
@@ -21,6 +22,8 @@ export interface UnifiedDiffViewProps {
   "aria-label"?: string
   mover?: Ref<DiffMover>
   comments?: DiffComments
+  /** Told which lines are selected. */
+  selection?: LineSelection
 }
 
 const PinMark = () => (
@@ -110,6 +113,7 @@ export function UnifiedDiffView({
   "aria-label": ariaLabel = "Unified diff",
   mover,
   comments,
+  selection,
 }: UnifiedDiffViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -163,12 +167,39 @@ export function UnifiedDiffView({
   const cursorRef = useRef<number | null>(null)
   /** Where the cursor starts: the line the walkthrough or a search led to. */
   const startRef = useRef(0)
+  /** The other end of the selected lines. Null while only the cursor's own line is meant. */
+  const [anchor, setAnchor] = useState<number | null>(null)
   const putCursor = (at: number | null) => {
     cursorRef.current = at
     setCursor(at)
   }
+  const [from, to] = cursor === null ? [-1, -1] : [Math.min(cursor, anchor ?? cursor), Math.max(cursor, anchor ?? cursor)]
+  const lines = comments?.lines
+  const tellsSelection = useRef(false)
+  useEffect(() => {
+    // The views of other chunks have nothing to say about a selection that is not theirs.
+    if (!selection || !lines || (from < 0 && !tellsSelection.current)) return
+    tellsSelection.current = from >= 0
+    selection.set(from < 0 ? [] : rows.slice(from, to + 1).flatMap((r) => lines.get(r.rowIndex) ?? []))
+  }, [selection, lines, rows, from, to])
+  useEffect(() => () => void (tellsSelection.current && selection?.set([])), [selection])
+
+  /** Text dragged over with the mouse selects its lines. */
+  const takeText = () => {
+    const text = window.getSelection()
+    if (!text || text.isCollapsed || !scrollRef.current) return
+    const rowOf = (node: Node | null) => {
+      const el = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>("[data-row-index]")
+      return el && scrollRef.current!.contains(el) ? rows.findIndex((r) => r.rowIndex === Number(el.dataset.rowIndex)) : -1
+    }
+    const [start, end] = [rowOf(text.anchorNode), rowOf(text.focusNode)]
+    if (start < 0 || end < 0) return
+    setAnchor(start === end ? null : start)
+    putCursor(end)
+  }
   useEffect(() => {
     startRef.current = 0
+    setAnchor(null)
     putCursor(null)
   }, [rows])
 
@@ -198,17 +229,29 @@ export function UnifiedDiffView({
     // A chunk is a box inside a longer list.
     el.scrollIntoView?.({ block: "nearest" })
   }
-  const comment = () => {
+  const select = (on = anchor === null) => {
     const el = scrollRef.current
-    if (!el || !comments) return
+    if (!on) return setAnchor(null)
+    if (!el || rows.length === 0) return
+    const at = inView(el).from
+    putCursor(at)
+    setAnchor(at)
+  }
+  const line = () => {
+    const el = scrollRef.current
+    if (!el || !comments) return undefined
     const { from } = inView(el)
     // On a heading: the line below it.
     const at = rows.findIndex((r, i) => i >= from && comments.lines.has(r.rowIndex))
-    if (at < 0) return
+    if (at < 0) return undefined
     putCursor(at)
-    comments.onComment(comments.lines.get(rows[at]!.rowIndex)!)
+    return comments.lines.get(rows[at]!.rowIndex)
   }
-  useImperativeHandle(mover, () => ({ move, comment }))
+  const comment = () => {
+    const at = line()
+    if (at) comments?.onComment(at)
+  }
+  useImperativeHandle(mover, () => ({ move, select, line, comment }))
 
   const stepKey = activeStep ? `${activeStep.title}:${JSON.stringify(activeStep.rows)}` : ""
   const activeStepRef = useRef(activeStep)
@@ -221,7 +264,10 @@ export function UnifiedDiffView({
     const firstDisplayIdx = rows.findIndex((r) => isRowInRanges(r.rowIndex, step.rows))
     if (firstDisplayIdx < 0) return
     startRef.current = firstDisplayIdx
-    if (cursorRef.current !== null) putCursor(firstDisplayIdx)
+    if (cursorRef.current !== null) {
+      setAnchor(null)
+      putCursor(firstDisplayIdx)
+    }
 
     const targetY = Math.max(0, (offsets[firstDisplayIdx] ?? 0) - LINE_HEIGHT * 2)
     setScrollTop(targetY)
@@ -258,6 +304,7 @@ export function UnifiedDiffView({
         aria-label={ariaLabel}
         tabIndex={0}
         onScroll={handleScroll}
+        onMouseUp={takeText}
         data-testid="unified-diff-viewport"
       >
         <div className="mf-diff-canvas" style={{ height: `${totalHeight}px` }}>
@@ -289,11 +336,19 @@ export function UnifiedDiffView({
                     row.kind === "del" && "del",
                     highlighted && "hl",
                     startIdx + idx === cursor && "at",
+                    from < to && startIdx + idx >= from && startIdx + idx <= to && "picked",
                   )}
                   data-row-index={row.rowIndex}
                   data-highlighted={highlighted ? "true" : undefined}
+                  // Shift would select text from wherever the last click was.
+                  onMouseDown={(e) => e.shiftKey && cursor !== null && e.preventDefault()}
                   // The line cursor follows the mouse too, but not while text is being selected.
-                  onClick={() => window.getSelection()?.isCollapsed !== false && putCursor(startIdx + idx)}
+                  onClick={(e) => {
+                    if (e.shiftKey && cursor !== null) setAnchor(anchor ?? cursor)
+                    else if (window.getSelection()?.isCollapsed === false) return
+                    else setAnchor(null)
+                    putCursor(startIdx + idx)
+                  }}
                 >
                   {comments && <PinCell line={comments.lines.get(row.rowIndex)} pin={comments.pins.get(row.rowIndex)} comments={comments} />}
                   <span className="no" aria-hidden="true">

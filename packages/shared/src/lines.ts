@@ -7,6 +7,8 @@ export interface DiffLine {
   /** `old` for a removed line, numbered as before the change. Every other line counts as `new`. */
   side: LineComment["side"]
   line: number
+  /** The number reached on the other side. */
+  other: number
   text: string
 }
 
@@ -23,10 +25,10 @@ export function diffLines(diff: string): DiffLine[] {
       now = Number(hunk[2])
       inHunk = true
     } else if (!inHunk) return
-    else if (raw.startsWith("-")) out.push({ row, side: "old", line: old++, text: raw.slice(1) })
-    else if (raw.startsWith("+")) out.push({ row, side: "new", line: now++, text: raw.slice(1) })
+    else if (raw.startsWith("-")) out.push({ row, side: "old", line: old++, other: now, text: raw.slice(1) })
+    else if (raw.startsWith("+")) out.push({ row, side: "new", line: now++, other: old, text: raw.slice(1) })
     else if (raw.startsWith(" ")) {
-      out.push({ row, side: "new", line: now++, text: raw.slice(1) })
+      out.push({ row, side: "new", line: now++, other: old, text: raw.slice(1) })
       old++
     }
   })

@@ -40,6 +40,10 @@ export const fileRow = z.object({
 })
 export type FileRow = z.infer<typeof fileRow>
 
+/** Lines that were last changed by the same commit, numbered from 1. */
+export const blameRange = z.object({ start: z.number(), end: z.number(), sha: z.string(), url: z.string(), title: z.string(), author: z.string(), at: z.number() })
+export type BlameRange = z.infer<typeof blameRange>
+
 export const remoteContextInfo = z.object({ url: z.string(), author: z.string(), updatedAt: z.string(), files: z.number(), sessions: z.number(), reusedBriefs: z.number(),
   /** What the author wrote for their colleagues: a summary, and notes on files that have not changed since. */
   note: z.string().optional(), flags: z.array(z.object({ path: z.string(), note: z.string() })).optional(),
@@ -142,6 +146,8 @@ export const methods = {
   "prs.refresh": m(pr, prView),
 
   "files.diff": m(prPath, z.object({ diff: z.string().nullable(), diffHash: z.string(), large: z.boolean(), chunks: z.array(diffChunk), progress: chunkProgress.nullable() })),
+  /** Who last changed each line: `new` as of the commit on screen, `old` as before the pull request. */
+  "files.blame": m(prPath.extend({ side: z.enum(["old", "new"]), headSha: z.string() }), z.object({ ranges: z.array(blameRange) })),
   "files.sessions": m(prPath, z.object({ sessions: z.array(fileSessionLink) })),
   /** Remember where the reviewer is. For large files, also moves the chunk pointer. */
   "files.focus": m(prPath.extend({ chunkIndex: z.number().int().optional(), markReviewed: z.number().int().optional() }), z.object({ progress: chunkProgress.nullable() })),
