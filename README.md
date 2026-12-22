@@ -21,9 +21,21 @@ An app for macOS and Windows for reviewing pull requests written by coding agent
    Press `a` to comment on the line you are on.
 3. Press **Submit review…**, check what will be sent, and publish.
 
+## Download
+
+| Computer | Version 0.1.0 |
+|---|---|
+| Mac with Apple silicon, macOS 13 or later | [Disk image](https://github.com/reyrodrigues/MeatFirewall/releases/download/v0.1.0/MeatFirewall_0.1.0_aarch64.dmg) |
+| Mac with Intel, macOS 13 or later | [Disk image](https://github.com/reyrodrigues/MeatFirewall/releases/download/v0.1.0/MeatFirewall_0.1.0_x64.dmg) |
+| Windows 10 or 11 (x64) | [Installer](https://github.com/reyrodrigues/MeatFirewall/releases/download/v0.1.0/MeatFirewall_0.1.0_x64-setup.exe) |
+
+The Mac apps are signed and notarized by Apple. The Windows installer has no Microsoft signature, so Windows may warn you when you open it. The app offers new versions itself. All versions are under [Releases](https://github.com/reyrodrigues/MeatFirewall/releases).
+
+You also need the [GitHub CLI](https://cli.github.com), signed in.
+
 ## Set up
 
-You need macOS 13 or later, [Bun](https://bun.sh), [Rust](https://rustup.rs), Xcode with its command line tools, and the [GitHub CLI](https://cli.github.com) signed in with `gh auth login`. Voice needs macOS 26 or later.
+To build the app yourself, you need macOS 13 or later, [Bun](https://bun.sh), [Rust](https://rustup.rs), Xcode with its command line tools, and the [GitHub CLI](https://cli.github.com) signed in with `gh auth login`. Voice needs macOS 26 or later.
 
 On Windows 10 or 11 (x64) you need Bun, Rust with the Visual Studio C++ build tools, Git and the GitHub CLI. The Windows version is new and [has gaps](#state-of-things).
 
@@ -45,7 +57,7 @@ Or build it. The app ends up in `apps/desktop/src-tauri/target/release/bundle`, 
 bun run --cwd apps/desktop tauri build
 ```
 
-There are no signed downloads yet. [Releasing](docs/releasing.md) explains how they are made, for Apple silicon, Intel and Windows, and how the app updates itself.
+[Releasing](docs/releasing.md) explains how the signed downloads are made and how the app updates itself.
 
 ### First start
 
