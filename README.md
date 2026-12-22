@@ -14,7 +14,7 @@ A macOS app for reviewing pull requests written by coding agents. It reads the s
 
 **You review a colleague's PR.**
 
-1. Add the PR by its URL. Your app finds the author's context and starts from the same briefs, notes and flags.
+1. Add the PR by its URL. Your app finds the author's context and starts from the same briefs, notes and flags. If the author left none, your model works out what the PR is for from its commit messages and diff, and points out claims the diff contradicts.
 2. Give each file **Approve** or **Request changes**.
 3. Press **Submit review…**, check what will be sent, and publish.
 

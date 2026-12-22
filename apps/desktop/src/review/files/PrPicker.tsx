@@ -12,6 +12,8 @@ import {
   cx,
 } from "../../components"
 
+import { WrittenContextNotice } from "./WrittenContextNotice.tsx"
+
 export interface PrPickerProps {
   prs: ReadonlyArray<PRSummary>
   selectedPrId: string | null
@@ -342,6 +344,7 @@ export function PrPicker({
           {formatPosted(activeView.remoteContext.updatedAt)}
         </NoticeBanner>
       )}
+      {activeView?.writtenContext && <WrittenContextNotice key={activeView.pr.id} context={activeView.writtenContext} />}
     </div>
   )
 }

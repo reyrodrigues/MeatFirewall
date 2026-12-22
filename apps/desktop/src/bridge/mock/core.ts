@@ -7,7 +7,7 @@ import {
 } from "@meatfirewall/shared"
 import { chunkDiff } from "./chunks.ts"
 import { countLines, hashText } from "./diff.ts"
-import { addedPR, MAIN_PR, T0, WORKER_PR, type MockFile, type MockPR } from "./fixtures.ts"
+import { addedPR, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
 import { readOptions, type MockOptions, type Scenario } from "./scenarios.ts"
 
 export interface MockCore extends CoreClient {
@@ -134,7 +134,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   const chunksOf = (f: FileData): DiffChunk[] => (f.diff !== null && large(f) ? chunkDiff(f.diff).chunks : [])
 
-  const imported = (pr: PRData) => pr.source.author !== "sam"
+  const imported = (pr: PRData) => pr.source.author !== "sam" && scenario !== "no-context"
+  const noContext = (pr: PRData) => pr.source.author !== "sam" && scenario === "no-context"
   const commentUrl = (pr: PRData, id = 1001) => `${pr.record.url}#issuecomment-${id}`
 
   const makeBrief = (pr: PRData, f: FileData, origin: Brief["origin"] = "local"): Brief => {
@@ -176,7 +177,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     if (scenario === "empty" || scenario === "new") return
     const main = makePR(MAIN_PR, T0 - 3 * 3_600_000)
     const worker = makePR(WORKER_PR, T0 - 2 * 3_600_000)
-    const list = scenario === "third-party" ? [worker, main] : [main, worker]
+    const list = scenario === "third-party" || scenario === "no-context" ? [worker, main] : [main, worker]
     for (const pr of list) prs.set(pr.record.id, pr)
     finishBriefs(worker)
     if (noModel) return
@@ -292,7 +293,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   const rowOf = (f: FileData): FileRow => ({
     path: f.path, previousPath: f.previousPath ?? null, status: f.status, ...counts(f),
-    hasDiff: f.diff !== null, sessionCount: f.links.length, large: large(f),
+    hasDiff: f.diff !== null, sessionCount: scenario === "no-context" ? 0 : f.links.length, large: large(f),
     pureRename: isPureRename({ status: f.status, ...counts(f) }, f.diff ?? undefined),
     lowTouch: isLow(f), lowTouchReason: f.lowTouchReason ?? null, diffHash: diffHashOf(f),
     reviewed: f.state.reviewed && (f.state.reviewedHash ?? f.state.verdict?.diffHash ?? diffHashOf(f)) === diffHashOf(f), verdict: f.state.verdict ?? null, verdictStale: stale(f), progress: f.state.progress ?? null,
@@ -305,6 +306,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const s = pr.source
     const err = githubError()
     const files = [...pr.files.values()]
+    const alone = noContext(pr)
     return {
       pr: pr.record,
       details: {
@@ -313,11 +315,12 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       },
       files: files.map(rowOf),
       order: orderOf(pr),
-      sessions: s.sessions.map((x) => ({
+      sessions: alone ? [] : s.sessions.map((x) => ({
         agent: x.agent, sessionId: x.sessionId, evidence: x.evidence ?? [], firstAsk: x.firstAsk,
         touchedFiles: files.filter((f) => f.links.some((l) => l.sessionId === x.sessionId)).length,
       })),
       viewer: broken ? null : { login: "sam", isAuthor: s.author === "sam" },
+      writtenContext: alone && pr.job.status === "done" ? WRITTEN_CONTEXT : null,
       remoteContext: imported(pr)
         ? { url: commentUrl(pr), author: s.author, updatedAt: new Date(T0 - 2 * 3_600_000).toISOString(), files: files.length, sessions: s.sessions.length, reusedBriefs: files.filter((f) => f.brief?.origin === "imported").length,
             note: "The waiting times are the part I am least sure about.", flags: files.filter((f) => f.path.endsWith("queue.ts")).map((f) => ({ path: f.path, note: "Is it safe to retry a delivery that timed out?" })) }
@@ -501,7 +504,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const all = [...pr.files.values()]
       return { ...searchPR({ files: all.map((f) => ({ path: f.path, diff: f.diff, chunks: chunksOf(f) })), briefs: all.flatMap((f) => (f.brief ? [f.brief] : [])), messages: pr.messages }, query), noDiff: false }
     },
-    "files.sessions": ({ prId, path }) => ({ sessions: getFile(getPR(prId), path).links }),
+    "files.sessions": ({ prId, path }) => ({ sessions: scenario === "no-context" ? [] : getFile(getPR(prId), path).links }),
     "files.focus": ({ prId, path, chunkIndex, markReviewed }) => {
       const pr = getPR(prId)
       const f = getFile(pr, path)

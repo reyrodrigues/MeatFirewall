@@ -4,6 +4,7 @@ import { AppError, type EventName, type FileSessionLink, type LlmEvent, type Llm
 import { fitMessages } from "../../src/review/chat.ts"
 import { CoreEventBus } from "../../src/server/events.ts"
 import type { Sessions } from "../../src/ports.ts"
+import { CONTEXT_SYSTEM } from "../../src/review/written.ts"
 import { diffTools } from "../../src/sessions/index.ts"
 import { diffText, failWith, fileInPrompt, gate, harness, hunk, prFile, promptOf, reply, say, sizeOf, systemOf, until, usage } from "./fakes.ts"
 
@@ -12,6 +13,8 @@ const open = async (h: H, force?: boolean) => {
   await h.service.startBriefs({ prId: h.prId, force })
   await h.runtime.idle()
 }
+/** Without the request that works out what a pull request without context is for. */
+const briefCalls = (h: H) => h.calls.filter((c) => !systemOf(c).startsWith(CONTEXT_SYSTEM))
 const window = (contextWindow: number) => [{ connectionId: "c", id: "m", name: "m", contextWindow, maxOutput: null, efforts: [], defaultEffort: null, tools: true }]
 /** A host that refuses anything that does not fit its window. */
 const fitting = (tokens: number, then: (req: LlmRequest) => AsyncIterable<LlmEvent>) => (req: LlmRequest) =>
@@ -54,17 +57,17 @@ describe("1: briefs and session discovery", () => {
   test("briefs written without sessions are redone once, all of them, when the first session arrives", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("b.ts")], deps: { sessions: attachable(["a.ts"]) } })
     await open(h)
-    expect(h.calls).toHaveLength(2)
+    expect(briefCalls(h)).toHaveLength(2)
     await open(h)
-    expect(h.calls).toHaveLength(2)
+    expect(briefCalls(h)).toHaveLength(2)
     attach(h)
     await open(h)
-    expect(h.calls.slice(2).map(fileInPrompt).sort()).toEqual(["a.ts", "b.ts"])
+    expect(briefCalls(h).slice(2).map(fileInPrompt).sort()).toEqual(["a.ts", "b.ts"])
     expect((await h.service.getBriefs(h.prId))).toMatchObject({ status: "done", done: 2 })
     await open(h)
     h.store.updatePR(h.prId, (p) => ({ ...p, sessions: [...p.sessions, { ...session, sessionId: "s2" }] }))
     await open(h)
-    expect(h.calls).toHaveLength(4)
+    expect(briefCalls(h)).toHaveLength(4)
   })
 
   test("briefs that had history are never redone for it", async () => {
@@ -85,7 +88,7 @@ describe("1: briefs and session discovery", () => {
     expect(h.store.getBrief(h.prId, "a.ts")).toMatchObject({ title: "Change a value" })
     expect(h.store.getBrief(h.prId, "a.ts")!.error).toBeUndefined()
     await open(h)
-    expect(h.calls).toHaveLength(2)
+    expect(briefCalls(h)).toHaveLength(2)
   })
 
   test("chunk briefs are redone the same way", async () => {

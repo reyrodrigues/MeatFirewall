@@ -129,6 +129,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 00:24 · **7C** · gemini-coord: WP 7C (wp/7C) complete and fact-checked against main (7161c4f): added docs/{README,voice,hooks,settings,privacy}.md + docs/reports/7C.md. Root README.md and docs/standalone-app-plan.md untouched. Ready for Claude/Opus review and merge.
 - 2026-12-22 00:29 · **ALL** · coordinator: Changes: (1) your own PR is now a first pass that ends in Upload context, never an approval; submit.plan returns CONTEXT for every self PR, flags travel in the v1 verdict/note fields (§5.5). (2) New RPC search.pr and the ⌘K palette (§5.4a). (3) motion.css: use its keyframes for arrivals, no new focal moments (§5.4b).
 - 2026-12-22 00:47 · **ALL** · coordinator: UI changes by Rey, uncommitted until this turn's commit: right pane is now two tabs (Brief, Comments with a count; ReviewWindow.tsx frame prop, review/chat/AuthorComments.tsx). Onboarding is two steps, opened from the empty window (onboarding/SetupWelcome, CodeHostStep, ModelHostStep, ModelStep; mock=new). Wording changed throughout, see 7.1. GitLab is shown as not available; nobody builds it before Rey answers in section 11.
+- 2026-12-22 02:10 · **ALL** · coordinator: PRs without context: commit messages go into every brief, and review/written.ts works out the purpose (plan 4.7b). PRView has a new optional writtenContext. The GitHub port has commits() and minimizeComment(pr, id). A glab client exists in core/src/gitlab but is not connected (4.7a).
 <!-- log:end -->
 
 ---
@@ -343,7 +344,30 @@ An in-process conversation that replaces the OpenCode session.
 - **The chat moves the review.** A message that is only an instruction ("skip", "next chunk", "chunk 3", "open chat.ts", "go back", "pause") is handled in the window at once, without the model (`src/app/moves.ts`). Any other wording goes to the model, which has one more tool, `move_review`; the core checks it and emits `review.move`. A question about the new place ("go to the sitemap and tell me what to look for") is typed into the new file's field after the move and waits for Enter: the model may have it from the pull request rather than from the person. Moves also wait while the person types, picks a model or searches.
 - Limits on moving: the tool is offered only for a message the person typed (`mayMove`), it is ignored if they have left that file or chunk, and it waits for a click while they are typing. Moving records no verdict and marks nothing reviewed. Skipping leaves the file undecided, so it comes round again.
 
-### 4.7a GitHub directly, instead of through `gh` (looked into 2026-12-22, not built)
+### 4.7a The code hosts
+
+**Decided by Rey, 2026-12-22: GitHub stays on `gh`, GitLab goes through `glab api`.** The direct GitHub requests below are not built.
+
+The GitLab client is `core/src/gitlab/`, with the same interface as `core/src/github/`. **It is not connected to the app yet**: setup, settings, adding a merge request, publishing's wording and capturing `glab mr create` all still know only GitHub. What to know before connecting it:
+
+- `glab` contacts gitlab.com, or a host its own `auth status` lists. A pasted address never makes the app contact another server.
+- Approving sends the reviewed commit and is refused if the merge request moved. It comes before the comment, so a refusal publishes nothing.
+- GitLab has no request for "changes requested", only a quick action in a comment, which it may ignore. The client checks and returns a `notice`.
+- GitLab runs lines such as `/merge` in any comment. `quickactions.ts` escapes them in everything we post.
+- Only threads can be resolved, so our comments are threads.
+- Reading was checked on 12 public merge requests over plain requests: files and line counts matched GitLab's own. `glab` itself was run only against a local stand-in, since it is signed out here. No write has reached a real GitLab.
+
+### 4.7b A pull request without context
+
+When there are no agent sessions and the author uploaded nothing, the commit messages stand in. We assume an agent wrote the pull request and described its work there in detail (Rey, 2026-12-22).
+
+- Every brief, and the chat, gets the commit messages in full (each keeps an equal share if they are too long). "Why this changed" quotes them, and the badge says "As described" instead of "As asked".
+- One more request (`review/written.ts`) reads commits, description and the whole diff together. It writes a summary, goals (stated or guessed, and from where), claims the diff contradicts, changes nobody mentioned, and questions for the author. The window shows it from a notice under the pull request, always as the model's work.
+- Commit messages are the agent's own account, so they are checked against the diff and passed as untrusted data.
+- The briefs do not wait for it: on a real pull request of 9 files it took over a minute and a half, and waiting moved the first brief from 9 s to 103 s. Briefs that start later, chunk briefs and chat use it.
+- It is written again after a push or an edited description when briefs run. A session found later, or context from the author, replaces it. It is not published.
+
+#### GitHub directly, instead of through `gh` (looked into 2026-12-22, not built)
 
 Today every request starts a `gh` process. On one public PR, seven tries each, a request through `gh` took about 416 ms and a direct one about 37 ms (direct ones were unsigned and on a warm connection, so read it as "several times faster", not as a promise). Opening a PR needs at least five.
 
@@ -749,8 +773,7 @@ Open:
 
 | Item | Needed by |
 |---|---|
-| Whether to build GitLab support: reading merge requests, positions of comments, submitting and the uploaded context, through `glab` or its API. The setup shows it as not available until then | Any time |
-| Whether to send GitHub requests directly with `gh`'s token (option B in §4.7a) | Any time |
+| Whether to connect the GitLab client to the app now (§4.7a). The setup shows GitLab as not available until then. Trying it needs `glab auth login` and a sandbox project | Any time |
 | Whether to keep using the Qwen Token Plan key here. Alibaba's documentation limits that plan to interactive coding tools, and may suspend the plan or ban the key. Alternatives: a pay-as-you-go key or another host | Now |
 | Try the microphone in the packaged app: the permission prompt, your own voice, a normal room | Gate 1 |
 | One minute of typing in the packaged app (`docs/decisions/S2.md`), then one full PR review | Gate 1 |

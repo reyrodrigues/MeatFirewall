@@ -434,15 +434,15 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
     importSeen: (key) => guard(() => one("SELECT 1 FROM legacy_imports WHERE key = ?", key) !== undefined),
     importMark: (key) => guard(() => run("INSERT OR IGNORE INTO legacy_imports (key) VALUES (?)", key)),
 
-    // What was published is kept under "publish:", among GitHub's caches: it is not one.
+    // Among GitHub's caches, but not caches: what was published ("publish:"), and the context a model was paid to write.
     cacheBytes: () =>
       guard(() => {
         const size = (table: string, where = "") => one<{ n: number }>(`SELECT coalesce(sum(length(CAST(data AS BLOB))), 0) AS n FROM ${table} ${where}`)!.n
-        return size("gh_cache", "WHERE kind NOT LIKE 'publish:%'") + size("touch_cache") + size("models")
+        return size("gh_cache", "WHERE kind NOT LIKE 'publish:%' AND kind <> 'written-context'") + size("touch_cache") + size("models")
       }),
     clearCaches: () =>
       write(() => {
-        run("DELETE FROM gh_cache WHERE kind NOT LIKE 'publish:%'")
+        run("DELETE FROM gh_cache WHERE kind NOT LIKE 'publish:%' AND kind <> 'written-context'")
         run("DELETE FROM touch_cache")
         run("DELETE FROM models")
       }),

@@ -9,6 +9,7 @@ import { errorInfo, safeError } from "./errors.ts"
 import type { Fetched, Store } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
+import { lacksContext, readWritten } from "../review/written.ts"
 
 type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set" | "search.pr">
 
@@ -246,6 +247,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
       })),
       viewer: login ? { login, isAuthor: info.ok && info.data.author.toLowerCase() === login.toLowerCase() } : null,
       remoteContext,
+      writtenContext: lacksContext(store, record) ? (readWritten(store, prId)?.context ?? null) : null,
       stale,
       error,
     }

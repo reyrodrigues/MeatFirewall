@@ -19,6 +19,7 @@ import { overviewReply, parseReply, stepsReply } from "./reply.ts"
 import { chunkRows, diffScope, fromChunkRelative, normalizeSteps, toChunkRelative } from "./steps.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
+import { CONTEXT_SYSTEM, contextPrompt, contextReply, lacksContext, purposes, readWritten, saveWritten, writtenKey } from "./written.ts"
 
 const MAX_ROUNDS = 3
 const MAX_OUTPUT_UNKNOWN = 128_000
@@ -44,6 +45,8 @@ interface Run {
   /** A result was dropped because the diff changed under it. */
   stale: boolean
   fatal?: AppError
+  /** The key of the context this run wrote, so a forced run writes it only once. */
+  wroteContext?: string
   /** `path\0hash` of briefs written by this run, so a forced run redoes each only once. */
   written: Set<string>
   finished: Promise<void>
@@ -60,6 +63,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   const states = new Map<string, State>()
   const chunkJobs = new Map<string, ChunkJob>()
   const forcedAt = new Map<string, number>()
+  /** Pull requests whose context could not be written, and from what. */
+  const noContextFor = new Map<string, string>()
   const background = new Set<Promise<unknown>>()
   const sleep = deps.sleep ?? realSleep
   const idleMs = deps.idleTimeoutMs ?? 300_000
@@ -68,7 +73,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   // ------------------------------------------------------------ one JSON answer
 
   /** `context` is third-party text every file repeats; `seen` says how much of the diff the prompt shows. */
-  interface Question { context: string; prompt: string; shown?: number[]; seen?: { shown: number; total: number } }
+  interface Question { system?: string; context: string; prompt: string; shown?: number[]; seen?: { shown: number; total: number } }
 
   /** Sized for the model's window, and asked once more, smaller, when the host says it is too long. */
   async function askJSON<S extends z.ZodType>(model: Model, build: (budgets: Budgets) => Question, schema: S, signal: AbortSignal): Promise<{ data: z.output<S>; question: Question }> {
@@ -96,7 +101,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   async function askOnce<S extends z.ZodType>(model: Model, question: Question, schema: S, startTokens: number, ceiling: number, signal: AbortSignal): Promise<z.output<S>> {
     const connectionId = model.ref.connectionId
     // Only our own instructions. What others wrote goes in the user message.
-    const system = [{ text: BRIEF_SYSTEM, cache: true }]
+    const system = [{ text: question.system ?? BRIEF_SYSTEM, cache: true }]
     let maxTokens = startTokens
     let doubled = false
 
@@ -210,7 +215,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   }
 
   const context = (pr: PRRecord, data: PRData, file: PRFile, history: History, chunk?: { label: string; lines: string[] }): BriefContext => ({
-    wrap, pr, data, file, asks: history.asks, history: fileHistory(deps, pr.id, history, file.path, chunk),
+    wrap, pr, data, file, asks: history.asks, origin: history.origin, commits: history.commits, history: fileHistory(deps, pr.id, history, file.path, chunk),
   })
 
   /** Told to the reader, who would otherwise take the whole diff as reviewed. */
@@ -252,8 +257,14 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     deps.store.getCache<{ hash?: string }>(prId, blindKind(path, chunkKey))?.data?.hash === hash
   const forgetBlind = (prId: string, path: string, chunkKey?: string) => deps.store.putCache(prId, blindKind(path, chunkKey), {})
 
+  /** Written when the author had uploaded nothing either: theirs replaces it once it is there. */
+  const hadNoContext = (prId: string, path: string, hash: string): boolean => {
+    const noted = deps.store.getCache<{ hash?: string; alone?: boolean }>(prId, blindKind(path))?.data
+    return noted?.hash === hash && noted.alone === true
+  }
+
   function noteHistory(pr: PRRecord, brief: Brief, chunkKey?: string): void {
-    if (pr.sessions.length === 0 && !brief.error) deps.store.putCache(pr.id, blindKind(brief.path, chunkKey), { hash: brief.diffHash })
+    if (pr.sessions.length === 0 && !brief.error) deps.store.putCache(pr.id, blindKind(brief.path, chunkKey), { hash: brief.diffHash, alone: lacksContext(deps.store, pr) })
     else if (wasBlind(pr.id, brief.path, brief.diffHash, chunkKey)) forgetBlind(pr.id, brief.path, chunkKey)
   }
 
@@ -322,6 +333,10 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
           continue
         }
       }
+      if (!fresh && !run.force && isCurrent(stored, hash) && hadNoContext(pr.id, file.path, hash)) {
+        fresh = importedBrief(pr.id, item)
+        if (fresh) forgetBlind(pr.id, file.path)
+      }
       if (!fresh && isCurrent(stored, hash) && wasBlind(pr.id, file.path, hash)) blind.push({ ...item, redo: true })
       if (fresh) {
         if (putBrief(pr.id, fresh)) deps.events.emit("brief.updated", { prId: pr.id, brief: fresh })
@@ -345,6 +360,41 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     // Comparing the head first avoids calling a failed diff download a change.
     const same = fresh.details?.headSha === planned.details?.headSha && file.patch === item.file.patch && file.sha === item.file.sha && file.status === item.file.status && file.additions === item.file.additions && file.deletions === item.file.deletions
     return same || hashOf(deps, fresh, file) === item.hash
+  }
+
+  /** What a pull request that came without context is for. The briefs do without it if this fails. */
+  async function writeContext(run: Run, pr: PRRecord, data: PRData, model: Model): Promise<void> {
+    if (!data.details || !lacksContext(deps.store, pr)) return
+    const key = writtenKey(data)
+    if (!run.force && noContextFor.get(pr.id) === key) return
+    if (run.force ? run.wroteContext === key : readWritten(deps.store, pr.id)?.key === key) return
+    // Sessions may be found under another name than the record's.
+    if ((await loadHistory(deps, pr, data.files)).origin === "recorded") return
+    const signal = run.controller.signal
+    try {
+      const commits = await Promise.resolve().then(() => deps.github.commits(pr)).catch(() => [])
+      const shown = data.files.flatMap((file) => {
+        const diff = diffOf(deps, data, file)
+        return diff && lowTouchReason(file, diff) === undefined ? [{ file, diff }] : []
+      })
+      const { data: r } = await askJSON(model, (b) => ({ system: CONTEXT_SYSTEM, ...contextPrompt(wrap, { pr, data, commits, shown }, b) }), contextReply, signal)
+      if (!live(run)) return
+      saveWritten(deps.store, pr.id, key, { ...r, files: purposes(r.files, data.files), commits: commits.length, model: model.ref.modelId, createdAt: deps.clock.now() })
+      run.wroteContext = key
+      deps.events.emit("pr.updated", { prId: pr.id })
+    } catch (err) {
+      if (signal.aborted) return
+      const error = toAppError(err)
+      if (isFatal(error)) {
+        run.fatal = error
+        run.controller.abort()
+        return
+      }
+      // Not paid for again on every open.
+      noContextFor.set(pr.id, key)
+      run.wroteContext = key
+      deps.logger.warn("context not written", { prId: pr.id, code: error.code })
+    }
   }
 
   async function briefOne(run: Run, pr: PRRecord, data: PRData, item: Item, history: History, model: Model): Promise<void> {
@@ -402,17 +452,29 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       queue.sort(smallestFirst)
       emitProgress(pr.id, running(run))
     }
-    if (queue.length === 0 || !live(run)) return
+    if (!live(run)) return
+    if (queue.length === 0) {
+      // Briefed before, but perhaps never told what it is for. Nobody asked, so no model is no error.
+      let any: Model | undefined
+      try { any = resolveModel(deps, record, run.override) } catch { return }
+      return writeContext(run, record, data, any)
+    }
     model ??= resolveModel(deps, record, run.override)
     const chosen = model
-    const history = await loadHistory(deps, record, data.files)
+    let history = await loadHistory(deps, record, data.files)
+    // Reading the whole pull request can take minutes. The briefs have the commit messages already,
+    // so they do not wait; those that start later also get what was worked out.
+    const context = writeContext(run, record, data, chosen).then(async () => {
+      if (live(run)) history = await loadHistory(deps, record, data.files)
+    })
     const parallel = Math.max(1, Math.min(deps.store.getSettings().prereview.concurrency, chosen.client.connection.maxParallel ?? 8))
     let next = 0
-    await Promise.all(
-      Array.from({ length: Math.min(parallel, queue.length) }, async () => {
+    await Promise.all([
+      context,
+      ...Array.from({ length: Math.min(parallel, queue.length) }, async () => {
         while (next < queue.length && live(run)) await briefOne(run, record, data, queue[next++]!, history, chosen)
       }),
-    )
+    ])
   }
 
   async function execute(run: Run, previous: Promise<void> | undefined, planned: () => void, plannedFailed: (e: AppError) => void): Promise<void> {

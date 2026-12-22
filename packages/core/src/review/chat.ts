@@ -12,7 +12,7 @@ import { diffOf, fileHistory, loadHistory, loadPR, requirePR, type History, type
 import { awaitSessions, bounded, callModel, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { resolveModel, type Model } from "./models.ts"
 import { MOVE_TOOL, moveLabel, parseMove, withoutMoveLabel } from "./move.ts"
-import { CHARS_PER_TOKEN, CHAT_SYSTEM, cut, fileList, prHeader, renderBrief } from "./prompts.ts"
+import { CHARS_PER_TOKEN, CHAT_SYSTEM, cut, fileList, askedHeading, commitsBlock, HISTORY_BUDGET, prHeader, renderBrief } from "./prompts.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
 
@@ -184,8 +184,9 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
           prHeader(wrap, pr, data, max(4000)),
           "## Changed files",
           wrap("file list", cut(fileList(data.files), max(8000))),
-          "## Authoring history",
+          history.origin === "written" ? askedHeading("written") : "## Authoring history",
           wrap("history digest", cut(history.digest || "(no authoring conversation was captured for this PR)", max(40_000))),
+          ...(history.commits ? [commitsBlock(wrap, history.commits, max(HISTORY_BUDGET))] : []),
         ].join("\n\n"),
         cache: true,
       },

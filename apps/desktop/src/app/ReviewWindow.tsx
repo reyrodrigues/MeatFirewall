@@ -518,6 +518,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         chunkLoading={chunkIndex !== undefined && chunkQuery.loading}
         chunkError={chunkIndex !== undefined ? (chunkQuery.error?.message ?? null) : null}
         remoteContext={view?.remoteContext}
+        withoutContext={Boolean(view && view.sessions.length === 0 && !view.remoteContext)}
         activeStepIndex={stepIndex}
         onSelectStep={selectStep}
         onRebrief={() => (model ? void startBriefs(prId, true) : onSetup(2))}

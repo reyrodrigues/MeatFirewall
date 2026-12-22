@@ -1,5 +1,5 @@
 /** Synthetic PRs for the mock core. No real code, sessions or accounts. */
-import type { AgentKind, BriefStep, FileSessionLink, IntentMatch, SessionRef } from "@meatfirewall/shared"
+import type { AgentKind, BriefStep, FileSessionLink, IntentMatch, SessionRef, WrittenContext } from "@meatfirewall/shared"
 import { fillerHunk, hunkRows, renameDiff, rowsBetween, unifiedDiff, type Hunk } from "./diff.ts"
 
 export const T0 = Date.UTC(2026, 11, 21, 12, 0, 0)
@@ -286,4 +286,18 @@ export function addedPR(owner: string, repo: string, number: number): MockPR {
     headRef: "change", baseRef: "main", sessions: [],
     files: [file({ path: "src/index.ts", severity: 2, title: "Sample change", hunks: [fillerHunk(5, "start", 4, 2)], stepTitles: ["Update startup"] })],
   }
+}
+
+/** What the model works out for WORKER_PR in the `no-context` scenario. */
+export const WRITTEN_CONTEXT: WrittenContext = {
+  summary: "Webhook deliveries that fail are now retried with growing pauses instead of a fixed one-second wait. The queue acknowledges a job only once its delivery succeeded, so a crash no longer loses it.",
+  goals: [
+    { text: "Stop hammering hosts that are already struggling", stated: true, from: "commit 4be1f02" },
+    { text: "Keep jobs that were being delivered when the worker stopped", stated: false, from: "src/queue.ts" },
+  ],
+  unsupported: ["Commit 9c07d3a says \"covered by tests\", but the only new test has an empty body."],
+  unannounced: ["src/queue.ts also raises the number of jobs handled at once from 4 to 16."],
+  questions: ["Can a delivery that timed out still have arrived? If so, it is now sent twice."],
+  files: { "src/retry.ts": "Replaces the fixed delay with backoff." },
+  commits: 3, model: "glm-5.4", createdAt: T0,
 }

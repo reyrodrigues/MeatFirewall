@@ -35,6 +35,8 @@ export interface BriefPaneProps {
   chunkError?: string | null
   /** Author's imported review context metadata, if this PR uses imported context. */
   remoteContext?: RemoteContextSummary | null
+  /** The pull request came with no sessions and nothing from its author: a change can only match its description. */
+  withoutContext?: boolean
   /** 0-based active step index, synced with autopilot & manual selection. */
   activeStepIndex?: number
   /** Called when the user clicks a walkthrough step. */
@@ -52,6 +54,9 @@ export interface BriefPaneProps {
   className?: string
 }
 
+/** In place of "As asked": nobody knows what was asked. */
+const DESCRIBED: Partial<Record<Brief["intent"], string>> = { matches: "As described", partial: "Partly as described", diverges: "Not as described" }
+
 function clampSeverity(n: number): SeverityLevel {
   if (n <= 0) return 0
   if (n >= 5) return 5
@@ -67,6 +72,7 @@ export function BriefPane({
   chunkLoading = false,
   chunkError,
   remoteContext,
+  withoutContext = false,
   activeStepIndex = 0,
   onSelectStep,
   onRebrief,
@@ -108,7 +114,7 @@ export function BriefPane({
             {brief && !brief.error && (
               <>
                 <SeverityPill severity={clampSeverity(brief.severity)} />
-                <StatusPill status={brief.intent} />
+                <StatusPill status={brief.intent} label={withoutContext ? DESCRIBED[brief.intent] : undefined} />
                 {brief.origin === "imported" && (
                   <Badge variant="blue" title={brief.importedFrom ?? "Reused from the author's review context"}>
                     {remoteContext ? `From @${remoteContext.author}` : "From the author"}

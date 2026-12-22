@@ -1,5 +1,6 @@
 /** The chat pane (or a bare TextField with ?field) over a scripted core, driven through window.h. */
 import { StrictMode, useEffect, useState } from "react"
+import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 import type { ChatMessage } from "@meatfirewall/shared"
 import { ChatPane, TextField } from "../../../src/review/chat/index.ts"
@@ -23,7 +24,8 @@ const harness = {
   core,
   log,
   get renders() { return renders },
-  show: (next: Partial<View>) => show(next),
+  /** Shown when this returns, as after a click: a key pressed next belongs to the new file. */
+  show: (next: Partial<View>) => flushSync(() => show(next)),
   startRerender(everyMs = 100) { rerender = setInterval(() => tick(), everyMs) },
   stopRerender() { clearInterval(rerender) },
 }

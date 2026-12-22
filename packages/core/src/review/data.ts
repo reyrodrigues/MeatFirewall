@@ -1,7 +1,8 @@
 // What the prompts are built from: the PR as GitHub has it and its authoring history.
 import { AppError, type FileSessionLink, type PRDetails, type PRFile, type PRRecord } from "@meatfirewall/shared"
-import type { SessionTranscript } from "../ports.ts"
+import type { PRCommit, SessionTranscript } from "../ports.ts"
 import type { ReviewDeps } from "./types.ts"
+import { lacksContext, readWritten, renderWritten } from "./written.ts"
 
 export interface PRData {
   details?: PRDetails
@@ -39,9 +40,15 @@ export function requirePR(deps: ReviewDeps, prId: string): PRRecord {
 }
 
 export interface History {
+  /** recorded: from sessions here. published: from the author. written: worked out by the model. */
+  origin: "recorded" | "published" | "written" | "none"
+  /** Of written context: what each file's change is for. */
+  purposes?: Record<string, string>
   links: Record<string, FileSessionLink[]>
   asks: string
   digest: string
+  /** Only where nothing else tells how the change came about. */
+  commits?: PRCommit[]
   /** Session ids a brief may cite. */
   sessionIds: string[]
 }
@@ -61,10 +68,20 @@ export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[
     })
     .join("\n")
     .slice(0, 6000)
+  const digest = (transcripts.length ? deps.diff.buildDigest(transcripts, hits) : "") || deps.remoteContext.digest(pr.id) || ""
+  const alone = transcripts.length === 0 && !digest && lacksContext(deps.store, pr)
+  const commits = alone ? await Promise.resolve().then(() => deps.github.commits(pr)).catch(() => []) : undefined
+  const written = alone ? readWritten(deps.store, pr.id)?.context : undefined
+  if (written) {
+    const told = renderWritten(written)
+    return { origin: "written", purposes: written.files, links: map?.byFile ?? {}, asks: told, digest: told, commits, sessionIds: [] }
+  }
   return {
+    origin: transcripts.length ? "recorded" : alone ? "none" : "published",
     links: map?.byFile ?? {},
     asks: asks || deps.remoteContext.asks(pr.id)?.slice(0, 6000) || "",
-    digest: (transcripts.length ? deps.diff.buildDigest(transcripts, hits) : "") || deps.remoteContext.digest(pr.id) || "",
+    digest,
+    ...(commits ? { commits } : {}),
     sessionIds: transcripts.map((t) => t.ref.sessionId),
   }
 }
@@ -74,6 +91,10 @@ export function fileHistory(deps: ReviewDeps, prId: string, history: History, pa
   if (links.length === 0) {
     const imported = deps.remoteContext.fileHistory(prId, path)
     if (imported) return imported
+    if (history.origin === "written" || history.origin === "none") {
+      const purpose = history.purposes && Object.hasOwn(history.purposes, path) ? history.purposes[path] : undefined
+      return purpose ? `What this file's change is for, as worked out by a model: ${purpose}` : "(see the commit messages)"
+    }
   }
   return deps.diff.renderFileHistory(path, links, chunk)
 }
