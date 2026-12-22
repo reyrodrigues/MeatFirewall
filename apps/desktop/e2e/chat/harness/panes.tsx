@@ -1,22 +1,24 @@
 /** The three review panes wired as the app wires them, or (?dialog) the shared overlays. */
 import { StrictMode, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { CoreProvider, useCore, useQuery } from "../../../src/bridge/index.tsx"
+import { CoreProvider, useCore } from "../../../src/bridge/index.tsx"
 import { Button, Input, Modal, Popover } from "../../../src/components/index.ts"
 import { ChatPane } from "../../../src/review/chat/index.ts"
 import { DiffPane } from "../../../src/review/diff/index.ts"
-import { LeftPane } from "../../../src/review/files/index.ts"
+import { LeftPane, usePrData } from "../../../src/review/files/index.ts"
 
 function Review() {
   const core = useCore()
-  const [prId, setPr] = useState<string | null>(null)
-  const [path, setPath] = useState<string | null>(null)
-  const view = useQuery("prs.get", { prId: prId ?? "" }, { enabled: Boolean(prId) })
-  const file = view.data?.files.find((f) => f.path === path) ?? null
+  const [wanted, setPr] = useState<string | null>(null)
+  const [picked, setPath] = useState<string | null>(null)
+  const pr = usePrData(wanted, setPr)
+  const { prId, view } = pr
+  const path = picked ?? view?.order[0] ?? null
+  const file = view?.files.find((f) => f.path === path) ?? null
   return (
     <div style={{ display: "flex", height: "100%" }}>
       <div style={{ width: 300, display: "flex", flexDirection: "column" }}>
-        <LeftPane selectedPrId={prId} onSelectPr={setPr} selectedFilePath={path} onSelectFile={setPath} />
+        <LeftPane prs={pr.prs} prsLoading={pr.prsLoading} prsError={pr.prsError} selectedPrId={prId} onSelectPr={setPr} prView={view} prViewLoading={pr.viewLoading} prViewError={pr.viewError} order={view?.order} selectedFilePath={path} onSelectFile={setPath} />
       </div>
       <div style={{ width: 520, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <DiffPane prId={prId} file={file} />

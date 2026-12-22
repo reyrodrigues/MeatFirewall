@@ -43,7 +43,7 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
   it("allows https links and routes clicks to onOpenExternalUrl", async () => {
     const user = userEvent.setup()
     const onOpen = vi.fn()
-    render(
+    const { container } = render(
       <MarkdownView
         content="See [GitHub](https://github.com/foo/bar)."
         onOpenExternalUrl={onOpen}
@@ -51,9 +51,9 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
     )
 
     const link = screen.getByRole("link", { name: "GitHub" })
-    expect(link.getAttribute("href")).toBe("https://github.com/foo/bar")
-    expect(link.getAttribute("rel")).toBe("noopener noreferrer")
-    expect(link.getAttribute("target")).toBe("_blank")
+    // Nothing the webview itself could navigate to.
+    expect(container.querySelectorAll("a, [href]")).toHaveLength(0)
+    expect(link.getAttribute("title")).toBe("https://github.com/foo/bar")
 
     await user.click(link)
     expect(onOpen).toHaveBeenCalledWith("https://github.com/foo/bar")

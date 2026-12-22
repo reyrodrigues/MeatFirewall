@@ -9,7 +9,7 @@ export interface MarkdownViewProps {
   content: string
   /**
    * Optional hook for the host shell (e.g. Tauri `openUrl`) to open verified `https://` links
-   * in the user's default browser. When provided, default navigation is prevented.
+   * in the user's default browser. Links do nothing without it.
    */
   onOpenExternalUrl?: (url: string) => void
   /** Optional hook to open repo-relative `path/to/file.ts:12` references inside the app. */
@@ -135,20 +135,11 @@ export const MarkdownView = memo(function MarkdownView({
             </span>
           )
         }
+        // A button, not an anchor: the webview can never navigate to it, not even by a middle click or a drag.
         return (
-          <a
-            href={safeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => {
-              if (onOpenExternalUrl) {
-                e.preventDefault()
-                onOpenExternalUrl(safeUrl)
-              }
-            }}
-          >
+          <button type="button" role="link" className="mf-markdown__link" title={safeUrl} onClick={() => onOpenExternalUrl?.(safeUrl)}>
             {children}
-          </a>
+          </button>
         )
       },
       img: ({ alt }) => (

@@ -1062,12 +1062,20 @@
   border-left: 2px solid var(--accent-border);
   color: var(--muted);
 }
-.mf-markdown a {
+.mf-markdown__link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
   color: var(--blue);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.mf-markdown a:hover {
+.mf-markdown__link:hover {
   color: #9dc5f0;
 }
 .mf-markdown__blocked-img {
