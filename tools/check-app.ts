@@ -76,14 +76,18 @@ async function check() {
   if (!flags.includes("--launch")) return
   const own = join(work, "window")
   const window = Bun.spawn([join(programs, `meatfirewall${exe}`)], { env: { ...process.env, MEATFIREWALL_HOME: own }, stdout: "ignore", stderr: "pipe" })
-  for (let i = 0; i < 60 && window.exitCode === null && !existsSync(join(own, "app.db")); i++) await Bun.sleep(500)
+  // The core starts after the window, and the first window on a fresh Windows computer has taken over 20 seconds.
+  const began = Date.now()
+  while (Date.now() - began < 90_000 && window.exitCode === null && !existsSync(join(own, "app.db"))) await Bun.sleep(500)
+  const took = `${Math.round((Date.now() - began) / 1000)} s`
   await Bun.sleep(3000)
-  const running = window.exitCode === null
+  const exitCode = window.exitCode
+  const running = exitCode === null
   window.kill()
   await window.exited
   const log = join(own, "logs/core.log")
-  if (!running || !existsSync(join(own, "app.db"))) throw new Error(`the app did not start: ${await new Response(window.stderr).text()}\n${existsSync(log) ? readFileSync(log, "utf8") : ""}`)
-  console.log("check-app: the window opens and starts its core")
+  if (!running || !existsSync(join(own, "app.db"))) throw new Error(`the app did not start (${running ? "still running" : `exit code ${exitCode}`} after ${took}): ${await new Response(window.stderr).text()}\n${existsSync(log) ? readFileSync(log, "utf8") : ""}`)
+  console.log(`check-app: the window opens and starts its core (${took})`)
 }
 
 let failure: unknown
