@@ -130,6 +130,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 00:29 · **ALL** · coordinator: Changes: (1) your own PR is now a first pass that ends in Upload context, never an approval; submit.plan returns CONTEXT for every self PR, flags travel in the v1 verdict/note fields (§5.5). (2) New RPC search.pr and the ⌘K palette (§5.4a). (3) motion.css: use its keyframes for arrivals, no new focal moments (§5.4b).
 - 2026-12-22 00:47 · **ALL** · coordinator: UI changes by Rey, uncommitted until this turn's commit: right pane is now two tabs (Brief, Comments with a count; ReviewWindow.tsx frame prop, review/chat/AuthorComments.tsx). Onboarding is two steps, opened from the empty window (onboarding/SetupWelcome, CodeHostStep, ModelHostStep, ModelStep; mock=new). Wording changed throughout, see 7.1. GitLab is shown as not available; nobody builds it before Rey answers in section 11.
 - 2026-12-22 02:10 · **ALL** · coordinator: PRs without context: commit messages go into every brief, and review/written.ts works out the purpose (plan 4.7b). PRView has a new optional writtenContext. The GitHub port has commits() and minimizeComment(pr, id). A glab client exists in core/src/gitlab but is not connected (4.7a).
+- 2026-12-22 02:31 · **ALL** · coordinator: Model hosts: group ids changed. zdr is now cloud (Other clouds), plan is labelled Coding plans and shown second. Added kimi-coding-plan and mistral-vibe; zai-coding-plan is visible. visiblePresets() and hidden are gone.
 <!-- log:end -->
 
 ---
@@ -285,11 +286,22 @@ Keep the provider catalogue as pure TypeScript in `packages/shared`.
 | Group | Hosts |
 |---|---|
 | Frontier | Claude, OpenAI, Google Gemini, Azure OpenAI |
-| Zero data retention | Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter |
 | Europe | Mistral |
 | Chinese model makers | Z.ai, Qwen, DeepSeek, Moonshot |
-| Subscription plans | Qwen Token Plan, Z.ai Coding Plan. Token Plan is shown here because the current reviewer (`alibaba-token-plan/glm-5.4`) runs on it. The plan has two addresses, Alibaba Cloud and Qwen Cloud; both show the terms warning. **Open: Rey to decide whether to use this plan here**, since Alibaba's documentation forbids automated scripts and app backends (§11) |
+| Coding plans | Qwen Token Plan, Kimi Coding Plan, Mistral Vibe, Z.ai Coding Plan (all shown, Rey 2026-12-22). Shown second in the app |
+| Other clouds | Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter. Was "Zero data retention", which is not confirmed for Cerebras and DeepInfra; each card states its own policy |
 | Your own | Ollama, LM Studio, Other endpoint |
+
+**What the plans allow**, from their own documentation on 2026-12-22:
+
+| Plan | This app | Source |
+|---|---|---|
+| Mistral Vibe | Allowed: Pro and Team include an allowance for "calls from your own applications and third-party tools" | [docs.mistral.ai](https://docs.mistral.ai/vibe/code/cli/api-keys-profiles) |
+| Kimi Coding Plan | Third-party development tools are allowed. Changing the client's identity is a violation, so the app never does. Products and teams are sent to the ordinary API | [kimi.com](https://www.kimi.com/en/help/kimi-code/membership-guide) |
+| Qwen Token Plan | Interactive coding tools only; a warning must be accepted first (§11) | |
+| Z.ai Coding Plan | Not allowed: only listed tools, no "directly invoking model APIs from your own applications"; a warning must be accepted first | [docs.z.ai](https://docs.z.ai/legal-agreement/subscription-terms) |
+
+The Kimi, Mistral and Z.ai plans have not been tried with a real key. Their addresses answer, and refuse a missing key.
 
 A person can connect several hosts, and the same host twice with different keys. No host is preselected or marked recommended.
 

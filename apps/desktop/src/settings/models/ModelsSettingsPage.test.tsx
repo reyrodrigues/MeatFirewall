@@ -38,7 +38,7 @@ describe("ModelsSettingsPage", () => {
     expect(screen.getByText("Tools: Unknown")).toBeTruthy()
   })
 
-  test("host picker groups visible presets, skips hidden presets, shows privacy/notes/termsWarning, and gates Qwen Token Plan", async () => {
+  test("host picker groups visible presets, shows privacy/notes/termsWarning, and gates Qwen Token Plan", async () => {
     const user = userEvent.setup()
     const client = createMockCore({ latencyMs: 0 })
 
@@ -55,14 +55,16 @@ describe("ModelsSettingsPage", () => {
 
     // Groups from §4.5 are present
     expect(within(dialog).getByText("Frontier")).toBeTruthy()
-    expect(within(dialog).getByText("Zero data retention")).toBeTruthy()
+    expect(within(dialog).getByText("Other clouds")).toBeTruthy()
     expect(within(dialog).getByText("Europe")).toBeTruthy()
     expect(within(dialog).getByText("Chinese model makers")).toBeTruthy()
-    expect(within(dialog).getByText("Subscription plans")).toBeTruthy()
+    expect(within(dialog).getByText("Coding plans")).toBeTruthy()
     expect(within(dialog).getByText("Your own")).toBeTruthy()
 
-    // Hidden preset (Z.ai Coding Plan) is skipped
-    expect(within(dialog).queryByText("Z.ai Coding Plan")).toBeNull()
+    // Every plan is offered; those whose terms rule this app out say so on the card.
+    const card = (name: RegExp) => within(dialog).getByRole("button", { name })
+    for (const name of [/Qwen Token Plan/, /Z\.ai Coding Plan/]) expect(within(card(name)).getByText("Terms")).toBeTruthy()
+    for (const name of [/Kimi Coding Plan/, /Mistral Vibe/]) expect(within(card(name)).queryByText("Terms")).toBeNull()
 
     // No recommended badge in host picker
     expect(within(dialog).queryByText(/recommended/i)).toBeNull()

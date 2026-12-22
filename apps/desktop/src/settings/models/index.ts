@@ -3,7 +3,7 @@ export { ConnectionForm, type ConnectionFormProps } from "./ConnectionForm.tsx"
 export {
   PROVIDER_GROUP_ORDER,
   PROVIDER_GROUP_LABELS,
-  groupedVisiblePresets,
+  groupedPresets,
   parseManualModels,
   validateConnectionForm,
   classifyTestErrorField,

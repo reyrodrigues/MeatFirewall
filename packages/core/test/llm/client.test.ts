@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { checkBaseUrl, getPreset, PROVIDER_PRESETS, resolveBaseUrl, visiblePresets } from "@meatfirewall/shared/catalogue"
+import { checkBaseUrl, getPreset, PROVIDER_PRESETS, resolveBaseUrl } from "@meatfirewall/shared/catalogue"
 import { collect, done, failure, fakeHost, fixture, json, KEY, play, request, setup, sse, type Handler } from "./helpers.ts"
 
 const stops: (() => void)[] = []
@@ -283,14 +283,13 @@ describe("catalogue", () => {
   test("has every host in the plan, each with a usable address", () => {
     expect(PROVIDER_PRESETS.map((p) => p.id)).toEqual([
       "anthropic", "openai", "gemini", "azure-openai", "fireworks", "cerebras", "deepinfra", "groq", "together", "openrouter",
-      "mistral", "zai", "qwen", "deepseek", "moonshot", "qwen-token-plan", "zai-coding-plan", "ollama", "lmstudio", "custom",
+      "mistral", "zai", "qwen", "deepseek", "moonshot", "qwen-token-plan", "kimi-coding-plan", "mistral-vibe", "zai-coding-plan", "ollama", "lmstudio", "custom",
     ])
     for (const p of PROVIDER_PRESETS.filter((p) => p.id !== "custom")) {
       for (const url of [p.baseUrl, ...(p.regions ?? []).map((r) => r.baseUrl)])
         expect(checkBaseUrl(resolveBaseUrl(url, { resource: "my-res" })!).ok).toBe(true)
     }
-    expect(visiblePresets().some((p) => p.id === "zai-coding-plan")).toBe(false)
-    expect(getPreset("qwen-token-plan")!.termsWarning).toBeDefined()
+    expect(PROVIDER_PRESETS.filter((p) => p.termsWarning).map((p) => p.id)).toEqual(["qwen-token-plan", "zai-coding-plan"])
     expect(resolveBaseUrl(getPreset("azure-openai")!.baseUrl, { resource: "evil.com/x" })).toBeUndefined()
   })
 })

@@ -2,12 +2,12 @@
  * The LLM host presets (plan §4.5). Pure data and small helpers: the UI and the core both read it.
  * No preset is a default or a recommendation; the order below only groups them.
  *
- * `unverified` lists what was not confirmed against the host's own documentation on 2026-12-21.
+ * `unverified` lists what was not confirmed against the host's own documentation on 2026-12-21 (the plans: 2026-12-22).
  * No host was called with a real key.
  */
 import type { ConnectionKind } from "./llm.ts"
 
-export type ProviderGroup = "frontier" | "zdr" | "europe" | "china" | "plan" | "own"
+export type ProviderGroup = "frontier" | "plan" | "europe" | "china" | "cloud" | "own"
 
 /** Where the model list comes from. "manual": the person types ids (the list, if any, is not usable). */
 export type ModelListing = "anthropic" | "openai" | "manual"
@@ -50,7 +50,6 @@ export interface ProviderPreset {
   privacy: string
   /** Shown prominently when the host's terms may not allow this app. */
   termsWarning?: string
-  hidden?: boolean
   notes: string[]
   unverified: string[]
 }
@@ -117,14 +116,14 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["that GET /models works as a key check", "key page URL"],
   }),
   preset({
-    id: "fireworks", name: "Fireworks", group: "zdr",
+    id: "fireworks", name: "Fireworks", group: "cloud",
     baseUrl: "https://api.fireworks.ai/inference/v1",
     keyUrl: "https://app.fireworks.ai/settings/users/api-keys",
     privacy: "Zero data retention for open models on chat completions, with no request setting needed.",
     unverified: ["key page URL", "model list endpoint and fields"],
   }),
   preset({
-    id: "cerebras", name: "Cerebras", group: "zdr",
+    id: "cerebras", name: "Cerebras", group: "cloud",
     baseUrl: "https://api.cerebras.ai/v1",
     keyUrl: "https://cloud.cerebras.ai/",
     maxTokensParam: "max_completion_tokens",
@@ -134,14 +133,14 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "retention policy"],
   }),
   preset({
-    id: "deepinfra", name: "DeepInfra", group: "zdr",
+    id: "deepinfra", name: "DeepInfra", group: "cloud",
     baseUrl: "https://api.deepinfra.com/v1/openai",
     keyUrl: "https://deepinfra.com/dash/api_keys",
     privacy: "Check DeepInfra's data policy.",
     unverified: ["key page URL", "retention policy", "model list fields", "reasoning field name", "whether the model list is public (which would weaken the key test)"],
   }),
   preset({
-    id: "groq", name: "Groq", group: "zdr",
+    id: "groq", name: "Groq", group: "cloud",
     baseUrl: "https://api.groq.com/openai/v1",
     keyUrl: "https://console.groq.com/keys",
     maxTokensParam: "max_completion_tokens",
@@ -150,14 +149,14 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "stream_options support"],
   }),
   preset({
-    id: "together", name: "Together AI", group: "zdr",
+    id: "together", name: "Together AI", group: "cloud",
     baseUrl: "https://api.together.ai/v1",
     keyUrl: "https://api.together.ai/settings/api-keys",
     privacy: "Zero data retention is an organization setting.",
     unverified: ["key page URL", "model list fields"],
   }),
   preset({
-    id: "openrouter", name: "OpenRouter", group: "zdr",
+    id: "openrouter", name: "OpenRouter", group: "cloud",
     baseUrl: "https://openrouter.ai/api/v1",
     keyUrl: "https://openrouter.ai/settings/keys",
     keyCheckPath: "/key",
@@ -232,14 +231,47 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL"],
   }),
   preset({
-    id: "zai-coding-plan", name: "Z.ai Coding Plan", group: "plan", hidden: true,
+    id: "kimi-coding-plan", name: "Kimi Coding Plan", group: "plan",
+    baseUrl: "https://api.kimi.ai/coding/v1",
+    regions: [
+      region("international", "International", "https://api.kimi.ai/coding/v1"),
+      region("china", "China", "https://api.kimi.com/coding/v1"),
+    ],
+    keyUrl: "https://www.kimi.com/code/console",
+    defaultParallel: 2,
+    privacy: "Check Kimi's privacy policy.",
+    notes: [
+      "Uses your Kimi membership. Needs a key from the Kimi Code Console; Moonshot keys are for another address.",
+      "Kimi allows third-party development tools here, and points products and teams to Moonshot's pay-as-you-go API.",
+      "If the list is empty, type a model id such as k3.1-pro, k3-256k or kimi-for-coding.",
+    ],
+    unverified: ["model list fields", "whether Kimi accepts a client it does not know"],
+  }),
+  preset({
+    id: "mistral-vibe", name: "Mistral Vibe", group: "plan",
+    baseUrl: "https://api.mistral.ai/v1",
+    keyUrl: "https://console.mistral.ai/api-keys",
+    defaultParallel: 2,
+    privacy: "Set in your Mistral account.",
+    notes: [
+      "Pro and Team plans include a monthly allowance for calls from other apps. The free mode does not.",
+      "After that, Mistral charges only if pay-as-you-go is on in your account.",
+      "The same address and keys as Mistral.",
+    ],
+    unverified: ["key page URL", "stream_options support"],
+  }),
+  preset({
+    id: "zai-coding-plan", name: "Z.ai Coding Plan", group: "plan",
     baseUrl: "https://api.z.ai/api/coding/paas/v4",
     keyUrl: "https://z.ai/manage-apikey/apikey-list",
     extraBody: { thinking: { type: "enabled", clear_thinking: false } },
     defaultParallel: 2,
     privacy: "Check Z.ai's privacy policy.",
-    termsWarning: "Z.ai limits this plan to the tools it lists as supported. This app is not one of them.",
-    unverified: ["key page URL", "model list endpoint"],
+    termsWarning:
+      "Z.ai's terms limit this plan to the tools it lists, and this app is not one of them. They rule out calls from your own applications. " +
+      "Using it here may get the plan limited, and after repeated violations the account banned. Check the terms before connecting it.",
+    notes: ["If the list is empty, type a model id such as glm-5.4."],
+    unverified: ["key page URL", "model list fields"],
   }),
   preset({
     id: "ollama", name: "Ollama", group: "own",
@@ -271,10 +303,6 @@ export function getPreset(id: string): ProviderPreset | undefined {
 /** The preset for a connection; an unknown id behaves like "custom". */
 export function presetFor(connection: { presetId: string }): ProviderPreset {
   return getPreset(connection.presetId) ?? getPreset("custom")!
-}
-
-export function visiblePresets(): ProviderPreset[] {
-  return PROVIDER_PRESETS.filter((p) => !p.hidden)
 }
 
 /** Names of the `{placeholders}` in a base URL template. */

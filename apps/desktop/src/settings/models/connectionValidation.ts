@@ -4,26 +4,25 @@ import {
   baseUrlFields,
   checkBaseUrl,
   resolveBaseUrl,
-  visiblePresets,
   type ProviderGroup,
   type ProviderPreset,
 } from "@meatfirewall/shared/catalogue"
 
 export const PROVIDER_GROUP_ORDER: readonly ProviderGroup[] = [
   "frontier",
-  "zdr",
+  "plan",
   "europe",
   "china",
-  "plan",
+  "cloud",
   "own",
 ]
 
 export const PROVIDER_GROUP_LABELS: Record<ProviderGroup, string> = {
   frontier: "Frontier",
-  zdr: "Zero data retention",
   europe: "Europe",
   china: "Chinese model makers",
-  plan: "Subscription plans",
+  plan: "Coding plans",
+  cloud: "Other clouds",
   own: "Your own",
 }
 
@@ -33,12 +32,11 @@ export interface PresetGroup {
   presets: ProviderPreset[]
 }
 
-/** Returns visible (non-hidden) provider presets grouped in canonical §4.5 order. */
-export function groupedVisiblePresets(): PresetGroup[] {
-  const presets = visiblePresets()
+/** The provider presets grouped in canonical §4.5 order. */
+export function groupedPresets(): PresetGroup[] {
   const groups: PresetGroup[] = []
   for (const group of PROVIDER_GROUP_ORDER) {
-    const matching = presets.filter((p) => p.group === group)
+    const matching = PROVIDER_PRESETS.filter((p) => p.group === group)
     if (matching.length > 0) {
       groups.push({ group, label: PROVIDER_GROUP_LABELS[group], presets: matching })
     }

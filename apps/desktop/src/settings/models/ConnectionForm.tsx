@@ -28,7 +28,7 @@ import { TextField, type TextFieldHandle } from "../../review/chat/TextField.tsx
 import {
   PROVIDER_GROUP_LABELS,
   classifyTestErrorField,
-  groupedVisiblePresets,
+  groupedPresets,
   parseManualModels,
   termsWarningFor,
   validateConnectionForm,
@@ -66,7 +66,7 @@ export function ConnectionForm({
   onPresetSelected,
 }: ConnectionFormProps) {
   const client = useCore()
-  const presetGroups = useMemo(() => groupedVisiblePresets(), [])
+  const presetGroups = useMemo(() => groupedPresets(), [])
 
   const initialPreset = existing ? presetFor(existing) : null
   const [selectedPreset, setSelectedPreset] = useState<ProviderPreset | null>(initialPreset)
@@ -206,7 +206,7 @@ export function ConnectionForm({
 
   const showManualModels =
     selectedPreset.modelListing === "manual" ||
-    selectedPreset.id === "qwen-token-plan" ||
+    selectedPreset.group === "plan" ||
     selectedPreset.id === "custom"
 
   /** Test can use the stored connection only while its address, format and key are unchanged. */

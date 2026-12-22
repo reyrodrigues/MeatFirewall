@@ -193,13 +193,14 @@ describe("8. a host with a terms warning under Other endpoint", () => {
     await screen.findByText("4 configured")
   })
 
-  test("covers hidden presets without flagging the ordinary host on the same domain", async () => {
+  test("tells a plan from the ordinary host on the same domain", async () => {
     const { termsWarningFor } = await import("./connectionValidation.ts")
     expect(termsWarningFor("https://api.z.ai/api/coding/paas/v4")?.id).toBe("zai-coding-plan")
     expect(termsWarningFor("https://API.Z.AI./api/coding/paas/v4/")?.id).toBe("zai-coding-plan")
     expect(termsWarningFor("https://api.z.ai/api/paas/v4")).toBeUndefined()
     expect(termsWarningFor("https://token-plan.ap-southeast-1.maas.aliyuncs.com/anything")?.id).toBe("qwen-token-plan")
     expect(termsWarningFor("https://token-plan.maas.qwencloudapi.com/compatible-mode/v1")?.id).toBe("qwen-token-plan")
+    expect(termsWarningFor("https://api.mistral.ai/v1")).toBeUndefined()
     expect(termsWarningFor("https://api.openai.com/v1")).toBeUndefined()
   })
 })
