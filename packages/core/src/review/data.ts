@@ -87,7 +87,7 @@ export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[
 }
 
 export function fileHistory(deps: ReviewDeps, prId: string, history: History, path: string, chunk?: { label: string; lines: string[] }): string {
-  const links = history.links[path] ?? []
+  const links = Object.hasOwn(history.links, path) ? history.links[path]! : []
   if (links.length === 0) {
     const imported = deps.remoteContext.fileHistory(prId, path)
     if (imported) return imported

@@ -8,6 +8,7 @@ import type { Clock, Logger, Store, ToolRunner } from "../ports.ts"
 import { mapConcurrent } from "../server/async.ts"
 import { ANTIGRAVITY_APP_DIRS, antigravityTouches, antigravityTranscript } from "./antigravity.ts"
 import { exportOpencodeSession, listOpencodeSessions, opencodeTouchesCached } from "./opencode.ts"
+import { safeTranscriptPath } from "./paths.ts"
 import { claudeTouches, gitRoot, mapTouchesToFiles, sessionKeyOf } from "./touches.ts"
 
 /**
@@ -303,13 +304,15 @@ export async function discoverSessions(
       if (ref.agent === "claude-code") {
         let rawText: string | undefined
         touches = await claudeTouches(ref, store, (raw) => { rawText = raw }, homeDir)
-        const [mentions, onBranch] = await fileMentions(ref.transcriptPath, needles, rawText)
+        const safePath = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true })
+        const [mentions, onBranch] = await fileMentions(safePath, needles, rawText)
         if (mentions) evidence.push("mentions PR")
         if (onBranch) evidence.push(`on branch ${branch}`)
       } else if (ref.agent === "antigravity") {
         let rawText: string | undefined
         touches = await antigravityTouches(ref, store, homeDir, { onMainRead: (raw) => { rawText = raw } })
-        if ((await fileMentions(ref.transcriptPath, [url], rawText))[0]) evidence.push("mentions PR")
+        const safePath = antigravityTranscript(ref.sessionId, ref.transcriptPath, homeDir)
+        if ((await fileMentions(safePath, [url], rawText))[0]) evidence.push("mentions PR")
       } else if (ref.agent === "opencode") {
         const knownUpdated = ocUpdated.get(ref.sessionId)
         if (knownUpdated) {

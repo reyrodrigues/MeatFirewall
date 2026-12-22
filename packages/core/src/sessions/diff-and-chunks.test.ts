@@ -115,6 +115,10 @@ describe("diffTools", () => {
       expect(actualHash).toHaveLength(16)
     }
     expect(diffHash(files[4]!, undefined)).toHaveLength(16)
+
+    // Object.prototype property names must not collide with missing diffs.
+    expect(fileDiff({ path: "constructor", status: "modified", additions: 0, deletions: 0 }, diffs)).toBeUndefined()
+    expect(fileDiff({ path: "__proto__", status: "modified", additions: 0, deletions: 0 }, diffs)).toBeUndefined()
   })
 
   test("diffHash uses file.sha when diff is absent (binary/oversized) and ignores file.sha when diff is present", () => {

@@ -54,6 +54,7 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
     // Nothing the webview itself could navigate to.
     expect(container.querySelectorAll("a, [href]")).toHaveLength(0)
     expect(link.getAttribute("title")).toBe("https://github.com/foo/bar")
+    expect(link.textContent).toContain("(github.com)")
 
     await user.click(link)
     expect(onOpen).toHaveBeenCalledWith("https://github.com/foo/bar")

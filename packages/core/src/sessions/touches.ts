@@ -413,8 +413,8 @@ export async function mapTouchesToFiles(
     }
   }
   const prRoot = await gitRoot(tools, pr.directory, rootCache)
-  const byFile: Record<string, FileSessionLink[]> = {}
-  const sessionHits: Record<string, number> = {}
+  const byFile: Record<string, FileSessionLink[]> = Object.create(null)
+  const sessionHits: Record<string, number> = Object.create(null)
 
   for (const { ref, touches } of sessions) {
     const roots = [await gitRoot(tools, ref.cwd, rootCache), prRoot].filter((r): r is string => Boolean(r))
@@ -447,7 +447,8 @@ export async function mapTouchesToFiles(
     sessionHits[sessionKeyOf(ref)] = perFile.size
     for (const [file, list] of perFile) {
       const stamps = list.map((t) => t.timestamp).filter((t): t is number => typeof t === "number")
-      ;(byFile[file] ??= []).push({
+      if (!Object.hasOwn(byFile, file)) byFile[file] = []
+      byFile[file]!.push({
         agent: ref.agent,
         sessionId: ref.sessionId,
         transcriptPath: ref.transcriptPath,

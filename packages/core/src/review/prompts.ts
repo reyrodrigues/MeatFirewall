@@ -1,4 +1,4 @@
-import type { Brief, DiffChunk, PRFile, PRRecord } from "@meatfirewall/shared"
+import { markHiddenUnicode, type Brief, type DiffChunk, type PRFile, type PRRecord } from "@meatfirewall/shared"
 import { MAX_MODEL_STEPS } from "./steps.ts"
 import { UNTRUSTED_RULE, type Wrap } from "./untrusted.ts"
 import type { PRCommit } from "../ports.ts"
@@ -138,7 +138,7 @@ export function numberedRows(lines: string[], rows: number[], budget = DIFF_BUDG
   let used = 0
   let count = 0
   for (const i of rows) {
-    const line = `${i}| ${cut(lines[i] ?? "", 2000)}`
+    const line = `${i}| ${cut(markHiddenUnicode(lines[i] ?? ""), 2000)}`
     used += line.length + 1
     if (used > budget) {
       out.push(`[... diff truncated after row ${i - 1}; later rows are not shown to you ...]`)
@@ -185,7 +185,7 @@ export function overviewPrompt(c: BriefContext, diff: string, chunks: DiffChunk[
       total++
       if (used <= end) shown++
     }
-    listing += cut(changed.join("\n"), each)
+    listing += cut(markHiddenUnicode(changed.join("\n")), each)
   }
   const prompt = [...head(c, budgets), `## The file's ${chunks.length} chunks (excerpts)`, c.wrap("diff", cut(listing, most)), overviewFormat(chunks.length)].join("\n\n")
   return { prompt, seen: { shown, total } }

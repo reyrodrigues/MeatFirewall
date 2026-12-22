@@ -21,6 +21,10 @@ interface Answer { text: string; stop: "end" | "max_tokens" | "refusal"; usage: 
 class Failed extends Error {
   constructor(readonly said: string, readonly status?: number) { super("failed") }
 }
+/** Thrown when an isolated CLI agent emits any tool or command event. */
+class ToolViolation extends Error {
+  constructor(readonly detail: string) { super(detail) }
+}
 
 interface Program {
   signIn: string
@@ -76,6 +80,8 @@ const claude: Program = {
   read({ stdout, stderr }) {
     const r = parse(stdout.trim())
     if (r.type !== "result") throw new Failed(stdout + stderr)
+    if (typeof r.num_turns === "number" && r.num_turns > 1) throw new ToolViolation("unexpected multi-turn tool execution")
+    if (Array.isArray(r.permission_denials) && r.permission_denials.length > 0) throw new ToolViolation("attempted tool call")
     if (r.is_error || r.subtype !== "success") throw new Failed(string(r.result), count(r.api_error_status) || undefined)
     const u = object(r.usage)
     return {
@@ -90,12 +96,31 @@ const claude: Program = {
   },
 }
 
-/** For one run, over the person's own settings. Searching the web is the one tool that has no such rule. */
+/** For one run, over the person's own settings. Includes both permission categories and documented tool names. */
 const AGY_SETTINGS = JSON.stringify({
   allowNonWorkspaceAccess: false,
-  permissions: { allow: [], deny: ["command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "mcp(*)"] },
+  permissions: {
+    allow: [],
+    deny: [
+      "command(*)",
+      "run_command(*)",
+      "read_file(*)",
+      "write_file(*)",
+      "edit_file(*)",
+      "write_to_file(*)",
+      "replace_file_content(*)",
+      "multi_replace_file_content(*)",
+      "read_url(*)",
+      "execute_url(*)",
+      "search_web(*)",
+      "invoke_subagent(*)",
+      "run_workflow(*)",
+      "mcp(*)",
+    ],
+  },
 })
 const agyResult = (stdout: string) => object(lines(stdout).findLast((e) => e.event === "result")?.result)
+const AGY_TOOL_EVENTS = new Set(["tool_call", "tool_use", "tool_result", "command", "command_execution"])
 
 const agy: Program = {
   signIn: "agy",
@@ -110,7 +135,16 @@ const agy: Program = {
     input: `${JSON.stringify({ event: "user", message: { content: [systemOf(req), promptOf(req)].filter(Boolean).join("\n\n") } })}\n`,
   }),
   read({ stdout, stderr }) {
-    const r = agyResult(stdout)
+    const events = lines(stdout)
+    for (const e of events) {
+      if (AGY_TOOL_EVENTS.has(string(e.event)) || AGY_TOOL_EVENTS.has(string(e.type))) {
+        throw new ToolViolation(`unexpected ${string(e.event) || string(e.type)} event`)
+      }
+      if (Array.isArray(e.tool_calls) && e.tool_calls.length > 0) {
+        throw new ToolViolation("unexpected tool_calls")
+      }
+    }
+    const r = object(events.findLast((e) => e.event === "result")?.result)
     if (r.status !== "SUCCESS") throw new Failed(string(r.error) || stderr)
     const u = object(r.usage)
     // Here, unlike with the others, cached tokens are not part of the input tokens.
@@ -176,6 +210,14 @@ const codex: Program = {
   },
   read({ stdout, stderr }) {
     const events = lines(stdout)
+    for (const e of events) {
+      if (e.type === "item.started" || e.type === "item.completed") {
+        const kind = string(object(e.item).type)
+        if (kind && kind !== "agent_message" && kind !== "reasoning") {
+          throw new ToolViolation(`unexpected item type ${kind}`)
+        }
+      }
+    }
     const turn = events.findLast((e) => e.type === "turn.completed")
     const text = string(events.findLast((e) => e.type === "item.completed" && object(e.item).type === "agent_message")?.item.text)
     if (!turn || !text) {
@@ -209,6 +251,9 @@ export interface CliOptions {
   heartbeatMs?: number
 }
 
+/** Connections paused after emitting tool or command activity during an isolated brief run. */
+const pausedConnections = new Set<string>()
+
 export function createCli({ tool, name, connectionId, tools, logger, heartbeatMs = HEARTBEAT_MS }: CliOptions) {
   const program = PROGRAMS[tool]
   const missing = () => new AppError("tool_missing", `${name} was not found. Install it, or set the path of \`${tool}\` in Settings, under General.`, { tool })
@@ -225,6 +270,9 @@ export function createCli({ tool, name, connectionId, tools, logger, heartbeatMs
   }
 
   async function answer(req: LlmRequest, signal?: AbortSignal): Promise<Answer> {
+    if (pausedConnections.has(connectionId)) {
+      throw new AppError("llm_unavailable", `${name} is paused after attempting tool use during a brief. Re-test the connection in Settings before using it again.`)
+    }
     const { args, input } = program.prepare(req)
     const ran = await run(args, { input, signal, timeoutMs: RUN_LIMIT_MS })
     const leftover = program.cleanUp?.(ran.stdout)
@@ -232,6 +280,11 @@ export function createCli({ tool, name, connectionId, tools, logger, heartbeatMs
     try {
       return program.read(ran)
     } catch (err) {
+      if (err instanceof ToolViolation) {
+        pausedConnections.add(connectionId)
+        logger.warn("cli agent attempted tool use during isolated brief", { connectionId, tool, detail: err.detail })
+        throw new AppError("llm_unavailable", `${name} attempted to use a tool while writing a brief, so the reply was discarded and this connection was paused.`)
+      }
       const error = err instanceof Failed ? explain(err, name, program.signIn) : new AppError("llm_unavailable", `${name} sent a reply that could not be read.`)
       logger.warn("cli request failed", { connectionId, modelId: req.modelId, code: error.code, exitCode: ran.code ?? null })
       throw error
@@ -255,6 +308,7 @@ export function createCli({ tool, name, connectionId, tools, logger, heartbeatMs
     async check(signal?: AbortSignal): Promise<void> {
       const { args, ok } = program.signedIn
       if (!ok(await run(args, { signal, timeoutMs: 20_000 }))) throw explain(new Failed("not signed in"), name, program.signIn)
+      pausedConnections.delete(connectionId)
     },
 
     /** The whole answer at once: nobody watches a brief being written. */

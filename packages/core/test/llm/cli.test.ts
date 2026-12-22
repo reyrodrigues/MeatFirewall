@@ -10,11 +10,12 @@ type Opts = NonNullable<Parameters<ToolRunner["run"]>[2]>
 interface Call { tool: string; args: string[]; opts: Opts; emptyFolder: boolean }
 type Play = (call: Call) => Partial<{ stdout: string; stderr: string; code: number }> | Promise<never>
 
-function setup(presetId: "claude-code" | "antigravity" | "codex", play: Play, over: { installed?: boolean } = {}) {
+function setup(presetId: "claude-code" | "antigravity" | "codex", play: Play, over: { installed?: boolean; id?: string } = {}) {
   const calls: Call[] = []
   const logs: string[] = []
   const log = (msg: string, data?: object) => void logs.push(`${msg} ${JSON.stringify(data)}`)
-  const connection: Connection = { id: "c1", name: "Mine", kind: "cli", presetId, baseUrl: "", hasKey: false, createdAt: 0 }
+  const id = over.id ?? "c1"
+  const connection: Connection = { id, name: "Mine", kind: "cli", presetId, baseUrl: "", hasKey: false, createdAt: 0 }
   const llm = createLlm({
     getConnection: () => connection,
     clock: { now: () => Date.now() },
@@ -28,7 +29,7 @@ function setup(presetId: "claude-code" | "antigravity" | "codex", play: Play, ov
       },
     },
   })
-  return { client: llm.client("c1"), calls, logs }
+  return { client: llm.client(id), calls, logs }
 }
 
 const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
@@ -136,7 +137,10 @@ describe("Antigravity", () => {
     const { args, opts } = s.calls[0]!
     const settings = JSON.parse(after(args, "--settings")!)
     expect(settings.allowNonWorkspaceAccess).toBe(false)
-    expect(settings.permissions).toEqual({ allow: [], deny: ["command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "mcp(*)"] })
+    expect(settings.permissions.allow).toEqual([])
+    for (const rule of ["command(*)", "run_command(*)", "read_file(*)", "write_file(*)", "edit_file(*)", "write_to_file(*)", "read_url(*)", "execute_url(*)", "mcp(*)"]) {
+      expect(settings.permissions.deny).toContain(rule)
+    }
     expect(args).toContain("--no-server")
     expect(JSON.parse(opts.input!)).toEqual({ event: "user", message: { content: "RULES\n\nSECRET-PROMPT" } })
     expect(done(events).usage).toEqual({ inputTokens: 150, outputTokens: 24, cachedInputTokens: 50 })
@@ -181,5 +185,31 @@ describe("Codex", () => {
   test("the default is offered when the list cannot be read", async () => {
     const s = setup("codex", () => ({ code: 2, stderr: "unknown command" }))
     expect((await s.client.listModels()).map((m) => m.id)).toEqual(["default"])
+  })
+
+  test("discards the brief and pauses the connection if any agent emits tool or command activity", async () => {
+    const badCodex = [
+      { type: "item.completed", item: { id: "i0", type: "command_execution", command: "touch /tmp/mf-canary" } },
+      { type: "item.completed", item: { id: "i1", type: "agent_message", text: '{"a":1}' } },
+      { type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } },
+    ].map((e) => JSON.stringify(e)).join("\n")
+    const sc = setup("codex", () => ({ stdout: badCodex }), { id: "bad-codex" })
+    const err1 = await failure(sc.client.stream(ask))
+    expect(err1.error.message).toContain("attempted to use a tool")
+    // Subsequent call is refused immediately without running the CLI again.
+    const err2 = await failure(sc.client.stream(ask))
+    expect(err2.error.message).toContain("is paused")
+    expect(sc.calls).toHaveLength(1)
+
+    const badAgy = [
+      JSON.stringify({ event: "tool_call", name: "run_command" }),
+      JSON.stringify({ event: "result", result: { conversation_id: ID, status: "SUCCESS", response: '{"a":1}', usage: { input_tokens: 1, output_tokens: 1 } } }),
+    ].join("\n")
+    const sa = setup("antigravity", () => ({ stdout: badAgy }), { id: "bad-agy" })
+    expect((await failure(sa.client.stream(ask))).error.message).toContain("attempted to use a tool")
+
+    const badClaude = claudeReply({ num_turns: 2 })
+    const scl = setup("claude-code", () => ({ stdout: badClaude }), { id: "bad-claude" })
+    expect((await failure(scl.client.stream(ask))).error.message).toContain("attempted to use a tool")
   })
 })

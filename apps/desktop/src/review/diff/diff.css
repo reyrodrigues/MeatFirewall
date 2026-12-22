@@ -198,6 +198,27 @@
 .mf-diff-row .code {
   overflow: visible;
   text-overflow: clip;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+
+.mf-unicode-banner {
+  padding: 6px 12px;
+  font-size: var(--fs-small);
+  background: color-mix(in srgb, var(--warn, #d97706) 14%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--warn, #d97706) 40%, transparent);
+  color: var(--ink);
+}
+
+.mf-unicode-mark {
+  display: inline-block;
+  padding: 0 3px;
+  margin: 0 1px;
+  border-radius: 3px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--danger, #dc2626) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 55%, transparent);
+  color: var(--danger, #dc2626);
 }
 
 /* Chunked review mode */

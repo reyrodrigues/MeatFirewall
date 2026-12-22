@@ -88,10 +88,10 @@ const RULES: Rule[] = [
     group: 1,
     accept: (v) => /[0-9!@#$%^&*]/.test(v),
   },
-  // Bare value after a secret word without `:` or `=` (e.g. "2FA secret JBSWY3DPEHPK3PXP", "backup code ...").
+  // Bare value after a secret word without `:` or `=` (e.g. "2FA secret JBSWY3DPEHPK3PXP", "backup code ...", "signing value is ...").
   {
     kind: "password or secret",
-    re: /\b(?:secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|(?:backup|recovery)\s+code)(?:\s+is)?[ \t]+["'`]?([^\s"'`,;<>(){}\[\]]{8,})["'`]?/gi,
+    re: /\b(?:secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|(?:backup|recovery)\s+code|signing\s+value)(?:\s+is)?[ \t]+["'`]?([^\s"'`,;<>(){}\[\]]{8,})["'`]?/gi,
     group: 1,
     accept: (v) =>
       !PLACEHOLDER.test(v) &&
@@ -100,7 +100,17 @@ const RULES: Rule[] = [
       !/^--/.test(v) &&
       !/^https?:\/\//i.test(v) &&
       !/[a-z]+\/[a-z]+/i.test(v) &&
-      (/[0-9]/.test(v) && /[A-Za-z]/.test(v)),
+      ((/[0-9]/.test(v) && /[A-Za-z]/.test(v)) || (v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v) && classTransitions(v) >= 0.35 && entropy(v) >= 3.5)),
+  },
+  // Lowercase or uppercase base32 next to totp/2fa/otp/secret.
+  {
+    kind: "base32 secret",
+    re: /\b(?:totp|2fa|otp|secret)(?:\s+is)?(?:\s*[:=]\s*|\s+)["'`]?([a-zA-Z2-7]{16,}={0,6})["'`]?/gi,
+    group: 1,
+    accept: (v) => {
+      const bare = v.replace(/=+$/, "").toLowerCase()
+      return bare.length >= 16 && /[2-7]/.test(bare) && /[a-z]/.test(bare) && entropy(bare) >= 2.8
+    },
   },
   // Base32 / TOTP seeds (uppercase A-Z and 2-7, 16+ chars, with at least one digit and letter).
   {
@@ -118,6 +128,16 @@ const RULES: Rule[] = [
     re: /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi,
     group: 1,
     accept: (v) => !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(v),
+  },
+  // Dashed hex tokens (e.g. 5f2a9c1e-8b7d4a6f-0c3e2b1d-9a8f7e6c-55aa11bb).
+  {
+    kind: "hex token",
+    re: /\b([0-9a-f]{4,}(?:-[0-9a-f]{4,}){2,})\b/gi,
+    group: 1,
+    accept: (v) => {
+      const bare = v.replace(/-/g, "").toLowerCase()
+      return bare.length >= 32 && /[0-9]/.test(bare) && /[a-f]/.test(bare) && entropy(bare) >= 3.0
+    },
   },
   // Unlabelled hex tokens (32+ hex chars, mixed digits and hex letters, decent entropy).
   {
@@ -176,13 +196,18 @@ function entropy(s: string): number {
 
 const charClass = (c: string) => (c >= "a" && c <= "z" ? 1 : c >= "A" && c <= "Z" ? 2 : c >= "0" && c <= "9" ? 3 : 0)
 
+function classTransitions(s: string): number {
+  if (s.length < 2) return 0
+  let changes = 0
+  for (let i = 1; i < s.length; i++) if (charClass(s[i]!) !== charClass(s[i - 1]!)) changes++
+  return changes / (s.length - 1)
+}
+
 /** Words and identifiers change character class rarely; keys do it every other character. */
 function looksRandom(s: string): boolean {
   if (s.length < 24 || /^[0-9a-f-]+$/i.test(s) || /^sha(?:1|256|384|512)-/.test(s)) return false
   if (!/[a-z]/.test(s) || !/[A-Z]/.test(s) || !/[0-9]/.test(s)) return false
-  let changes = 0
-  for (let i = 1; i < s.length; i++) if (charClass(s[i]!) !== charClass(s[i - 1]!)) changes++
-  return changes / (s.length - 1) >= 0.4 && entropy(s) >= 4
+  return classTransitions(s) >= 0.4 && entropy(s) >= 4
 }
 
 // ---------------------------------------------------------------- matching

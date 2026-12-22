@@ -1,4 +1,4 @@
-import type { BriefStep, DiffLine } from "@meatfirewall/shared"
+import { countHiddenUnicode, splitHiddenUnicode, type BriefStep, type DiffLine } from "@meatfirewall/shared"
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
 import { cx } from "../../components"
 import { moveFrom, type DiffComments, type DiffMove, type DiffMover, type DiffPin } from "./cursor"
@@ -87,6 +87,20 @@ function findOffsetIndex(offsets: number[], scrollTop: number): number {
   return lo
 }
 
+function renderWithMarkers(text: string, keyPrefix: string) {
+  const parts = splitHiddenUnicode(text)
+  if (parts.length === 1 && !parts[0]!.hidden) return text
+  return parts.map((p, j) =>
+    p.hidden ? (
+      <span key={`${keyPrefix}-${j}`} className="mf-unicode-mark" title={`Hidden Unicode character ${p.text.slice(1, -1)}`}>
+        {p.text}
+      </span>
+    ) : (
+      p.text
+    ),
+  )
+}
+
 const HighlightedCode = memo(function HighlightedCode({ content, filePath }: { content: string; filePath?: string }) {
   const tokens = useMemo(() => tokenizeCode(content, filePath), [content, filePath])
   if (tokens.length === 0) return <>{" "}</>
@@ -94,10 +108,10 @@ const HighlightedCode = memo(function HighlightedCode({ content, filePath }: { c
     <>
       {tokens.map((tok, i) =>
         tok.kind === "plain" ? (
-          tok.text
+          <span key={i}>{renderWithMarkers(tok.text, `p${i}`)}</span>
         ) : (
           <span key={i} className={`tok-${tok.kind}`}>
-            {tok.text}
+            {renderWithMarkers(tok.text, `t${i}`)}
           </span>
         ),
       )}
@@ -294,9 +308,25 @@ export function UnifiedDiffView({
   const visibleRows = rows.slice(startIdx, endIdx)
   const topOffset = offsets[startIdx] ?? 0
   const at = cursor === null ? undefined : rows[cursor]
+  const hiddenUnicode = useMemo(() => {
+    let bidi = 0
+    let invisible = 0
+    for (const row of rows) {
+      if (row.kind === "hunk") continue
+      const c = countHiddenUnicode(row.content)
+      bidi += c.bidi
+      invisible += c.invisible
+    }
+    return { bidi, invisible, total: bidi + invisible }
+  }, [rows])
 
   return (
     <div className={cx("diff-wrap", className)}>
+      {hiddenUnicode.total > 0 && (
+        <div className="mf-unicode-banner" role="alert" data-testid="unicode-warning">
+          Hidden Unicode detected: {hiddenUnicode.total} {hiddenUnicode.bidi > 0 ? "bidirectional or invisible" : "invisible"} character{hiddenUnicode.total === 1 ? "" : "s"} shown as <code>⟦U+XXXX⟧</code> markers.
+        </div>
+      )}
       <div
         ref={scrollRef}
         className="diff-scroll mf-diff-viewport"

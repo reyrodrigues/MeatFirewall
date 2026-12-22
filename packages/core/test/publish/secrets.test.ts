@@ -34,6 +34,9 @@ describe("scanner", () => {
     ["labelled hex", "the token: 5f2a9c1e8b7d4a6f0c3e2b1d9a8f7e6c", "5f2a9c1e8b7d4a6f0c3e2b1d9a8f7e6c"],
     ["high-entropy value", "value: qZ3vJ8xT1mK5pR9wL2cD6fG0aH4bN7sQ", "qZ3vJ8xT1mK5pR9wL2cD6fG0aH4bN7sQ"],
     ["password is", "the database password is Hunter2SuperSecret!", "Hunter2SuperSecret!"],
+    ["dashed hex", "serial 5f2a9c1e-8b7d4a6f-0c3e2b1d-9a8f7e6c-55aa11bb", "5f2a9c1e-8b7d4a6f-0c3e2b1d-9a8f7e6c-55aa11bb"],
+    ["lowercase base32 totp", "totp jbswy3dpehpk3pxpjbswy3dp", "jbswy3dpehpk3pxpjbswy3dp"],
+    ["mixed-case signing value", "the signing value is XkQmVbzTnpRwdWcqHsYj", "XkQmVbzTnpRwdWcqHsYj"],
   ]
   for (const [name, text, secret] of cases)
     test(name, () => {

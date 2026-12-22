@@ -7,7 +7,7 @@ import { diffFromPatch } from "../github/diff.ts"
  * chunk; falls back to synthesizing headers around the GitHub API patch body.
  */
 export function fileDiff(file: PRFile, diffs: Record<string, string>): string | undefined {
-  return diffs[file.path] || diffFromPatch(file)
+  return (Object.hasOwn(diffs, file.path) ? diffs[file.path] : undefined) || diffFromPatch(file)
 }
 
 /**

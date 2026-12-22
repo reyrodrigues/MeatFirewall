@@ -135,10 +135,12 @@ export const MarkdownView = memo(function MarkdownView({
             </span>
           )
         }
+        const host = new URL(safeUrl).hostname
         // A button, not an anchor: the webview can never navigate to it, not even by a middle click or a drag.
         return (
           <button type="button" role="link" className="mf-markdown__link" title={safeUrl} onClick={() => onOpenExternalUrl?.(safeUrl)}>
             {children}
+            <span className="mf-markdown__host" aria-hidden="true"> ({host})</span>
           </button>
         )
       },
