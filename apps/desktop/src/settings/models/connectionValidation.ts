@@ -9,9 +9,9 @@ import {
 } from "@meatfirewall/shared/catalogue"
 
 export const PROVIDER_GROUP_ORDER: readonly ProviderGroup[] = [
-  "router",
   "frontier",
   "plan",
+  "router",
   "europe",
   "china",
   "cloud",
@@ -19,11 +19,11 @@ export const PROVIDER_GROUP_ORDER: readonly ProviderGroup[] = [
 ]
 
 export const PROVIDER_GROUP_LABELS: Record<ProviderGroup, string> = {
-  router: "Many models, one key",
   frontier: "Frontier",
   europe: "Europe",
   china: "Chinese model makers",
   plan: "Coding plans",
+  router: "Many models, one key",
   cloud: "Other clouds",
   own: "Your own",
 }

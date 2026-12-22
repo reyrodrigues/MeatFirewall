@@ -282,7 +282,7 @@ describe("connection test", () => {
 describe("catalogue", () => {
   test("has every host in the plan, each with a usable address", () => {
     expect(PROVIDER_PRESETS.map((p) => p.id)).toEqual([
-      "openrouter", "anthropic", "openai", "gemini", "azure-openai", "fireworks", "cerebras", "deepinfra", "groq", "together",
+      "anthropic", "openai", "gemini", "azure-openai", "openrouter", "deepinfra", "fireworks", "cerebras", "groq", "together",
       "mistral", "zai", "qwen", "deepseek", "moonshot", "qwen-token-plan", "kimi-coding-plan", "mistral-vibe", "zai-coding-plan", "ollama", "lmstudio", "custom",
     ])
     for (const p of PROVIDER_PRESETS.filter((p) => p.id !== "custom")) {

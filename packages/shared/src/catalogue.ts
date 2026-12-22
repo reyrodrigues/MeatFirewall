@@ -7,7 +7,7 @@
  */
 import type { ConnectionKind } from "./llm.ts"
 
-export type ProviderGroup = "router" | "frontier" | "plan" | "europe" | "china" | "cloud" | "own"
+export type ProviderGroup = "frontier" | "plan" | "router" | "europe" | "china" | "cloud" | "own"
 
 /** Where the model list comes from. "manual": the person types ids (the list, if any, is not usable). */
 export type ModelListing = "anthropic" | "openai" | "manual"
@@ -79,16 +79,6 @@ const region = (id: string, label: string, baseUrl: string) => ({ id, label, bas
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   preset({
-    id: "openrouter", name: "OpenRouter", group: "router",
-    baseUrl: "https://openrouter.ai/api/v1",
-    keyUrl: "https://openrouter.ai/settings/keys",
-    keyCheckPath: "/key",
-    effort: "reasoning_object",
-    zdrBody: { provider: { zdr: true, data_collection: "deny" } },
-    privacy: "With “zero data retention only”, requests are routed to such endpoints and providers that collect data are refused.",
-    unverified: ["key page URL"],
-  }),
-  preset({
     id: "anthropic", name: "Claude", group: "frontier", kind: "anthropic",
     baseUrl: "https://api.anthropic.com",
     keyUrl: "https://platform.claude.com/settings/keys",
@@ -126,6 +116,23 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["that GET /models works as a key check", "key page URL"],
   }),
   preset({
+    id: "openrouter", name: "OpenRouter", group: "router",
+    baseUrl: "https://openrouter.ai/api/v1",
+    keyUrl: "https://openrouter.ai/settings/keys",
+    keyCheckPath: "/key",
+    effort: "reasoning_object",
+    zdrBody: { provider: { zdr: true, data_collection: "deny" } },
+    privacy: "With “zero data retention only”, requests are routed to such endpoints and providers that collect data are refused.",
+    unverified: ["key page URL"],
+  }),
+  preset({
+    id: "deepinfra", name: "DeepInfra", group: "router",
+    baseUrl: "https://api.deepinfra.com/v1/openai",
+    keyUrl: "https://deepinfra.com/dash/api_keys",
+    privacy: "Check DeepInfra's data policy.",
+    unverified: ["key page URL", "retention policy", "model list fields", "reasoning field name", "whether the model list is public (which would weaken the key test)"],
+  }),
+  preset({
     id: "fireworks", name: "Fireworks", group: "cloud",
     baseUrl: "https://api.fireworks.ai/inference/v1",
     keyUrl: "https://app.fireworks.ai/settings/users/api-keys",
@@ -141,13 +148,6 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     privacy: "Check your Cerebras account's data settings.",
     notes: ["The model list reports ids only."],
     unverified: ["key page URL", "retention policy"],
-  }),
-  preset({
-    id: "deepinfra", name: "DeepInfra", group: "cloud",
-    baseUrl: "https://api.deepinfra.com/v1/openai",
-    keyUrl: "https://deepinfra.com/dash/api_keys",
-    privacy: "Check DeepInfra's data policy.",
-    unverified: ["key page URL", "retention policy", "model list fields", "reasoning field name", "whether the model list is public (which would weaken the key test)"],
   }),
   preset({
     id: "groq", name: "Groq", group: "cloud",
