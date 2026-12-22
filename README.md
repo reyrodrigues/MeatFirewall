@@ -69,6 +69,7 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 | ⌘K | Search files, code, briefs, comments, PRs, actions and settings |
 | ⌘F | Filter the file list |
 | ⌘N | Add a pull request |
+| ⇧⌘A | Approve this file, or mark it as looking good |
 | ⇧⌘M | Request changes, or flag, on this file |
 | ⌘, | Settings |
 | ⌘+ ⌘− ⌘0 | Zoom |
@@ -91,7 +92,7 @@ While you are not typing, these work as in vim:
 | / | Search |
 | ? | List all of these |
 
-None of them approves, flags or sends anything. Turn them off in Settings > General.
+None of the vim keys approves, flags or sends anything. Turn them off in Settings > General.
 
 ### By voice
 

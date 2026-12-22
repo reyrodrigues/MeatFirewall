@@ -637,6 +637,8 @@ Keyboard: `⌘⇧M` review window, `⌘,` settings, `⌘N` add PR, `⌘F` filter
 
 Keys without ⌘ follow vim (`src/app/letterKeys.ts`, Rey 2026-12-22): a line cursor in the diff (`j` `k` with counts, `⌃d` `⌃u`, `]c` `[c`, `gg` `G` `42G`, `h` `l`), `J` `K` files, `]]` `[[` chunks, `n` `N` steps, `p` autopilot, `b` `c` tabs, `i` ask, `Esc` back to the diff, `/` search, `?` the list (`Shortcuts.tsx`). They are ignored in text fields and under dialogs, moving by hand pauses autopilot, and `settings.keyboard.letters` turns them off (WCAG 2.1.4). None records a verdict or sends anything.
 
+`⇧⌘A` approves the file on screen (Rey 2026-12-22), also as Review > Approve File. It presses the same button as a hand, so a disabled button stays disabled, and does nothing in the first second a file is on screen: a double press must not approve the next one. It is not in the ⌘K list.
+
 ---
 
 ## 8. Testing

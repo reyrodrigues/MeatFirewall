@@ -39,6 +39,9 @@ export interface ReviewWindowProps {
   reconnecting: boolean
 }
 
+/** How long a file has to be on screen before the keyboard can approve it. */
+const SEEN_MS = 1000
+
 type Pane = "files" | "diff" | "brief"
 type Tab = "brief" | "comments"
 const PANES: [Pane, string][] = [["files", "Files"], ["diff", "Diff"], ["brief", "Brief and comments"]]
@@ -296,6 +299,10 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     return () => cancelAnimationFrame(id)
   }, [shown])
 
+  /** When the diff on screen appeared. */
+  const arrivedAt = useRef(0)
+  useEffect(() => { arrivedAt.current = Date.now() }, [key, diffHash])
+
   useCommands({
     blocked: covered || submitOpen || keysOpen,
     searching,
@@ -308,6 +315,12 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     onFind: () => {
       showPane("files")
       leftPane.current?.focusFilter()
+    },
+    onApprove: () => {
+      // The next file takes this one's place: a second press must not decide on what nobody has seen.
+      if (pickerOpen || Date.now() - arrivedAt.current < SEEN_MS || document.querySelector(".mf-modal-backdrop")) return
+      if (spoken.asking) spoken.cancel()
+      document.querySelector<HTMLButtonElement>("button[data-voice=approve]")?.click()
     },
     onRequestChanges: () => {
       showPane("files")

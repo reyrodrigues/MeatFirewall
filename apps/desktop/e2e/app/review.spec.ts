@@ -737,3 +737,28 @@ test("vim keys move between chunks, and can be switched off", async ({ page }) =
   await page.keyboard.press("Enter")
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toContainText("can be turned on in Settings")
 })
+
+test("⇧⌘A approves the file on screen, and only that one", async ({ page }) => {
+  await open(page)
+  await expect(header(page)).toContainText("src/reviewer.ts")
+  const decided = async () => (await stored(page)).filter((f) => f.verdict === "approved").map((f) => f.path)
+  const before = await decided()
+  expect(before).not.toContain("src/reviewer.ts")
+  await page.waitForTimeout(1100)
+  await page.keyboard.press("Meta+Shift+a")
+  await expect(header(page)).toContainText("src/prereview.ts")
+  await expect(approve(page)).toBeEnabled()
+  // Pressed again too soon: the next file has only just appeared.
+  await page.keyboard.press("Meta+Shift+a")
+  await page.waitForTimeout(300)
+  await expect(header(page)).toContainText("src/prereview.ts")
+  expect((await decided()).sort()).toEqual([...before, "src/reviewer.ts"].sort())
+
+  // Not from under a dialog.
+  await page.waitForTimeout(1000)
+  await page.keyboard.press("?")
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible()
+  await page.keyboard.press("Meta+Shift+a")
+  await page.waitForTimeout(300)
+  expect(await decided()).toHaveLength(before.length + 1)
+})

@@ -4,7 +4,7 @@ import { currentZoom, nextZoom } from "./zoom.ts"
 
 function setup(blocked = false) {
   let time = 1000
-  const options: CommandOptions = { onNewPr: vi.fn(), onFind: vi.fn(), onSearch: vi.fn(), onRequestChanges: vi.fn(), onSettings: vi.fn(), blocked, now: () => time }
+  const options: CommandOptions = { onNewPr: vi.fn(), onFind: vi.fn(), onSearch: vi.fn(), onApprove: vi.fn(), onRequestChanges: vi.fn(), onSettings: vi.fn(), blocked, now: () => time }
   const router = createCommandRouter(() => options)
   window.addEventListener("keydown", router.keydown, true)
   cleanup = () => window.removeEventListener("keydown", router.keydown, true)
@@ -61,6 +61,20 @@ describe("one action per key press", () => {
     s.router.menu("settings")
     expect(s.options.onRequestChanges).toHaveBeenCalledTimes(1)
     expect(s.options.onSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it("runs ⇧⌘A once, not while held, and not for ⌘A or behind a dialog", () => {
+    const s = setup()
+    s.press("a")
+    expect(s.options.onApprove).not.toHaveBeenCalled()
+    s.press("a", { metaKey: true, shiftKey: true })
+    s.router.menu("approve")
+    s.press("a", { metaKey: true, shiftKey: true, repeat: true })
+    expect(s.options.onApprove).toHaveBeenCalledTimes(1)
+    s.options.blocked = true
+    s.later()
+    s.press("a", { metaKey: true, shiftKey: true })
+    expect(s.options.onApprove).toHaveBeenCalledTimes(1)
   })
 
   it("while the window is covered, only settings opens", () => {

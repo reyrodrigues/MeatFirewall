@@ -356,7 +356,7 @@ export function VerdictBar({
               disabled={verdictActionsDisabled}
               aria-pressed={isFreshApproved}
               className={cx(isFreshApproved && "mf-verdicts__btn-active")}
-              title={hasScreenDiffHash ? undefined : "Waiting for diff to load"}
+              title={hasScreenDiffHash ? "⇧⌘A" : "Waiting for diff to load"}
               onClick={() => void handleApprove()}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">

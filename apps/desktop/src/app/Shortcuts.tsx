@@ -27,6 +27,7 @@ const always = (own: boolean): Keys => [
   ["Search", "⌘K"],
   ["Filter the files", "⌘F"],
   ["Add a pull request", "⌘N"],
+  [own ? "Looks good" : "Approve this file", "⇧⌘A"],
   [own ? "Flag this file" : "Request changes", "⇧⌘M"],
   ["Settings", "⌘,"],
   ["Bigger, smaller, normal size", "⌘+", "⌘−", "⌘0"],

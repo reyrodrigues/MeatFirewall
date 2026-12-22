@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react"
 import { isTauri } from "./client.ts"
 import { zoom, type ZoomStep } from "./zoom.ts"
 
-export type Command = "new-pr" | "find" | "search" | "request-changes" | "settings" | "zoom-in" | "zoom-out" | "zoom-reset"
+export type Command = "new-pr" | "find" | "search" | "approve" | "request-changes" | "settings" | "zoom-in" | "zoom-out" | "zoom-reset"
 export const MENU_EVENT = "menu://command"
 /** A key press and the menu event it also caused arrive well inside this. */
 export const DEDUPE_MS = 400
@@ -17,6 +17,7 @@ const KEYS: Record<Command, { key: string; shift?: boolean; also?: string }> = {
   "new-pr": { key: "n", shift: false },
   find: { key: "f", shift: false },
   search: { key: "k", shift: false },
+  approve: { key: "a", shift: true },
   "request-changes": { key: "m", shift: true },
   settings: { key: ",", shift: false },
   // With Shift too: "+" needs it on most keyboards.
@@ -37,6 +38,7 @@ export interface CommandOptions {
   onFind(): void
   /** Opens the search, or closes it when it is already open. */
   onSearch(): void
+  onApprove(): void
   onRequestChanges(): void
   onSettings(): void
   /** True while a dialog or screen covers the review window: only ⌘, and zooming still work. */
@@ -71,6 +73,7 @@ export function createCommandRouter(options: () => CommandOptions) {
     if (o.searching) return
     if (command === "new-pr") return o.onNewPr()
     if (command === "find") return o.onFind()
+    if (command === "approve") return o.onApprove()
     o.onRequestChanges()
   }
 

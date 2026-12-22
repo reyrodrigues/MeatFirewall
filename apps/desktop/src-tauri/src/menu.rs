@@ -15,6 +15,7 @@ pub const EVENT: &str = "menu://command";
 const NEW_PR: (&str, &str, &str) = ("new-pr", "Add Pull Request…", "CmdOrCtrl+N");
 const FIND: (&str, &str, &str) = ("find", "Find File", "CmdOrCtrl+F");
 const SEARCH: (&str, &str, &str) = ("search", "Search…", "CmdOrCtrl+K");
+const APPROVE: (&str, &str, &str) = ("approve", "Approve File", "CmdOrCtrl+Shift+A");
 const REQUEST_CHANGES: (&str, &str, &str) = ("request-changes", "Request Changes", "CmdOrCtrl+Shift+M");
 const SETTINGS: (&str, &str, &str) = ("settings", "Settings…", "CmdOrCtrl+,");
 
@@ -22,7 +23,7 @@ const ZOOM_IN: (&str, &str, &str) = ("zoom-in", "Zoom In", "CmdOrCtrl+=");
 const ZOOM_OUT: (&str, &str, &str) = ("zoom-out", "Zoom Out", "CmdOrCtrl+-");
 const ZOOM_RESET: (&str, &str, &str) = ("zoom-reset", "Actual Size", "CmdOrCtrl+0");
 
-const COMMANDS: [(&str, &str, &str); 8] = [NEW_PR, FIND, SEARCH, REQUEST_CHANGES, SETTINGS, ZOOM_IN, ZOOM_OUT, ZOOM_RESET];
+const COMMANDS: [(&str, &str, &str); 9] = [NEW_PR, FIND, SEARCH, APPROVE, REQUEST_CHANGES, SETTINGS, ZOOM_IN, ZOOM_OUT, ZOOM_RESET];
 
 /// The command a menu event stands for; predefined items have ids of their own.
 pub fn command(id: &str) -> Option<&'static str> {
@@ -83,7 +84,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &Item::fullscreen(app, None)?,
         ],
     )?;
-    let review = Submenu::with_items(app, "Review", true, &[&item(app, REQUEST_CHANGES)?])?;
+    let review = Submenu::with_items(app, "Review", true, &[&item(app, APPROVE)?, &item(app, REQUEST_CHANGES)?])?;
     let window = Submenu::with_items(
         app,
         "Window",
