@@ -6,7 +6,7 @@ import { CoreProvider, onCoreRestarted, useCore, useEvent, useQuery } from "../b
 import { Button, NoticeBanner, Tabs } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot } from "../review/brief/index.ts"
 import { AuthorComments, browserStorage, ChatPane, createDraftStore, type ChatHandle, type TextFieldHandle } from "../review/chat/index.ts"
-import { DiffPane, type AskWhyContext } from "../review/diff/index.ts"
+import { DiffPane, type AskWhyContext, type DiffMover } from "../review/diff/index.ts"
 import { LeftPane, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
 import { ModelPickerPopover } from "../model-picker/index.ts"
@@ -14,6 +14,8 @@ import { useChatBusy } from "./chatBusy.ts"
 import { createVoiceSource, watchDiff } from "./client.ts"
 import { useCommands } from "./commands.ts"
 import { openExternal } from "./external.ts"
+import { useLetterKeys } from "./letterKeys.ts"
+import { Shortcuts } from "./Shortcuts.tsx"
 import { destination, nextUndecided, parseCommand, type Place } from "./moves.ts"
 import { fileKey, initialReviewState, reviewReducer, shownFor, type ShownDiff } from "./reviewState.ts"
 import { isTextEntry } from "./textEntry.ts"
@@ -62,6 +64,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const submitted = useRef<{ shownHeadSha?: string; shownFiles?: PRView["files"] }>({})
   const [pickerOpen, setPickerOpen] = useState(false)
   const [searching, setSearching] = useState(false)
+  const [keysOpen, setKeysOpen] = useState(false)
+  const letters = settings?.keyboard.letters ?? false
   /** The line a search led to. Shown like a walkthrough step, until the person moves on. */
   const [foundRow, setFoundRow] = useState<{ key: string; step: BriefStep } | null>(null)
   /** Which pane shows when the window is too narrow for all three (app.css). */
@@ -188,7 +192,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     briefPending: chunkIndex !== undefined && chunkQuery.loading,
     chunks: shown?.chunks,
     config: settings?.autopilot,
-    pausedBy: { chat: chatBusy, changeRequest: composerOpen || Boolean(spoken.asking), submit: submitOpen, modelPicker: pickerOpen || searching || covered || reconnecting },
+    pausedBy: { chat: chatBusy, changeRequest: composerOpen || Boolean(spoken.asking), submit: submitOpen, modelPicker: pickerOpen || searching || keysOpen || covered || reconnecting },
     ...seen,
     onSelectFile: (p) => prId && dispatch({ type: "selectFile", prId, path: p }),
     onSelectChunk: (p, chunk) => {
@@ -293,10 +297,10 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   }, [shown])
 
   useCommands({
-    blocked: covered || submitOpen,
+    blocked: covered || submitOpen || keysOpen,
     searching,
     onSearch: () => setSearching((open) => !open),
-    onSettings: () => !submitOpen && onOpenSettings(),
+    onSettings: () => !submitOpen && !keysOpen && onOpenSettings(),
     onNewPr: () => {
       showPane("files")
       leftPane.current?.openAddPr()
@@ -348,16 +352,17 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const press = (selector: string) => () => document.querySelector<HTMLButtonElement>(selector)?.click()
   // Approving is left out on purpose: a list is too easy to run by accident.
   const searchActions: SearchAction[] = [
-    { name: "Next file that needs a look", run: () => move({ action: "next_file" }) },
-    { name: autopilot.state.running ? "Pause autopilot" : "Start autopilot", run: toggleAutopilot },
+    { name: "Next file that needs a look", keys: letters ? "J" : undefined, run: () => move({ action: "next_file" }) },
+    { name: autopilot.state.running ? "Pause autopilot" : "Start autopilot", keys: letters ? "p" : undefined, run: toggleAutopilot },
     ...(view?.viewer?.isAuthor
       ? [{ name: "Flag this file for colleagues", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) }, { name: "Upload context…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) }]
       : [{ name: "Request changes on this file", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) }, { name: "Submit review…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) }]),
-    { name: "Ask about this file", run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) },
+    { name: "Ask about this file", keys: letters ? "i" : undefined, run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) },
   ].filter(() => Boolean(prId && path))
   searchActions.push(
     { name: "Add a pull request", keys: "⌘N", run: () => (showPane("files"), leftPane.current?.openAddPr()) },
     { name: "Choose the reviewer model", run: () => onOpenSettings("models") },
+    { name: "Keyboard shortcuts", keys: letters ? "?" : undefined, run: () => setKeysOpen(true) },
   )
 
   // Keep the active walkthrough step in view inside the brief.
@@ -453,7 +458,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     if (e.prId !== prId || e.path !== path || e.chunkIndex !== chunkIndex) return
     const active = document.activeElement
     const typing = Boolean(document.querySelector<HTMLTextAreaElement>(".app-chat .mfc-input")?.value.trim()) || (isTextEntry(active) && !active.closest(".mfc-composer"))
-    if (!typing && !composerOpen && !submitOpen && !covered && !pickerOpen && !searching && !spoken.asking) return move(e.move)
+    if (!typing && !composerOpen && !submitOpen && !covered && !pickerOpen && !searching && !keysOpen && !spoken.asking) return move(e.move)
     setNotice({ key: here, text: "Ready to move when you are done here.", action: { label: "Go now", run: () => latestMove.current(e.move) } })
   })
   const onCommand = (text: string) => {
@@ -462,6 +467,43 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     else setNotice(null)
     return m !== null
   }
+
+  // ------------------------------------------------------------------ keys without ⌘
+
+  const diffMover = useRef<DiffMover>(null)
+  const DIFF_LINES = ".app-diff .chunk-card.current .diff-scroll, .app-diff .diff-scroll, .app-diff .chunk-stack"
+  useLetterKeys({
+    on: letters && !covered && !submitOpen && !searching && !pickerOpen && !keysOpen && !spoken.asking,
+    onLeaveField: () => {
+      if (isTextEntry(document.activeElement)) document.activeElement.blur()
+      document.querySelector<HTMLElement>(DIFF_LINES)?.focus({ preventScroll: true })
+    },
+    onAction: (action) => {
+      if (action.do === "help") return setKeysOpen(true)
+      if (action.do === "search") return setSearching(true)
+      if (!prId || !path) return
+      if (action.do === "autopilot") return toggleAutopilot()
+      if (action.do === "brief" || action.do === "comments") {
+        showPane("brief")
+        return showTab(action.do)
+      }
+      if (action.do === "ask") {
+        showPane("brief")
+        return document.querySelector<HTMLElement>(".app-chat .mfc-input")?.focus()
+      }
+      if (action.do === "diff") {
+        // The page must not turn while someone is reading along by hand.
+        if (autopilot.state.running) autopilot.pause()
+        showPane("diff")
+        return diffMover.current?.move(action.move)
+      }
+      if (action.do !== "review") return
+      // Left in the file list or on a chunk's title, j and k would go on moving there.
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.closest(".files, .mf-chunk-head-btn")) active.blur()
+      move(action.move)
+    },
+  })
 
   // ------------------------------------------------------------------ voice
 
@@ -474,7 +516,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     onHandsFree: (handsFree) => onVoice({ handsFree }),
     microphone: settings?.voice.microphone ?? null,
     onMicrophone: (microphone) => onVoice({ microphone }),
-    allowed: Boolean(prId && path) && !covered && !pickerOpen && !searching && (spoken.mode !== null || (!submitOpen && !composerOpen)),
+    allowed: Boolean(prId && path) && !covered && !pickerOpen && !searching && !keysOpen && (spoken.mode !== null || (!submitOpen && !composerOpen)),
     words: names,
     onUtterance(text, dictating) {
       const done = spoken.hear(text)
@@ -625,6 +667,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                 prUrl={view?.pr.url}
                 headSha={headSha}
                 onOpenExternalUrl={openExternal}
+                mover={diffMover}
               />
             </CoreProvider>
           </div>
@@ -716,6 +759,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           onOpenHit={openHit}
         />
       )}
+      <Shortcuts open={keysOpen} letters={letters} own={Boolean(view?.viewer?.isAuthor)} onClose={() => setKeysOpen(false)} />
       <SpokenPrompt spoken={spoken} caption={voice.caption} />
       <Toasts />
     </div>

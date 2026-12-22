@@ -101,6 +101,17 @@
   margin-top: 0;
 }
 
+/* The line cursor. Drawn inside the row, on top of its colour, so added and removed still show. */
+.dline.at,
+.hunk-head.at {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.dline.at .no {
+  color: var(--accent-strong);
+}
+
 .mf-diff-row .code {
   overflow: visible;
   text-overflow: clip;

@@ -6,10 +6,11 @@ import {
   type ChunkProgress,
   type FileRow,
 } from "@meatfirewall/shared"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react"
 import { onCoreRestarted, useCore, useEvent, useQuery } from "../../bridge"
 import { cx, EmptyState, ErrorBanner, isSafeHttpsUrl, type SeverityLevel } from "../../components"
 import { ChunkedDiffView } from "./ChunkedDiffView"
+import type { DiffMover } from "./cursor"
 import { FileHeader, type AskWhyContext } from "./FileHeader"
 import { MovedFileView } from "./MovedFileView"
 import { parseDiff } from "./parseDiff"
@@ -49,6 +50,8 @@ export interface DiffPaneProps {
   /** Optional bottom slot (e.g. Autopilot floating bar from WP 2C). */
   footer?: ReactNode
   className?: string
+  /** Moves the line cursor. Null while no lines are on screen. */
+  mover?: Ref<DiffMover>
 }
 
 function buildGithubFileUrl(prUrl: string | undefined, filePath: string, headSha?: string): string | null {
@@ -84,6 +87,7 @@ export function DiffPane({
   onOpenFile,
   footer,
   className,
+  mover,
 }: DiffPaneProps) {
   const client = useCore()
   const filePath = file?.path ?? ""
@@ -358,6 +362,7 @@ export function DiffPane({
             activeStep={activeStep}
             onSelectChunk={handleSelectChunk}
             onMarkChunkReviewed={handleMarkChunkReviewed}
+            mover={mover}
           />
           </>
         ) : (
@@ -366,6 +371,7 @@ export function DiffPane({
             filePath={file.path}
             activeStep={activeStep}
             aria-label={`Diff for ${file.path}`}
+            mover={mover}
           />
         )}
       </div>

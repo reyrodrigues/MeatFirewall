@@ -1,12 +1,17 @@
 import type { BriefStep } from "@meatfirewall/shared"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
 import { cx } from "../../components"
+import { moveFrom, type DiffMove, type DiffMover } from "./cursor"
 import { isRowInRanges, tokenizeCode, type DiffDisplayRow } from "./parseDiff"
 
 const LINE_HEIGHT = 20
 const HUNK_HEIGHT = 28
 const OVERSCAN = 18
 const DEFAULT_VIEWPORT_HEIGHT = 600
+/** Kept free around the line cursor. More below, where the autopilot bar floats. */
+const ROOM_ABOVE = LINE_HEIGHT * 3
+const ROOM_BELOW = 96
+const SIDEWAYS = 80
 
 export interface UnifiedDiffViewProps {
   rows: DiffDisplayRow[]
@@ -14,6 +19,7 @@ export interface UnifiedDiffViewProps {
   activeStep?: BriefStep | null
   className?: string
   "aria-label"?: string
+  mover?: Ref<DiffMover>
 }
 
 function rowHeight(row: DiffDisplayRow): number {
@@ -55,6 +61,7 @@ export function UnifiedDiffView({
   activeStep,
   className,
   "aria-label": ariaLabel = "Unified diff",
+  mover,
 }: UnifiedDiffViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -92,6 +99,44 @@ export function UnifiedDiffView({
     if (el) setScrollTop(el.scrollTop)
   }, [])
 
+  /** Null until a key moves it: people who scroll with a mouse never see it. */
+  const [cursor, setCursor] = useState<number | null>(null)
+  const cursorRef = useRef<number | null>(null)
+  /** Where the cursor starts: the line the walkthrough or a search led to. */
+  const startRef = useRef(0)
+  const putCursor = (at: number | null) => {
+    cursorRef.current = at
+    setCursor(at)
+  }
+  useEffect(() => {
+    startRef.current = 0
+    putCursor(null)
+  }, [rows])
+
+  const move = (m: DiffMove) => {
+    const el = scrollRef.current
+    if (!el || rows.length === 0) return
+    if (m.to === "sideways") return void (el.scrollLeft += m.by * SIDEWAYS)
+    const height = el.clientHeight || viewportHeight
+    const below = Math.min(ROOM_BELOW, height / 4)
+    // Like vim: a cursor that was scrolled out of sight comes back at the edge.
+    const top = findOffsetIndex(offsets, el.scrollTop + LINE_HEIGHT - 1)
+    const bottom = Math.max(top, findOffsetIndex(offsets, el.scrollTop + height - below))
+    const from = Math.max(top, Math.min(bottom, cursorRef.current ?? startRef.current))
+    const to = moveFrom(rows, from, m, Math.max(1, Math.floor(height / 2 / LINE_HEIGHT)))
+    putCursor(to)
+
+    const y = offsets[to]!
+    const end = y + rowHeight(rows[to]!)
+    const jump = m.to === "change" || m.to === "line"
+    if (y - ROOM_ABOVE < el.scrollTop) el.scrollTop = Math.max(0, y - ROOM_ABOVE)
+    else if (end + below > el.scrollTop + height) el.scrollTop = jump ? y - ROOM_ABOVE : end + below - height
+    setScrollTop(el.scrollTop)
+    // A chunk is a box inside a longer list.
+    el.scrollIntoView?.({ block: "nearest" })
+  }
+  useImperativeHandle(mover, () => ({ move }))
+
   const stepKey = activeStep ? `${activeStep.title}:${JSON.stringify(activeStep.rows)}` : ""
   const activeStepRef = useRef(activeStep)
   activeStepRef.current = activeStep
@@ -102,6 +147,8 @@ export function UnifiedDiffView({
     if (!step || step.rows.length === 0 || rows.length === 0) return
     const firstDisplayIdx = rows.findIndex((r) => isRowInRanges(r.rowIndex, step.rows))
     if (firstDisplayIdx < 0) return
+    startRef.current = firstDisplayIdx
+    if (cursorRef.current !== null) putCursor(firstDisplayIdx)
 
     const targetY = Math.max(0, (offsets[firstDisplayIdx] ?? 0) - LINE_HEIGHT * 2)
     setScrollTop(targetY)
@@ -127,6 +174,7 @@ export function UnifiedDiffView({
 
   const visibleRows = rows.slice(startIdx, endIdx)
   const topOffset = offsets[startIdx] ?? 0
+  const at = cursor === null ? undefined : rows[cursor]
 
   return (
     <div className={cx("diff-wrap", className)}>
@@ -147,7 +195,7 @@ export function UnifiedDiffView({
                 return (
                   <div
                     key={`${row.rowIndex}-${startIdx + idx}`}
-                    className={cx("hunk-head", "mf-diff-hunk", highlighted && "hl")}
+                    className={cx("hunk-head", "mf-diff-hunk", highlighted && "hl", startIdx + idx === cursor && "at")}
                     data-row-index={row.rowIndex}
                     data-highlighted={highlighted ? "true" : undefined}
                   >
@@ -167,6 +215,7 @@ export function UnifiedDiffView({
                     row.kind === "add" && "add",
                     row.kind === "del" && "del",
                     highlighted && "hl",
+                    startIdx + idx === cursor && "at",
                   )}
                   data-row-index={row.rowIndex}
                   data-highlighted={highlighted ? "true" : undefined}
@@ -188,6 +237,10 @@ export function UnifiedDiffView({
             })}
           </div>
         </div>
+      </div>
+      {/* The cursor is only drawn, so it is said as well. */}
+      <div className="mfc-sr" role="status">
+        {at && `${at.kind === "add" ? "Added" : at.kind === "del" ? "Removed" : at.kind === "hunk" ? "Section" : "Line"} ${at.newLine ?? at.oldLine ?? ""}: ${at.content}`}
       </div>
     </div>
   )

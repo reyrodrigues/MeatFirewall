@@ -73,6 +73,26 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 | ⌘, | Settings |
 | ⌘+ ⌘− ⌘0 | Zoom |
 
+While you are not typing, these work as in vim:
+
+| Keys | |
+|---|---|
+| j k, 5j | Down, up; five lines down |
+| ⌃d ⌃u | Half a screen down, up |
+| ]c [c | Next, previous change |
+| gg G, 42G | First, last line; line 42 |
+| h l | Scroll sideways |
+| J K | Next file to review, previous file |
+| ]] [[ | Next, previous chunk |
+| n N | Next, previous step of the brief |
+| p | Start or pause autopilot |
+| b c | Show the brief, the comments |
+| i, Esc | Ask about the file; leave the field |
+| / | Search |
+| ? | List all of these |
+
+None of them approves, flags or sends anything. Turn them off in Settings > General.
+
 ### By voice
 
 Speech is recognised on your Mac; the audio never leaves it. With **Hands-free** on, commands work whenever the window is in front. The microphone button dictates into the chat instead.

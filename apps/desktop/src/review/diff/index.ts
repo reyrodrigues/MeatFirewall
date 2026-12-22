@@ -1,4 +1,5 @@
 export { DiffPane, type DiffPaneProps } from "./DiffPane"
+export type { DiffMove, DiffMover } from "./cursor"
 export { FileHeader, type FileHeaderProps, type AskWhyContext } from "./FileHeader"
 export { UnifiedDiffView, type UnifiedDiffViewProps } from "./UnifiedDiffView"
 export { ChunkedDiffView, type ChunkedDiffViewProps } from "./ChunkedDiffView"

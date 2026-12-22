@@ -644,3 +644,96 @@ test("the brief and the comments are separate tabs, with the field to ask in und
   await tab(/Comments/).click()
   await expect(right.getByRole("log")).toContainText("Is it safe to retry a delivery that timed out?")
 })
+
+test("vim keys move through the lines, the files and the steps, and stay out of text fields", async ({ page }) => {
+  const errors = await open(page)
+  const cursor = page.locator(".app-diff .at")
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+
+  // The cursor starts at the step on screen, stays in view, and is said.
+  await expect(cursor).toHaveCount(0)
+  await press("j")
+  await expect(cursor).toBeInViewport()
+  await press("G")
+  const last = await cursor.getAttribute("data-row-index")
+  await expect(cursor).toBeInViewport({ ratio: 1 })
+  // Not under the autopilot bar.
+  const bar = (await autopilot(page).boundingBox())!
+  const line = (await cursor.boundingBox())!
+  expect(line.y + line.height).toBeLessThanOrEqual(bar.y)
+  await press("k")
+  expect(await cursor.getAttribute("data-row-index")).not.toBe(last)
+  await press("g", "g")
+  await expect(cursor).toHaveClass(/hunk-head/)
+  await press("]", "c")
+  await expect(cursor).toHaveClass(/\b(add|del)\b/)
+  await press("Control+d", "Control+u")
+  await expect(cursor).toBeInViewport()
+
+  // Steps, tabs and files.
+  await press("n")
+  await expect(page.locator('.app-brief [aria-current="step"]')).toContainText("Switch the reviewer model")
+  await press("c")
+  await expect(page.getByRole("tab", { name: /Comments/ })).toHaveAttribute("aria-selected", "true")
+  const before = await header(page).textContent()
+  await press("Shift+J")
+  await expect(header(page)).not.toHaveText(before!)
+  // From the file list too, after which j is the diff's again.
+  await row(page, "src/reviewer.ts").click()
+  await press("Shift+J", "j")
+  await expect(header(page)).toContainText("src/prereview.ts")
+  await expect(cursor).toHaveCount(1)
+
+  // Typing is typing. Escape gives the keys back.
+  await press("i")
+  await expect(chat(page)).toBeFocused()
+  await page.keyboard.type("jump Jp?/")
+  await expect(chat(page)).toHaveValue("jump Jp?/")
+  await expect(header(page)).toContainText("src/prereview.ts")
+  await press("Escape")
+  await expect(page.locator(".app-diff .diff-scroll")).toBeFocused()
+
+  // The list of keys, over which none of them work.
+  await press("?")
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" })
+  await expect(list).toContainText("Next, previous change")
+  await press("Shift+J")
+  await expect(header(page)).toContainText("src/prereview.ts")
+  await press("Escape")
+  await expect(list).toHaveCount(0)
+
+  // None of this decided anything.
+  expect((await stored(page)).filter((f) => f.path === "src/reviewer.ts" && f.verdict)).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("vim keys move between chunks, and can be switched off", async ({ page }) => {
+  await page.goto("/?mock=large&latency=0")
+  const current = page.locator(".chunk-card.current")
+  await expect(current).toHaveAttribute("data-chunk-index", "3")
+  await page.keyboard.press("]")
+  await page.keyboard.press("]")
+  await expect(current).toHaveAttribute("data-chunk-index", "4")
+  await page.keyboard.press("j")
+  await expect(current.locator(".at")).toBeInViewport()
+  await page.keyboard.press("[")
+  await page.keyboard.press("[")
+  await expect(current).toHaveAttribute("data-chunk-index", "3")
+
+  await page.keyboard.press("Meta+,")
+  await page.getByRole("navigation").getByText("General").first().click()
+  const toggle = page.getByRole("switch", { name: "Single-letter shortcuts" })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await page.getByRole("button", { name: /Back to review/ }).click()
+  await page.keyboard.press("]")
+  await page.keyboard.press("]")
+  await page.keyboard.press("j")
+  await expect(current).toHaveAttribute("data-chunk-index", "3")
+  await expect(page.locator(".app-diff .at")).toHaveCount(0)
+  // The list is still there, by way of the search.
+  await page.keyboard.press("Meta+k")
+  await page.getByRole("combobox").fill("shortcuts")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toContainText("can be turned on in Settings")
+})

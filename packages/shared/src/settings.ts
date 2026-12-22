@@ -24,6 +24,8 @@ export const settings = z.object({
     /** Null follows the system's choice. The name is kept to show while it is not connected. */
     microphone: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
   }).prefault({}),
+  /** Keys without a modifier, such as j and k in the diff. */
+  keyboard: z.object({ letters: z.boolean().default(true) }).prefault({}),
   lowTouchPatterns: z.array(z.string()).default([]),
   notifications: z.object({ capture: z.boolean().default(true), briefsDone: z.boolean().default(false) }).prefault({}),
   /** Overrides for tool paths found automatically. */

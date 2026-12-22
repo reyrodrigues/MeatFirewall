@@ -1,0 +1,67 @@
+/** Every key in one place, opened with ? or from the search. */
+import { Kbd, Modal } from "../components/index.ts"
+
+type Keys = [what: string, ...keys: string[]][]
+
+const DIFF: Keys = [
+  ["Down, up a line", "j", "k"],
+  ["Five lines down", "5j"],
+  ["Half a screen down, up", "⌃d", "⌃u"],
+  ["Next, previous change", "]c", "[c"],
+  ["First, last line", "gg", "G"],
+  ["Line 42", "42G"],
+  ["Left, right", "h", "l"],
+]
+const REVIEW: Keys = [
+  ["Next file to review, previous file", "J", "K"],
+  ["Next, previous chunk", "]]", "[["],
+  ["Next, previous step of the brief", "n", "N"],
+  ["Start or pause autopilot", "p"],
+  ["Show the brief, the comments", "b", "c"],
+  ["Ask about this file", "i"],
+  ["Leave a text field", "Esc"],
+  ["Search", "/"],
+  ["This list", "?"],
+]
+const always = (own: boolean): Keys => [
+  ["Search", "⌘K"],
+  ["Filter the files", "⌘F"],
+  ["Add a pull request", "⌘N"],
+  [own ? "Flag this file" : "Request changes", "⇧⌘M"],
+  ["Settings", "⌘,"],
+  ["Bigger, smaller, normal size", "⌘+", "⌘−", "⌘0"],
+]
+
+function Group({ title, keys }: { title: string; keys: Keys }) {
+  return (
+    <section>
+      <h3>{title}</h3>
+      <dl>
+        {keys.map(([what, ...pressed]) => (
+          <div key={what}>
+            <dt>{what}</dt>
+            <dd><Kbd keys={pressed} /></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+export function Shortcuts({ open, letters, own, onClose }: { open: boolean; letters: boolean; own: boolean; onClose(): void }) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="wide"
+      title="Keyboard shortcuts"
+      description={letters ? "The keys without ⌘ can be turned off in Settings, under General." : "More keys, after vim, can be turned on in Settings, under General."}
+    >
+      <div className="app-keys">
+        {letters && <Group title="In the diff" keys={DIFF} />}
+        {letters && <Group title="Around the review" keys={REVIEW} />}
+        <Group title="Anywhere" keys={always(own)} />
+      </div>
+    </Modal>
+  )
+}

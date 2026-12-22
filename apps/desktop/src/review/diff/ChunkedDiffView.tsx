@@ -1,6 +1,7 @@
 import type { BriefStep, ChunkProgress, DiffChunk } from "@meatfirewall/shared"
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react"
 import { Button, cx, DiffStats, Pill } from "../../components"
+import type { DiffMover } from "./cursor"
 import { extractChunkRows, type ParsedDiff } from "./parseDiff"
 import { UnifiedDiffView } from "./UnifiedDiffView"
 
@@ -14,6 +15,7 @@ export interface ChunkedDiffViewProps {
   activeStep?: BriefStep | null
   onSelectChunk: (chunkIndex: number) => void
   onMarkChunkReviewed: (chunkIndex: number, nextChunkIndex?: number) => void
+  mover?: Ref<DiffMover>
 }
 
 function getChunkTitle(chunk: DiffChunk, chunkTitles?: string[]): string {
@@ -34,6 +36,7 @@ export function ChunkedDiffView({
   activeStep,
   onSelectChunk,
   onMarkChunkReviewed,
+  mover,
 }: ChunkedDiffViewProps) {
   const reviewedSet = useMemo(() => new Set(progress?.reviewed ?? []), [progress?.reviewed])
   // Tracks chunks explicitly expanded by the user (e.g. reopening a reviewed chunk).
@@ -197,6 +200,7 @@ export function ChunkedDiffView({
                   hasNext={chunk.index + 1 < chunks.length}
                   activeStep={isCurrent ? activeStep : null}
                   onMarkReviewed={() => handleMarkReviewed(chunk.index)}
+                  mover={isCurrent ? mover : undefined}
                 />
               </div>
             )}
@@ -215,6 +219,7 @@ interface ChunkBodyProps {
   hasNext: boolean
   activeStep?: BriefStep | null
   onMarkReviewed: () => void
+  mover?: Ref<DiffMover>
 }
 
 function ChunkBody({
@@ -225,6 +230,7 @@ function ChunkBody({
   hasNext,
   activeStep,
   onMarkReviewed,
+  mover,
 }: ChunkBodyProps) {
   const { rows, hasPairedReplacement } = useMemo(() => extractChunkRows(parsed, chunk), [parsed, chunk])
 
@@ -241,6 +247,7 @@ function ChunkBody({
           filePath={filePath}
           activeStep={activeStep}
           aria-label={`Chunk ${chunk.index + 1} diff`}
+          mover={mover}
         />
       </div>
       <div className="mf-chunk-actions">

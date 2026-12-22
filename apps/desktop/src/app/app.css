@@ -133,3 +133,11 @@
 .app-search__status { flex: none; padding: 7px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: var(--fs-small); }
 @media (max-height: 420px) { .app-search-backdrop { padding: 6px; } .app-search__input { padding-block: 8px; } }
 @media (prefers-reduced-motion: reduce) { .app-search { animation-name: mf-fade; } }
+
+/* Keyboard shortcuts */
+.app-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 24px 40px; }
+.app-keys h3 { margin: 0 0 8px; font-size: var(--fs-body); font-weight: 600; }
+.app-keys dl { margin: 0; }
+.app-keys dl > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.app-keys dt { color: var(--text-2); }
+.app-keys dd { flex: none; margin: 0; }

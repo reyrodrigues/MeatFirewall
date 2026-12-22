@@ -151,7 +151,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
     <section className="settings-section" aria-label="General settings">
       <div className="page-head">
         <h1>General</h1>
-        <p>{application ? "Startup, menu bar and updates, external tools, and diagnostics." : "External tools and diagnostics."}</p>
+        <p>{application ? "Startup, menu bar and updates, keyboard, external tools, and diagnostics." : "Keyboard, external tools and diagnostics."}</p>
       </div>
 
       {(actionError || settingsError || toolsQuery.error) && (
@@ -222,6 +222,19 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
           )}
         </div>
       )}
+
+      <div className="block">
+        <div className="block-head">
+          <h3>Keyboard</h3>
+        </div>
+        <FieldRow label="Single-letter shortcuts" help="Move through a review as in vim: j and k for lines, J and K for files. Press ? in the review for the whole list.">
+          <Toggle
+            aria-label="Single-letter shortcuts"
+            checked={settings.keyboard.letters}
+            onChange={(letters) => void update({ keyboard: { letters } })}
+          />
+        </FieldRow>
+      </div>
 
       <div className="block">
         <div className="block-head">

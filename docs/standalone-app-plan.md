@@ -131,6 +131,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 00:47 · **ALL** · coordinator: UI changes by Rey, uncommitted until this turn's commit: right pane is now two tabs (Brief, Comments with a count; ReviewWindow.tsx frame prop, review/chat/AuthorComments.tsx). Onboarding is two steps, opened from the empty window (onboarding/SetupWelcome, CodeHostStep, ModelHostStep, ModelStep; mock=new). Wording changed throughout, see 7.1. GitLab is shown as not available; nobody builds it before Rey answers in section 11.
 - 2026-12-22 02:10 · **ALL** · coordinator: PRs without context: commit messages go into every brief, and review/written.ts works out the purpose (plan 4.7b). PRView has a new optional writtenContext. The GitHub port has commits() and minimizeComment(pr, id). A glab client exists in core/src/gitlab but is not connected (4.7a).
 - 2026-12-22 02:31 · **ALL** · coordinator: Model hosts: group ids changed. zdr is now cloud (Other clouds), plan is labelled Coding plans and shown second. Added kimi-coding-plan and mistral-vibe; zai-coding-plan is visible. visiblePresets() and hidden are gone.
+- 2026-12-22 03:25 · **ALL** · coordinator: Vim keys in the review window: src/app/letterKeys.ts reads them, review/diff/cursor.ts moves the line cursor. New setting keyboard.letters. New single letters go there, never a verdict.
 <!-- log:end -->
 
 ---
@@ -633,6 +634,8 @@ If publishing succeeds but a later part fails (minimizing the comment, uploading
 | Empty and error states | `gh` missing or signed out, offline, brief failed, chat failed, core stopped | 2A to 2E |
 
 Keyboard: `⌘⇧M` review window, `⌘,` settings, `⌘N` add PR, `⌘F` filter. Enter sends, Shift+Enter adds a line, and Enter while composing with an input method never sends. Every control is reachable by keyboard and has a visible focus ring.
+
+Keys without ⌘ follow vim (`src/app/letterKeys.ts`, Rey 2026-12-22): a line cursor in the diff (`j` `k` with counts, `⌃d` `⌃u`, `]c` `[c`, `gg` `G` `42G`, `h` `l`), `J` `K` files, `]]` `[[` chunks, `n` `N` steps, `p` autopilot, `b` `c` tabs, `i` ask, `Esc` back to the diff, `/` search, `?` the list (`Shortcuts.tsx`). They are ignored in text fields and under dialogs, moving by hand pauses autopilot, and `settings.keyboard.letters` turns them off (WCAG 2.1.4). None records a verdict or sends anything.
 
 ---
 
