@@ -18,6 +18,7 @@ An app for macOS and Windows for reviewing pull requests written by coding agent
 
 1. Add the PR by its URL. Your app finds the author's context and starts from the same briefs, notes and flags. If the author left none, your model works out what the PR is for from its commit messages and diff, and points out claims the diff contradicts.
 2. Give each file **Approve** or **Request changes**.
+   Press `a` to comment on the line you are on.
 3. Press **Submit review…**, check what will be sent, and publish.
 
 ## Set up
@@ -65,6 +66,7 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 - **Autopilot** walks you through the files and scrolls to each step. Typing pauses it.
 - **Large files** (over 1,000 changed lines) are reviewed in chunks.
 - **Brief and Comments** are two tabs. The number on Comments counts what is in it: your questions, the answers, and what the author left. It turns orange when the author flagged the file.
+- **Comments on lines:** press `a`, or click the + beside a line, type, and press Enter. The line gets a numbered pin, the comment a card with the same number, and you are back in the code. They stay on your computer until you submit your review, or upload the context of your own PR. On GitHub they are posted on their lines. If a line has changed since, its comment goes into the review text.
 - **Asking** works from both tabs. The model answers from the diff, the repo and the agent's history. You can also tell it where to go: "skip", "next chunk", "open queue.ts", "go back".
 - **Stale verdicts:** when a file changes after you decided, it asks again.
 
@@ -89,6 +91,8 @@ While you are not typing, these work as in vim:
 | ]c [c | Next, previous change |
 | gg G, 42G | First, last line; line 42 |
 | h l | Scroll sideways |
+| a | Comment on this line |
+| ]a [a | Next, previous comment |
 | J K | Next file to review, previous file |
 | ]] [[ | Next, previous chunk |
 | n N | Next, previous step of the brief |

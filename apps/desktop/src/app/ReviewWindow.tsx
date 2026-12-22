@@ -6,6 +6,7 @@ import { useCore, useEvent } from "../bridge/index.tsx"
 import { Button, NoticeBanner, Tabs } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot, useBriefs, useChunkBrief } from "../review/brief/index.ts"
 import { AuthorComments, browserStorage, ChatPane, createDraftStore, type ChatHandle, type TextFieldHandle } from "../review/chat/index.ts"
+import { LineComments, useLineComments, type LineItem } from "../review/comments/index.ts"
 import { DiffPane, type AskWhyContext, type DiffMover, type LoadedDiff } from "../review/diff/index.ts"
 import { computeReviewOrder, LeftPane, usePrData, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
@@ -276,7 +277,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const onDiffLoaded = useCallback((d: LoadedDiff) => {
     dispatch({
       type: "diffShown",
-      diff: { epoch: epochRef.current, prId: d.prId, path: d.path, hash: d.diffHash, chunks: d.chunks },
+      diff: { epoch: epochRef.current, prId: d.prId, path: d.path, hash: d.diffHash, chunks: d.chunks, diff: d.diff },
     })
   }, [])
   const onDiffError = useCallback(() => {
@@ -426,6 +427,43 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     setCameFrom({ prId, path, chunk: chunkIndex })
   }
 
+  // ------------------------------------------------------------------ comments on lines
+
+  const lineComments = useLineComments({
+    core,
+    prId,
+    path,
+    diff: shown?.diff ?? null,
+    context: view?.remoteContext,
+    drafts,
+    onStart: () => {
+      if (apRef.current?.state.running) apRef.current.pause()
+      showPane("brief")
+      showTab("comments")
+    },
+    onOpen: () => {
+      showPane("brief")
+      showTab("comments")
+    },
+  })
+  const showLine = (item: LineItem) => {
+    if (!prId || !path || item.row === undefined) return
+    const row = item.row
+    const chunk = chunkIndex === undefined ? undefined : shown?.chunks.find((c) => c.ranges.some(([from, to]) => row >= from && row < to))?.index
+    lineComments.setActive(item.key)
+    if (chunk !== undefined && chunk !== chunkIndex) goTo({ path, chunk })
+    setFoundRow({ key: `${key}\u0000${chunk ?? ""}`, step: { title: `comment ${Date.now()}`, note: "", rows: [[row, row]] } })
+    showPane("diff")
+    focusOn(DIFF_LINES)
+  }
+  const stepComment = (by: 1 | -1) => {
+    const pinned = lineComments.items.filter((i) => i.row !== undefined)
+    if (!pinned.length) return
+    const at = pinned.findIndex((i) => i.key === lineComments.active)
+    showTab("comments")
+    showLine(pinned[at < 0 ? (by > 0 ? 0 : pinned.length - 1) : (at + by + pinned.length) % pinned.length]!)
+  }
+
   /** Does what was asked in the chat, and says so there. */
   const move = (m: ReviewMove) => {
     const say = (text: string) => setNotice({ key: here, text })
@@ -493,6 +531,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                 { name: "Request changes on this file", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) },
                 { name: "Submit review…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) },
               ]),
+          { name: "Comment on the current line", keys: letters ? "a" : undefined, run: () => (showPane("diff"), requestAnimationFrame(() => diffMover.current?.comment())) },
           { name: "Ask about this file", keys: letters ? "i" : undefined, run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) },
         ]
       : []
@@ -538,6 +577,12 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       if (action.do === "brief" || action.do === "comments") {
         showPane("brief")
         return showTab(action.do)
+      }
+      if (action.do === "pin") return stepComment(action.by)
+      if (action.do === "comment") {
+        // Before the diff is hidden in a narrow window: the line is taken from what is in view.
+        showPane("diff")
+        return diffMover.current?.comment()
       }
       if (action.do === "ask") {
         showPane("brief")
@@ -784,6 +829,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
               headSha={headSha}
               onOpenExternalUrl={openExternal}
               mover={diffMover}
+              comments={lineComments.diff}
             />
           </div>
         )}
@@ -824,7 +870,26 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                   tools={<VoiceButtons voice={voice} holdKey={letters} />}
                   caption={<VoiceCaption voice={voice} />}
                   notice={notice?.key === here ? notice : null}
-                  before={<AuthorComments context={view?.remoteContext} path={path} />}
+                  before={
+                    <>
+                      <AuthorComments context={view?.remoteContext} path={path} />
+                      <LineComments
+                        state={lineComments}
+                        drafts={drafts}
+                        own={isAuthor}
+                        onShow={showLine}
+                        onDone={() => {
+                          showPane("diff")
+                          leaveField()
+                        }}
+                        onDelete={(item) => {
+                          const deleted = item.own!
+                          void lineComments.remove(item)
+                          setNotice({ key: here, text: `Deleted your comment on line ${item.line}.`, action: { label: "Undo", run: () => (setNotice(null), void lineComments.restore(deleted)) } })
+                        }}
+                      />
+                    </>
+                  }
                   frame={(messages, count) => (
                     <Tabs
                       className="app-tabs"
@@ -836,7 +901,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                         {
                           id: "comments",
                           label: "Comments",
-                          badge: <CommentCount count={count + fromAuthor} flagged={flagged} />,
+                          badge: <CommentCount count={count + fromAuthor + lineComments.items.length} flagged={flagged} />,
                           content: messages,
                         },
                       ]}

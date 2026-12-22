@@ -11,6 +11,7 @@ export interface ShownDiff {
   path: string
   hash: string
   chunks: DiffChunk[]
+  diff?: string | null
 }
 
 export interface ReviewState {

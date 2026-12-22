@@ -1,7 +1,7 @@
-import type { BriefStep } from "@meatfirewall/shared"
+import type { BriefStep, DiffLine } from "@meatfirewall/shared"
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
 import { cx } from "../../components"
-import { moveFrom, type DiffMove, type DiffMover } from "./cursor"
+import { moveFrom, type DiffComments, type DiffMove, type DiffMover, type DiffPin } from "./cursor"
 import { isRowInRanges, tokenizeCode, type DiffDisplayRow } from "./parseDiff"
 
 const LINE_HEIGHT = 20
@@ -20,6 +20,53 @@ export interface UnifiedDiffViewProps {
   className?: string
   "aria-label"?: string
   mover?: Ref<DiffMover>
+  comments?: DiffComments
+}
+
+const PinMark = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M8 15 4.6 11.4A6 6 0 1 1 11.4 11.4Z" fill="currentColor" />
+  </svg>
+)
+
+/** Before the line numbers: the pin of a comment, or the button that starts one. */
+function PinCell({ line, pin, comments }: { line: DiffLine | undefined; pin: DiffPin | undefined; comments: DiffComments }) {
+  return (
+    <span className="mf-pin-cell">
+      {pin ? (
+        <button
+          type="button"
+          className={cx("mf-pin", pin.fixed && "mf-pin--fixed", pin.active && "mf-pin--active", pin.n === undefined && "mf-pin--draft")}
+          aria-label={pin.label}
+          title={pin.label}
+          onClick={(e) => {
+            e.stopPropagation()
+            comments.onOpen(pin.key)
+          }}
+        >
+          <PinMark />
+          <span aria-hidden="true">{pin.n}</span>
+        </button>
+      ) : line ? (
+        // Not a tab stop: there is one per line. The keyboard has A on the line cursor.
+        <button
+          type="button"
+          className="mf-pin mf-pin--add"
+          tabIndex={-1}
+          aria-label={`Comment on ${line.side === "old" ? "removed line" : "line"} ${line.line}`}
+          title="Comment on this line (A)"
+          onClick={(e) => {
+            e.stopPropagation()
+            comments.onComment(line)
+          }}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 2v8M2 6h8" />
+          </svg>
+        </button>
+      ) : null}
+    </span>
+  )
 }
 
 function rowHeight(row: DiffDisplayRow): number {
@@ -62,6 +109,7 @@ export function UnifiedDiffView({
   className,
   "aria-label": ariaLabel = "Unified diff",
   mover,
+  comments,
 }: UnifiedDiffViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -124,16 +172,20 @@ export function UnifiedDiffView({
     putCursor(null)
   }, [rows])
 
+  /** Like vim: a cursor that was scrolled out of sight comes back at the edge. */
+  const inView = (el: HTMLElement) => {
+    const height = el.clientHeight || viewportHeight
+    const below = Math.min(ROOM_BELOW, height / 4)
+    const top = findOffsetIndex(offsets, el.scrollTop + LINE_HEIGHT - 1)
+    const bottom = Math.max(top, findOffsetIndex(offsets, el.scrollTop + height - below))
+    return { height, below, from: Math.max(top, Math.min(bottom, cursorRef.current ?? startRef.current)) }
+  }
+
   const move = (m: DiffMove) => {
     const el = scrollRef.current
     if (!el || rows.length === 0) return
     if (m.to === "sideways") return void (el.scrollLeft += m.by * SIDEWAYS)
-    const height = el.clientHeight || viewportHeight
-    const below = Math.min(ROOM_BELOW, height / 4)
-    // Like vim: a cursor that was scrolled out of sight comes back at the edge.
-    const top = findOffsetIndex(offsets, el.scrollTop + LINE_HEIGHT - 1)
-    const bottom = Math.max(top, findOffsetIndex(offsets, el.scrollTop + height - below))
-    const from = Math.max(top, Math.min(bottom, cursorRef.current ?? startRef.current))
+    const { height, below, from } = inView(el)
     const to = moveFrom(rows, from, m, Math.max(1, Math.floor(height / 2 / LINE_HEIGHT)))
     putCursor(to)
 
@@ -146,7 +198,17 @@ export function UnifiedDiffView({
     // A chunk is a box inside a longer list.
     el.scrollIntoView?.({ block: "nearest" })
   }
-  useImperativeHandle(mover, () => ({ move }))
+  const comment = () => {
+    const el = scrollRef.current
+    if (!el || !comments) return
+    const { from } = inView(el)
+    // On a heading: the line below it.
+    const at = rows.findIndex((r, i) => i >= from && comments.lines.has(r.rowIndex))
+    if (at < 0) return
+    putCursor(at)
+    comments.onComment(comments.lines.get(rows[at]!.rowIndex)!)
+  }
+  useImperativeHandle(mover, () => ({ move, comment }))
 
   const stepKey = activeStep ? `${activeStep.title}:${JSON.stringify(activeStep.rows)}` : ""
   const activeStepRef = useRef(activeStep)
@@ -230,7 +292,10 @@ export function UnifiedDiffView({
                   )}
                   data-row-index={row.rowIndex}
                   data-highlighted={highlighted ? "true" : undefined}
+                  // The line cursor follows the mouse too, but not while text is being selected.
+                  onClick={() => window.getSelection()?.isCollapsed !== false && putCursor(startIdx + idx)}
                 >
+                  {comments && <PinCell line={comments.lines.get(row.rowIndex)} pin={comments.pins.get(row.rowIndex)} comments={comments} />}
                   <span className="no" aria-hidden="true">
                     {row.oldLine ?? ""}
                   </span>

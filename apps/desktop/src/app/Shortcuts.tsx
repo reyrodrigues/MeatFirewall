@@ -9,6 +9,8 @@ const DIFF: Keys = [
   ["Five lines down", "5j"],
   ["Half a screen down, up", "⌃d", "⌃u"],
   ["Next, previous change", "]c", "[c"],
+  ["Comment on this line", "a"],
+  ["Next, previous comment", "]a", "[a"],
   ["First, last line", "gg", "G"],
   ["Line 42", "42G"],
   ["Left, right", "h", "l"],

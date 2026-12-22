@@ -438,6 +438,10 @@
   font-weight: 550;
 }
 
+.mf-change-item__path--comment {
+  color: var(--text-2);
+}
+
 .mf-change-item__note {
   font-size: var(--fs-ui);
   color: var(--text-2);

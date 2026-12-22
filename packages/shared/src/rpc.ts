@@ -3,7 +3,7 @@
  * sidecar's stdin/stdout, relayed by Rust. Change this file only in its own commit.
  */
 import { z } from "zod"
-import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, modelRef, reviewMove, prDetails, prRecord, reviewEvent, verdict, writtenContext } from "./domain.ts"
+import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, lineComment, modelRef, reviewMove, prDetails, prRecord, reviewEvent, verdict, writtenContext } from "./domain.ts"
 import { errorCode } from "./errors.ts"
 import { connection, modelInfo } from "./llm.ts"
 import { settings } from "./settings.ts"
@@ -35,7 +35,10 @@ export type FileRow = z.infer<typeof fileRow>
 
 export const remoteContextInfo = z.object({ url: z.string(), author: z.string(), updatedAt: z.string(), files: z.number(), sessions: z.number(), reusedBriefs: z.number(),
   /** What the author wrote for their colleagues: a summary, and notes on files that have not changed since. */
-  note: z.string().optional(), flags: z.array(z.object({ path: z.string(), note: z.string() })).optional() })
+  note: z.string().optional(), flags: z.array(z.object({ path: z.string(), note: z.string() })).optional(),
+  /** What the author wrote on single lines. `quote` is missing where the code was left out. */
+  comments: z.array(lineComment.pick({ path: true, side: true, line: true, body: true }).extend({ quote: z.string().optional() })).optional() })
+export type RemoteContextInfo = z.infer<typeof remoteContextInfo>
 export const prView = z.object({
   pr: prRecord,
   details: prDetails.nullable(),
@@ -70,6 +73,8 @@ export const submitPlan = z.object({
   planHash: z.string(),
   /** What looks like a secret in the body. Replaced there unless its id is in keepSecrets. */
   secrets: z.array(secretFinding),
+  /** Comments on lines that go with it. The ones that are not `placed` on their line are part of the body. */
+  comments: z.array(lineComment.pick({ id: true, path: true, side: true, line: true, body: true }).extend({ placed: z.boolean() })),
   /** Files the app could not show and that have no verdict. Say so before publishing. */
   unseen: z.array(z.string()),
 })
@@ -154,6 +159,11 @@ export const methods = {
 
   /** `diffHash` is the one files.diff returned for what is on screen. The UI must send it, so unseen code is never approved. */
   "verdicts.set": m(prPath.extend({ diffHash: z.string().optional(), verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),
+  /** The person's own comments on lines. Nothing leaves this computer before submit.review or submit.context. */
+  "comments.list": m(pr, z.object({ comments: z.array(lineComment) })),
+  /** With an id: rewords that comment. */
+  "comments.save": m(prPath.extend({ id: z.string().optional(), side: lineComment.shape.side, line: lineComment.shape.line, quote: z.string().max(10_000), body: z.string().max(20_000) }), z.object({ comment: lineComment })),
+  "comments.delete": m(pr.extend({ id: z.string() }), ok),
   "submit.plan": m(pr.extend({ summary: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), submitPlan),
   /**
    * Fails with head_moved when the PR changed since expectedHeadSha, and with conflict when the plan
@@ -209,6 +219,7 @@ export const events = {
   "chat.updated": pr.extend({ message: chatMessage }),
   /** The model was asked to move the review. `path` and `chunkIndex` say where the question was asked. */
   "review.move": prPath.extend({ chunkIndex: z.number().int().optional(), move: reviewMove }),
+  "comments.changed": pr,
   "capture.received": pr.extend({ title: z.string().nullable(), agent: agentKind }),
   "models.changed": z.object({}),
   toast: z.object({ kind: z.enum(["info", "success", "error"]), title: z.string(), description: z.string().optional() }),

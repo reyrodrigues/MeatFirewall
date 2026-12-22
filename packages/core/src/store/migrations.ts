@@ -71,9 +71,19 @@ INSERT OR IGNORE INTO publish_log (pr_url, key, value)
 DELETE FROM gh_cache WHERE kind = 'publish:reviews';
 `
 
+const V5 = `
+CREATE TABLE line_comments (
+  id TEXT PRIMARY KEY,
+  pr_id TEXT NOT NULL REFERENCES prs(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, data TEXT NOT NULL
+);
+CREATE INDEX line_comments_pr ON line_comments (pr_id, created_at);
+`
+
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, up: (db) => void db.exec(V1) },
   { version: 2, up: (db) => void db.exec(V2) },
   { version: 3, up: (db) => void db.exec(V3) },
   { version: 4, up: (db) => void db.exec(V4) },
+  { version: 5, up: (db) => void db.exec(V5) },
 ]

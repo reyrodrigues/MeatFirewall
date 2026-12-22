@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import {
   AppError, defaultSettings,
-  type Brief, type ChatMessage, type FileState, type FileTouch, type PRDetails, type PRFile, type PRRecord, type Settings,
+  type Brief, type ChatMessage, type FileState, type FileTouch, type LineComment, type PRDetails, type PRFile, type PRRecord, type Settings,
 } from "@meatfirewall/shared"
 import type { DiffTools, GitHub, IssueComment, RemoteContextRow, Sessions, Store } from "../../src/ports.ts"
 import { createPublishService, createRemoteContext, type PublishDeps } from "../../src/publish/index.ts"
@@ -32,7 +32,7 @@ export class FakeGitHub implements GitHub {
   fileList: PRFile[] = []
   diff: Record<string, string> = {}
   commentList: IssueComment[] = []
-  reviews: { event: string; body: string; commitSha: string }[] = []
+  reviews: { event: string; body: string; commitSha: string; comments?: unknown[] }[] = []
   writes: string[] = []
   submitError: unknown
   minimizeError: unknown
@@ -78,7 +78,7 @@ export class FakeGitHub implements GitHub {
     this.writes.push("minimize")
     if (this.minimizeError) throw this.minimizeError
   }
-  async submitReview(_: unknown, review: { event: string; body: string; commitSha: string }) {
+  async submitReview(_: unknown, review: { event: string; body: string; commitSha: string; comments?: unknown[] }) {
     this.writes.push("review")
     await Bun.sleep(1)
     if (this.submitError) throw this.submitError
@@ -95,6 +95,7 @@ export class FakeStore {
   states = new Map<string, FileState>()
   briefs: Brief[] = []
   messages: ChatMessage[] = []
+  lineComments: LineComment[] = []
   remote: RemoteContextRow | undefined
   cache = new Map<string, unknown>()
   settings: Settings = defaultSettings()
@@ -103,6 +104,8 @@ export class FakeStore {
   listFileStates() { return [...this.states.values()] }
   listBriefs() { return this.briefs }
   listMessages() { return this.messages }
+  listLineComments() { return structuredClone(this.lineComments) }
+  putLineComment(c: LineComment) { this.lineComments = [...this.lineComments.filter((x) => x.id !== c.id), c] }
   getRemoteContext() { return this.remote }
   putRemoteContext(_: string, row: RemoteContextRow | null) { this.remote = row ? structuredClone(row) : undefined }
   getCache<T>(_: string, kind: string) { return this.cache.has(kind) ? { at: 0, data: structuredClone(this.cache.get(kind)) as T } : undefined }
@@ -149,6 +152,9 @@ export class World {
   }
   verdict(path: string, verdict: "approved" | "changes", note?: string, diffHash = this.hash(path)) {
     this.store.states.set(path, { path, reviewed: true, verdict: { verdict, at: 1, diffHash, ...(note ? { note } : {}) } })
+  }
+  comment(path: string, line: number, quote: string, body: string, patch: Partial<LineComment> = {}) {
+    this.store.lineComments.push({ id: `c${this.store.lineComments.length + 1}`, prId: "acme-app-7", path, side: "new", line, quote, body, createdAt: 1, updatedAt: 1, ...patch })
   }
   brief(path: string, patch: Partial<Brief> = {}) {
     this.store.briefs.push({

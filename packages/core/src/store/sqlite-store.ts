@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite"
 import { realpathSync } from "node:fs"
 import {
   importReport,
-  AppError, brief as briefSchema, chatMessage, connection, fileState, fileTouch, modelInfo, prRecord, sessionRef,
+  AppError, brief as briefSchema, chatMessage, connection, fileState, fileTouch, lineComment, modelInfo, prRecord, sessionRef,
   settings as settingsSchema, verdict as verdictSchema, chunkProgress,
-  type AgentKind, type Brief, type ChatMessage, type Connection, type FileState, type FileTouch, type ModelInfo, type PRRecord,
+  type AgentKind, type Brief, type ChatMessage, type Connection, type FileState, type FileTouch, type LineComment, type ModelInfo, type PRRecord,
   type SessionRef, type Settings,
 } from "@meatfirewall/shared"
 import { checkBaseUrl as checkCatalogueBaseUrl } from "@meatfirewall/shared/catalogue"
@@ -373,6 +373,18 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
           prId, excludePath,
         ).flatMap((r) => read(chatMessage, json(r.data), "chat_messages", r.id) ?? ([] as ChatMessage[])),
       ),
+
+    listLineComments: (prId) =>
+      guard(() =>
+        all<{ id: string; data: string }>("SELECT id, data FROM line_comments WHERE pr_id = ? ORDER BY created_at, rowid", prId)
+          .flatMap((r) => read(lineComment, json(r.data), "line_comments", r.id) ?? ([] as LineComment[])),
+      ),
+    putLineComment: (input) =>
+      guard(() => {
+        const c = check(lineComment, input, "comment")
+        run("INSERT INTO line_comments (id, pr_id, created_at, data) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data", c.id, c.prId, c.createdAt, JSON.stringify(c))
+      }),
+    deleteLineComment: (prId, id) => guard(() => run("DELETE FROM line_comments WHERE pr_id = ? AND id = ?", prId, id)),
 
     putMessage: (input) =>
       guard(() => {

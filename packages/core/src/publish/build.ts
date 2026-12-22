@@ -3,7 +3,7 @@
  * shortens it: clipping first could cut a secret into a piece no rule recognizes.
  */
 import { createHash } from "node:crypto"
-import { AppError, type Brief, type ChatMessage, type ContextPreview, type FileTouch } from "@meatfirewall/shared"
+import { AppError, diffLines, placeComment, type Brief, type ChatMessage, type ContextPreview, type FileTouch } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { BODY_LIMIT, clean, clip, renderContextComment, unescapeInline, type ContextEdit, type ContextFile, type ReviewContext } from "./format.ts"
 import { storedContext } from "./import.ts"
@@ -81,6 +81,7 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
   const remote = storedContext(deps.store, s.pr.id)?.context
   const briefs = new Map(deps.store.listBriefs(s.pr.id).map((b) => [b.path, b]))
   const envEdits = new Set<ContextEdit>()
+  const comments = deps.store.listLineComments(s.pr.id)
 
   const context: ReviewContext = {
     v: 1,
@@ -121,6 +122,11 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
     if (view.verdict) {
       entry.verdict = view.verdict.verdict
       if (view.verdict.note) entry.note = view.verdict.note
+    }
+    const said = comments.filter((c) => c.path === path)
+    if (said.length) {
+      const lines = diffLines(view.diff ?? "")
+      entry.comments = said.map((c) => ({ side: c.side, line: placeComment(lines, c)?.line ?? c.line, ...(isEnvFile(path) ? {} : { quote: c.quote }), body: c.body }))
     }
     return [path, entry]
   })
@@ -176,6 +182,10 @@ function mapStrings({ context: c }: Draft, f: Transform, path: Transform, mutate
       opt(e, "rationale", where("agent explanation"))
       opt(e, "change", where("code change"))
     }
+    for (const x of file.comments ?? []) {
+      opt(x, "quote", where("commented line"))
+      opt(x, "body", where("comment"))
+    }
     const nextPath = path(p, "file path")
     files?.push([nextPath, file])
   }
@@ -202,6 +212,8 @@ function shorten(c: ReviewContext): void {
   for (const f of Object.values(c.files)) {
     for (const k of ["title", "what", "why", "note"] as const) if (f[k] !== undefined) f[k] = clip(f[k], k === "title" ? LIMITS.title : LIMITS.text)
     if (f.concerns) f.concerns = f.concerns.slice(0, 8).map((x) => clip(x, LIMITS.text))
+    // A cut quote would match no line; without one the line number stands.
+    f.comments = f.comments?.slice(0, 200).map(({ quote, ...x }) => ({ ...x, body: clip(x.body, LIMITS.text), ...(quote !== undefined && quote.length <= 1000 ? { quote } : {}) }))
     for (const e of f.edits ?? []) {
       e.prompt = cut(e.prompt, LIMITS.prompt)
       e.rationale = cut(e.rationale, LIMITS.rationale)

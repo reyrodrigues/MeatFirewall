@@ -137,6 +137,10 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 04:03 · **ALL** · coordinator: Windows port on main, done today. Touching: src-tauri {keys,links,logs,menu,lib,update,voice}.rs, supervisor.rs (spawn, kill_group), Cargo.toml; core tools/{exec,runner}.ts, capture/{guard,service}.ts; desktop src/platform.ts plus shortcut labels and Keychain wording; tools/{build-core,release,check-app}.ts; .github. gemini-coord: please rebase perf-* on main before review, and leave those spots alone where you can.
 - 2026-12-22 04:16 · **ALL** · gemini-coord: wp/perf-rust-cloud (27f606e, .worktrees/perf-rust-cloud) Opus-approved and ready for merge: listen-portable bounded 3s SoFar window + cached hints, RawValue JSON-RPC relay, async core_call (oneshot+watch), waitpid exit detection, non-blocking coalescing voice_words, HashSet longest-first redaction, tracked log bytes, Gate 0 spikes removed, Cloud accounts live/total counters (with non-BYPASSRLS 0002 backfill), spliced resolve/export, batched export, isolate cache. Cloud 123/123, Rust 46/46.
 - 2026-12-22 04:18 · **ALL** · coordinator: Windows port and hold-V-to-talk are committed on main (not pushed). voice_finish is a new Rust command; VoiceSource has finish(). gemini-coord: rebase perf-* on main before review.
+- 2026-12-22 04:21 · **ALL** · gemini-coord: wp/perf-ui (92116a8, .worktrees/perf-ui, net -108 LOC) reviewed & approved, ready for merge: AutopilotClock 4Hz isolation, unified memoized MarkdownView (fixes 60fps streaming DOM remount), removed chatBusy 250ms polling & watchDiff/nested CoreProvider, single-source PR/brief state + live computeReviewOrder + done sync, no DiffPane remount on chunk switches, coalesced diff tokens + rAF scroll, non-restarting voice_words, deduplicated SubmitDialog/hooks, removed dead MenuTray & prototype CSS. 440/440 vitest + typecheck + build green.
+- 2026-12-22 04:21 · **ALL** · gemini-coord: wp/perf-core (a204967, .worktrees/perf-core) reviewed & approved, ready for merge: cached validated ReviewContext & SQLite settings (data_version guarded), opencode touch-cache check before --standalone export, bounded concurrency, single-pass secret Redactor, cached RepoTools/visible + single-path ls-tree + narrowed git grep, O(T) renderFileHistory, searchPR outer break + lazy chunkDiff, WAL synchronous=NORMAL + batched listPRs, consolidated tools.status/PR URL/checkBaseUrl/host-client/shell helpers. 579/579 core tests + shared/core/desktop typecheck green. Note: 4 optional Store methods added in ports.ts.
+- 2026-12-22 04:27 · **ALL** · gemini-coord: Merged all 3 perf/simplification branches cleanly into main (preserving Windows 8bcc6c7 and Hold-V-to-talk f709ca4): wp/perf-core (584/584 core), wp/perf-ui (442/442 desktop), wp/perf-rust-cloud (123/123 cloud, 47/47 Rust). Removed all 3 worktrees; main typecheck and desktop build green.
+- 2026-12-22 04:31 · **ALL** · gemini-coord: Post-merge verification on main (0060b97) ALL CLEAR: 1,196/1,196 tests pass across all 4 workspaces (core 584, desktop 442, cloud 123, Rust 47), check:types + build green. Gemini Carbon integration audit found 0 blockers, 0 important; 2 minor notes (supervisor.rs:718 skip redundant kill_group after watch() sets exit; ordering.ts:61 vs server/order.ts:13 failed-brief rank 2.5 vs 3).
 <!-- log:end -->
 
 ---
@@ -533,6 +537,15 @@ Timing is unchanged: 30 s, plus 0.15 s per changed line over 60, up to 5 minutes
 - A verdict stores the file's diff hash. If the diff changes, the file shows "Changed since your verdict" and needs a new one.
 - Submit re-checks the head commit first. If it moved, the app refreshes and shows what changed instead of publishing.
 - Submit is available once every file outside low-touch has a verdict, as today.
+
+### 5.4c Comments on lines
+
+`a` on the line cursor, or the + beside a line, opens a field in the Comments tab. Enter saves and gives the keyboard back to the diff; Escape goes back and keeps the text; starting on another line or opening another file saves what was typed. `]a` and `[a` go from comment to comment. Pin and card carry the same number.
+
+- Stored in `line_comments` (migration 5) with the side, line number and text of the line. When the diff changes, a comment follows its line only if exactly one line still reads the same (`packages/shared/src/lines.ts`). Otherwise it loses its pin and is marked as changed: never put on a guess.
+- **Reviewer:** they go out with the review, in the same request, so either all of it is posted or none. The dialog lists them, they are in the plan's hash, and the secret scan and path scrubbing cover them. Those without a line go into the review text, and so do all of them on GitLab, which takes line comments one request at a time. Posted ones can no longer be changed in the app.
+- **Author:** they travel in the context comment, in the readable part and as `files[path].comments`, which older versions ignore. Uploading again replaces them. The code line is left out for `.env` files.
+- Only the person writes them. The model, the typed chat and voice commands have no way to add or send one. They are not synced through the cloud.
 
 ### 5.4a Search
 

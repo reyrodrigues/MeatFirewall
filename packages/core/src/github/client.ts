@@ -282,7 +282,9 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
       if (!sha.safeParse(review.commitSha).success) throw new AppError("invalid_input", "A review must name the commit that was reviewed.")
       const body = review.body.trim() ? review.body : undefined
       if (!body && event.data !== "APPROVE") throw new AppError("invalid_input", "This kind of review needs a comment.")
-      await write("POST", `${base}/pulls/${pr.number}/reviews`, { event: event.data, commit_id: review.commitSha, ...(body ? { body } : {}) }, z.object({}).loose())
+      // One request for the review and all of its comments: either everything is posted or nothing.
+      const comments = (review.comments ?? []).map((c) => ({ path: c.path, line: c.line, side: c.side === "old" ? "LEFT" : "RIGHT", body: c.body }))
+      await write("POST", `${base}/pulls/${pr.number}/reviews`, { event: event.data, commit_id: review.commitSha, ...(body ? { body } : {}), ...(comments.length ? { comments } : {}) }, z.object({}).loose())
     },
   }
 }

@@ -1,0 +1,24 @@
+/* Comments on lines, above the chat in the sidebar. The number is the one on the pin in the diff. */
+.mf-line-comments { display: flex; flex-direction: column; gap: 10px; }
+.mf-line-comment { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); min-width: 0; }
+.mf-line-comment.is-active { border-color: var(--accent-border); }
+.mf-line-comment--draft { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-border); }
+.mf-line-comment__head { display: flex; align-items: center; gap: 7px; min-height: 24px; font-size: var(--fs-small); color: var(--muted); }
+.mf-line-comment__n { flex: none; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: var(--bg); font-size: 10px; font-weight: 700; }
+.mf-line-comment__n--fixed { background: var(--muted); }
+.mf-line-comment__where { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-weight: 550; white-space: nowrap; }
+button.mf-line-comment__where:hover { color: var(--accent); text-decoration: underline; }
+.mf-line-comment__actions { margin-left: auto; display: flex; gap: 2px; }
+.mf-line-comment__quote { display: block; font-family: var(--mono); font-size: var(--fs-small); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mf-line-comment__body { font-size: var(--fs-body); line-height: 1.5; color: var(--text); }
+.mfc-pane .mf-line-comment__field { display: block; width: 100%; min-height: 48px; padding: 7px 9px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--input-bg); color: var(--text); font: inherit; line-height: 20px; resize: none; caret-color: var(--accent); }
+.mfc-pane .mf-line-comment__field:focus-visible { outline: none; border-color: var(--accent); }
+.mf-line-comment__field::placeholder { color: var(--faint); }
+.mf-line-comment__foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.mf-line-comment__foot .mf-line-comment__hint { margin-right: auto; }
+.mf-line-comment__hint { font-size: var(--fs-small); color: var(--muted); }
+/* The chat pane resets its buttons; these keep their own look. */
+.mfc-pane .mf-line-comment .mf-btn { font-size: var(--fs-ui); }
+.mfc-pane .mf-line-comment .mf-btn--ghost { color: var(--muted); }
+.mfc-pane .mf-line-comment .mf-btn--ghost:hover:not(:disabled) { color: var(--text); }
+.mfc-pane .mf-line-comment .mf-btn--primary { color: var(--accent-ink); font-weight: 600; }

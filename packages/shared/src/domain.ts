@@ -228,6 +228,24 @@ export const chatMessage = z.object({
 })
 export type ChatMessage = z.infer<typeof chatMessage>
 
+/** Something the person wrote about one line. Kept here until it goes out with their review. */
+export const lineComment = z.object({
+  id: z.string(),
+  prId: z.string(),
+  path: z.string(),
+  /** `old` for a removed line, numbered as before the change. */
+  side: z.enum(["old", "new"]),
+  line: z.number().int().positive(),
+  /** The code it was written about, to find the line again when the diff changes. */
+  quote: z.string(),
+  body: z.string().min(1),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  /** Set once posted with a review. It cannot be changed here after that. */
+  sentAt: z.number().optional(),
+})
+export type LineComment = z.infer<typeof lineComment>
+
 /** Where the reviewer can ask to go, in the chat. None of these decides anything about a file. */
 export const MOVE_ACTIONS = ["next", "next_file", "previous_file", "open_file", "next_chunk", "previous_chunk", "open_chunk", "next_step", "previous_step", "back", "play", "pause"] as const
 export const reviewMove = z.object({

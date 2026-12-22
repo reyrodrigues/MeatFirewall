@@ -1,7 +1,7 @@
 import type { BriefStep, ChunkProgress, DiffChunk } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react"
 import { Button, cx, DiffStats, Pill } from "../../components"
-import type { DiffMover } from "./cursor"
+import type { DiffComments, DiffMover } from "./cursor"
 import { extractChunkRows, type ParsedDiff } from "./parseDiff"
 import { UnifiedDiffView } from "./UnifiedDiffView"
 
@@ -16,6 +16,7 @@ export interface ChunkedDiffViewProps {
   onSelectChunk: (chunkIndex: number) => void
   onMarkChunkReviewed: (chunkIndex: number, nextChunkIndex?: number) => void
   mover?: Ref<DiffMover>
+  comments?: DiffComments
 }
 
 function getChunkTitle(chunk: DiffChunk, chunkTitles?: string[]): string {
@@ -37,6 +38,7 @@ export function ChunkedDiffView({
   onSelectChunk,
   onMarkChunkReviewed,
   mover,
+  comments,
 }: ChunkedDiffViewProps) {
   const reviewedSet = useMemo(() => new Set(progress?.reviewed ?? []), [progress?.reviewed])
   // Tracks chunks explicitly expanded by the user (e.g. reopening a reviewed chunk).
@@ -192,6 +194,7 @@ export function ChunkedDiffView({
                   activeStep={isCurrent ? activeStep : null}
                   onMarkReviewed={() => handleMarkReviewed(chunk.index)}
                   mover={isCurrent ? mover : undefined}
+                  comments={comments}
                 />
               </div>
             )}
@@ -211,6 +214,7 @@ interface ChunkBodyProps {
   activeStep?: BriefStep | null
   onMarkReviewed: () => void
   mover?: Ref<DiffMover>
+  comments?: DiffComments
 }
 
 function ChunkBody({
@@ -222,6 +226,7 @@ function ChunkBody({
   activeStep,
   onMarkReviewed,
   mover,
+  comments,
 }: ChunkBodyProps) {
   const { rows, hasPairedReplacement } = useMemo(() => extractChunkRows(parsed, chunk), [parsed, chunk])
 
@@ -239,6 +244,7 @@ function ChunkBody({
           activeStep={activeStep}
           aria-label={`Chunk ${chunk.index + 1} diff`}
           mover={mover}
+          comments={comments}
         />
       </div>
       <div className="mf-chunk-actions">

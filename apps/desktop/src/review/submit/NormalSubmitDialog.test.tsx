@@ -62,6 +62,7 @@ describe("NormalSubmitDialog (WP 2E)", () => {
               preview: "ghp_…123",
             },
           ],
+          comments: [],
           unseen: ["assets/logo.png", "fixtures/huge.bin"],
         }
         return plan
@@ -150,6 +151,7 @@ describe("NormalSubmitDialog (WP 2E)", () => {
         headSha: moved ? "newsha999999" : "oldsha111111",
         planHash: moved ? "plan-new" : "plan-old",
         secrets: [],
+        comments: [],
         unseen: [],
       }),
       "submit.review": async () => {

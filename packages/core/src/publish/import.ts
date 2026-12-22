@@ -41,6 +41,8 @@ const file = z.object({
   note: opt(text(2000)),
   stepsV2: opt(list(z.object({ title: text(300), note: text(1000), rows: z.array(row).min(1).max(100) }), 20)),
   chunkTitles: opt(list(text(200), 500)),
+  // The quote is compared with the code, so it is taken as it is or not at all.
+  comments: opt(list(z.object({ side: z.enum(["old", "new"]), line: z.number().int().min(1).max(10_000_000), quote: opt(z.string().max(1000)), body: text(4000) }), 200)),
 })
 
 const context = z.object({
@@ -205,7 +207,8 @@ export function contextReader(store: Pick<Store, "getRemoteContext" | "remoteCon
       const c = load(prId)?.context
       if (!c) return undefined
       const flags = Object.entries(c.files).flatMap(([path, f]) => (f.verdict === "changes" ? [{ path, note: f.note ?? "", diffHash: f.hash }] : []))
-      return { note: c.note, flags }
+      const comments = Object.entries(c.files).flatMap(([path, f]) => (f.comments ?? []).filter((x) => x.body).map((x) => ({ path, ...x })))
+      return { note: c.note, flags, comments }
     },
 
     asks(prId) {

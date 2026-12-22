@@ -1,8 +1,8 @@
 /** A stateful, in-browser stand-in for the core. Everything it returns satisfies the zod contract. */
 import {
-  AppError, defaultSettings, isLargeFile, isPureRename, methods, searchPR, settings as settingsSchema,
+  AppError, defaultSettings, diffLines, placeComment, isLargeFile, isPureRename, methods, searchPR, settings as settingsSchema,
   type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
-  type EventName, type EventPayload, type FileRow, type FileState, type Input, type Method, type ModelInfo, type ModelRef,
+  type EventName, type EventPayload, type FileRow, type FileState, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
   type Output, type PRRecord, type PRView, type Settings, type SubmitPlan,
 } from "@meatfirewall/shared"
 import { chunkDiff } from "./chunks.ts"
@@ -32,6 +32,7 @@ interface PRData {
   headSha: string
   files: Map<string, FileData>
   messages: ChatMessage[]
+  comments: LineComment[]
   /** The review last posted from here: only a repeat of that one is a duplicate. */
   lastReview?: string
   job: { status: BriefsState["status"]; done: number; total: number; error: string | null }
@@ -116,6 +117,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       headSha: hashText(source.id).repeat(5),
       files,
       messages: [],
+      comments: [],
       job: { status: "idle", done: 0, total: files.size, error: null },
       chat: { queue: [], models: new Map(), mayMove: new Set() },
       record: {
@@ -323,7 +325,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       writtenContext: alone && pr.job.status === "done" ? WRITTEN_CONTEXT : null,
       remoteContext: imported(pr)
         ? { url: commentUrl(pr), author: s.author, updatedAt: new Date(T0 - 2 * 3_600_000).toISOString(), files: files.length, sessions: s.sessions.length, reusedBriefs: files.filter((f) => f.brief?.origin === "imported").length,
-            note: "The waiting times are the part I am least sure about.", flags: files.filter((f) => f.path.endsWith("queue.ts")).map((f) => ({ path: f.path, note: "Is it safe to retry a delivery that timed out?" })) }
+            note: "The waiting times are the part I am least sure about.", flags: files.filter((f) => f.path.endsWith("queue.ts")).map((f) => ({ path: f.path, note: "Is it safe to retry a delivery that timed out?" })),
+            comments: [{ path: "src/retry.test.ts", side: "new", line: 3, body: "Only a placeholder so far." }] }
         : null,
       stale: offline,
       error: err ? { code: err.code, message: err.message } : null,
@@ -331,7 +334,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const planHash = (p: Omit<SubmitPlan, "planHash">, body: string, event: string, headSha: string, keep: string[] = []) =>
-    hashText(JSON.stringify([event === "CONTEXT" ? "COMMENT" : event, body.trim(), headSha, [...keep].sort(), p.approved, p.changes, p.stale, p.unseen, p.total]))
+    hashText(JSON.stringify([event === "CONTEXT" ? "COMMENT" : event, body.trim(), headSha, [...keep].sort(), p.approved, p.changes, p.stale, p.unseen, p.total, p.comments]))
 
   const plan = (pr: PRData, summary?: string, keep?: string[]): SubmitPlan => {
     const required = [...pr.files.values()].filter((f) => !isLow(f))
@@ -343,10 +346,15 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const ready = decided.length === required.length && open.length === 0
     const event = self ? "CONTEXT" : changes.length ? "REQUEST_CHANGES" : ready ? "APPROVE" : "COMMENT"
     const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
+    const comments = self ? [] : pr.comments.filter((c) => !c.sentAt).map(({ id, path, side, line, quote, body }) => {
+      const at = placeComment(diffLines(pr.files.get(path)?.diff ?? ""), { side, line, quote })
+      return { id, path, side, line: at?.line ?? line, body, placed: at !== undefined }
+    })
     const shown: Omit<SubmitPlan, "planHash"> = {
+      comments,
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
       stale: [...required.filter(stale), ...open].map((f) => f.path), summary: text,
-      body: [text, ...changes.map((c) => `- \`${c.path}\`: ${c.note}`)].join("\n"),
+      body: [text, ...changes.map((c) => `- \`${c.path}\`: ${c.note}`), ...comments.filter((c) => !c.placed).map((c) => `- \`${c.path}\`, line ${c.line}: ${c.body}`)].join("\n"),
       headSha: pr.headSha, secrets: [],
       unseen: [...pr.files.values()].filter((f) => f.diff === null && !f.state.verdict).map((f) => f.path),
     }
@@ -365,6 +373,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const body = [
       "<!-- meatfirewall-context v1 -->", "## MeatFirewall review context", note ?? "",
       ...pr.source.sessions.map((s) => `- ${s.agent} ${s.sessionId}: ${s.firstAsk}${hasSecret ? ` (key ${value})` : ""}`),
+      ...pr.comments.map((c) => `- \`${c.path}\`, line ${c.line}: ${c.body}`),
       ...files.filter((f) => f.brief && !isLow(f)).map((f) => `### ${f.path}\n${f.brief!.title}`),
     ].join("\n")
     return {
@@ -614,6 +623,23 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       if (says() !== before) touch(pr)
       return { verdict: f.state.verdict ?? null }
     },
+    "comments.list": ({ prId }) => ({ comments: getPR(prId).comments }),
+    "comments.save": ({ prId, id, body, ...where }) => {
+      const pr = getPR(prId)
+      const old = id === undefined ? undefined : pr.comments.find((c) => c.id === id)
+      if (id !== undefined && !old) throw new AppError("not_found", "That comment was deleted.")
+      const at = now()
+      const comment: LineComment = old ? { ...old, body: body.trim(), updatedAt: at } : { id: `line-${at}`, prId, ...where, body: body.trim(), createdAt: at, updatedAt: at }
+      pr.comments = old ? pr.comments.map((c) => (c.id === id ? comment : c)) : [...pr.comments, comment]
+      emit("comments.changed", { prId })
+      return { comment }
+    },
+    "comments.delete": ({ prId, id }) => {
+      const pr = getPR(prId)
+      pr.comments = pr.comments.filter((c) => c.id !== id)
+      emit("comments.changed", { prId })
+      return { ok: true }
+    },
     "submit.plan": ({ prId, summary, keepSecrets }) => plan(getPR(prId), summary, keepSecrets),
     "submit.review": ({ prId, event, body, keepSecrets, expectedHeadSha, planHash: shown }) => {
       const pr = getPR(prId)
@@ -627,6 +653,10 @@ export function createMockCore(options: MockOptions = {}): MockCore {
         throw new AppError("conflict", "This is no longer what you were shown. Nothing was published; look at the review again.")
       }
       pr.lastReview = key
+      if (pr.comments.length) {
+        pr.comments = pr.comments.map((c) => ({ ...c, sentAt: c.sentAt ?? now() }))
+        emit("comments.changed", { prId })
+      }
       pr.record.submittedReview = { event, at: now(), headSha: pr.headSha }
       touch(pr)
       emit("toast", { kind: "success", title: "Review published", description: `${pr.record.owner}/${pr.record.repo} #${pr.record.number}` })

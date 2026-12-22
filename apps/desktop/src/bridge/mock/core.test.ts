@@ -66,6 +66,11 @@ test("every method and event satisfies the contract", async () => {
   await call("chat.stop", { prId: MAIN })
 
   await call("verdicts.set", { prId: MAIN, path: "src/reviewer.ts", verdict: "changes", note: "Check the id first." })
+  const line = { prId: MAIN, path: "src/reviewer.ts", side: "new" as const, line: 1, quote: "x" }
+  const { comment } = await call("comments.save", { ...line, body: "Why?" })
+  await call("comments.save", { ...line, id: comment.id, body: "Why this?" })
+  expect((await call("comments.list", { prId: MAIN })).comments).toMatchObject([{ body: "Why this?" }])
+  await call("comments.delete", { prId: MAIN, id: comment.id })
   const plan = await call("submit.plan", { prId: MAIN, summary: "One thing." })
   await call("submit.review", { prId: MAIN, event: "COMMENT", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash })
   const { previewHash } = await call("submit.contextPreview", { prId: MAIN, note: "Hello" })

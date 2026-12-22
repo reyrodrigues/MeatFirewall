@@ -35,6 +35,8 @@ export interface ContextFile {
   /** Added by this app; the plugin ignores them. */
   stepsV2?: ContextStepV2[]
   chunkTitles?: string[]
+  /** The author's comments on lines. `quote` is left out where the code itself is secret. */
+  comments?: { side: "old" | "new"; line: number; quote?: string; body: string }[]
 }
 
 export interface ReviewContext {
@@ -103,6 +105,7 @@ export function summaryOf(c: ReviewContext): string {
     .slice(0, 40)
     .map(([p, f]) => `| ${pathCell(p)} | ${f.severity ? PUBLISHED_SEVERITY[f.severity] : "–"} | ${f.intent ? escapeInline(f.intent) : "–"} | ${escapeInline(clip(f.title, 140))} |`)
   const flagged = entries.filter(([, f]) => f.verdict === "changes")
+  const onLines = entries.flatMap(([p, f]) => (f.comments ?? []).map((x) => [p, x] as const))
   const by = c.by && /^[A-Za-z0-9-]+(\[bot\])?$/.test(c.by) ? ` by @${c.by}` : ""
   const model = c.model ? ` with \`${clean(c.model).replace(/[`\r\n<>]/g, "").slice(0, 100)}\`` : ""
   return [
@@ -114,6 +117,9 @@ export function summaryOf(c: ReviewContext): string {
     ...(c.note ? [c.note.split(/\r?\n/).map((l) => `> ${escapeInline(l)}`).join("\n"), ""] : []),
     ...(flagged.length
       ? ["**Flagged by the author:**", "", ...flagged.slice(0, 40).map(([p, f]) => `- ${pathCell(p)}${f.note ? `: ${escapeInline(clip(f.note, 300))}` : ""}`), ...(flagged.length > 40 ? [`- and ${flagged.length - 40} more`] : []), ""]
+      : []),
+    ...(onLines.length
+      ? ["**Comments by the author:**", "", ...onLines.slice(0, 40).map(([p, x]) => `- ${pathCell(p)}, ${x.side === "old" ? "removed line" : "line"} ${x.line}: ${escapeInline(clip(x.body, 300))}`), ...(onLines.length > 40 ? [`- and ${onLines.length - 40} more`] : []), ""]
       : []),
     "Reviewers using MeatFirewall get the authoring history, per-file briefs and Q&A below automatically.",
     "",
@@ -149,6 +155,7 @@ const SHRINKERS: [label: string, apply: (c: ReviewContext) => void][] = [
     delete f.concerns
     delete f.note
   })],
+  ["The ends of long comments on lines", (c) => files(c).forEach((f) => f.comments?.forEach((x) => (x.body = clip(x.body, 300))))],
   ["Reasons and intent", (c) => files(c).forEach((f) => (delete f.why, delete f.intent))],
   ["Entries for low-touch files", (c) => (c.files = Object.fromEntries(Object.entries(c.files).filter(([, f]) => !f.lowTouch)))],
 ]

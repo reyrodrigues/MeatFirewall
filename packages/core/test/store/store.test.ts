@@ -28,6 +28,23 @@ const appError = (fn: () => unknown): AppError => {
   throw new Error("expected an AppError")
 }
 
+test("line comments: kept in order, reworded in place, gone with their PR", () => {
+  const home = tempHome()
+  const store = open(home)
+  const p = pr()
+  store.putPR(p)
+  const c = (id: string, createdAt: number) => ({ id, prId: p.id, path: "a.ts", side: "new" as const, line: 2, quote: "x", body: id, createdAt, updatedAt: createdAt })
+  store.putLineComment(c("b", 2))
+  store.putLineComment(c("a", 1))
+  store.putLineComment({ ...c("b", 2), body: "again" })
+  expect(store.listLineComments(p.id).map((x) => x.body)).toEqual(["a", "again"])
+  store.deleteLineComment(p.id, "a")
+  store.deletePR(p.id)
+  store.putPR(p)
+  expect(store.listLineComments(p.id)).toEqual([])
+  store.close()
+})
+
 describe("opening", () => {
   test("private folder and files, WAL, foreign keys, schema version", () => {
     const home = tempHome()

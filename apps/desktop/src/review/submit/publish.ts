@@ -62,6 +62,7 @@ export function describePlanChanges(before: SubmitPlan, after: SubmitPlan): stri
     ...named("New possible secret", after.secrets.filter((s) => !before.secrets.some((o) => o.id === s.id)).map((s) => `${s.kind} in ${s.where}`)),
     ...(before.total === after.total ? [] : [`Files needing a verdict: ${before.total} before, ${after.total} now`]),
   ]
+  if (JSON.stringify(before.comments) !== JSON.stringify(after.comments)) lines.push("Your comments on lines changed")
   if (!lines.length && before.body !== after.body) lines.push("The review text changed")
   return lines
 }

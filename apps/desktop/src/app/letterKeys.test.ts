@@ -31,7 +31,16 @@ describe("keys without ⌘", () => {
     expect(read(press("j", { metaKey: true }))).toBeNull()
     expect(read(press("n", { ctrlKey: true }))).toBeNull()
     expect(read(press("d", { ctrlKey: true }))).toEqual({ do: "diff", move: { to: "half", by: 1 } })
-    for (const key of ["Enter", " ", "Tab", "Escape", "a", "constructor"]) expect(read(press(key))).toBeNull()
+    for (const key of ["Enter", " ", "Tab", "Escape", "q", "constructor"]) expect(read(press(key))).toBeNull()
+  })
+
+  it("comments on the line, and goes from comment to comment", () => {
+    const read = createKeyReader()
+    expect(read(press("a"))).toEqual({ do: "comment" })
+    expect(read(press("]"))).toBe("wait")
+    expect(read(press("a"))).toEqual({ do: "pin", by: 1 })
+    expect(read(press("["))).toBe("wait")
+    expect(read(press("a"))).toEqual({ do: "pin", by: -1 })
   })
 
   it("keeps scrolling while a key is held, but does not race through files", () => {

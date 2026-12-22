@@ -163,7 +163,7 @@ describe("12: the publish-once log outlives the PR", () => {
 
     // A database from before, with the log among GitHub's caches.
     const db = new Database(path.join(home, "app.db"))
-    db.exec("DROP TABLE publish_log; PRAGMA user_version = 3")
+    db.exec("DROP TABLE publish_log; DROP TABLE line_comments; PRAGMA user_version = 3")
     db.query("INSERT INTO gh_cache (pr_id, kind, at, data) VALUES ('a-b-1', 'publish:reviews', 1, ?)").run(JSON.stringify({ old: "done" }))
     db.close()
     store = openStore({ home, clock })

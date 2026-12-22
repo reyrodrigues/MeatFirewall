@@ -1,4 +1,5 @@
 import { AppError } from "@meatfirewall/shared"
+import { createCommentHandlers } from "./comments.ts"
 import { createConfigHandlers } from "./config.ts"
 import { createDataHandlers } from "./data.ts"
 import type { ServerDeps } from "./deps.ts"
@@ -45,6 +46,7 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
       return { ok: true }
     },
 
+    ...createCommentHandlers(deps),
     ...createDataHandlers(deps),
     "submit.plan": (input) => publishing(input.prId, () => publish.plan(input)),
     "submit.review": async (input) => {

@@ -56,10 +56,10 @@ describe("prs.get", () => {
   })
 
   test("counts remote context and reused briefs", async () => {
-    const t = setup({ remoteContext: { brief: (_, path) => (path === "a.ts" ? brief("a.ts", 1, "x") : undefined), fileHistory: () => undefined, forReviewer: () => ({ note: "start here", flags: [{ path: "a.ts", note: "look", diffHash: "old" }] }), digest: () => undefined, asks: () => undefined } })
+    const t = setup({ remoteContext: { brief: (_, path) => (path === "a.ts" ? brief("a.ts", 1, "x") : undefined), fileHistory: () => undefined, forReviewer: () => ({ note: "start here", flags: [{ path: "a.ts", note: "look", diffHash: "old" }], comments: [] }), digest: () => undefined, asks: () => undefined } })
     t.addPR()
     t.store.putRemoteContext("o-r-1", { url: "u", author: "bot", updatedAt: "now", context: { files: { "a.ts": {} }, sessions: [{}, {}] } })
-    expect((await t.call("prs.get", PR)).remoteContext).toEqual({ url: "u", author: "bot", updatedAt: "now", files: 1, sessions: 2, reusedBriefs: 1, note: "start here", flags: [] })
+    expect((await t.call("prs.get", PR)).remoteContext).toEqual({ url: "u", author: "bot", updatedAt: "now", files: 1, sessions: 2, reusedBriefs: 1, note: "start here", flags: [], comments: [] })
   })
 
   test("returns cached data with an error when GitHub or gh is unavailable", async () => {

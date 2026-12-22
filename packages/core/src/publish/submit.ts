@@ -8,7 +8,7 @@ import type { IssueComment } from "../ports.ts"
 import { compose, previewHash } from "./build.ts"
 import type { PublishDeps } from "./deps.ts"
 import { findContextComment } from "./import.ts"
-import { planHash, scrubFor } from "./plan.ts"
+import { planHash, plannedComments, scrubFor } from "./plan.ts"
 import { redactText, secretId } from "./secrets.ts"
 import { decide, requirePR, sameLogin, snapshot, type Snapshot } from "./snapshot.ts"
 
@@ -66,7 +66,9 @@ export function submitter(deps: PublishDeps) {
 
       const s = await snapshot(deps, prId)
       const url = s.pr.url
-      const key = secretId(JSON.stringify([event, expectedHeadSha, body]))
+      const { comments } = s.self ? { comments: [] } : plannedComments(deps, s, input.keepSecrets)
+      const placed = comments.filter((c) => c.placed).map(({ path, side, line, body }) => ({ path, side, line, body }))
+      const key = secretId(JSON.stringify([event, expectedHeadSha, body, ...(placed.length ? [placed] : [])]))
       const before = deps.store.getPublishState(url, key)
       const last = deps.store.getPublishState(url, LAST)
       if (before === "done" && (last === undefined || last === key)) throw new AppError("conflict", "You already posted exactly this review on this commit. Change the summary to post another one.")
@@ -78,7 +80,7 @@ export function submitter(deps: PublishDeps) {
       if (!d.ready) throw new AppError("conflict", `Every file needs a current verdict first (${d.decided} of ${d.total})${d.stale.length ? `. Changed since your verdict: ${d.stale.join(", ")}` : ""}`)
       if (event === "APPROVE" && d.changes.length) throw new AppError("conflict", "You asked for changes, so this cannot be an approval")
 
-      if (planHash(s, d, { event, body, headSha: expectedHeadSha, keepSecrets: input.keepSecrets }) !== input.planHash) {
+      if (planHash(s, d, { event, body, headSha: expectedHeadSha, keepSecrets: input.keepSecrets, comments }) !== input.planHash) {
         throw new AppError("conflict", "This is no longer what you were shown. Nothing was published; look at the review again.")
       }
 
@@ -92,7 +94,7 @@ export function submitter(deps: PublishDeps) {
       mark("sending")
       try {
         // The plan's body is already free of local paths; a body edited since is cleaned here.
-        await deps.github.submitReview(s.pr, { event, body: scrubFor(deps, s)(body), commitSha: expectedHeadSha })
+        await deps.github.submitReview(s.pr, { event, body: scrubFor(deps, s)(body), commitSha: expectedHeadSha, ...(placed.length ? { comments: placed } : {}) })
       } catch (err) {
         const e = toAppError(err)
         if (certainlyNotSent(e)) {
@@ -103,6 +105,10 @@ export function submitter(deps: PublishDeps) {
         throw new AppError(e.code, `${e.message}. The review may have been posted: check the PR before trying again.`, e.details)
       }
       mark("done")
+      const sentAt = deps.clock.now()
+      const sent = new Map(comments.map((c) => [c.id, c]))
+      for (const c of deps.store.listLineComments(prId)) if (sent.has(c.id)) deps.store.putLineComment({ ...c, sentAt })
+      if (sent.size) deps.events?.emit("comments.changed", { prId })
       record(prId, { submittedReview: { event, at: deps.clock.now(), headSha: expectedHeadSha } })
     })
   }

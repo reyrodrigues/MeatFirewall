@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import {
-  AppError, defaultSettings, type Brief, type ChatMessage, type Connection, type EventName, type FileState, type LlmClient, type LlmTestResult,
+  AppError, defaultSettings, type Brief, type ChatMessage, type Connection, type EventName, type FileState, type LineComment, type LlmClient, type LlmTestResult,
   type ModelInfo, type PRDetails, type PRFile, type PRRecord, type SessionRef, type Settings,
 } from "@meatfirewall/shared"
 import type { DiffTools, FileMap, GitHub, Llm, RemoteContextRow, SessionTranscript, Sessions, Store, ToolRunner } from "../../src/ports.ts"
@@ -65,6 +65,10 @@ export class FakeStore implements Store {
   putRemoteContext(prId: string, row: RemoteContextRow | null) { row ? this.remote.set(prId, row) : this.remote.delete(prId) }
   listMessages(): ChatMessage[] { return [] }
   putMessage() {}
+  lineComments: LineComment[] = []
+  listLineComments(prId: string) { return clone(this.lineComments.filter((c) => c.prId === prId)) }
+  putLineComment(c: LineComment) { this.lineComments = [...this.lineComments.filter((x) => x.id !== c.id), clone(c)] }
+  deleteLineComment(prId: string, id: string) { this.lineComments = this.lineComments.filter((c) => c.prId !== prId || c.id !== id) }
   getCache() { return undefined }
   putCache() {}
   getTouches() { return undefined }

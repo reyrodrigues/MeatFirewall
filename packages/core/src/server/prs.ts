@@ -189,6 +189,8 @@ export function createPrHandlers(deps: ServerDeps): {
         note: said?.note,
         // A flag on an older version may already be dealt with.
         flags: (said?.flags ?? []).filter((f) => rows.some((r) => r.path === f.path && r.diffHash === f.diffHash)).map(({ path, note }) => ({ path, note })),
+        // Each still has to be found in the diff on screen, so none is dropped here.
+        comments: said?.comments ?? [],
       }
     }
 

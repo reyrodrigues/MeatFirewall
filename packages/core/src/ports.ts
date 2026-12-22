@@ -5,8 +5,8 @@
  */
 import type {
   AgentKind, ImportReport,
-  AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LlmClient,
-  ModelInfo, PRDetails, PRFile, PRRecord, ReviewEvent, SessionRef, Settings, TranscriptMessage,
+  AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LineComment, LlmClient,
+  ModelInfo, PRDetails, PRFile, PRRecord, RemoteContextInfo, ReviewEvent, SessionRef, Settings, TranscriptMessage,
 } from "@meatfirewall/shared"
 
 export interface Clock { now(): number }
@@ -67,6 +67,11 @@ export interface Store {
   listOtherUserMessages?(prId: string, excludePath: string): ChatMessage[]
   putMessage(msg: ChatMessage): void
 
+  /** Oldest first. */
+  listLineComments(prId: string): LineComment[]
+  putLineComment(comment: LineComment): void
+  deleteLineComment(prId: string, id: string): void
+
   getCache<T>(prId: string, kind: string): { at: number; data: T } | undefined
   putCache(prId: string, kind: string, data: unknown): void
   getTouches(ref: Pick<SessionRef, "agent" | "sessionId">): { sig: string; touches: FileTouch[] } | undefined
@@ -123,7 +128,7 @@ export interface GitHub {
   /** Folds the comment away as settled. */
   minimizeComment(pr: PRKey, nodeId: string): Promise<void>
   /** `notice`: the review is there, but the host did not take all of it as asked. */
-  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string }): Promise<{ notice?: string } | void>
+  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string; /** On lines of the diff. Only GitHub is ever given any. */ comments?: { path: string; side: "old" | "new"; line: number; body: string }[] }): Promise<{ notice?: string } | void>
 }
 
 // ------------------------------------------------------------------ 1C sessions/
@@ -180,5 +185,5 @@ export interface RemoteContextReader {
   /** Opening asks per session, for the brief prompt. */
   asks(prId: string): string | undefined
   /** What the author wrote for the next reviewer. `diffHash` is the version of the file a flag is about. */
-  forReviewer(prId: string): { note?: string; flags: { path: string; note: string; diffHash: string }[] } | undefined
+  forReviewer(prId: string): { note?: string; flags: { path: string; note: string; diffHash: string }[]; comments: NonNullable<RemoteContextInfo["comments"]> } | undefined
 }

@@ -1,4 +1,5 @@
 /** The line cursor in the diff: where a move leads. The keys themselves are in app/letterKeys.ts. */
+import type { DiffLine } from "@meatfirewall/shared"
 import type { DiffDisplayRow } from "./parseDiff"
 
 export type DiffMove =
@@ -13,7 +14,30 @@ export type DiffMove =
   /** By the number shown for the new side of the file. */
   | { to: "line"; line: number }
 
-export interface DiffMover { move(move: DiffMove): void }
+export interface DiffMover {
+  move(move: DiffMove): void
+  /** Starts a comment on the line of the cursor, or on the first line in view that can take one. */
+  comment(): void
+}
+
+/** A comment on a line, as the diff marks it. */
+export interface DiffPin {
+  key: string
+  /** The number it also has in the sidebar. None while it is being written. */
+  n?: number
+  /** Someone else's, or already posted: not to be changed here. */
+  fixed: boolean
+  active: boolean
+  label: string
+}
+
+export interface DiffComments {
+  /** Lines that can take a comment, by row of the file's diff. */
+  lines: ReadonlyMap<number, DiffLine>
+  pins: ReadonlyMap<number, DiffPin>
+  onComment(line: DiffLine): void
+  onOpen(key: string): void
+}
 
 const changed = (row: DiffDisplayRow | undefined) => row?.kind === "add" || row?.kind === "del"
 

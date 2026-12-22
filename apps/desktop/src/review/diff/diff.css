@@ -112,6 +112,84 @@
   color: var(--accent-strong);
 }
 
+/* Comments on lines: a pin before the line numbers, with the number it has in the sidebar. */
+.mf-pin-cell {
+  flex: none;
+  width: 26px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font);
+}
+
+.mf-pin {
+  position: relative;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.mf-pin > * {
+  grid-area: 1 / 1;
+}
+
+.mf-pin svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mf-pin span {
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+/* Someone else's, or posted: there to read. */
+.mf-pin--fixed {
+  color: var(--muted);
+}
+
+.mf-pin--draft {
+  opacity: 0.75;
+}
+
+.mf-pin--active svg {
+  filter: drop-shadow(0 0 0 var(--text)) drop-shadow(0 0 2px var(--accent));
+}
+
+.mf-pin--add {
+  width: 18px;
+  height: 18px;
+  background: var(--accent);
+  color: var(--bg);
+  opacity: 0;
+}
+
+.mf-pin--add svg {
+  width: 12px;
+  height: 12px;
+}
+
+.dline:hover .mf-pin--add,
+.dline.at .mf-pin--add {
+  opacity: 1;
+}
+
+.mf-pin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
 .mf-diff-row .code {
   overflow: visible;
   text-overflow: clip;

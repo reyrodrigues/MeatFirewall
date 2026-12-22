@@ -10,7 +10,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } fro
 import { useCore, useEvent, useQuery } from "../../bridge"
 import { cx, EmptyState, ErrorBanner, isSafeHttpsUrl } from "../../components"
 import { ChunkedDiffView } from "./ChunkedDiffView"
-import type { DiffMover } from "./cursor"
+import type { DiffComments, DiffMover } from "./cursor"
 import { FileHeader, type AskWhyContext } from "./FileHeader"
 import { MovedFileView } from "./MovedFileView"
 import { parseDiff } from "./parseDiff"
@@ -22,6 +22,8 @@ export interface LoadedDiff {
   path: string
   diffHash: string
   chunks: DiffChunk[]
+  /** The file's diff text. */
+  diff: string | null
 }
 
 export interface DiffPaneProps {
@@ -53,6 +55,8 @@ export interface DiffPaneProps {
   className?: string
   /** Moves the line cursor. Null while no lines are on screen. */
   mover?: Ref<DiffMover>
+  /** Pins on lines, and starting one. */
+  comments?: DiffComments
 }
 
 function buildGithubFileUrl(prUrl: string | undefined, filePath: string, headSha?: string): string | null {
@@ -86,6 +90,7 @@ export const DiffPane = memo(function DiffPane({
   onOpenExternalUrl,
   className,
   mover,
+  comments,
 }: DiffPaneProps) {
   const client = useCore()
   const filePath = file?.path ?? ""
@@ -155,6 +160,7 @@ export const DiffPane = memo(function DiffPane({
         path: file.path,
         diffHash: diffData.diffHash,
         chunks: diffData.chunks,
+        diff: diffData.diff,
       })
     }
   }, [shouldFetch, prId, file?.path, fileKey, diffData, diffQuery.loading, diffQuery.error])
@@ -378,6 +384,7 @@ export const DiffPane = memo(function DiffPane({
             onSelectChunk={handleSelectChunk}
             onMarkChunkReviewed={handleMarkChunkReviewed}
             mover={mover}
+            comments={comments}
           />
         ) : (
           <UnifiedDiffView
@@ -386,6 +393,7 @@ export const DiffPane = memo(function DiffPane({
             activeStep={activeStep}
             aria-label={`Diff for ${file.path}`}
             mover={mover}
+            comments={comments}
           />
         )}
       </div>
