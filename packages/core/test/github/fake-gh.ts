@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { createToolRunner } from "../../src/tools/index.ts"
 
 export interface Rule {
-  /** Substring of the arguments joined with spaces. */
+  /** Substring of the arguments joined with spaces, followed by the input. */
   match: string
   stdout?: string
   stderr?: string
@@ -22,7 +22,7 @@ const dir = process.argv[2], args = process.argv.slice(3), line = args.join(" ")
 const stdin = args.includes("--input") ? await Bun.stdin.text() : ""
 appendFileSync(dir + "/calls.jsonl", JSON.stringify({ args, stdin, cwd: process.cwd() }) + "\\n")
 const rules = JSON.parse(readFileSync(dir + "/rules.json", "utf8"))
-const rule = rules.find((r) => line.includes(r.match) && r.times !== 0)
+const rule = rules.find((r) => (line + " " + stdin).includes(r.match) && r.times !== 0)
 if (!rule) { process.stderr.write("fake gh: no rule for " + line); process.exit(99) }
 if (rule.times !== undefined) { rule.times--; writeFileSync(dir + "/rules.json", JSON.stringify(rules)) }
 if (rule.sleepMs) await Bun.sleep(rule.sleepMs)

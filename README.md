@@ -56,7 +56,7 @@ With no pull requests yet, the window shows two steps and what is left of them.
 1. **Connect GitHub.** The app uses the sign-in of the GitHub CLI and never asks for a token. If the CLI is missing or signed out, the step shows the commands to run and looks again when you come back. GitLab is listed there, but does not work yet.
 2. **Choose the reviewer model**, after connecting the host it runs on. Claude, OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek and Moonshot are listed, and so are Ollama, LM Studio and any OpenAI-compatible address. Coding plans work too: Qwen Token Plan, Kimi Coding Plan, Mistral Vibe and Z.ai Coding Plan. The terms of the Qwen and Z.ai plans may not allow this app, so it asks before connecting them. Keys go into the macOS Keychain, or on Windows into a file that only your Windows account can decrypt. You can review without a model, but then there are no briefs.
 
-Then add a pull request by its URL, or let them arrive by themselves: connect **your agents** in Settings > Agents: Claude Code, OpenCode and Antigravity. This installs a small hook that notices `gh pr create`. Restart the agent afterwards.
+Then press ⌘K and pick a pull request, add one by its URL, or let them arrive by themselves: connect **your agents** in Settings > Agents: Claude Code, OpenCode and Antigravity. This installs a small hook that notices `gh pr create`. Restart the agent afterwards.
 
 Capturing a PR costs nothing. Opening one sends each file to your model, which you pay for. You can turn that off in Settings > Models.
 
@@ -68,13 +68,14 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 - **Brief and Comments** are two tabs. The number on Comments counts what is in it: your questions, the answers, and what the author left. It turns orange when the author flagged the file.
 - **Comments on lines:** press `a`, or click the + beside a line, type, and press Enter. The line gets a numbered pin, the comment a card with the same number, and you are back in the code. They stay on your computer until you submit your review, or upload the context of your own PR. On GitHub they are posted on their lines. If a line has changed since, its comment goes into the review text.
 - **Asking** works from both tabs. The model answers from the diff, the repo and the agent's history. You can also tell it where to go: "skip", "next chunk", "open queue.ts", "go back".
+- **Finding pull requests:** ⌘K lists the latest open ones from GitHub and searches the rest as you type, merged and closed ones included. It covers the repositories you own, your organizations' repositories, those you collaborate on, and pull requests elsewhere that involve you. A repository's name, a number and GitHub's own words such as `author:dana` work too. Picking one adds it to the app.
 - **Stale verdicts:** when a file changes after you decided, it asks again.
 
 On Windows, press Ctrl where it says ⌘ and Shift where it says ⇧.
 
 | Keys | |
 |---|---|
-| ⌘K | Search files, code, briefs, comments, PRs, actions and settings |
+| ⌘K | Search files, code, briefs, comments, actions, settings, and your PRs on GitHub |
 | ⌘F | Filter the file list |
 | ⌘N | Add a pull request |
 | ⇧⌘A | Approve this file, or mark it as looking good |

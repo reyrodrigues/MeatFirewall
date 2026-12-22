@@ -7,7 +7,7 @@ import {
   AppError, defaultSettings, type Brief, type ChatMessage, type Connection, type EventName, type FileState, type LineComment, type LlmClient, type LlmTestResult,
   type ModelInfo, type PRDetails, type PRFile, type PRRecord, type SessionRef, type Settings,
 } from "@meatfirewall/shared"
-import type { DiffTools, FileMap, GitHub, Llm, RemoteContextRow, SessionTranscript, Sessions, Store, ToolRunner } from "../../src/ports.ts"
+import type { DiffTools, FileMap, GitHub, Llm, PRSearch, RemoteContextRow, SessionTranscript, Sessions, Store, ToolRunner } from "../../src/ports.ts"
 import { createDispatcher } from "../../src/server/dispatch.ts"
 import { CoreEventBus } from "../../src/server/events.ts"
 import { createHandlers, type ServerDeps } from "../../src/server/handlers.ts"
@@ -144,6 +144,8 @@ export class FakeGitHub implements GitHub {
   async submitReview() {}
 }
 
+export const fakePRSearch: PRSearch = { find: async () => ({ prs: [], more: false }) }
+
 /** One chunk per ten diff lines. */
 export const fakeDiffTools: DiffTools = {
   fileDiff: (f, diffs) => diffs[f.path] ?? (f.patch ? `patch\n${f.patch}` : undefined),
@@ -243,7 +245,7 @@ export function setup(overrides: Partial<ServerDeps> = {}) {
   const agent = { agent: "opencode" as const, detected: true, installed: "yes" as const, configPath: null, lastEventAt: null, error: null }
   let shutdowns = 0
   const deps: ServerDeps = {
-    store, github, sessions, llm, tools, events, clock, logger,
+    store, github, prSearch: fakePRSearch, sessions, llm, tools, events, clock, logger,
     diff: fakeDiffTools,
     remoteContext: { brief: () => undefined, fileHistory: () => undefined, forReviewer: () => undefined, digest: () => undefined, asks: () => undefined },
     reviews: service<ReviewService>({ getBriefs: { status: "idle", done: 0, total: 0, error: null, briefs: [], order: [] }, listMessages: { messages: [] } }),

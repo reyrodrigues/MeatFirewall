@@ -684,6 +684,65 @@ test("⌘K finds files, code, chat and actions, and goes there", async ({ page }
   expect(errors).toEqual([])
 })
 
+test("⌘K finds pull requests on GitHub and opens one that was not in the app", async ({ page }) => {
+  const errors = await open(page)
+  const box = page.getByRole("combobox", { name: /Search files, code/ })
+  const active = page.locator('.app-search [aria-selected="true"]')
+  await page.keyboard.press("Meta+k")
+  // The open ones are there before anything is typed, below what is in the app.
+  await expect(page.locator(".app-search__group").last()).toHaveText("On GitHub")
+  await expect(page.getByRole("option", { name: /Retry-After/ })).toContainText("acme/api #231")
+  await expect(page.getByRole("option", { name: /Retire the old sign-up page/ })).toHaveCount(0)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/find-open.png` })
+
+  await box.fill("sign-up")
+  await expect(page.getByRole("option", { name: /Retire the old sign-up page.*Merged/ })).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/find-typed.png` })
+  // One that is in the app is listed once.
+  await box.fill("handle retries")
+  await expect(page.locator(".app-search__status")).toHaveText("1 result")
+  await box.fill("api 231")
+  await expect(active).toContainText("Return 429")
+  await page.keyboard.press("Enter")
+  await expect(box).toHaveCount(0)
+  await expect(page.locator(".titlebar .title")).toContainText("api #231")
+
+  // By its address, and one that cannot be opened says so without closing.
+  await page.keyboard.press("Meta+k")
+  await box.fill("https://github.com/acme/site/pull/88/files")
+  await expect(active).toContainText("Open this pull request")
+  await page.keyboard.press("Enter")
+  await expect(page.locator(".app-search__status")).toContainText("It could not be opened")
+  await box.fill("https://github.com/acme/site/pull/88")
+  await page.keyboard.press("Enter")
+  await expect(page.locator(".titlebar .title")).toContainText("site #88")
+  expect(errors).toEqual([])
+})
+
+test("⌘K keeps the highlighted result when GitHub answers late, and works without GitHub", async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => {
+    const mock = (window as any).__mfMock
+    const call = mock.call.bind(mock)
+    mock.call = async (m: string, p: any) => (m === "prs.find" && p.query && (await new Promise((r) => setTimeout(r, 900))), call(m, p))
+  })
+  const box = page.getByRole("combobox", { name: /Search files, code/ })
+  const active = page.locator('.app-search [aria-selected="true"]')
+  await page.keyboard.press("Meta+k")
+  await box.fill("return")
+  await expect(active).toContainText("return")
+  const before = await active.textContent()
+  await expect(page.getByRole("option", { name: /Return 429/ })).toBeVisible()
+  await expect(active).toHaveText(before!)
+
+  await page.goto("/?mock=offline&latency=0")
+  await page.locator(".titlebar").waitFor()
+  await page.keyboard.press("Meta+k")
+  await box.fill("settings")
+  await expect(page.locator(".app-search__status")).toContainText("GitHub could not be searched")
+  await expect(active).toContainText(/Settings|Models/)
+})
+
 test("the brief and the comments are separate tabs, with the field to ask in under both", async ({ page }) => {
   await open(page)
   const right = page.locator(".review-right")

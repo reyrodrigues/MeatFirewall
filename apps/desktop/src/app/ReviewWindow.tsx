@@ -943,6 +943,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
             focusOn(".app-diff .diff-scroll, .app-diff .chunk-stack")
           }}
           onOpenPr={selectPr}
+          onAddPr={handleAddPr}
           onOpenSettings={onOpenSettings}
           onOpenHit={openHit}
         />

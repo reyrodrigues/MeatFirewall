@@ -5,7 +5,7 @@
  */
 import type {
   AgentKind, ImportReport,
-  AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LineComment, LlmClient,
+  AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, FoundPR, LineComment, LlmClient,
   ModelInfo, PRDetails, PRFile, PRRecord, RemoteContextInfo, ReviewEvent, SessionRef, Settings, TranscriptMessage,
 } from "@meatfirewall/shared"
 
@@ -107,6 +107,11 @@ export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
 export interface Fetched<T> { data: T; stale: boolean; cause?: AppError }
 
 export interface PRCommit { sha: string; message: string }
+
+export interface PRSearch {
+  /** Pull requests in the repositories the person can use, or that involve them. */
+  find(query: string): Promise<{ prs: FoundPR[]; more: boolean }>
+}
 
 /** A code host. github/ implements it through `gh`, gitlab/ through `glab`. */
 export interface GitHub {

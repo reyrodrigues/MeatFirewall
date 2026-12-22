@@ -1,6 +1,6 @@
 /** Builds the core from its packages. `main.ts` runs it; tests can run it in process. */
 import { startCapture } from "./capture/index.ts"
-import { createGitHub } from "./github/index.ts"
+import { createGitHub, createPRSearch } from "./github/index.ts"
 import { createLlm } from "./llm/index.ts"
 import type { Clock, EventBus, Logger } from "./ports.ts"
 import { createPublishService, createRemoteContext } from "./publish/index.ts"
@@ -53,6 +53,7 @@ export async function composeCore(o: CoreOptions) {
   const capture = await startCapture({ home, userHome: o.userHome, store, events, logger, clock, tools })
   const core = createHandlers({
     ...base, remoteContext, reviews,
+    prSearch: createPRSearch({ tools, clock }),
     publish: createPublishService(base),
     capture: capture.service,
     version: o.version, home, shutdown: o.shutdown,

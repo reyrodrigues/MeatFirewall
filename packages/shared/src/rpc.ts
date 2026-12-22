@@ -20,6 +20,13 @@ export const prSummary = z.object({
 })
 export type PRSummary = z.infer<typeof prSummary>
 
+/** A pull request on GitHub that need not be in the app. */
+export const foundPR = z.object({
+  url: z.string(), owner: z.string(), repo: z.string(), number: z.number(), title: z.string(), author: z.string().nullable(),
+  state: z.enum(["open", "draft", "merged", "closed"]), updatedAt: z.string(),
+})
+export type FoundPR = z.infer<typeof foundPR>
+
 /** A file row: everything the left pane needs except its brief. */
 export const fileRow = z.object({
   path: z.string(), previousPath: z.string().nullable(), status: z.string(),
@@ -128,6 +135,8 @@ export const methods = {
 
   "prs.list": m(z.object({}), z.object({ prs: z.array(prSummary) })),
   "prs.get": m(pr, prView),
+  /** Searches the repositories the person can use on GitHub. Without a query: the open ones, latest first. */
+  "prs.find": m(z.object({ query: z.string().max(200) }), z.object({ prs: z.array(foundPR), more: z.boolean() })),
   "prs.add": m(z.object({ url: z.string() }), pr),
   "prs.remove": m(pr, ok),
   "prs.refresh": m(pr, prView),

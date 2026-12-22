@@ -304,6 +304,8 @@ export function createPrHandlers(deps: ServerDeps): {
       return result
     },
 
+    "prs.find": ({ query }) => deps.prSearch.find(query),
+
     "prs.add": ({ url }) => {
       const parsed = parsePRUrl(url)
       if (!parsed) throw new AppError("invalid_url", "That is not a GitHub pull request URL")

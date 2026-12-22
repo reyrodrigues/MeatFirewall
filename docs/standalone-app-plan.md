@@ -551,6 +551,8 @@ Timing is unchanged: 30 s, plus 0.15 s per changed line over 60, up to 5 minutes
 
 ⌘K, the title bar's magnifier, or Edit > Search. One list (`src/app/SearchPalette.tsx`) of files, actions, pull requests, settings and, from two letters, text in this PR's diffs, briefs and chat (`search.pr`; the matching is `packages/shared/src/search.ts`). It calls no model. A line of code opens with that line marked. Approving is left out on purpose. While it is open the microphone is closed and nothing moves behind it.
 
+It also finds pull requests on GitHub (`prs.find`, `packages/core/src/github/search.ts`). A plain GitHub search covers every public repository, so each one names the owners and repositories the person can use, plus `involves:@me`. The repository list is kept for ten minutes and the open pull requests for one. GitHub matches whole words only, so the open ones are also matched here while a word is half typed. Results arrive late: the highlighted row stays highlighted, so Enter opens what is being looked at. Without GitHub everything else still works. GitLab is not searched.
+
 ### 5.4b Motion
 
 One authored moment: deciding a file lays a brick in the small wall under the verdict buttons, and deciding the last one makes the logo's fire flare once. Everything else is a short arrival (`src/styles/motion.css`). Reduced motion keeps fades and the countdown of a spoken question.

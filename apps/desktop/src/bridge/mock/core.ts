@@ -2,12 +2,12 @@
 import {
   AppError, defaultSettings, diffLines, placeComment, isLargeFile, isPureRename, methods, searchPR, settings as settingsSchema,
   type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
-  type EventName, type EventPayload, type FileRow, type FileState, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
+  type EventName, type EventPayload, type FileRow, type FileState, type FoundPR, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
   type Output, type PRRecord, type PRView, type Settings, type SubmitPlan,
 } from "@meatfirewall/shared"
 import { chunkDiff } from "./chunks.ts"
 import { countLines, hashText } from "./diff.ts"
-import { addedPR, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
+import { addedPR, FOUND_PRS, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
 import { readOptions, type MockOptions, type Scenario } from "./scenarios.ts"
 
 export interface MockCore extends CoreClient {
@@ -480,6 +480,15 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       })),
     }),
     "prs.get": ({ prId }) => view(getPR(prId)),
+    "prs.find": ({ query }) => {
+      requireGitHub()
+      const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+      const all = [...prs.values()].map(({ record: r, source: s }): FoundPR => ({ url: r.url, owner: r.owner, repo: r.repo, number: r.number, title: s.title, author: s.author, state: "open", updatedAt: new Date(r.updatedAt).toISOString() }))
+      const known = new Set(all.map((p) => p.url))
+      const list = [...all, ...FOUND_PRS.filter((p) => !known.has(p.url))]
+        .filter((p) => (terms.length ? terms.every((t) => `${p.owner}/${p.repo} #${p.number} ${p.title} ${p.author}`.toLowerCase().includes(t)) : p.state === "open" || p.state === "draft"))
+      return { prs: list, more: false }
+    },
     "prs.add": ({ url }) => {
       const m = url.trim().match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/)
       if (!m) throw new AppError("invalid_url", "Paste a pull request URL like https://github.com/owner/repo/pull/1.")

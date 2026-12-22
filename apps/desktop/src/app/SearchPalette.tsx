@@ -1,5 +1,5 @@
-/** ⌘K: files, text in this PR, pull requests, actions and settings in one list. */
-import { toAppError, type FileRow, type PRSummary, type SearchHit } from "@meatfirewall/shared"
+/** ⌘K: files, text in this PR, pull requests here and on GitHub, actions and settings in one list. */
+import { toAppError, type FileRow, type FoundPR, type PRSummary, type SearchHit } from "@meatfirewall/shared"
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useCore } from "../bridge/index.tsx"
@@ -19,16 +19,22 @@ export interface SearchPaletteProps {
   onClose(): void
   onOpenFile(path: string): void
   onOpenPr(prId: string): void
+  /** Opens one that may not be in the app yet. The search stays up until it is there. */
+  onAddPr(url: string): Promise<void>
   onOpenSettings(section: string): void
   onOpenHit(hit: SearchHit): void
 }
 
 const SETTINGS: [string, string][] = [["models", "Models"], ["review", "Review"], ["agents", "Agents"], ["account", "GitHub & Account"], ["privacy", "Data & Privacy"], ["general", "General"]]
 const DELAY_MS = 120
+/** Longer: each of these goes to GitHub. */
+const GITHUB_DELAY_MS = 350
+const PR_URL = /^https:\/\/\S+\/(?:pull|merge_requests)\/\d+\S*$/i
+const STATES: Record<FoundPR["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" }
 /** One letter is in almost every line. */
 const MIN_TEXT = 2
 
-interface Item { id: string; group: string; body: ReactNode; aside?: ReactNode; run(): void }
+interface Item { id: string; group: string; body: ReactNode; aside?: ReactNode; /** With a promise, the search closes once it is done. */ run(): void | Promise<void>; stay?: boolean }
 
 const has = (text: string, terms: string[]) => terms.every((t) => text.toLowerCase().includes(t))
 
@@ -58,7 +64,12 @@ export function SearchPalette(props: SearchPaletteProps) {
   const core = useCore()
   const listId = useId()
   const [text, setText] = useState("")
-  const [at, setAt] = useState(0)
+  /** The one that was moved to. It is kept by name, since results arrive at different times. */
+  const [at, setAt] = useState<string | null>(null)
+  const [github, setGithub] = useState<{ query: string; prs: FoundPR[]; more: boolean; error?: string } | null>(null)
+  const [opening, setOpening] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const gone = useRef(false)
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; more: boolean; noDiff: boolean; error?: string } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -72,7 +83,9 @@ export function SearchPalette(props: SearchPaletteProps) {
 
   useEffect(() => {
     input.current?.focus()
+    gone.current = false
     return () => {
+      gone.current = true
       if (!picked.current && opener.current instanceof HTMLElement) opener.current.focus()
     }
   }, [])
@@ -91,6 +104,24 @@ export function SearchPalette(props: SearchPaletteProps) {
       clearTimeout(timer)
     }
   }, [core, prId, query, wantsText])
+
+  const isUrl = PR_URL.test(query)
+  useEffect(() => {
+    if (isUrl || query.length === 1) return
+    let stale = false
+    const timer = setTimeout(() => {
+      core.call("prs.find", { query }).then(
+        (r) => !stale && setGithub({ query, ...r }),
+        (err) => !stale && setGithub({ query, prs: [], more: false, error: toAppError(err).message }),
+      )
+    }, query ? GITHUB_DELAY_MS : 0)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [core, query, isUrl])
+  const online = github?.query === query && !isUrl ? github : null
+  const asking = !online && !isUrl && query.length !== 1
 
   // The last answer stays up while the next one is on its way, so the list does not blink.
   const hits = wantsText ? (found?.hits ?? []) : []
@@ -132,24 +163,69 @@ export function SearchPalette(props: SearchPaletteProps) {
     })
     const pr = (p: PRSummary): Item => ({ id: `pr:${p.id}`, group: "Pull requests", body: mark(`${p.repo} #${p.number}${p.title ? ` ${p.title}` : ""}`), run: () => props.onOpenPr(p.id) })
     const others = prs.filter((p) => p.id !== prId)
+    const here = new Map(prs.map((p) => [p.url.toLowerCase(), p.id]))
+    const openUrl = (url: string): Pick<Item, "run" | "stay"> => {
+      const id = here.get(url.toLowerCase())
+      return id ? { run: () => props.onOpenPr(id) } : { stay: true, run: () => props.onAddPr(url) }
+    }
+    /** Not the one on screen, nor those that are listed as being in the app. */
+    const elsewhere = (listed: readonly PRSummary[], max: number): Item[] => {
+      const seen = new Set([prId, ...listed.map((p) => p.id)])
+      return (online?.prs ?? []).filter((p) => !seen.has(here.get(p.url.toLowerCase()) ?? "")).slice(0, max).map((p) => ({
+        id: `github:${p.url}`,
+        group: "On GitHub",
+        body: (
+          <>
+            <span className="app-search__line">{mark(p.title)}</span>
+            <span className="app-search__where">{mark(`${p.owner}/${p.repo} #${p.number}`)}{p.author && <> · {mark(p.author)}</>}</span>
+          </>
+        ),
+        aside: STATES[p.state],
+        ...openUrl(p.url),
+      }))
+    }
+    if (isUrl) return [{ id: "url", group: "Pull requests", body: "Open this pull request", ...openUrl(query) }]
 
-    if (!terms.length) return [...rankFiles(files, order, []).filter((f) => !f.lowTouch && (!f.verdict || f.verdictStale)).slice(0, 5).map(file), ...act(actions), ...others.slice(0, 5).map(pr)]
+    if (!terms.length) return [...rankFiles(files, order, []).filter((f) => !f.lowTouch && (!f.verdict || f.verdictStale)).slice(0, 5).map(file), ...act(actions), ...others.slice(0, 5).map(pr), ...elsewhere(others.slice(0, 5), 5)]
+    const matching = others.filter((p) => has(`${p.owner}/${p.repo} #${p.number} ${p.title ?? ""}`, terms)).slice(0, 5)
     return [
       ...rankFiles(files, order, terms).slice(0, 8).map(file),
       ...act(actions),
-      ...others.filter((p) => has(`${p.owner}/${p.repo} #${p.number} ${p.title ?? ""}`, terms)).slice(0, 5).map(pr),
+      ...matching.map(pr),
       ...SETTINGS.filter(([, name]) => has(`${name} settings`, terms)).map(([id, name]): Item => ({ id: `set:${id}`, group: "Settings", body: mark(name), run: () => props.onOpenSettings(id) })),
+      ...elsewhere(matching, 10),
       ...hits.map(hit),
     ]
-  }, [terms, files, order, prs, prId, hits, actions, highlightRe, own])
+  }, [terms, files, order, prs, prId, hits, actions, highlightRe, own, online, isUrl])
 
-  const active = Math.min(at, items.length - 1)
+  // What is highlighted stays so when more results arrive above it: Enter opens what one is looking at.
+  const lit = useRef<{ query: string; id: string } | null>(null)
+  const wanted = at ?? (lit.current?.query === query ? lit.current.id : null)
+  const active = items.length ? Math.max(0, items.findIndex((i) => i.id === wanted)) : -1
+  useEffect(() => {
+    lit.current = items[active] ? { query, id: items[active].id } : null
+  })
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
   }, [active, items])
 
   const pick = (item: Item | undefined) => {
-    if (!item) return
+    if (!item || opening) return
+    if (item.stay) {
+      setOpening(item.id)
+      setFailure(null)
+      Promise.resolve(item.run()).then(
+        () => {
+          picked.current = true
+          if (!gone.current) onClose()
+        },
+        (err) => {
+          setOpening(null)
+          setFailure(`It could not be opened: ${toAppError(err).message}`)
+        },
+      )
+      return
+    }
     picked.current = true
     onClose()
     // After this has gone, so that what it opens can take the keyboard.
@@ -160,7 +236,7 @@ export function SearchPalette(props: SearchPaletteProps) {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
     const last = items.length - 1
     const to = { ArrowDown: active >= last ? 0 : active + 1, ArrowUp: active <= 0 ? last : active - 1, PageDown: Math.min(active + 8, last), PageUp: Math.max(active - 8, 0) }[e.key]
-    if (to !== undefined) setAt(to)
+    if (to !== undefined) setAt(items[to]?.id ?? null)
     else if (e.key === "Enter") pick(items[active])
     else if (e.key === "Escape") onClose()
     // Everything is in the one field and its list, so there is nowhere to tab to.
@@ -169,15 +245,21 @@ export function SearchPalette(props: SearchPaletteProps) {
     e.stopPropagation()
   }
 
-  const status = !query
+  const status = failure
+    ? failure
+    : opening
+    ? "Opening…"
+    : !query
+    ? online?.error ? `GitHub could not be searched: ${online.error}` : ""
+    : isUrl
     ? ""
     : found?.error && !waiting
       ? `The text of this pull request could not be searched: ${found.error}`
-      : waiting && !items.length
+      : (waiting || asking) && !items.length
         ? "Searching…"
         : !items.length
-          ? "No matches. Well hidden, or not in this pull request."
-          : `${items.length} ${items.length === 1 ? "result" : "results"}${found?.more ? ", and more. Type more to narrow it down." : ""}${found?.noDiff ? " The diff is not available, so it was not searched." : ""}`
+          ? online?.error ? `No matches here. GitHub could not be searched: ${online.error}` : "No matches. Well hidden, or not here."
+          : `${items.length} ${items.length === 1 ? "result" : "results"}${found?.more || online?.more ? ", and more. Type more to narrow it down." : ""}${found?.noDiff ? " The diff is not available, so it was not searched." : ""}${asking ? " Searching GitHub…" : online?.error ? ` GitHub could not be searched: ${online.error}` : ""}`
 
   return createPortal(
     <div
@@ -197,8 +279,8 @@ export function SearchPalette(props: SearchPaletteProps) {
           aria-controls={listId}
           aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}
           aria-autocomplete="list"
-          aria-label="Search files, code, briefs, chat and actions"
-          placeholder="Search files, code, briefs, chat and actions"
+          aria-label="Search files, code, briefs, chat, pull requests and actions"
+          placeholder="Search files, code, pull requests and actions"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
@@ -207,7 +289,8 @@ export function SearchPalette(props: SearchPaletteProps) {
           value={text}
           onChange={(e) => {
             setText(e.target.value)
-            setAt(0)
+            setAt(null)
+            setFailure(null)
           }}
           onKeyDown={onKeyDown}
           onMouseDown={(e) => e.stopPropagation()}
@@ -216,7 +299,7 @@ export function SearchPalette(props: SearchPaletteProps) {
           {items.map((item, i) => (
             <Fragment key={item.id}>
               {item.group !== items[i - 1]?.group && <div className="app-search__group" role="presentation">{item.group}</div>}
-              <div className="app-search__item" role="option" id={`${listId}-${i}`} aria-selected={i === active} onMouseMove={() => i !== active && setAt(i)} onClick={() => pick(item)}>
+              <div className="app-search__item" role="option" id={`${listId}-${i}`} aria-selected={i === active} onMouseMove={() => i !== active && setAt(item.id)} onClick={() => pick(item)}>
                 <span className="app-search__body">{item.body}</span>
                 {item.aside && <span className="app-search__aside">{item.aside}</span>}
               </div>

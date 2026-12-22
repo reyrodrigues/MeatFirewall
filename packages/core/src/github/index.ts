@@ -1,4 +1,5 @@
 export * from "./client.ts"
+export { createPRSearch } from "./search.ts"
 export { parsePRUrl, type PRLocation } from "./url.ts"
 export { splitDiff, diffFromPatch } from "./diff.ts"
 export { classifyGh } from "./errors.ts"
