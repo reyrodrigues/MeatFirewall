@@ -30,6 +30,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
   const helloQuery = useQuery("core.hello", {})
 
   const [toolsOverride, setToolsOverride] = useState<Output<"tools.status"> | undefined>(undefined)
+  const [checking, setChecking] = useState(false)
   const [rechecking, setRechecking] = useState(false)
   const [actionError, setActionError] = useState<AppError | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -96,12 +97,15 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
   }
 
   const handleCheckUpdates = async () => {
+    setChecking(true)
     setActionError(null)
     try {
-      await hostActions!.onCheckForUpdates!()
-      setNotice("Checked for updates.")
+      setNotice(await hostActions!.onCheckForUpdates!())
     } catch (err) {
+      setNotice(null)
       setActionError(toAppError(err))
+    } finally {
+      setChecking(false)
     }
   }
 
@@ -151,7 +155,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
     <section className="settings-section" aria-label="General settings">
       <div className="page-head">
         <h1>General</h1>
-        <p>{application ? "Startup, menu bar and updates, keyboard, external tools, and diagnostics." : "Keyboard, external tools and diagnostics."}</p>
+        <p>{application ? "Updates, keyboard, external tools and diagnostics." : "Keyboard, external tools and diagnostics."}</p>
       </div>
 
       {(actionError || settingsError || toolsQuery.error) && (
@@ -205,10 +209,10 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
           )}
 
           {capabilities.autoUpdate && (
-            <FieldRow label="Automatic updates" help="Check for signed MeatFirewall releases automatically.">
+            <FieldRow label="Automatic updates" help="Download new versions in the background. They are installed when you press Restart to update.">
               <div className="settings-item-card__actions">
                 {hostActions?.onCheckForUpdates && (
-                  <Button variant="ghost" size="sm" onClick={() => void handleCheckUpdates()}>
+                  <Button variant="ghost" size="sm" loading={checking} onClick={() => void handleCheckUpdates()}>
                     Check now
                   </Button>
                 )}

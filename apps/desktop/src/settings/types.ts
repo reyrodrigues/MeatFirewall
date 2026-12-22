@@ -49,7 +49,8 @@ export interface SettingsHostActions {
   onDeleteCloudData?: () => Promise<void> | void
   onOpenDataFolder?: (path: string) => Promise<void> | void
   onOpenLogs?: (path: string) => Promise<void> | void
-  onCheckForUpdates?: () => Promise<void> | void
+  /** Returns what it found, in a sentence. */
+  onCheckForUpdates?: () => Promise<string>
   onResetOnboarding?: () => Promise<void> | void
   onRetryFailedInbox?: (id: string) => Promise<void> | void
   onDismissFailedInbox?: (id: string) => Promise<void> | void

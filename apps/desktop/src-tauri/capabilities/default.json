@@ -13,6 +13,9 @@
     "allow-voice-start",
     "allow-voice-stop",
     "allow-voice-devices",
-    "allow-set-zoom"
+    "allow-set-zoom",
+    "allow-update-status",
+    "allow-update-check",
+    "allow-update-install"
   ]
 }

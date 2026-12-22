@@ -4,6 +4,7 @@ mod logs;
 mod menu;
 #[cfg(feature = "s2-probe")]
 mod probe;
+mod update;
 mod voice;
 
 use std::path::PathBuf;
@@ -215,7 +216,10 @@ pub fn run() {
             set_zoom,
             voice_start,
             voice_stop,
-            voice_devices
+            voice_devices,
+            update::update_status,
+            update::update_check,
+            update::update_install
         ])
         .manage(voice::Voice::default())
         .setup(|app| {
@@ -232,6 +236,7 @@ pub fn run() {
                 keys,
                 log,
             });
+            update::init(app)?;
             create_main_window(app)?;
             supervisor.start();
             #[cfg(feature = "s2-probe")]

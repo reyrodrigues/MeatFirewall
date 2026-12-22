@@ -21,6 +21,7 @@ import { fileKey, initialReviewState, reviewReducer, shownFor, type ShownDiff } 
 import { isTextEntry } from "./textEntry.ts"
 import { SearchPalette, type SearchAction } from "./SearchPalette.tsx"
 import { Titlebar, Toasts } from "./Titlebar.tsx"
+import type { Updates } from "./updates.ts"
 import { isSend, parseSpoken, spokenNames } from "../voice/spoken.ts"
 import { useVoice } from "../voice/useVoice.ts"
 import { SetupWelcome, type OnboardingStep } from "../onboarding/index.ts"
@@ -37,6 +38,7 @@ export interface ReviewWindowProps {
   /** Settings, first run or the core-failed screen is on top. */
   covered: boolean
   reconnecting: boolean
+  updates: Updates
 }
 
 /** How long a file has to be on screen before the keyboard can approve it. */
@@ -57,7 +59,7 @@ function CommentCount({ count, flagged }: { count: number; flagged: boolean }) {
   )
 }
 
-export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel, onVoice, covered, reconnecting }: ReviewWindowProps) {
+export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel, onVoice, covered, reconnecting, updates }: ReviewWindowProps) {
   const core = useCore()
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState)
   const [drafts] = useState(() => createDraftStore(browserStorage()))
@@ -594,6 +596,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         view={view}
         reconnecting={reconnecting}
         onOpenSettings={() => onOpenSettings()}
+        updates={updates}
         onSearch={() => setSearching(true)}
         model={
           <ModelPickerPopover

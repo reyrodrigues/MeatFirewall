@@ -40,7 +40,7 @@ Or build it. The app ends up in `apps/desktop/src-tauri/target/release/bundle/ma
 bun run --cwd apps/desktop tauri build
 ```
 
-There are no signed downloads yet.
+There are no signed downloads yet. [Releasing](docs/releasing.md) explains how they are made, for Apple silicon and Intel, and how the app updates itself.
 
 ### First start
 
@@ -113,6 +113,7 @@ Only your voice or your hand can do these. The model cannot, and neither can tex
 
 - **To the model host you chose:** diffs, the parts of the repo it looks up, and the agent history of the files under review.
 - **To GitHub:** reading PRs through your own `gh`, and what you publish. The dialog shows the exact text first. Anything that looks like a key or token is replaced unless you tick it.
+- **To GitHub, for updates:** released versions ask for the newest version every six hours. Turn this off in Settings > General. Apps you build yourself do not ask.
 - **To us:** nothing. There is no account and no telemetry.
 
 Reviews live in `~/.local/share/meatfirewall`. Set `MEATFIREWALL_HOME` to use another folder.

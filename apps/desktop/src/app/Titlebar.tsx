@@ -1,8 +1,9 @@
 import type { PRView } from "@meatfirewall/shared"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useEvent } from "../bridge/index.tsx"
-import { IconButton, Logo, Pill } from "../components/index.ts"
+import { Button, IconButton, Logo, Pill } from "../components/index.ts"
 import { computeSubmitReadiness } from "../review/submit/index.ts"
+import type { Updates } from "./updates.ts"
 
 /** Goes up by one when the last open file of the PR on screen gets its verdict. */
 function useFinished(view: PRView | undefined): number {
@@ -18,7 +19,7 @@ function useFinished(view: PRView | undefined): number {
   return times
 }
 
-export function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings }: { view: PRView | undefined; reconnecting: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void }) {
+export function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, updates }: { view: PRView | undefined; reconnecting: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void; updates: Updates }) {
   const flare = useFinished(view)
   return (
     <header className="titlebar">
@@ -31,6 +32,17 @@ export function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings }
         <span role="status" className="app-status">
           {reconnecting ? <Pill variant="warn">Reconnecting…</Pill> : view?.stale ? <Pill variant="warn">Offline, saved copy</Pill> : null}
         </span>
+        {updates.ready && (
+          <Button
+            size="sm"
+            className="app-update"
+            loading={updates.installing}
+            title={updates.error ?? `Version ${updates.ready} is downloaded. MeatFirewall closes and opens again; your reviews stay as they are.`}
+            onClick={() => void updates.install()}
+          >
+            {updates.error ? "Update failed. Try again" : "Restart to update"}
+          </Button>
+        )}
         {model}
         <IconButton aria-label="Search" title="Search (⌘K)" onClick={onSearch}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">

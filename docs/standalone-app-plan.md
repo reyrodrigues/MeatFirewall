@@ -132,6 +132,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 02:10 · **ALL** · coordinator: PRs without context: commit messages go into every brief, and review/written.ts works out the purpose (plan 4.7b). PRView has a new optional writtenContext. The GitHub port has commits() and minimizeComment(pr, id). A glab client exists in core/src/gitlab but is not connected (4.7a).
 - 2026-12-22 02:31 · **ALL** · coordinator: Model hosts: group ids changed. zdr is now cloud (Other clouds), plan is labelled Coding plans and shown second. Added kimi-coding-plan and mistral-vibe; zai-coding-plan is visible. visiblePresets() and hidden are gone.
 - 2026-12-22 03:25 · **ALL** · coordinator: Vim keys in the review window: src/app/letterKeys.ts reads them, review/diff/cursor.ts moves the line cursor. New setting keyboard.letters. New single letters go there, never a verdict.
+- 2026-12-22 03:51 · **ALL** · coordinator: 7A: updater (src-tauri/src/update.rs), tools/release.ts and docs/releasing.md. A signed 0.1.0 updated itself to 0.2.0 on Apple silicon; tampered and mislabelled updates were refused. Still open: notarization (needs the Apple login), the updater key, an Intel build.
 <!-- log:end -->
 
 ---

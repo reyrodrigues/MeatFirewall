@@ -7,6 +7,7 @@ import { CoreStoppedState } from "../review/files/States.tsx"
 import { ReviewWindow } from "./ReviewWindow.tsx"
 import type { OnboardingStep } from "../onboarding/index.ts"
 import { useSettingsRoute } from "./route.ts"
+import { createUpdateSource, useUpdates } from "./updates.ts"
 import { OnboardingScreen, SettingsScreen } from "./screens.ts"
 import "../review/files/files.css"
 import "./app.css"
@@ -20,6 +21,8 @@ export function AppShell() {
   const { route, open, close } = useSettingsRoute()
   const settingsQuery = useQuery("settings.get", {})
   const settings = settingsQuery.data?.settings
+  const [updateSource] = useState(createUpdateSource)
+  const updates = useUpdates(updateSource, settings?.general.autoUpdate)
   const [setup, setSetup] = useState<OnboardingStep | null>(null)
   useEvent("models.changed", () => void settingsQuery.refetch())
 
@@ -99,6 +102,7 @@ export function AppShell() {
         onSetup={setSetup}
         covered={Boolean(route) || setup !== null || failed}
         reconnecting={reconnecting}
+        updates={updates}
       />
 
       {/* These stay mounted while the core is down, so nothing typed in them is lost. */}
@@ -120,6 +124,7 @@ export function AppShell() {
           <Suspense fallback={<div className="app-screen__card">Loading…</div>}>
             <SettingsScreen
               section={route.section}
+              updates={updates}
               onSection={open}
               onClose={close}
               onResetOnboarding={() => {

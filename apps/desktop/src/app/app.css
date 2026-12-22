@@ -141,3 +141,5 @@
 .app-keys dl > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0; }
 .app-keys dt { color: var(--text-2); }
 .app-keys dd { flex: none; margin: 0; }
+
+.app-update { white-space: nowrap; }
