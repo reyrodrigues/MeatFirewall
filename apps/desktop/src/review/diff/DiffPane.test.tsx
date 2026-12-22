@@ -41,17 +41,16 @@ describe("DiffPane", () => {
       </CoreProvider>,
     )
 
-    // File header displays path, ± stats, severity pill, ◆N amber badge, and session chips.
+    // The header says which file it is and who edited it. How severe it is stands in the brief.
     const header = screen.getByTestId("diff-file-header")
     expect(within(header).getByText("src/reviewer.ts")).toBeTruthy()
-    expect(within(header).getByText("Touched by")).toBeTruthy()
-    const dia = within(header).getByText("◆2")
-    expect(dia.getAttribute("data-amber")).toBe("true")
-    expect(within(header).getByText("Severity 3 · Moderate")).toBeTruthy()
+    expect(within(header).getByText("Edited in 2 agent sessions")).toBeTruthy()
+    expect(within(header).queryByText(/Severity/)).toBeNull()
 
     await waitFor(() => {
-      expect(within(header).getByText(/Claude · ses_d66f… · 4 edits/)).toBeTruthy()
-      expect(within(header).getByText(/OpenCode · ses_a91c… · 1 edit/)).toBeTruthy()
+      expect(within(header).getByText("Edited by")).toBeTruthy()
+      expect(within(header).getByText("Claude, 4 edits")).toBeTruthy()
+      expect(within(header).getByText("OpenCode, 1 edit")).toBeTruthy()
     })
 
     // diffHash is surfaced to parent for verdicts.set.
@@ -135,7 +134,7 @@ describe("DiffPane", () => {
     const header = screen.getByTestId("diff-file-header")
     const dia = within(header).getByText("◆0")
     expect(dia.getAttribute("data-amber")).toBe("true")
-    expect(within(header).getByText("No captured sessions")).toBeTruthy()
+    expect(within(header).getByText("No agent session was recorded for this file")).toBeTruthy()
   })
 
   it("renders large-file (>1,000 lines) chunked mode with reviewed chunk collapse, prefetch, and keyboard nav", async () => {
@@ -164,7 +163,6 @@ describe("DiffPane", () => {
     // Large file header pills and chunked view render.
     const chunkView = await screen.findByTestId("chunked-diff-view")
     const header = screen.getByTestId("diff-file-header")
-    expect(within(header).getByText(/Large file · .* changed lines/)).toBeTruthy()
     expect(within(header).getByText(/Chunk 4 of/)).toBeTruthy()
 
     // Mock seeds chunks 0, 1, 2 as reviewed and chunk 3 as current.

@@ -75,7 +75,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
     <section className="settings-section" aria-label="Review settings">
       <div className="page-head">
         <h1>Review</h1>
-        <p>Configure autopilot pacing{notify ? ", extra low-touch file patterns, and review notifications" : " and extra low-touch file patterns"}.</p>
+        <p>How fast autopilot goes{notify ? ", which files to skip, and what to tell you about" : " and which files to skip"}.</p>
       </div>
 
       {error && (
@@ -197,12 +197,12 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
 
       <div className="block">
         <div className="block-head">
-          <h3>Extra low-touch patterns</h3>
+          <h3>More files to skip</h3>
           <span className="sub">{lowTouchPatterns.length} custom</span>
         </div>
 
         <p className="mf-field-row__help">
-          Lockfiles, snapshots, and generated assets are already marked low-touch. Add extra glob patterns to skip during autopilot and sort to the bottom of the file list.
+          Lockfiles, snapshots and generated files already need no review. Add patterns for others, such as docs/**.
         </p>
 
         <div className="settings-inline-form">
@@ -210,7 +210,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
             <TextField
               ref={patternFieldRef}
               draftKey="settings.review.lowTouchPattern"
-              aria-label="Add low-touch glob pattern"
+              aria-label="Pattern for files to skip"
               placeholder="e.g. **/*.generated.ts or docs/snapshots/**"
               rows={1}
               maxHeight={60}
@@ -236,9 +236,9 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
         )}
 
         {lowTouchPatterns.length === 0 ? (
-          <div className="disclosure">No custom low-touch patterns configured.</div>
+          <div className="disclosure">You have not added any.</div>
         ) : (
-          <ul className="settings-pattern-list" aria-label="Configured low-touch patterns">
+          <ul className="settings-pattern-list" aria-label="Files to skip">
             {lowTouchPatterns.map((pattern) => (
               <li key={pattern} className="settings-pattern-item">
                 <code>{pattern}</code>
@@ -273,9 +273,9 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           )}
 
           {capabilities.briefNotifications && (
-            <FieldRow label="Briefs ready" help="Show a notification when background pre-review briefs finish for a PR.">
+            <FieldRow label="Briefs ready" help="Show a notification when briefs finish for a PR.">
               <Toggle
-                aria-label="Notify when pre-review briefs finish"
+                aria-label="Notify when briefs finish"
                 checked={notifications.briefsDone}
                 onChange={(briefsDone) => updateNotifications({ briefsDone })}
               />

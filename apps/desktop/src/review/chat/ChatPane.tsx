@@ -17,7 +17,6 @@ export interface ChatPaneProps {
   /** Set for a large file: questions are about this chunk (0-based). */
   chunkIndex?: number
   model?: ModelRef
-  onOpenModelPicker?: () => void
   onOpenFile?: (path: string, line?: number) => void
   /** Opens an https link outside the app. The Tauri shell must pass its opener. */
   onOpenLink?: (url: string) => void
@@ -31,8 +30,10 @@ export interface ChatPaneProps {
   /** Buttons beside Send, and a line above the text field. */
   tools?: ReactNode
   caption?: ReactNode
-  /** Right side of the heading, e.g. "Paused". */
-  status?: string
+  /** Above the messages: what the author left. */
+  before?: ReactNode
+  /** Puts the messages somewhere, e.g. in a tab. The text field stays below it, whatever it shows. */
+  frame?: (messages: ReactNode, count: number) => ReactNode
   /** Next to the send button, e.g. "Sending pauses autopilot". */
   hint?: string
 }
@@ -70,7 +71,7 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, notice, handle, tools, caption, status, hint }: ChatPaneProps) {
+export function ChatPane({ core, prId, path, chunkIndex, model, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, notice, handle, tools, caption, before, frame, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
@@ -113,26 +114,27 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
     stop()
   }
 
+  const messages = (
+    <MessageList
+      key={key}
+      modelId={model?.modelId}
+      thread={thread}
+      before={before}
+      commands={Boolean(onCommand)}
+      onRetry={retry}
+      onReload={() => void store.load(prId, path)}
+      onSuggest={(q) => {
+        composer.current?.focus()
+        void send(q)
+      }}
+      onOpenFile={onOpenFile ? openFile : undefined}
+      onOpenLink={openLink}
+    />
+  )
+
   return (
-    <section className="mfc-pane" aria-label={`Discussion about ${path}`} onKeyDown={escape}>
-      <div className="mfc-head">
-        <h2 title={path}>Discussion · {path}</h2>
-        <span>{status ?? (chunkIndex === undefined ? "" : "Scoped to chunk")}</span>
-      </div>
-      <MessageList
-        key={key}
-        path={path}
-        thread={thread}
-        commands={Boolean(onCommand)}
-        onRetry={retry}
-        onReload={() => void store.load(prId, path)}
-        onSuggest={(q) => {
-          composer.current?.focus()
-          void send(q)
-        }}
-        onOpenFile={onOpenFile ? openFile : undefined}
-        onOpenLink={openLink}
-      />
+    <section className="mfc-pane" aria-label={`Comments on ${path}`} onKeyDown={escape}>
+      {frame ? frame(messages, thread.messages.length + thread.outbox.length) : messages}
       <div className="mfc-sr" role="status" aria-live="polite">{announcement}</div>
       <div className="mfc-notice" role="status">
         {notice ? <span>{notice.text}</span> : null}
@@ -147,13 +149,11 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
         drafts={drafts}
         pending={pending}
         label={chunkIndex === undefined ? `Ask about ${path}` : `Ask about chunk ${chunkIndex + 1} of ${path}`}
-        placeholder={chunkIndex === undefined ? `Ask about ${path}…` : "Ask about this chunk…"}
+        placeholder={chunkIndex === undefined ? "Ask about this file…" : "Ask about this chunk…"}
         running={running}
-        modelLabel={model ? [model.modelId, model.effort].filter(Boolean).join(" · ") : "Choose a model"}
         hint={hint}
         onSend={submit}
         onStop={stop}
-        onOpenModelPicker={onOpenModelPicker}
       />
     </section>
   )

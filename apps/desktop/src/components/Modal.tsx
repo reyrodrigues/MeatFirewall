@@ -25,7 +25,6 @@ export interface ModalProps {
   onClose: () => void
   title: ReactNode
   description?: ReactNode
-  eyebrow?: ReactNode
   size?: "md" | "wide"
   closeOnEscape?: boolean
   closeOnBackdrop?: boolean
@@ -40,7 +39,6 @@ export function Modal({
   onClose,
   title,
   description,
-  eyebrow,
   size = "md",
   closeOnEscape = true,
   closeOnBackdrop = true,
@@ -143,21 +141,18 @@ export function Modal({
         className={cx("mf-card", size === "wide" && "mf-card--wide", className)}
       >
         <div className="mf-card__head">
-          {(eyebrow || showCloseButton) && (
-            <div className="mf-card__head-row">
-              {eyebrow ? <div className="mf-card__eyebrow">{eyebrow}</div> : <span />}
-              {showCloseButton && (
-                <IconButton aria-label="Close dialog" data-mf-close="" onClick={onClose}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <path d="M18 6 6 18M6 6l12 12" />
-                  </svg>
-                </IconButton>
-              )}
-            </div>
-          )}
-          <h2 id={titleId} className="mf-card__title">
-            {title}
-          </h2>
+          <div className="mf-card__head-row">
+            <h2 id={titleId} className="mf-card__title">
+              {title}
+            </h2>
+            {showCloseButton && (
+              <IconButton aria-label="Close dialog" data-mf-close="" onClick={onClose}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </IconButton>
+            )}
+          </div>
           {description && (
             <p id={descId} className="mf-card__desc">
               {description}

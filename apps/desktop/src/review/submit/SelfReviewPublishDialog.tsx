@@ -23,8 +23,6 @@ export interface SelfReviewPublishDialogProps {
   prId: string
   /** Head SHA expected when publishing (usually from `submit.plan` or `prView.details.headSha`). */
   expectedHeadSha: string
-  /** Files the author has been through, for the eyebrow line. */
-  checkedCount?: number
   /** Files the author flagged, with their notes. They go with the context. */
   flags?: ReadonlyArray<{ path: string; note: string }>
   /** Optional list of unseen files (no diff shown) from `submit.plan`. */
@@ -86,11 +84,12 @@ interface PartialFailureState {
  *   offering sign-in when signed out and noting link readability (§4.9).
  * - Recovers cleanly from partial failures (minimizing comment or cloud upload) by retrying only the failed part.
  */
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
+
 export function SelfReviewPublishDialog({
   open,
   prId,
   expectedHeadSha,
-  checkedCount,
   flags = [],
   unseenFiles = [],
   cloudSignedIn = false,
@@ -343,7 +342,6 @@ export function SelfReviewPublishDialog({
   }
 
   const busy = publishing || retryingMinimize || retryingCloud
-  const checked = checkedCount ?? preview?.counts.verdicts ?? 0
   const close = () => {
     if (!busyRef.current) onClose()
   }
@@ -356,18 +354,11 @@ export function SelfReviewPublishDialog({
       size="wide"
       closeOnBackdrop={!busy}
       closeOnEscape={!busy}
-      eyebrow={
-        <span className="mf-submit-eyebrow">
-          <span>
-First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length ? `, ${flags.length} flagged` : ""}
-          </span>
-        </span>
-      }
-      title={partial ? "Uploaded with incomplete steps" : "Upload context for your colleagues"}
+      title={partial ? "Uploaded, but not finished" : "Upload context for your colleagues"}
       description={
         partial
-          ? "Your review context comment is live on GitHub, but one or more follow-up steps failed. Retry only the failed step below."
-          : "This posts one comment to the pull request, already resolved so it stays out of the way. Colleagues who open the PR in MeatFirewall start from your agent sessions, briefs, questions and flags. It does not approve anything."
+          ? "Your comment is on GitHub, but a later step failed. Retry that step below; nothing is posted twice."
+          : `${preview?.updatesExisting ? "This updates your earlier comment on the pull request" : "This posts one comment on the pull request, already resolved"}. Colleagues who open it in MeatFirewall start from what you know. It approves nothing.`
       }
       footer={
         partial ? (
@@ -463,7 +454,7 @@ First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length 
               />
             )}
 
-            {loading && !preview && <div className="mf-submit-section__desc">Building context preview…</div>}
+            {loading && !preview && <div className="mf-submit-section__desc">Preparing the comment…</div>}
 
             {preview && (
               <>
@@ -480,62 +471,18 @@ First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length 
                     ))}
                   </section>
                 )}
-                <div className="mf-kv-list">
-                  <div className="mf-kv">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                      <path d="m5 13 4 4L19 7" />
-                    </svg>
-                    <b>Authoring sessions</b>
-                    <span>
-                      — {preview.counts.sessions} {preview.counts.sessions === 1 ? "session" : "sessions"},{" "}
-                      {preview.counts.prompts} {preview.counts.prompts === 1 ? "prompt" : "prompts"}
-                    </span>
-                    <span className="mf-kv__spacer" />
-                    <span className="mf-kv__val">included</span>
-                  </div>
-                  <div className="mf-kv">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                      <path d="m5 13 4 4L19 7" />
-                    </svg>
-                    <b>Per-file briefs</b>
-                    <span>
-                      — {preview.counts.briefs} {preview.counts.briefs === 1 ? "brief" : "briefs"} with diff hashes, score &amp; rationale
-                    </span>
-                    <span className="mf-kv__spacer" />
-                    <span className="mf-kv__val">reusable if diff unchanged</span>
-                  </div>
-                  <div className="mf-kv">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                      <path d="m5 13 4 4L19 7" />
-                    </svg>
-                    <b>Recent edit rationales</b>
-                    <span>— {preview.counts.edits} edits with intent and snippets</span>
-                    <span className="mf-kv__spacer" />
-                    <span className="mf-kv__val">per file</span>
-                  </div>
-                  <div className="mf-kv">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                      <path d="m5 13 4 4L19 7" />
-                    </svg>
-                    <b>Verdicts &amp; Q&amp;A</b>
-                    <span>
-                      — {preview.counts.verdicts} {preview.counts.verdicts === 1 ? "verdict" : "verdicts"},{" "}
-                      {preview.counts.qa} chat {preview.counts.qa === 1 ? "exchange" : "exchanges"}
-                    </span>
-                    <span className="mf-kv__spacer" />
-                    <span className="mf-kv__val">included</span>
-                  </div>
-                </div>
+                <dl className="mf-contents" aria-label="What goes with it">
+                  <div><dt>Agent sessions</dt><dd>{count(preview.counts.sessions, "session")} with {count(preview.counts.prompts, "prompt")}</dd></div>
+                  <div><dt>Briefs</dt><dd>{count(preview.counts.briefs, "file")}</dd></div>
+                  <div><dt>Edits</dt><dd>{count(preview.counts.edits, "edit")}, each with its reason</dd></div>
+                  <div><dt>Your decisions</dt><dd>{count(preview.counts.verdicts, "file")}</dd></div>
+                  <div><dt>Your questions</dt><dd>{preview.counts.qa === 0 ? "None" : `${preview.counts.qa}, with the answers`}</dd></div>
+                </dl>
 
                 <div className="mf-disclosure">
-                  <span>
-                    Machine-readable payload <code>meatfirewall-context</code>
-                  </span>
-                  <span className="mf-disclosure__spacer" />
-                  <span className="mf-disclosure__meta">
-                    {formatCharSize(preview.chars)} · under {Math.round(preview.limit / 1000)}k limit
-                  </span>
+                  <span>The exact comment, {formatCharSize(preview.chars)}</span>
                   {outOfDate && <span className="mf-disclosure__meta" role="status">Updating…</span>}
+                  <span className="mf-disclosure__spacer" />
                   <Button variant="outline" size="sm" onClick={() => setPreviewExpanded((v) => !v)}>
                     {previewExpanded ? "Hide preview" : "Preview"}
                   </Button>
@@ -548,7 +495,7 @@ First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length 
                 )}
 
                 {preview.dropped.length > 0 && (
-                  <NoticeBanner variant="warn" title="Some content was trimmed to fit GitHub's comment limit">
+                  <NoticeBanner variant="warn" title="Left out to fit GitHub's comment limit">
                     <ul className="mf-list-compact" style={{ marginTop: 4 }}>
                       {preview.dropped.map((item) => (
                         <li key={item}>{item}</li>
@@ -558,8 +505,8 @@ First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length 
                 )}
 
                 {unseenFiles.length > 0 && (
-                  <NoticeBanner variant="warn" title={`Unseen files (${unseenFiles.length})`}>
-                    No text diff was available for these files (binary or too large), so they were not reviewed:
+                  <NoticeBanner variant="warn" title={`Nobody has read ${unseenFiles.length === 1 ? "this file" : `these ${unseenFiles.length} files`}`}>
+                    GitHub shows no text for {unseenFiles.length === 1 ? "it" : "them"} (binary or too large):
                     <ul className="mf-list-compact" style={{ marginTop: 4 }}>
                       {unseenFiles.map((path) => (
                         <li key={path} className="mono">
@@ -577,25 +524,7 @@ First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length 
                   disabled={busy || loading}
                 />
 
-                <div className="mf-dest-card">
-                  <span className="mf-dest-card__icon" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                      <path d="m5 13 4 4L19 7" />
-                    </svg>
-                  </span>
-                  <div>
-                    <div className="mf-dest-card__title">
-                      {preview.updatesExisting
-                        ? "Update existing resolved comment on this PR"
-                        : "Post to this PR as a resolved comment"}
-                    </div>
-                    <div className="mf-dest-card__desc">
-                      Updates the existing MeatFirewall context comment if there is one, then minimizes it as &ldquo;resolved&rdquo;.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mf-cloud-option">
+                {(onCloudSignIn || onCloudUpload) && <div className="mf-cloud-option">
                   <Checkbox
                     card
                     checked={storeInCloud && cloudAvailable}
@@ -623,16 +552,16 @@ First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length 
                       )}
                     </div>
                   )}
-                </div>
+                </div>}
 
                 <div className="mf-note-box">
-                  <div className="mf-note-box__label">Summary (optional)</div>
+                  <div className="mf-note-box__label">A note to go on top (optional)</div>
                   <TextField
                     ref={noteRef}
                     draftKey={draftKey}
                     store={draftStore}
                     className="mf-note-box__field"
-                    placeholder="Add an optional note to include at the top of your review context comment…"
+                    placeholder="What should your colleagues know first?"
                     aria-label="Context publish summary"
                     disabled={busy}
                     rows={2}
@@ -647,7 +576,7 @@ First pass · {checked} {checked === 1 ? "file" : "files"} checked{flags.length 
                     <path d="M8 10V7a4 4 0 0 1 8 0v3" />
                   </svg>
                   <span>
-                    This comment will contain prompts, code snippets, briefs and Q&amp;A from your authoring sessions. Anyone who can see this PR can read it.
+                    It contains prompts and code from your agent sessions. Anyone who can see this PR can read it.
                   </span>
                 </div>
               </>

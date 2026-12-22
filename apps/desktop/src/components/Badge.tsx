@@ -88,7 +88,7 @@ export interface SessionCountBadgeProps extends HTMLAttributes<HTMLSpanElement> 
  * Per §7.1, ◆N is ALWAYS amber — including ◆0.
  */
 export function SessionCountBadge({ count, className, ...rest }: SessionCountBadgeProps) {
-  const label = count === 1 ? "1 authoring session" : `${count} authoring sessions`
+  const label = count === 0 ? "No agent session was recorded" : count === 1 ? "1 authoring session" : `${count} authoring sessions`
   return (
     <span
       className={cx("mf-session-count", className)}
@@ -140,9 +140,9 @@ const STATUS_MAP: Record<StatusKind, { variant: PillVariant; label: string }> = 
   external: { variant: "info", label: "External PR" },
   stale: { variant: "warn", label: "Stale" },
   error: { variant: "bad", label: "Error" },
-  matches: { variant: "good", label: "Matches ask" },
-  partial: { variant: "warn", label: "Partial match" },
-  diverges: { variant: "bad", label: "Diverges" },
+  matches: { variant: "good", label: "As asked" },
+  partial: { variant: "warn", label: "Partly as asked" },
+  diverges: { variant: "bad", label: "Not as asked" },
   unexplained: { variant: "warn", label: "Unexplained" },
 }
 

@@ -60,11 +60,9 @@ function App() {
         path={view.path}
         chunkIndex={view.chunkIndex}
         model={{ connectionId: "c", modelId: "Claude Sonnet", effort: "High" }}
-        onOpenModelPicker={() => log.push("model")}
         onOpenFile={(path, line) => log.push(`file ${path}:${line}`)}
         onOpenLink={(url) => log.push(`link ${url}`)}
         onSend={() => log.push("send")}
-        status={params.has("seed") ? (view.chunkIndex === undefined ? "Paused" : "Scoped to chunk") : n ? `Step ${n % 4}` : undefined}
         hint={view.chunkIndex === undefined ? "Sending pauses autopilot" : `Chunk ${view.chunkIndex + 1} of 8 · min 20s`}
       />
     </div>

@@ -6,11 +6,12 @@ import { ConnectionForm } from "../settings/models/ConnectionForm.tsx"
 import { isUnsavedConnection } from "../settings/models/tempConnections.ts"
 import { OnboardingCard } from "./OnboardingCard.tsx"
 
-export interface OnboardingStep1HostProps {
+export interface ModelHostStepProps {
+  onBack: () => void
   onNext: (connection?: Connection) => void
 }
 
-export function OnboardingStep1Host({ onNext }: OnboardingStep1HostProps) {
+export function ModelHostStep({ onBack, onNext }: ModelHostStepProps) {
   const client = useCore()
   const connQuery = useQuery("connections.list", {})
   useEvent("models.changed", () => void connQuery.refetch())
@@ -41,9 +42,14 @@ export function OnboardingStep1Host({ onNext }: OnboardingStep1HostProps) {
 
   return (
     <OnboardingCard
-      stepLabel="Step 1 of 3 · Connect a model host"
+      stepLabel="Step 2 of 2"
       title="Connect a model host"
-      description="Pick any host below, enter its API key if required, and test the connection. Keys are stored in the macOS Keychain."
+      description="First, where your reviewer model runs. You choose the model next. API keys are stored in the macOS Keychain."
+      footer={
+        <Button variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+      }
     >
       {connQuery.error && (
         <ErrorBanner title="Could not load your hosts" message={connQuery.error.message} onRetry={() => void connQuery.refetch()} />
@@ -56,7 +62,7 @@ export function OnboardingStep1Host({ onNext }: OnboardingStep1HostProps) {
               {connections.length} {connections.length === 1 ? "host" : "hosts"} already connected
             </span>
             <Button size="sm" variant="primary" onClick={() => onNext(connections[0])}>
-              Continue to models →
+              Continue
             </Button>
           </div>
           {connections.map((c) => (
@@ -85,7 +91,7 @@ export function OnboardingStep1Host({ onNext }: OnboardingStep1HostProps) {
           }}
         />
       ) : (
-        <ConnectionForm key="new" showCancel={false} submitLabel="Save & continue →" onSaved={(saved) => onNext(saved)} />
+        <ConnectionForm key="new" showCancel={false} submitLabel="Save and continue" onSaved={(saved) => onNext(saved)} />
       )}
 
       <Modal

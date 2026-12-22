@@ -14,7 +14,7 @@ describe("5. loading, errors and lost changes", () => {
     const gate = deferred()
     for (const m of ["settings.get", "connections.list", "models.list"]) core.over[m] = async (_i, real) => (await gate.promise, real())
     renderWith(core.client, <ModelsSettingsPage />)
-    const toggle = screen.getByRole("switch", { name: /Run pre-review/ }) as HTMLButtonElement
+    const toggle = screen.getByRole("switch", { name: /Brief the files/ }) as HTMLButtonElement
     expect(toggle.disabled).toBe(true)
     expect((screen.getByRole("button", { name: "Increase Parallel brief calls" }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByText(/No model hosts connected/)).toBeNull()
@@ -53,7 +53,7 @@ describe("5. loading, errors and lost changes", () => {
     const core = createTestCore()
     await core.mock.call("settings.update", { patch: { prereview: { auto: true, concurrency: 3, maxBriefTokens: 64000 } } })
     renderWith(core.client, <ModelsSettingsPage />)
-    const toggle = (await screen.findByRole("switch", { name: /Run pre-review/ })) as HTMLButtonElement
+    const toggle = (await screen.findByRole("switch", { name: /Brief the files/ })) as HTMLButtonElement
     await waitFor(() => expect(toggle.disabled).toBe(false))
     // The refetch after a save is slow.
     core.over["settings.get"] = async (_i, real) => (await new Promise((r) => setTimeout(r, 50)), real())

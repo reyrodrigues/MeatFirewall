@@ -62,12 +62,15 @@
   /* Focus ring */
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 
-  /* Typography. Nothing is smaller than 11px; the app zooms with Cmd + and Cmd -. */
-  --fs-small: 11px;
-  --fs-ui: 12px;
-  --fs-body: 13px;
-  --fs-title: 14px;
-  --fs-page: 19px;
+  /* Typography. Nothing is smaller than 12px; the app zooms with Cmd + and Cmd -. */
+  --fs-small: 12px;
+  --fs-ui: 13px;
+  --fs-body: 14px;
+  --fs-title: 16px;
+  --fs-page: 20px;
+
+  /* One inner edge for everything in the side panes. */
+  --gutter: 16px;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
   --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
 

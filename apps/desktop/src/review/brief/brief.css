@@ -10,42 +10,38 @@
 
 .mfb-head {
   flex: none;
-  padding: 12px 14px 10px;
+  padding: 12px var(--gutter);
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .mfb-head__row {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mfb-head__pills {
+  min-height: 26px;
   align-items: center;
-  gap: 7px;
+  display: flex;
   flex-wrap: wrap;
-}
-
-.mfb-head__eyebrow {
-  font-size: var(--fs-small);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--faint);
-  font-weight: 600;
-}
-
-.mfb-head__spacer {
-  flex: 1;
+  gap: 6px;
 }
 
 .mfb-confirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-radius: 9px;
   border: 1px solid var(--yellow-border);
   background: var(--yellow-soft);
   font-size: var(--fs-ui);
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text-2);
 }
 
@@ -59,67 +55,11 @@
   gap: 6px;
 }
 
-.mfb-import-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--blue-border);
-  background: var(--blue-soft);
-  color: #cfe2f7;
-  font-size: var(--fs-ui);
-  line-height: 1.45;
-}
-
-.mfb-import-banner svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  margin-top: 2px;
-  color: var(--blue);
-}
-
-.mfb-import-banner b {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.mfb-import-banner--flag {
-  border-color: var(--yellow-border);
-  background: var(--yellow-soft);
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.mfb-import-banner--flag svg {
-  color: var(--yellow);
-}
-
-.mfb-author-note {
-  font-size: var(--fs-ui);
-  line-height: 1.45;
-}
-
-.mfb-author-note summary {
-  cursor: pointer;
-  padding: 4px 0;
-  color: var(--text-2);
-}
-
-.mfb-author-note p {
-  margin: 2px 0 0;
-  max-height: 9em;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .mfb-body {
-  padding: 13px 14px 12px;
+  padding: 16px var(--gutter);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
   overflow-y: auto;
 }
 
@@ -133,27 +73,23 @@
 }
 
 .mfb-section-label {
-  font-size: var(--fs-small);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--faint);
+  margin: 0 0 4px;
+  font-size: var(--fs-ui);
   font-weight: 600;
-  margin-bottom: 3px;
+  color: var(--muted);
 }
 
 .mfb-what {
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg-elev);
-  overflow: hidden;
+  /* The steps say it in more detail, so this is a plain line until opened. */
+  margin: -6px 0;
 }
 
 .mfb-what__toggle {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
+  gap: 6px;
+  padding: 6px 0;
   background: transparent;
   border: none;
   color: var(--text-2);
@@ -165,7 +101,6 @@
 }
 
 .mfb-what__toggle:hover {
-  background: var(--surface);
   color: var(--text);
 }
 
@@ -187,15 +122,15 @@
 }
 
 .mfb-what__content {
-  padding: 0 10px 9px 29px;
-  font-size: var(--fs-ui);
-  line-height: 1.5;
-  color: var(--muted);
+  padding: 2px 0 6px 18px;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  color: var(--text-2);
 }
 
 .mfb-why {
   font-size: var(--fs-body);
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--text-2);
 }
 
@@ -206,11 +141,8 @@
 }
 
 .mfb-concern {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 7px 9px;
-  border-radius: 8px;
+  padding: 10px 12px 12px;
+  border-radius: 9px;
   border: 1px solid var(--yellow-border);
   background: var(--yellow-soft);
   font-size: var(--fs-ui);
@@ -219,24 +151,32 @@
 }
 
 .mfb-concern__label {
+  display: block;
+  margin-bottom: 2px;
   color: var(--yellow);
   font-weight: 600;
-  flex: none;
+}
+
+.mfb-by {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--muted);
 }
 
 .mfb-steps {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 2px;
+  gap: 4px;
+  /* The numbers line up with the text above; only the box reaches past it. */
+  margin: 0 -9px;
 }
 
 .mfb-step {
   width: 100%;
   display: flex;
-  gap: 9px;
-  padding: 7px 8px;
-  border-radius: 8px;
+  gap: 10px;
+  padding: 9px 8px 10px;
+  border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;
   font-family: var(--sans);
@@ -265,8 +205,8 @@
 }
 
 .mfb-step__num {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 6px;
   flex: none;
   background: var(--surface);
@@ -294,16 +234,9 @@
 .mfb-step__body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   flex: 1;
-}
-
-.mfb-step__top {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  justify-content: space-between;
 }
 
 .mfb-step__title {
@@ -311,16 +244,9 @@
   font-weight: 500;
 }
 
-.mfb-step__rows {
-  flex: none;
-  font-family: var(--mono);
-  font-size: var(--fs-small);
-  color: var(--faint);
-}
-
 .mfb-step__note {
   font-size: var(--fs-ui);
-  line-height: 1.4;
+  line-height: 1.5;
   color: var(--muted);
 }
 
@@ -328,7 +254,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px;
+  padding: 16px var(--gutter);
 }
 
 .mfb-loading__row {
@@ -437,9 +363,7 @@
 
 .mfb-autopilot__k {
   font-size: var(--fs-small);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--faint);
+  color: var(--muted);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;

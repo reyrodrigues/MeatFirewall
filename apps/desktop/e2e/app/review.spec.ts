@@ -330,7 +330,7 @@ test("zoomed in, every pane is one click away and nothing sticks out", async ({ 
   const pane = (name: string) => page.getByRole("navigation", { name: "Panes" }).getByRole("button", { name }).click()
   await expect(header(page)).toBeVisible()
   expect(await wide()).toBe(false)
-  await pane("Brief and chat")
+  await pane("Brief and comments")
   await chat(page).scrollIntoViewIfNeeded()
   await chat(page).fill("Why?")
   expect(await wide()).toBe(false)
@@ -456,20 +456,55 @@ test("settings: the real screens, one ⌘, and nothing that pretends to work", a
   await expect(settings).toHaveCount(0)
 })
 
-test("the model picker opens from the chat box and pauses autopilot", async ({ page }) => {
+test("the model picker opens from the title bar and pauses autopilot", async ({ page }) => {
   await open(page)
   await autopilot(page).getByRole("button", { name: "Play autopilot" }).click()
-  await page.locator(".app-chat").getByRole("button", { name: /model/i }).click()
+  await page.locator(".titlebar").getByRole("button", { name: /model/i }).click()
   await expect(page.getByRole("dialog", { name: "Choose reviewer model" })).toBeVisible()
   await expect(autopilot(page)).toContainText("Paused")
 })
 
-test("first run can be skipped, and no model is called", async ({ page }) => {
+test("a new user is taken from the empty window through GitHub, then the model", async ({ page }) => {
+  await page.goto("/?mock=new&latency=0")
+  const middle = page.getByRole("main")
+  const setup = page.getByRole("dialog", { name: "Setup" })
+  await expect(middle.getByRole("heading", { name: "Two steps to your first review" })).toBeVisible()
+  await expect(middle.getByRole("button", { name: "Add a pull request" })).toHaveCount(0)
+
+  // 1. GitHub. The first look finds it signed out, the next one, after the terminal, signed in.
+  await middle.getByRole("button", { name: "Connect GitHub or GitLab" }).click()
+  await expect(setup).toContainText("Step 1 of 2")
+  await expect(setup.getByRole("region", { name: "GitHub" })).toContainText("gh auth login")
+  await expect(setup.getByRole("region", { name: "GitLab" })).toContainText("Not available yet")
+  await setup.getByRole("button", { name: "Check again" }).click()
+  await expect(setup).toContainText("Signed in as @sam")
+  await setup.getByRole("button", { name: "Continue" }).click()
+
+  // 2. The model, on a host that is connected first.
+  await expect(setup).toContainText("Step 2 of 2")
+  await setup.getByRole("button", { name: /^Claude/ }).click()
+  await setup.getByLabel("API key", { exact: true }).fill("test-key")
+  await setup.getByRole("button", { name: "Save and continue" }).click()
+  await setup.getByRole("radio", { name: /Claude Opus 5\.6/ }).click()
+  await setup.getByRole("button", { name: "Finish setup" }).click()
+
+  await expect(setup).toHaveCount(0)
+  await expect(middle.getByRole("heading", { name: "Ready for your first pull request" })).toBeVisible()
+  await expect(middle).toContainText("claude-opus-5-6")
+  await middle.getByRole("button", { name: "Add a pull request" }).click()
+  await expect(page.getByRole("textbox", { name: "Pull request URL" })).toBeFocused()
+})
+
+test("without a model a review still works, and offers the setup's second step", async ({ page }) => {
   await page.goto("/?mock=no-model&latency=0")
-  await expect(page.getByRole("dialog", { name: "First run" })).toContainText("Connect a model host")
-  await page.getByRole("button", { name: "Continue without briefs" }).click()
   await expect(approve(page)).toBeEnabled()
-  await expect(page.getByRole("button", { name: "Choose a model", exact: true })).toBeVisible()
+  // By keyboard: WebKit does not focus a button that is clicked, so there would be nowhere to return to.
+  await page.getByRole("button", { name: "Choose a model", exact: true }).press("Enter")
+  const setup = page.getByRole("dialog", { name: "Setup" })
+  await expect(setup).toContainText("Step 2 of 2")
+  await page.keyboard.press("Escape")
+  await expect(setup).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Choose a model", exact: true })).toBeFocused()
 })
 
 test("empty, offline and failed states", async ({ page }) => {
@@ -478,7 +513,7 @@ test("empty, offline and failed states", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Pull request URL" })).toBeFocused()
 
   await page.goto("/?mock=offline&latency=0")
-  await expect(page.locator(".titlebar")).toContainText("Offline · cached")
+  await expect(page.locator(".titlebar")).toContainText("Offline, saved copy")
 
   await page.goto("/?mock=failed&latency=0")
   await expect(page.getByTestId("core-failed")).toBeVisible()
@@ -579,4 +614,33 @@ test("⌘K finds files, code, chat and actions, and goes there", async ({ page }
   await page.keyboard.press("Meta+k")
   await expect(box).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test("the brief and the comments are separate tabs, with the field to ask in under both", async ({ page }) => {
+  await open(page)
+  const right = page.locator(".review-right")
+  const tab = (name: RegExp) => right.getByRole("tab", { name })
+  await expect(tab(/Brief/)).toHaveAttribute("aria-selected", "true")
+  await expect(right.getByRole("log")).toHaveCount(0)
+
+  // Asking shows the answer; the next file starts on its brief.
+  await right.getByRole("textbox").fill("Is this safe?")
+  await page.keyboard.press("Enter")
+  await expect(tab(/Comments/)).toHaveAttribute("aria-selected", "true")
+  await expect(right.getByRole("log")).toContainText("Is this safe?")
+  // The bubble counts every comment in the tab.
+  await expect.poll(async () => Number(await right.locator(".app-count").innerText())).toBe(await right.getByRole("article").count())
+  await expect(page.locator(".app-brief")).toHaveCount(0)
+  await page.getByRole("option", { name: /src\/detect\.ts/ }).click()
+  await expect(tab(/Brief/)).toHaveAttribute("aria-selected", "true")
+  await expect(right.getByRole("textbox")).toBeVisible()
+
+  // What the author flagged is a comment, and the tab says it is there.
+  await page.keyboard.press("Meta+k")
+  await page.getByRole("combobox").fill("412")
+  await page.getByRole("option", { name: /412/ }).first().click()
+  await page.getByRole("option", { name: /queue\.ts/ }).click()
+  await expect(tab(/Comments.*2.*flagged by the author/)).toBeVisible()
+  await tab(/Comments/).click()
+  await expect(right.getByRole("log")).toContainText("Is it safe to retry a delivery that timed out?")
 })

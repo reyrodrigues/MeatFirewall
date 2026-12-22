@@ -24,13 +24,9 @@ describe("LeftPane (WP 2A)", () => {
     // Wait for MAIN_PR to load
     await screen.findByText("scripts/simulate-hook.mjs")
 
-    // Summary strip uses real data counts: MAIN_PR has 10 files total, 7 need review
-    const summary = screen.getByTestId("file-summary-strip")
-    expect(summary.textContent).toContain("10 files")
-    expect(summary.textContent).toContain("7 need review")
-
-    // Reviewed progress: 3 approved non-stale (simulate-hook, detect, context) out of 7; prereview is stale so not counted
-    expect(screen.getByTestId("reviewed-progress").textContent).toBe("3 / 7")
+    // Real counts, each in one place: MAIN_PR has 10 files, 7 of them to review.
+    expect(screen.getByRole("button", { name: "Select pull request" }).textContent).toContain("10 files")
+    expect(screen.getByText("7 to review")).toBeTruthy()
 
     // Needs-review options order matches reviewOrder (least severe first: sev 1 -> 2 -> 3 -> 4)
     const listbox = screen.getByRole("listbox", { name: "Pull request files" })
@@ -56,12 +52,15 @@ describe("LeftPane (WP 2A)", () => {
     // Stale verdict indicator (§5.4) on src/prereview.ts
     const prereviewRow = options.find((el) => el.getAttribute("data-file-path") === "src/prereview.ts")!
     expect(prereviewRow.getAttribute("data-stale-verdict")).toBe("true")
-    expect(within(prereviewRow).getByText("Changed since your verdict")).toBeTruthy()
+    expect(within(prereviewRow).getByText("Changed since you decided")).toBeTruthy()
 
     // ◆0 is ALWAYS amber (§7.1) on gui/state.ts
     const stateRow = options.find((el) => el.getAttribute("data-file-path") === "gui/state.ts")!
     const zeroBadge = within(stateRow).getByText("◆0")
     expect(zeroBadge.getAttribute("data-amber")).toBe("true")
+
+    // A file with recorded sessions says so in its header, not in every row.
+    expect(within(reviewerRow).queryByText(/◆/)).toBeNull()
 
     // Large file chunk progress indicator on src/chunks.ts
     const chunksRow = options.find((el) => el.getAttribute("data-file-path") === "src/chunks.ts")!
@@ -70,7 +69,7 @@ describe("LeftPane (WP 2A)", () => {
     // Low-touch and moved groups sit at the bottom
     expect(screen.getByTestId("moved-files-group").textContent).toContain("Moved without changes")
     expect(screen.getByTestId("moved-files-group").textContent).toContain("(1)")
-    expect(screen.getByTestId("low-touch-group").textContent).toContain("Low-touch files")
+    expect(screen.getByTestId("low-touch-group").textContent).toContain("No review needed")
     expect(screen.getByTestId("low-touch-group").textContent).toContain("(2)")
   })
 
@@ -104,7 +103,7 @@ describe("LeftPane (WP 2A)", () => {
     await waitFor(() => {
       const detectRow = screen.getByRole("option", { name: /src\/detect\.ts/i })
       expect(detectRow.getAttribute("data-stale-verdict")).toBe("true")
-      expect(within(detectRow).getByText("Changed since your verdict")).toBeTruthy()
+      expect(within(detectRow).getByText("Changed since you decided")).toBeTruthy()
     })
   })
 
@@ -155,8 +154,8 @@ describe("LeftPane (WP 2A)", () => {
     await user.click(within(dialog).getByRole("option", { name: /Handle retries/i }))
 
     await screen.findByText("src/retry.ts")
-    expect(screen.getByText("External PR")).toBeTruthy()
-    expect(screen.getByText(/Using @dana's review context/i)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Select pull request" }).textContent).toContain("by @dana")
+    expect(screen.getByText(/Using @dana's review context/i).parentElement!.textContent).toMatch(/3 briefs and 1 agent session, posted \d+ \w+/)
 
     // Trigger ⌘N to open Add PR URL field
     fireEvent.keyDown(window, { key: "n", metaKey: true })
@@ -175,7 +174,8 @@ describe("LeftPane (WP 2A)", () => {
     await screen.findByText(/demo #42/i)
 
     // Remove the newly added PR
-    await user.click(screen.getByRole("button", { name: "Remove" }))
+    await user.click(screen.getByRole("button", { name: "Select pull request" }))
+    await user.click(screen.getByRole("button", { name: "Remove demo #42" }))
     await waitFor(() => {
       expect(screen.queryByText(/demo #42/i)).toBeNull()
     })
@@ -204,14 +204,10 @@ describe("LeftPane (WP 2A)", () => {
   })
 
   it("renders Empty PRs state when there are no PRs (§7.2)", async () => {
-    const user = userEvent.setup()
     const mock = createMockCore({ scenario: "empty", latencyMs: 0 })
     renderLeftPane(mock)
 
-    await screen.findByText("No pull requests yet")
-    const emptyWrap = document.querySelector('[data-state="empty-prs"]')!
-    await user.click(within(emptyWrap as HTMLElement).getByRole("button", { name: "Add PR" }))
-    expect(await screen.findByLabelText("Pull request URL")).toBeTruthy()
+    await screen.findByText(/No pull requests yet/)
   })
 
   it("renders Offline banner while keeping cached files visible (§6 #7, §7.2)", async () => {

@@ -105,26 +105,13 @@ describe("briefs belong to one PR and one diff", () => {
     render(<BriefPane brief={B("a.ts")} briefsStatus="done" progress={{ done: 9, total: 9 }} onRebrief={onRebrief} />)
     fireEvent.click(screen.getByRole("button", { name: "Re-brief every file" }))
     expect(onRebrief).not.toHaveBeenCalled()
-    expect(screen.getByRole("group", { name: "Confirm re-brief" }).textContent).toMatch(/all 9 files.*pay.*imported/s)
+    expect(screen.getByRole("group", { name: "Confirm re-brief" }).textContent).toMatch(/all 9 files.*pay.*author/s)
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
     expect(screen.queryByRole("group", { name: "Confirm re-brief" })).toBeNull()
     expect(onRebrief).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Re-brief every file" }))
     fireEvent.click(screen.getByRole("button", { name: "Re-brief all files" }))
     expect(onRebrief).toHaveBeenCalledTimes(1)
-  })
-
-  it("says when the imported context was posted and how many briefs were reused", () => {
-    render(
-      <BriefPane
-        brief={B("a.ts", { origin: "imported" })}
-        remoteContext={{ url: "u", author: "dana", updatedAt: "2026-12-21T12:00:00Z", files: 9, sessions: 2, reusedBriefs: 5 }}
-      />,
-    )
-    const note = screen.getByRole("note").textContent!
-    expect(note).toMatch(/Using @dana's review context/)
-    expect(note).toMatch(/posted .*21.*Dec|posted .*Dec.*21/)
-    expect(note).toMatch(/5 briefs reused/)
   })
 
   const chunkCore = () => {

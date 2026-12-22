@@ -92,7 +92,7 @@ describe("ReviewSettings (WP 3B)", () => {
     })
 
     // Add a low-touch pattern using TextField
-    const patternInput = screen.getByLabelText("Add low-touch glob pattern")
+    const patternInput = screen.getByLabelText("Pattern for files to skip")
     await user.type(patternInput, "**/*.generated.ts")
     await user.click(screen.getByRole("button", { name: "Add pattern" }))
 
@@ -110,7 +110,7 @@ describe("ReviewSettings (WP 3B)", () => {
     })
 
     // Toggle notifications
-    const briefsToggle = screen.getByRole("switch", { name: "Notify when pre-review briefs finish" })
+    const briefsToggle = screen.getByRole("switch", { name: "Notify when briefs finish" })
     expect(briefsToggle.getAttribute("aria-checked")).toBe("false")
     await user.click(briefsToggle)
 

@@ -294,10 +294,7 @@ export function LeftPane({
           />
         </div>
       ) : prs.length === 0 ? (
-        <EmptyPrsState
-          onAddPr={openAddPr}
-          onOpenSettings={onOpenSettings}
-        />
+        <EmptyPrsState />
       ) : (
         <>
           {prView?.stale && (

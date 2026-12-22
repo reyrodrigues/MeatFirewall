@@ -158,7 +158,7 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
     expect(calls.filter((c) => c.method === "verdicts.set")).toHaveLength(0)
   })
 
-  it("shows 'Changed since your verdict' warning when verdict diffHash differs from current diffHash", () => {
+  it("shows 'Changed since you decided' warning when verdict diffHash differs from current diffHash", () => {
     const mock = createMockCore({ latencyMs: 0 })
     const staleFile = makeFile({
       path: "src/prereview.ts",
@@ -173,7 +173,7 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
       </CoreProvider>,
     )
 
-    expect(screen.getByText(/changed since your verdict/i)).toBeTruthy()
+    expect(screen.getByText(/changed since you decided/i)).toBeTruthy()
     expect(screen.getByRole("button", { name: /re-approve/i })).toBeTruthy()
   })
 
@@ -204,7 +204,7 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
       <SubmitReadinessButton files={[fileA, fileBStale, lowTouch]} onOpenSubmit={onOpenSubmit} />,
     )
     expect((screen.getByRole("button", { name: /submit review/i }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText(/1 file changed since verdict/i)).toBeTruthy()
+    expect(screen.getByText(/1 file to review again/i)).toBeTruthy()
 
     // Case 2: one undecided file -> Submit disabled
     const fileBUndecided = makeFile({ path: "src/b.ts", diffHash: "hB-new", verdict: null })

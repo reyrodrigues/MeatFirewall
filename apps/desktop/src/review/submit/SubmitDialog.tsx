@@ -115,7 +115,6 @@ export function SubmitDialog({
         open={open}
         prId={prId}
         expectedHeadSha={plan.headSha}
-        checkedCount={plan.decided}
         flags={plan.changes}
         unseenFiles={plan.unseen}
         cloudSignedIn={cloudSignedIn}

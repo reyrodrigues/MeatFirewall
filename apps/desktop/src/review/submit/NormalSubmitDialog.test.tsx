@@ -83,14 +83,14 @@ describe("NormalSubmitDialog (WP 2E)", () => {
     expect(screen.getByText("Guard against duplicate deliveries.")).toBeTruthy()
 
     // Unseen files shown
-    expect(screen.getByText(/unseen files \(2\)/i)).toBeTruthy()
+    expect(screen.getByText(/nobody has read these 2 files/i)).toBeTruthy()
     expect(screen.getByText("assets/logo.png")).toBeTruthy()
     expect(screen.getByText("fixtures/huge.bin")).toBeTruthy()
 
     // Secret scan findings shown, redacted by default
-    expect(screen.getByText(/secret scan: 1 possible secret found/i)).toBeTruthy()
-    expect(screen.getByText(/redacted by default/i)).toBeTruthy()
-    const keepCheckbox = screen.getByRole("checkbox", { name: /keep unredacted/i }) as HTMLInputElement
+    expect(screen.getByText(/1 possible secret found/i)).toBeTruthy()
+    expect(screen.getByText(/unless you tick it/i)).toBeTruthy()
+    const keepCheckbox = screen.getByRole("checkbox", { name: /send as it is/i }) as HTMLInputElement
     expect(keepCheckbox.checked).toBe(false)
 
     // Open preview and verify redacted text

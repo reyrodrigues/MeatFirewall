@@ -18,7 +18,7 @@ function useFinished(view: PRView | undefined): number {
   return times
 }
 
-export function Titlebar({ view, reconnecting, playing, model, onSearch, onOpenSettings }: { view: PRView | undefined; reconnecting: boolean; playing: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void }) {
+export function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings }: { view: PRView | undefined; reconnecting: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void }) {
   const flare = useFinished(view)
   return (
     <header className="titlebar">
@@ -29,7 +29,7 @@ export function Titlebar({ view, reconnecting, playing, model, onSearch, onOpenS
       {view && <div className="title">{view.pr.repo} #{view.pr.number} — {view.details?.title}</div>}
       <div className="titlebar-right">
         <span role="status" className="app-status">
-          {reconnecting ? <Pill variant="warn">Reconnecting…</Pill> : view?.stale ? <Pill variant="warn">Offline · cached</Pill> : view ? <Pill>{playing ? "Autopilot" : "Reviewing"}</Pill> : null}
+          {reconnecting ? <Pill variant="warn">Reconnecting…</Pill> : view?.stale ? <Pill variant="warn">Offline, saved copy</Pill> : null}
         </span>
         {model}
         <IconButton aria-label="Search" title="Search (⌘K)" onClick={onSearch}>

@@ -48,8 +48,8 @@ function shortSessionId(id: string): string {
 
 function formatEditCount(edits: number, shellMentions: number): string {
   if (edits > 0) return `${edits} ${edits === 1 ? "edit" : "edits"}`
-  if (shellMentions > 0) return `${shellMentions} shell`
-  return "touched"
+  if (shellMentions > 0) return `${shellMentions} ${shellMentions === 1 ? "command" : "commands"}`
+  return "no edits"
 }
 
 export function FileHeader({
@@ -62,8 +62,6 @@ export function FileHeader({
   onAskWhy,
   onOpenFile,
 }: FileHeaderProps) {
-  const changedLines = file.additions + file.deletions
-  const sessionCount = sessions.length > 0 ? sessions.length : file.sessionCount
 
   return (
     <div className="file-head" data-testid="diff-file-header">
@@ -73,26 +71,11 @@ export function FileHeader({
         </span>
         <DiffStats additions={file.additions} deletions={file.deletions} size="md" />
         {large && chunkCount > 0 ? (
-          <>
-            <Pill
-              variant="warn"
-              icon={
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="16" rx="2" />
-                  <path d="M3 10h18M9 10v10" />
-                </svg>
-              }
-            >
-              Large file · {changedLines.toLocaleString("en-US")} changed lines
-            </Pill>
-            <Pill variant="accent">
-              Chunk {activeChunkIndex + 1} of {chunkCount}
-            </Pill>
-          </>
-        ) : severity !== undefined ? (
-          <SeverityPill severity={severity} />
+          <Pill variant="accent" title={`Over 1,000 changed lines, so it is reviewed in ${chunkCount} chunks`}>
+            Chunk {activeChunkIndex + 1} of {chunkCount}
+          </Pill>
         ) : null}
-        {file.verdictStale && <Pill variant="warn">Changed since your verdict</Pill>}
+        {file.verdictStale && <Pill variant="warn">Changed since you decided</Pill>}
         <span className="spacer" />
         {onOpenFile && (
           <IconButton
@@ -110,8 +93,8 @@ export function FileHeader({
       </div>
 
       <div className="touched">
-        <span>Touched by</span>
-        <SessionCountBadge count={sessionCount} />
+        {/* The sessions arrive a moment after the file; their number is known before. */}
+        {sessions.length > 0 ? <span>Edited by</span> : file.sessionCount === 0 ? <SessionCountBadge count={0} /> : null}
         <div className="chips">
           {sessions.length > 0 ? (
             sessions.map((s) => (
@@ -120,11 +103,13 @@ export function FileHeader({
                 dotColor={AGENT_DOT[s.agent]}
                 title={`${AGENT_LABEL[s.agent]} session ${s.sessionId}`}
               >
-                {AGENT_LABEL[s.agent]} · {shortSessionId(s.sessionId)} · {formatEditCount(s.edits, s.shellMentions)}
+                {AGENT_LABEL[s.agent]}
+                {/* The id matters only to tell two sessions of the same agent apart. */}
+                {sessions.some((o) => o !== s && o.agent === s.agent) && ` ${shortSessionId(s.sessionId)}`}, {formatEditCount(s.edits, s.shellMentions)}
               </Chip>
             ))
           ) : (
-            <span className="mf-touched-empty">No captured sessions</span>
+            <span className="mf-touched-empty">{file.sessionCount === 0 ? "No agent session was recorded for this file" : `Edited in ${file.sessionCount} agent ${file.sessionCount === 1 ? "session" : "sessions"}`}</span>
           )}
         </div>
         {onAskWhy && (

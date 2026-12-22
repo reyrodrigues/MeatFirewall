@@ -199,11 +199,11 @@ export function ComponentShowcase() {
           </div>
           <div className="settings-right">
             <FieldRow
-              label="Run pre-review when a PR is opened"
+              label="Brief the files when a PR is opened"
               help="Capturing a PR never spends tokens."
             >
               <Toggle
-                aria-label="Run pre-review when a PR is opened"
+                aria-label="Brief the files when a PR is opened"
                 checked={autoBrief}
                 onChange={setAutoBrief}
               />
@@ -349,7 +349,6 @@ export function ComponentShowcase() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         size="wide"
-        eyebrow="First pass · 22 files checked"
         title="Upload context for your colleagues"
         description="This posts one comment to the pull request, already resolved. It does not approve anything."
         footer={

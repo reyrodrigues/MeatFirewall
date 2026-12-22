@@ -1,4 +1,4 @@
-/* Onboarding flow styles matching docs/design/04-onboarding-model.html (dark theme). */
+/* Onboarding flow styles (dark theme), from docs/design/04-onboarding-model.html. */
 
 .mf-onboarding-backdrop {
   min-height: 100vh;
@@ -49,8 +49,6 @@
   font-size: var(--fs-small);
   color: var(--muted);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .mf-onboarding-head h1 {
@@ -138,9 +136,38 @@
   color: var(--muted);
 }
 
-.mf-onboarding-step3-placeholder {
-  font-size: var(--fs-body);
+.mf-onboarding-body .mf-setup-host {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--input-bg);
   color: var(--text-2);
+  font-size: var(--fs-body);
   line-height: 1.55;
-  margin: 0;
 }
+.mf-setup-host[data-off] { background: none; border-color: var(--border); color: var(--muted); }
+.mf-setup-host p { margin: 0; }
+.mf-setup-host__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mf-setup-host h2 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
+.mf-setup-host[data-off] h2 { color: var(--text-2); }
+.mf-setup-command { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 6px 5px 12px; border-radius: 8px; background: var(--surface); }
+.mf-setup-command code { font-family: var(--mono); font-size: var(--fs-ui); color: var(--text); user-select: all; }
+
+/* The empty window: what is left to set up, then the first review. */
+.mf-setup { width: min(560px, 100%); padding: 32px 24px; }
+.mf-setup h1 { margin: 0 0 24px; font-size: 24px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.25; text-wrap: balance; color: var(--text); }
+.mf-setup-steps { list-style: none; margin: 0; padding: 0; border-block: 1px solid var(--border); }
+.mf-setup-step { display: flex; align-items: center; gap: 16px; padding: 20px 0; }
+.mf-setup-step + .mf-setup-step { border-top: 1px solid var(--border); }
+.mf-setup-step__mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mf-setup-step[data-done] .mf-setup-step__mark { color: var(--green); border-color: var(--green-border); background: var(--green-soft); }
+.mf-setup-step__text { flex: 1; min-width: 0; }
+.mf-setup-step h2 { margin: 0 0 4px; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
+.mf-setup-step p { margin: 0; color: var(--muted); font-size: var(--fs-ui); line-height: 1.5; overflow-wrap: anywhere; }
+.mf-setup-first { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-top: 24px; }
+.mf-setup-first p { margin: 0; color: var(--muted); font-size: var(--fs-ui); line-height: 1.55; }
+.mf-setup-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

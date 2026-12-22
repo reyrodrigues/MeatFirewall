@@ -3,9 +3,9 @@ import type { Brief, BriefStep, FileRow, ModelRef, PRView, ReviewMove, SearchHit
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { CoreProvider, onCoreRestarted, useCore, useEvent, useQuery } from "../bridge/index.tsx"
-import { Button, EmptyState, NoticeBanner } from "../components/index.ts"
+import { Button, NoticeBanner, Tabs } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot } from "../review/brief/index.ts"
-import { browserStorage, ChatPane, createDraftStore, type ChatHandle, type TextFieldHandle } from "../review/chat/index.ts"
+import { AuthorComments, browserStorage, ChatPane, createDraftStore, type ChatHandle, type TextFieldHandle } from "../review/chat/index.ts"
 import { DiffPane, type AskWhyContext } from "../review/diff/index.ts"
 import { LeftPane, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
@@ -21,12 +21,15 @@ import { SearchPalette, type SearchAction } from "./SearchPalette.tsx"
 import { Titlebar, Toasts } from "./Titlebar.tsx"
 import { isSend, parseSpoken, spokenNames } from "../voice/spoken.ts"
 import { useVoice } from "../voice/useVoice.ts"
+import { SetupWelcome, type OnboardingStep } from "../onboarding/index.ts"
 import { SpokenPrompt, useSpokenReview } from "./useSpokenReview.tsx"
 import { VoiceButtons, VoiceCaption } from "../voice/VoiceButtons.tsx"
 
 export interface ReviewWindowProps {
   settings: Settings | undefined
   onOpenSettings(section?: string): void
+  /** Opens the setup at a step: 1 for GitHub or GitLab, 2 for the reviewer model. */
+  onSetup(step: OnboardingStep): void
   onChooseModel(model: ModelRef): void
   onVoice(patch: Partial<Settings["voice"]>): void
   /** Settings, first run or the core-failed screen is on top. */
@@ -35,9 +38,21 @@ export interface ReviewWindowProps {
 }
 
 type Pane = "files" | "diff" | "brief"
-const PANES: [Pane, string][] = [["files", "Files"], ["diff", "Diff"], ["brief", "Brief and chat"]]
+type Tab = "brief" | "comments"
+const PANES: [Pane, string][] = [["files", "Files"], ["diff", "Diff"], ["brief", "Brief and comments"]]
 
-export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice, covered, reconnecting }: ReviewWindowProps) {
+/** How many comments the tab holds, the author's included. Amber when the author flagged this file. */
+function CommentCount({ count, flagged }: { count: number; flagged: boolean }) {
+  if (count === 0) return null
+  return (
+    <span className="app-count" data-flagged={flagged || undefined} title={flagged ? "The author flagged this file" : undefined}>
+      {count}
+      {flagged && <span className="mfc-sr">, flagged by the author</span>}
+    </span>
+  )
+}
+
+export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel, onVoice, covered, reconnecting }: ReviewWindowProps) {
   const core = useCore()
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState)
   const [drafts] = useState(() => createDraftStore(browserStorage()))
@@ -91,6 +106,10 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
   }, [prId, path])
 
   const key = prId && path ? fileKey(prId, path) : ""
+  // Kept for one file: the next one opens on its brief again.
+  const [tabFor, setTabFor] = useState<{ key: string; tab: Tab } | null>(null)
+  const tab = tabFor?.key === key ? tabFor.tab : "brief"
+  const showTab = (next: Tab, forKey = key) => setTabFor({ key: forKey, tab: next })
   const chunkIndex = file?.large ? (state.chunks[key] ?? file.progress?.current ?? 0) : undefined
   const shown = shownFor(state, prId, path)
   // A pure rename has no diff to load: the old and new path on screen are the whole change.
@@ -154,7 +173,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
 
   // ------------------------------------------------------------------ autopilot
 
-  // DiffPane keeps chunk progress from its own clicks; reload it after autopilot moves past one.
+  // DiffPane keeps its own chunk progress; reload it after autopilot marks one and moves on.
   const clickedChunk = useRef(false)
   const autopilot = useAutopilot({
     core,
@@ -175,10 +194,8 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     onSelectChunk: (p, chunk) => {
       if (!prId) return
       dispatch({ type: "setChunk", prId, path: p, chunk })
-      if (clickedChunk.current) {
-        clickedChunk.current = false
-        dispatch({ type: "reloadDiff" })
-      }
+      clickedChunk.current = false
+      dispatch({ type: "reloadDiff" })
     },
   })
   const playing = autopilot.state.status === "playing" || autopilot.state.status === "waiting"
@@ -309,6 +326,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
       return void focusOn(".app-diff .diff-scroll, .app-diff .chunk-stack")
     }
     showPane("brief")
+    showTab(hit.kind === "chat" ? "comments" : "brief", fileKey(prId, hit.path))
     foundMessage.current = hit.messageId ?? null
   }
   const foundMessage = useRef<string | null>(null)
@@ -351,7 +369,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     const inner = step.getBoundingClientRect()
     if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom + 8
     else if (inner.top < outer.top) box.scrollTop -= outer.top - inner.top + 8
-  }, [stepIndex, key])
+  }, [stepIndex, key, tab])
 
   const askWhy = ({ path: asked }: AskWhyContext) => {
     autopilot.pause("chat")
@@ -482,12 +500,43 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
   const empty = prs !== undefined && prs.length === 0 && !prId
   const startMessage = startError && startError.prId === prId ? startError.message : null
 
+  const flagged = Boolean(view?.remoteContext?.flags?.some((f) => f.path === path))
+  const fromAuthor = (flagged ? 1 : 0) + (view?.remoteContext?.note ? 1 : 0)
+  const briefTab = prId && path && (
+    <div className="app-brief" key={key}>
+      {settings && !model && (
+        <NoticeBanner variant="info" title="No reviewer model" action={<Button size="sm" onClick={() => onSetup(2)}>Choose a model</Button>}>
+          Briefs and chat need one.
+        </NoticeBanner>
+      )}
+      <BriefPane
+        brief={brief}
+        briefsStatus={briefs?.status ?? "idle"}
+        progress={briefs ? { done: briefs.done, total: briefs.total } : undefined}
+        briefsError={startMessage ?? briefsQuery.error?.message ?? briefs?.error ?? null}
+        chunkIndex={chunkIndex}
+        chunkLoading={chunkIndex !== undefined && chunkQuery.loading}
+        chunkError={chunkIndex !== undefined ? (chunkQuery.error?.message ?? null) : null}
+        remoteContext={view?.remoteContext}
+        activeStepIndex={stepIndex}
+        onSelectStep={selectStep}
+        onRebrief={() => (model ? void startBriefs(prId, true) : onSetup(2))}
+        // Neither retrying nor generating forces: only the confirmed "Re-brief all" pays again.
+        onRetry={chunkIndex !== undefined ? () => void chunkQuery.refetch() : () => void startBriefs(prId, false)}
+        {...{
+          loading: briefsQuery.loading && !briefs,
+          onGenerate: () => (!model ? onSetup(2) : chunkIndex !== undefined ? void chunkQuery.refetch() : void startBriefs(prId, false)),
+        }}
+        onOpenExternalUrl={openExternal}
+      />
+    </div>
+  )
+
   return (
     <div className="window app-window" inert={covered}>
       <Titlebar
         view={view}
         reconnecting={reconnecting}
-        playing={playing}
         onOpenSettings={() => onOpenSettings()}
         onSearch={() => setSearching(true)}
         model={
@@ -549,14 +598,12 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
 
         {empty ? (
           <main className="review-middle app-welcome">
-            <EmptyState
-              title="Review your first pull request"
-              description="Pull requests appear here when an agent runs gh pr create. You can also add one by its URL with ⌘N."
-              actions={
-                <Button variant="primary" onClick={() => leftPane.current?.openAddPr()}>
-                  Add a pull request
-                </Button>
-              }
+            <SetupWelcome
+              model={settings ? model : undefined}
+              covered={covered}
+              onSetup={onSetup}
+              onAddPr={() => leftPane.current?.openAddPr()}
+              onOpenAgents={() => onOpenSettings("agents")}
             />
           </main>
         ) : (
@@ -588,37 +635,9 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
           </div>
         )}
 
-        <aside className="review-right" aria-label="Brief and discussion">
+        <aside className="review-right" aria-label="Brief and comments">
           {prId && path ? (
             <>
-              <div className="app-brief" key={key}>
-                {settings && !model && (
-                  <NoticeBanner variant="info" title="No reviewer model" action={<Button size="sm" onClick={() => onOpenSettings("models")}>Choose a model</Button>}>
-                    Briefs and chat need one.
-                  </NoticeBanner>
-                )}
-                <BriefPane
-                  path={path}
-                  brief={brief}
-                  briefsStatus={briefs?.status ?? "idle"}
-                  progress={briefs ? { done: briefs.done, total: briefs.total } : undefined}
-                  briefsError={startMessage ?? briefsQuery.error?.message ?? briefs?.error ?? null}
-                  chunkIndex={chunkIndex}
-                  chunkLoading={chunkIndex !== undefined && chunkQuery.loading}
-                  chunkError={chunkIndex !== undefined ? (chunkQuery.error?.message ?? null) : null}
-                  remoteContext={view?.remoteContext}
-                  activeStepIndex={stepIndex}
-                  onSelectStep={selectStep}
-                  onRebrief={() => (model ? void startBriefs(prId, true) : onOpenSettings("models"))}
-                  // Neither retrying nor generating forces: only the confirmed "Re-brief all" pays again.
-                  onRetry={chunkIndex !== undefined ? () => void chunkQuery.refetch() : () => void startBriefs(prId, false)}
-                  {...{
-                    loading: briefsQuery.loading && !briefs,
-                    onGenerate: () => (!model ? onOpenSettings("models") : chunkIndex !== undefined ? void chunkQuery.refetch() : void startBriefs(prId, false)),
-                  }}
-                  onOpenExternalUrl={openExternal}
-                />
-              </div>
               <div className="app-chat">
                 <ChatPane
                   key={prId}
@@ -627,16 +646,35 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
                   path={path}
                   chunkIndex={chunkIndex}
                   model={model ?? undefined}
-                  onOpenModelPicker={() => setPickerOpen(true)}
                   onOpenFile={(p) => files.some((f) => f.path === p) && selectFile(p)}
                   onOpenLink={openExternal}
-                  onSend={() => autopilot.pause("chat")}
+                  onSend={() => {
+                    autopilot.pause("chat")
+                    showTab("comments")
+                  }}
                   onCommand={onCommand}
                   handle={chatPane}
                   tools={<VoiceButtons voice={voice} />}
                   caption={<VoiceCaption voice={voice} />}
                   notice={notice?.key === here ? notice : null}
-                  status={autopilot.state.pausedBy.includes("chat") ? "Paused" : undefined}
+                  before={<AuthorComments context={view?.remoteContext} path={path} />}
+                  frame={(messages, count) => (
+                    <Tabs
+                      className="app-tabs"
+                      aria-label="About this file"
+                      activeId={tab}
+                      onChange={(id) => showTab(id as Tab)}
+                      items={[
+                        { id: "brief", label: "Brief", content: briefTab },
+                        {
+                          id: "comments",
+                          label: "Comments",
+                          badge: <CommentCount count={count + fromAuthor} flagged={flagged} />,
+                          content: messages,
+                        },
+                      ]}
+                    />
+                  )}
                   hint={playing ? "Sending pauses autopilot" : undefined}
                 />
               </div>

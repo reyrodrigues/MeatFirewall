@@ -9,13 +9,6 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const slot = ({ onComplete, error }: { onComplete: () => Promise<void>; error: string | null }) => (
-  <>
-    <button type="button" onClick={() => void onComplete()}>Finish slot</button>
-    {error && <p role="alert">{error}</p>}
-  </>
-)
-
 /** The default mock has three hosts and a saved reviewer model. */
 const withModel = async () => createTestCore()
 async function withoutModel() {
@@ -25,40 +18,25 @@ async function withoutModel() {
 }
 
 describe("9. onboarding failures", () => {
-  test("step 3 is told why finishing failed", async () => {
+  test("a failure to finish is shown and can be retried", async () => {
+    const user = userEvent.setup()
     const core = await withModel()
     const onComplete = vi.fn()
-    renderWith(core.client, <OnboardingFlow initialStep={3} onComplete={onComplete} renderStep3={slot} />)
-    const finish = await screen.findByRole("button", { name: "Finish slot" })
+    renderWith(core.client, <OnboardingFlow initialStep={2} onComplete={onComplete} />)
+    const finish = await screen.findByRole<HTMLButtonElement>("button", { name: "Finish setup" })
+    await waitFor(() => expect(finish.disabled).toBe(false))
     core.over["settings.update"] = fail("disk full")
-    await userEvent.setup().click(finish)
-    expect((await screen.findByRole("alert")).textContent).toBe("disk full")
+    await user.click(finish)
+    await screen.findByText("disk full")
     expect(onComplete).not.toHaveBeenCalled()
   })
 
-  test("step 3 cannot be reached or finished without a saved model", async () => {
-    const core = await withoutModel()
-    renderWith(core.client, <OnboardingFlow initialStep={3} onComplete={() => {}} renderStep3={slot} />)
-    await screen.findByText(/Step 2 of 3/)
-    expect(screen.queryByRole("button", { name: "Finish slot" })).toBeNull()
-    cleanup()
-
-    const saved = await withModel()
-    const onComplete = vi.fn()
-    renderWith(saved.client, <OnboardingFlow initialStep={3} onComplete={onComplete} renderStep3={slot} />)
-    const finish = await screen.findByRole("button", { name: "Finish slot" })
-    // The model goes away while step 3 is open (its connection was deleted elsewhere).
-    await saved.mock.call("settings.update", { patch: { reviewerModel: null } })
-    await userEvent.setup().click(finish)
-    await screen.findByText(/Step 2 of 3/)
-    expect(onComplete).not.toHaveBeenCalled()
-  })
-
-  test("a saved host can be edited and removed from step 1", async () => {
+  test("a saved host can be edited and removed from step 2", async () => {
     const user = userEvent.setup()
     const core = await withoutModel()
     const before = (await core.mock.call("connections.list", {})).connections
-    renderWith(core.client, <OnboardingFlow onComplete={() => {}} />)
+    renderWith(core.client, <OnboardingFlow initialStep={2} onComplete={() => {}} />)
+    await user.click(await screen.findByRole("button", { name: "Change host" }))
     const name = before[0]!.name
     await user.click(await screen.findByRole("button", { name: `Edit ${name}` }))
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy()

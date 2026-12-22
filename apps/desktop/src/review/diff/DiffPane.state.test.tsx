@@ -141,6 +141,19 @@ describe("chunk position", () => {
   })
 })
 
+describe("a parent that sets the chunk", () => {
+  it("does not get its own moves back, which could undo a newer one", async () => {
+    const fake = new Fake()
+    const onChunkChange = vi.fn()
+    const view = show(fake, { onChunkChange, activeChunkIndex: 1 })
+    await settle()
+    view.change({ onChunkChange, activeChunkIndex: 2 })
+    await settle()
+    expect(current()).toBe("2")
+    expect(onChunkChange).not.toHaveBeenCalled()
+  })
+})
+
 describe("chunk brief", () => {
   it("still arrives after switching away and back while it was being written", async () => {
     const fake = new Fake()

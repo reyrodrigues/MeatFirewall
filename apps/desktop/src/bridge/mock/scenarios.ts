@@ -1,5 +1,5 @@
 /** Scenarios are chosen with `?mock=<name>`; see docs/reports/0B-ui.md. */
-export const SCENARIOS = ["default", "empty", "no-model", "offline", "error", "self", "third-party", "running", "large"] as const
+export const SCENARIOS = ["default", "new", "empty", "no-model", "offline", "error", "self", "third-party", "running", "large"] as const
 export type Scenario = (typeof SCENARIOS)[number]
 
 export interface MockOptions {
@@ -10,7 +10,7 @@ export interface MockOptions {
   latencyMs?: number
   /** Time the background job spends on each brief. */
   briefMs?: number
-  /** For the `error` scenario: gh not installed instead of signed out. */
+  /** For the `error` and `new` scenarios: gh not installed instead of signed out. */
   ghMissing?: boolean
 }
 

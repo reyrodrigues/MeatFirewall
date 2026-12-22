@@ -144,7 +144,7 @@ describe("autopilot", () => {
     play()
     act(() => screen.getByRole("textbox", { name: /Ask about/ }).focus())
     expect(playing()).toBe(false)
-    expect(autopilot().textContent).toContain("Paused · Chat")
+    expect(autopilot().textContent).toContain("Paused for the chat")
   })
 
   it("never moves the file while a change request is being written", async () => {
@@ -212,9 +212,8 @@ describe("the core going away", () => {
 })
 
 describe("first run", () => {
-  it("asks for a model, sends nothing to one, and can be skipped", async () => {
+  it("asks for a model and sends nothing to one", async () => {
     const s = setup("?mock=no-model")
-    fireEvent.click(await screen.findByRole("button", { name: "Continue without briefs" }))
     await ready()
     expect(screen.getByRole("button", { name: "Choose a model" })).toBeTruthy()
     expect(s.calls.some((c) => c.method === "briefs.start" || c.method === "chat.send")).toBe(false)
@@ -222,7 +221,7 @@ describe("first run", () => {
 })
 
 describe("autopilot and composers", () => {
-  const paused = () => autopilot().textContent?.includes("Paused · Chat")
+  const paused = () => autopilot().textContent?.includes("Paused for the chat")
 
   it("stays paused while the chat box holds text, even without focus, and on a draft restored by switching", async () => {
     setup()

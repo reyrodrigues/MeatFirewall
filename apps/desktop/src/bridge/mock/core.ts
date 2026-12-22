@@ -53,7 +53,9 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   const { scenario, latencyMs, briefMs, ghMissing } = readOptions(options)
   const offline = scenario === "offline"
   const broken = scenario === "error"
-  const noModel = scenario === "no-model"
+  const noModel = scenario === "no-model" || scenario === "new"
+  /** The `new` scenario: signed in once the person has been to a terminal, that is, at the first recheck. */
+  let signedIn = scenario !== "new"
 
   // Deterministic: starts at T0 and moves one second per reading.
   let ticks = 0
@@ -171,7 +173,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   // ---------------------------------------------------------------- seeding
 
   const seed = () => {
-    if (scenario === "empty") return
+    if (scenario === "empty" || scenario === "new") return
     const main = makePR(MAIN_PR, T0 - 3 * 3_600_000)
     const worker = makePR(WORKER_PR, T0 - 2 * 3_600_000)
     const list = scenario === "third-party" ? [worker, main] : [main, worker]
@@ -318,7 +320,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       viewer: broken ? null : { login: "sam", isAuthor: s.author === "sam" },
       remoteContext: imported(pr)
         ? { url: commentUrl(pr), author: s.author, updatedAt: new Date(T0 - 2 * 3_600_000).toISOString(), files: files.length, sessions: s.sessions.length, reusedBriefs: files.filter((f) => f.brief?.origin === "imported").length,
-            note: "The model switch is the part I am least sure about.", flags: files.slice(0, 1).map((f) => ({ path: f.path, note: "I would like a second opinion on the error handling here." })) }
+            note: "The waiting times are the part I am least sure about.", flags: files.filter((f) => f.path.endsWith("queue.ts")).map((f) => ({ path: f.path, note: "Is it safe to retry a delivery that timed out?" })) }
         : null,
       stale: offline,
       error: err ? { code: err.code, message: err.message } : null,
@@ -735,15 +737,17 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       if (received && pr) emit("capture.received", { prId: pr.record.id, title: pr.source.title, agent: pr.record.agent })
       return { received }
     },
-    "tools.status": () => {
+    "tools.status": ({ recheck }) => {
+      if (recheck) signedIn = true
+      const signedOut = broken || !signedIn
       const tool = (name: "gh" | "git" | "opencode" | "agy", path: string | null, version: string | null, detail: string | null = null) =>
         ({ name, path, version, ok: path !== null && detail === null, detail })
-      const gh = broken && ghMissing
+      const gh = signedOut && ghMissing
         ? tool("gh", null, null, "Not found")
-        : tool("gh", "/opt/homebrew/bin/gh", "2.83.0", broken ? "Signed out. Run `gh auth login`." : null)
+        : tool("gh", "/opt/homebrew/bin/gh", "2.83.0", signedOut ? "Signed out. Run `gh auth login`." : null)
       return {
         tools: [gh, tool("git", "/usr/bin/git", "2.51.0"), tool("opencode", "/Users/sam/.opencode/bin/opencode", "1.14.2"), tool("agy", null, null, "Not found")],
-        ghLogin: broken ? null : "sam",
+        ghLogin: signedOut ? null : "sam",
       }
     },
   }

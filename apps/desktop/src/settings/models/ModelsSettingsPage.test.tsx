@@ -25,7 +25,7 @@ describe("ModelsSettingsPage", () => {
     expect(screen.queryByText(/Neon AI Gateway/i)).toBeNull()
 
     // Default max tokens is 16,000 and labelled as including reasoning (§3)
-    expect(screen.getByText(/Max tokens per brief \(includes reasoning\)/i)).toBeTruthy()
+    expect(screen.getByText("Max tokens per brief")).toBeTruthy()
     expect(screen.getByText("16,000")).toBeTruthy()
 
     // Default reviewer model is Claude Sonnet 5.6 -> 5 dynamic effort levels

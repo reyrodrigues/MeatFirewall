@@ -27,7 +27,10 @@ export interface DiffPaneProps {
   activeChunkIndex?: number
   /** Called whenever `files.diff` returns a `diffHash` for the displayed file (for `verdicts.set`). */
   onDiffHashChange?: (path: string, diffHash: string) => void
-  /** Called with the starting chunk of a large file, then when the chunk or its progress changes. */
+  /**
+   * Called when a person moves to a chunk here. Without `activeChunkIndex` also with the starting
+   * chunk of a large file, and when its progress changes.
+   */
   onChunkChange?: (chunkIndex: number, progress: ChunkProgress | null, path: string) => void
   /** Called when a chunk brief finishes loading via `briefs.chunk`. */
   onChunkBriefLoaded?: (chunkIndex: number, brief: Brief) => void
@@ -168,6 +171,8 @@ export function DiffPane({
     onChunkChangeRef.current?.(index, progress, filePath)
   }
   useEffect(() => {
+    // A parent that sets the chunk knows it already. Repeating it could undo a newer move of its own.
+    if (controlledChunkIndex !== undefined) return
     if (chunkShown) report(activeChunk, effectiveProgress)
     else reportedRef.current = ""
   })

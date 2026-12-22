@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import type { ChatMessage } from "@meatfirewall/shared"
 import { Markdown, type MarkdownProps } from "./Markdown.tsx"
 import type { Outgoing, Thread } from "./store.ts"
@@ -14,22 +14,23 @@ const SLACK = 24
 
 interface RowProps {
   message: ChatMessage
+  modelId?: string
   retryable: boolean
   onRetry: (message: ChatMessage) => void
   onOpenFile?: MarkdownProps["onOpenFile"]
   onOpenLink: MarkdownProps["onOpenLink"]
 }
 
-const chunkLabel = (chunkIndex: number | undefined) => (chunkIndex === undefined ? "" : ` · chunk ${chunkIndex + 1}`)
+const chunkLabel = (chunkIndex: number | undefined) => (chunkIndex === undefined ? null : <span>on chunk {chunkIndex + 1}</span>)
 
-const Row = memo(function Row({ message: m, retryable, onRetry, onOpenFile, onOpenLink }: RowProps) {
+const Row = memo(function Row({ message: m, modelId, retryable, onRetry, onOpenFile, onOpenLink }: RowProps) {
   const user = m.role === "user"
   return (
     <article className={`mfc-msg ${user ? "mfc-user" : "mfc-bot"}`} data-status={m.status} data-id={m.id} aria-label={user ? "You" : "MeatFirewall"}>
       <div className="mfc-who">
         {user
-          ? <>You <span className="mfc-tag">{m.path}{chunkLabel(m.chunkIndex)}</span></>
-          : <><b>MeatFirewall</b>{m.model ? <span>· {m.model.modelId}</span> : null}</>}
+          ? <><b>You</b>{chunkLabel(m.chunkIndex)}</>
+          : <><b>MeatFirewall</b>{m.model && m.model.modelId !== modelId ? <span>with {m.model.modelId}</span> : null}</>}
       </div>
       {user
         ? <div className="mfc-bubble mfc-plain">{m.text}</div>
@@ -44,10 +45,10 @@ const Row = memo(function Row({ message: m, retryable, onRetry, onOpenFile, onOp
   )
 })
 
-function Pending({ out, path }: { out: Outgoing; path: string }) {
+function Pending({ out }: { out: Outgoing }) {
   return (
     <article className="mfc-msg mfc-user" data-status="sending" aria-label="You">
-      <div className="mfc-who">You <span className="mfc-tag">{path}{chunkLabel(out.chunkIndex)}</span></div>
+      <div className="mfc-who"><b>You</b>{chunkLabel(out.chunkIndex)}</div>
       <div className="mfc-bubble mfc-plain">{out.text}</div>
       <div className="mfc-state">Sending…</div>
     </article>
@@ -55,10 +56,13 @@ function Pending({ out, path }: { out: Outgoing; path: string }) {
 }
 
 export interface MessageListProps {
-  path: string
+  /** The model answering now. An answer names its model only when it was another one. */
+  modelId?: string
   thread: Thread
   /** The chat also takes instructions to the app. */
   commands?: boolean
+  /** Shown above the messages: what the author left. */
+  before?: ReactNode
   onRetry: (message: ChatMessage) => void
   onReload: () => void
   onSuggest: (question: string) => void
@@ -67,16 +71,18 @@ export interface MessageListProps {
 }
 
 /** Give one per thread (by React key): scroll position starts fresh for each. */
-export function MessageList({ path, thread, commands, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
+export function MessageList({ modelId, thread, commands, before, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const lastTop = useRef(0)
   const [away, setAway] = useState(false)
 
+  const empty = thread.loaded && !thread.messages.length && !thread.outbox.length
   const follow = useCallback(() => {
     const el = scroller.current
-    if (!el) return
+    // Without messages there is no end to follow: the suggestions are read from the top.
+    if (!el || empty) return setAway(false)
     const end = el.scrollHeight - el.clientHeight
     // The reader may have scrolled up before their scroll event reached us.
     if (stick.current && el.scrollTop < Math.min(lastTop.current, end) - 1) stick.current = false
@@ -85,13 +91,13 @@ export function MessageList({ path, thread, commands, onRetry, onReload, onSugge
       lastTop.current = el.scrollTop
     }
     setAway(!stick.current)
-  }, [])
+  }, [empty])
 
   const onScroll = () => {
     const el = scroller.current!
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= SLACK
     lastTop.current = el.scrollTop
-    setAway(!stick.current)
+    setAway(!stick.current && !empty)
   }
 
   // A question just sent is always worth showing.
@@ -111,18 +117,17 @@ export function MessageList({ path, thread, commands, onRetry, onReload, onSugge
   }, [follow])
 
   const last = thread.messages[thread.messages.length - 1]
-  const empty = thread.loaded && !thread.messages.length && !thread.outbox.length
   return (
     <div className="mfc-list-wrap">
       <div ref={scroller} className="mfc-list" role="log" aria-live="off" aria-label="Messages" tabIndex={0} onScroll={onScroll}>
         <div ref={content} className="mfc-content">
+          {before}
           {thread.loadError
-            ? <div className="mfc-state mfc-error">Couldn't load the discussion: {thread.loadError} <button type="button" className="mfc-small" onClick={onReload}>Try again</button></div>
+            ? <div className="mfc-state mfc-error">Couldn't load the comments: {thread.loadError} <button type="button" className="mfc-small" onClick={onReload}>Try again</button></div>
             : !thread.loaded && !thread.messages.length ? <div className="mfc-state">Loading…</div> : null}
           {empty ? (
             <div className="mfc-empty">
-              <p>Ask the reviewer about this file.</p>
-              {commands ? <p>You can also tell it where to go: “skip”, “next chunk”, “go back”, “open” and a file name.</p> : null}
+              <p>Ask why something changed{commands ? ", or say where to go: “skip”, “next chunk”, “open” and a file name" : ""}.</p>
               {SUGGESTIONS.map((q) => <button type="button" key={q} className="mfc-suggest" onClick={() => onSuggest(q)}>{q}</button>)}
             </div>
           ) : null}
@@ -130,13 +135,14 @@ export function MessageList({ path, thread, commands, onRetry, onReload, onSugge
             <Row
               key={m.id}
               message={m}
+              modelId={modelId}
               retryable={(m.status === "error" || m.status === "stopped") && questionFor(thread.messages, i) !== undefined}
               onRetry={onRetry}
               onOpenFile={onOpenFile}
               onOpenLink={onOpenLink}
             />
           ))}
-          {thread.outbox.map((out) => <Pending key={out.id} out={out} path={path} />)}
+          {thread.outbox.map((out) => <Pending key={out.id} out={out} />)}
           {thread.awaiting && last?.role === "user" ? <div className="mfc-state">Thinking…</div> : null}
         </div>
       </div>

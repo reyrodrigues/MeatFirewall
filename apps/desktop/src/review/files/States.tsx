@@ -1,40 +1,12 @@
 import type { ErrorCode } from "@meatfirewall/shared"
 import { Button, EmptyState, ErrorBanner, NoticeBanner, StatusPill } from "../../components"
 
-export interface EmptyPrsStateProps {
-  onAddPr: () => void
-  onOpenSettings?: (section?: string) => void
-}
-
-/** Empty state when MeatFirewall has no pull requests yet (§7.2). */
-export function EmptyPrsState({ onAddPr, onOpenSettings }: EmptyPrsStateProps) {
+/** The list while there is nothing in it. What to do about it is in the middle of the window. */
+export function EmptyPrsState() {
   return (
-    <div className="mf-state-wrap" data-state="empty-prs">
-      <EmptyState
-        icon={
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-            <circle cx="6" cy="5" r="2.5" />
-            <circle cx="6" cy="19" r="2.5" />
-            <circle cx="18" cy="19" r="2.5" />
-            <path d="M6 7.5v9M18 16.5V9a4 4 0 0 0-4-4h-3" />
-          </svg>
-        }
-        title="No pull requests yet"
-        description="Pull requests appear automatically when an agent runs gh pr create, or paste a GitHub PR URL to review it now. Until then, the grill is cold."
-        actions={
-          <>
-            <Button variant="primary" size="sm" onClick={onAddPr}>
-              Add PR
-            </Button>
-            {onOpenSettings && (
-              <Button variant="ghost" size="sm" onClick={() => onOpenSettings("agents")}>
-                Agent hooks
-              </Button>
-            )}
-          </>
-        }
-      />
-    </div>
+    <p className="mf-list-empty" data-state="empty-prs">
+      No pull requests yet. Until then, the grill is cold.
+    </p>
   )
 }
 

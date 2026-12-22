@@ -101,14 +101,6 @@ export function FileList({
 
   return (
     <>
-      <div className="summary-strip" data-testid="file-summary-strip">
-        <span>
-          <b>{counts.totalFiles}</b> {counts.totalFiles === 1 ? "file" : "files"} · <b>{counts.needsReviewCount}</b> need
-          review
-        </span>
-        <DiffStats additions={counts.totalAdditions} deletions={counts.totalDeletions} />
-      </div>
-
       <div className="mf-files-filter">
         <SearchInput
           ref={filterInputRef}
@@ -140,11 +132,8 @@ export function FileList({
             {needsReview.length > 0 && (
               <>
                 <div className="section-label">
-                  Needs review <span className="count">· least severe first</span>
-                  <span style={{ flex: 1 }} />
-                  <span className="count" data-testid="reviewed-progress">
-                    {counts.reviewedCount} / {counts.needsReviewCount}
-                  </span>
+                  <span>{counts.needsReviewCount} to review</span>
+                  <span className="count">Least severe first</span>
                 </div>
 
                 {needsReview.map((file) => {
@@ -187,7 +176,7 @@ export function FileList({
                           </span>
                         </div>
                         {file.verdictStale && (
-                          <span className="mf-file-row__stale">Changed since your verdict</span>
+                          <span className="mf-file-row__stale">Changed since you decided</span>
                         )}
                       </div>
 
@@ -196,13 +185,14 @@ export function FileList({
                       {file.large && file.progress && (
                         <span
                           className="mf-file-row__prog"
-                          title={`${file.progress.reviewed.length} of ${file.progress.total} chunks reviewed`}
+                          title={`${file.progress.reviewed.length} of ${file.progress.total} chunks read`}
                         >
                           {file.progress.reviewed.length}/{file.progress.total}
                         </span>
                       )}
 
-                      <SessionCountBadge count={file.sessionCount} />
+                      {/* Only the odd case is worth the room: nobody recorded why this file changed. */}
+                      {file.sessionCount === 0 && <SessionCountBadge count={0} />}
 
                       {isChanges ? (
                         <span className="mf-file-row__changes" title="Changes requested" aria-label="Changes requested">
@@ -305,7 +295,7 @@ export function FileList({
                       >
                         <path d="m9 6 6 6-6 6" />
                       </svg>
-                      <span>Low-touch files</span>
+                      <span>No review needed</span>
                       <span className="mf-group-toggle__n">({lowTouchFiles.length})</span>
                       <span className="mf-group-toggle__spacer" />
                       <DiffStats additions={counts.lowTouchAdditions} deletions={counts.lowTouchDeletions} />

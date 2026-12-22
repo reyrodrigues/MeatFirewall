@@ -19,17 +19,15 @@ export interface ComposerProps {
   label: string
   placeholder: string
   running: boolean
-  modelLabel: string
   hint?: string
   onSend: (text: string) => Promise<boolean>
   onStop: () => void
-  onOpenModelPicker?: () => void
   handle?: Ref<ComposerHandle>
   /** Buttons beside Send. */
   tools?: ReactNode
 }
 
-export function Composer({ draftKey, drafts, pending, label, placeholder, running, modelLabel, hint, onSend, onStop, onOpenModelPicker, handle, tools }: ComposerProps) {
+export function Composer({ draftKey, drafts, pending, label, placeholder, running, hint, onSend, onStop, handle, tools }: ComposerProps) {
   const field = useRef<TextFieldHandle>(null)
   const [hasText, setHasText] = useState(false)
   const restore = (key: string, text: string) => {
@@ -81,10 +79,6 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
         onValueChange={(v) => setHasText(v.trim() !== "")}
       />
       <div className="mfc-toolbar">
-        <button type="button" className="mfc-model" disabled={!onOpenModelPicker} onClick={onOpenModelPicker} aria-label={`Reviewer model: ${modelLabel}`}>
-          <span className="mfc-dot" /><span className="mfc-model__name">{modelLabel}</span>
-          {onOpenModelPicker ? <span aria-hidden="true">⌄</span> : null}
-        </button>
         <span className="mfc-spacer" />
         {running ? <span className="mfc-hint">Enter queues</span> : hint ? <span className="mfc-hint">{hint}</span> : null}
         {tools}

@@ -7,7 +7,6 @@ import {
   ErrorBanner,
   MarkdownView,
   NoticeBanner,
-  Pill,
   SeverityPill,
   StatusPill,
   cx,
@@ -35,8 +34,6 @@ export interface BriefPaneProps {
   /** Error message if loading the active chunk brief failed. */
   chunkError?: string | null
   /** Author's imported review context metadata, if this PR uses imported context. */
-  /** The file on screen, also before it has a brief. */
-  path?: string
   remoteContext?: RemoteContextSummary | null
   /** 0-based active step index, synced with autopilot & manual selection. */
   activeStepIndex?: number
@@ -61,12 +58,6 @@ function clampSeverity(n: number): SeverityLevel {
   return n as SeverityLevel
 }
 
-function formatPosted(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-}
-
 export function BriefPane({
   brief,
   briefsStatus = "idle",
@@ -75,7 +66,6 @@ export function BriefPane({
   chunkIndex,
   chunkLoading = false,
   chunkError,
-  path,
   remoteContext,
   activeStepIndex = 0,
   onSelectStep,
@@ -107,37 +97,26 @@ export function BriefPane({
   const isRunning = briefsStatus === "running" || chunkLoading
   const errorMessage = chunkError ?? brief?.error ?? (!brief && !isRunning ? briefsError : null)
 
-  const flag = path === undefined ? undefined : remoteContext?.flags?.find((f) => f.path === path)
-  const eyebrow = isChunk ? `Brief · Chunk ${effectiveChunkIndex + 1}` : "Brief"
+  // Its tab shows the name; this is for assistive tech.
+  const heading = isChunk ? `Brief of chunk ${effectiveChunkIndex + 1}` : "Brief"
 
   return (
-    <section className={cx("mfb-pane", className)} aria-label={eyebrow}>
+    <section className={cx("mfb-pane", className)} aria-label={heading}>
       <div className="mfb-head">
         <div className="mfb-head__row">
-          <span className="mfb-head__eyebrow">{eyebrow}</span>
-          {brief && !brief.error && (
-            <>
-              <SeverityPill severity={clampSeverity(brief.severity)} compact />
-              <StatusPill status={brief.intent} />
-            </>
-          )}
-          <span className="mfb-head__spacer" />
-          {brief?.origin === "imported" && (
-            <Badge variant="blue" title={brief.importedFrom ?? "Imported from PR context"}>
-              Imported
-            </Badge>
-          )}
-          {brief?.model && (
-            <Pill
-              icon={
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3ZM9 19h6M10 22h4" />
-                </svg>
-              }
-            >
-              {brief.model}
-            </Pill>
-          )}
+          <div className="mfb-head__pills">
+            {brief && !brief.error && (
+              <>
+                <SeverityPill severity={clampSeverity(brief.severity)} />
+                <StatusPill status={brief.intent} />
+                {brief.origin === "imported" && (
+                  <Badge variant="blue" title={brief.importedFrom ?? "Reused from the author's review context"}>
+                    {remoteContext ? `From @${remoteContext.author}` : "From the author"}
+                  </Badge>
+                )}
+              </>
+            )}
+          </div>
           {onRebrief && (
             <Button
               ref={rebriefRef}
@@ -147,7 +126,7 @@ export function BriefPane({
               disabled={isRunning}
               onClick={() => setConfirming(true)}
               aria-expanded={confirming}
-              title="Re-brief every file in this PR"
+              title="Brief every file in this PR again"
               aria-label="Re-brief every file"
             >
               Re-brief all
@@ -165,9 +144,8 @@ export function BriefPane({
             }}
           >
             <p>
-              Re-brief all {progress && progress.total > 0 ? `${progress.total} files` : "files"}? Every file that is not
-              low-touch goes to the reviewer model again, which you pay for, and briefs imported from the author are
-              replaced by new ones.
+              Re-brief all {progress && progress.total > 0 ? `${progress.total} files` : "files"}? Your model reads each one
+              again, which you pay for. New briefs replace any that came from the author.
             </p>
             <div className="mfb-confirm__actions">
               <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => setConfirming(false)}>
@@ -184,45 +162,6 @@ export function BriefPane({
                 Re-brief all files
               </Button>
             </div>
-          </div>
-        )}
-
-        {remoteContext && flag && (
-          <div className="mfb-import-banner mfb-import-banner--flag" role="note">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M5 21V4h13l-2.5 4.5L18 13H5" />
-            </svg>
-            <span>
-              <b>@{remoteContext.author} flagged this file</b>
-              {flag.note ? `: ${flag.note}` : "."}
-            </span>
-          </div>
-        )}
-
-        {remoteContext?.note && (
-          <details className="mfb-author-note">
-            <summary>Note from @{remoteContext.author}</summary>
-            <p>{remoteContext.note}</p>
-          </details>
-        )}
-
-        {brief?.origin === "imported" && (
-          <div className="mfb-import-banner" role="note">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M12 3v12M7 10l5 5 5-5M4 19h16" />
-            </svg>
-            <span>
-              {remoteContext ? (
-                <>
-                  <b>Using @{remoteContext.author}&apos;s review context</b>, posted {formatPosted(remoteContext.updatedAt)}.{" "}
-                  {remoteContext.reusedBriefs} {remoteContext.reusedBriefs === 1 ? "brief" : "briefs"} reused where the diff is unchanged.
-                </>
-              ) : (
-                <>
-                  <b>Imported brief</b> — reused from the author&apos;s published review context.
-                </>
-              )}
-            </span>
           </div>
         )}
       </div>
@@ -276,7 +215,7 @@ export function BriefPane({
         <div className="mfb-body">
           <EmptyState
             title="No brief yet"
-            description="Generate a brief to see why this file changed, concerns, and walkthrough steps."
+            description="A brief says why this file changed and what to check."
             actions={
               generate ? (
                 <Button variant="primary" size="sm" onClick={generate}>
@@ -290,13 +229,11 @@ export function BriefPane({
         /* Loaded brief */
         <div className="mfb-body">
           {/* §7.1 departure: brief's title as the lead line */}
-          {brief.title && <h2 className="mfb-title">{brief.title}</h2>}
+          {brief.title && <h3 className="mfb-title">{brief.title}</h3>}
 
           {brief.lowTouch && (
             <NoticeBanner variant="info">
-              {brief.lowTouchReason
-                ? `Low-touch file (${brief.lowTouchReason}) — skipped by autopilot.`
-                : "Low-touch file — skipped by autopilot."}
+              No review needed{brief.lowTouchReason ? `: ${brief.lowTouchReason}` : ""}. Autopilot skips this file.
             </NoticeBanner>
           )}
 
@@ -332,7 +269,7 @@ export function BriefPane({
           {/* "Why" explanation */}
           {brief.why && (
             <div className="mfb-why">
-              <div className="mfb-section-label">{isChunk ? "Why this chunk changed" : "Why this changed"}</div>
+              <h4 className="mfb-section-label">{isChunk ? "Why this chunk changed" : "Why this changed"}</h4>
               <MarkdownView content={brief.why} onOpenExternalUrl={onOpenExternalUrl} />
             </div>
           )}
@@ -342,10 +279,8 @@ export function BriefPane({
             <div className="mfb-concerns" aria-label="Concerns">
               {brief.concerns.map((concern, idx) => (
                 <div key={idx} className="mfb-concern">
-                  <span className="mfb-concern__label">Concern:</span>
-                  <div>
-                    <MarkdownView content={concern} onOpenExternalUrl={onOpenExternalUrl} />
-                  </div>
+                  <span className="mfb-concern__label">Concern</span>
+                  <MarkdownView content={concern} onOpenExternalUrl={onOpenExternalUrl} />
                 </div>
               ))}
             </div>
@@ -359,6 +294,8 @@ export function BriefPane({
               onSelectStep={onSelectStep}
             />
           )}
+
+          {brief.model && <p className="mfb-by">Written by {brief.model}</p>}
         </div>
       )}
     </section>
@@ -416,7 +353,6 @@ export function ConnectedBriefPane({
       chunkIndex={chunkIndex}
       chunkLoading={chunk.loading}
       chunkError={chunk.error?.message ?? null}
-      path={path ?? undefined}
       remoteContext={remoteContext}
       activeStepIndex={activeStepIndex}
       onSelectStep={onSelectStep}

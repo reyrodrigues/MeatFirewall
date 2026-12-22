@@ -1,7 +1,7 @@
 /* WP 2A — Left pane, PR picker, file list, and empty/error states. */
 
 .mf-left-pane {
-  width: var(--left-w, 286px);
+  width: var(--left-w, 300px);
   flex: none;
   background: var(--panel);
   border-right: 1px solid var(--border);
@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -102,9 +102,7 @@
   padding: 4px 8px 6px;
   font-size: var(--fs-small);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
   border-bottom: 1px solid var(--border);
 }
 
@@ -216,7 +214,7 @@
 
 /* Filter bar */
 .mf-files-filter {
-  padding: 8px 10px 4px;
+  padding: 0 var(--gutter) 4px;
   flex: none;
 }
 
@@ -225,9 +223,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
-  padding: 6px 8px 6px 20px;
+  min-height: 34px;
+  padding: 7px 8px 7px 20px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -296,7 +295,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  line-height: 1.2;
+  line-height: 1.35;
 }
 
 .mf-file-row__sub {
@@ -343,7 +342,8 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  padding: 7px 8px 7px 10px;
+  min-height: 34px;
+  padding: 7px 8px;
   color: var(--muted);
   font-size: var(--fs-ui);
   border-radius: 8px;
@@ -472,4 +472,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mf-skeleton-row { animation: none; }
+}
+
+.mf-list-empty {
+  margin: 0;
+  padding: 20px var(--gutter);
+  color: var(--muted);
+  line-height: 1.55;
 }

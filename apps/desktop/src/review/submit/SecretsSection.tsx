@@ -23,14 +23,12 @@ export function SecretsSection({ secrets, keepSecrets, onToggleKeep, disabled = 
     <section className="mf-submit-section mf-submit-section--warn" aria-label="Secret scan findings">
       <div className="mf-submit-section__head">
         <span>
-          Secret scan: {secrets.length} possible {secrets.length === 1 ? "secret" : "secrets"} found
+          {secrets.length} possible {secrets.length === 1 ? "secret" : "secrets"} found
         </span>
-        <Badge variant={keptCount > 0 ? "red" : "amber"}>
-          {keptCount > 0 ? `${keptCount} unredacted` : "Redacted by default"}
-        </Badge>
+        {keptCount > 0 && <Badge variant="red">{keptCount} will be sent</Badge>}
       </div>
       <p className="mf-submit-section__desc">
-        Matches are replaced with <code>[redacted]</code> before publishing. Check a finding only if you intentionally want to keep it unredacted.
+        Sent as <code>[redacted]</code>, unless you tick it.
       </p>
       {secrets.map((finding) => {
         const kept = keepSecrets.includes(finding.id)
@@ -39,7 +37,6 @@ export function SecretsSection({ secrets, keepSecrets, onToggleKeep, disabled = 
             <div className="mf-secret-row__info">
               <div className="mf-secret-row__title">
                 <span>{finding.kind}</span>
-                <Badge variant={kept ? "red" : "neutral"}>{kept ? "Will publish" : "Redacted"}</Badge>
               </div>
               <div className="mf-secret-row__preview">
                 {finding.where} · <code>{finding.preview}</code>
@@ -48,7 +45,7 @@ export function SecretsSection({ secrets, keepSecrets, onToggleKeep, disabled = 
             <Checkbox
               checked={kept}
               disabled={disabled}
-              label="Keep unredacted"
+              label="Send as it is"
               onChange={(next) => onToggleKeep(finding.id, next)}
             />
           </div>

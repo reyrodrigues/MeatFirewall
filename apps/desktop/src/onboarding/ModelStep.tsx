@@ -5,12 +5,12 @@ import { Button, ErrorBanner } from "../components/index.ts"
 import { ModelListPicker, modelRefFor, resolveEffort } from "../model-picker/index.ts"
 import { OnboardingCard } from "./OnboardingCard.tsx"
 
-export interface OnboardingStep2ModelProps {
+export interface ModelStepProps {
   onBack: () => void
   onNext: (model: ModelRef) => void
 }
 
-export function OnboardingStep2Model({ onBack, onNext }: OnboardingStep2ModelProps) {
+export function ModelStep({ onBack, onNext }: ModelStepProps) {
   const client = useCore()
   const connQuery = useQuery("connections.list", {})
   const modelsQuery = useQuery("models.list", {})
@@ -76,13 +76,13 @@ export function OnboardingStep2Model({ onBack, onNext }: OnboardingStep2ModelPro
 
   return (
     <OnboardingCard
-      stepLabel="Step 2 of 3 · Reviewer model"
+      stepLabel="Step 2 of 2"
       title="Choose the reviewer model"
-      description="MeatFirewall uses this model to brief every file and answer your questions about the diff. You can change it any time in Settings."
+      description="It writes a brief of every file and answers your questions. You can change it at any time."
       footer={
         <>
           <Button variant="ghost" onClick={onBack}>
-            ← Change host
+            Change host
           </Button>
           <span className="mf-onboarding-foot__spacer" />
           <span className="mf-onboarding-source">{sourceLabel}</span>
@@ -92,7 +92,7 @@ export function OnboardingStep2Model({ onBack, onNext }: OnboardingStep2ModelPro
             loading={saving}
             onClick={() => void handleContinue()}
           >
-            Continue →
+            Finish setup
           </Button>
         </>
       }

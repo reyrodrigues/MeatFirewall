@@ -50,13 +50,12 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     )
 
     // Lead line is brief.title
-    expect(screen.getByRole("heading", { level: 2, name: SAMPLE_BRIEF.title })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 3, name: SAMPLE_BRIEF.title })).toBeTruthy()
     // Severity 3 reads "Moderate" (§7.1)
-    expect(screen.getByText(/3 · Moderate/)).toBeTruthy()
+    expect(screen.getByText("Severity 3 · Moderate")).toBeTruthy()
     // Intent badge
-    expect(screen.getByText("Matches ask")).toBeTruthy()
-    // Model pill
-    expect(screen.getByText("claude-sonnet-5-6")).toBeTruthy()
+    expect(screen.getByText("As asked")).toBeTruthy()
+    expect(screen.getByText("Written by claude-sonnet-5-6")).toBeTruthy()
 
     // "What changed" is collapsed by default (§7.1 departure)
     const toggle = screen.getByRole("button", { name: /What changed/i })
@@ -76,7 +75,6 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     const stepButtons = screen.getAllByRole("button", { name: /Refresh|Switch|Keep/ })
     expect(stepButtons).toHaveLength(3)
     expect(stepButtons[1]!.getAttribute("aria-current")).toBe("step")
-    expect(screen.getByText("rows 6–12")).toBeTruthy()
 
     fireEvent.click(stepButtons[2]!)
     expect(onSelectStep).toHaveBeenCalledWith(2, SAMPLE_BRIEF.steps[2])
@@ -87,7 +85,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     expect(onRebrief).toHaveBeenCalledTimes(1)
   })
 
-  it("shows imported badge and context banner when origin is imported", () => {
+  it("says whose brief it is when it came with the PR", () => {
     render(
       <BriefPane
         brief={{ ...SAMPLE_BRIEF, origin: "imported", importedFrom: "https://github.com/acme/worker/pull/412#issuecomment-1001" }}
@@ -102,8 +100,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
       />,
     )
 
-    expect(screen.getByText("Imported")).toBeTruthy()
-    expect(screen.getByText(/Using @dana's review context/)).toBeTruthy()
+    expect(screen.getByText("From @dana")).toBeTruthy()
   })
 
   it("renders loading/pending state with progress bar", () => {
@@ -140,7 +137,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
-  it("renders chunk brief eyebrow for large files", () => {
+  it("names the chunk for large files", () => {
     render(
       <BriefPane
         brief={{ ...SAMPLE_BRIEF, chunkIndex: 3, title: "Paired replacement slicing" }}
@@ -148,9 +145,9 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
       />,
     )
 
-    expect(screen.getByText("Brief · Chunk 4")).toBeTruthy()
+    expect(screen.getByRole("region", { name: "Brief of chunk 4" })).toBeTruthy()
     expect(screen.getByText("Why this chunk changed")).toBeTruthy()
-    expect(screen.getByRole("heading", { level: 2, name: "Paired replacement slicing" })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 3, name: "Paired replacement slicing" })).toBeTruthy()
   })
 
   it("ConnectedBriefPane loads briefs from mock core and triggers force rebrief", async () => {
@@ -164,7 +161,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { level: 2 })).toBeTruthy()
+      expect(screen.getByRole("heading", { level: 3 })).toBeTruthy()
     })
 
     fireEvent.click(screen.getByRole("button", { name: "Re-brief every file" }))

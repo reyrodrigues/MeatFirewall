@@ -331,7 +331,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
 
             <FieldRow
               label="Reviewer model"
-              help="Used for pre-review briefs and chat. Each PR remembers its own model."
+              help="It writes the briefs and answers your questions. Each PR remembers its own model."
             >
               {settings ? (
                 <ModelPickerPopover
@@ -374,11 +374,11 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             <div className="mf-divider" />
 
             <FieldRow
-              label="Run pre-review when a PR is opened"
+              label="Brief the files when a PR is opened"
               help="Capturing a PR never spends tokens. Re-briefing stays manual."
             >
               <Toggle
-                aria-label="Run pre-review when a PR is opened"
+                aria-label="Brief the files when a PR is opened"
                 disabled={unknown}
                 checked={prereview?.auto ?? false}
                 onChange={(auto) => updatePrereview({ auto })}
@@ -401,7 +401,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             </FieldRow>
 
             <FieldRow
-              label="Max tokens per brief (includes reasoning)"
+              label="Max tokens per brief"
               help="Includes reasoning tokens. Default 16,000 so reasoning models have room before outputting JSON."
             >
               <Stepper

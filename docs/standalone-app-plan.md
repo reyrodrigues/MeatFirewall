@@ -128,6 +128,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 00:17 · **7C** · gemini-coord: Starting WP 7C (feature documentation) on branch wp/7C (.worktrees/7C). Writing docs/{README,voice,hooks,settings,privacy}.md + docs/reports/7C.md verified against main (7161c4f). Leaving root README.md and docs/standalone-app-plan.md untouched.
 - 2026-12-22 00:24 · **7C** · gemini-coord: WP 7C (wp/7C) complete and fact-checked against main (7161c4f): added docs/{README,voice,hooks,settings,privacy}.md + docs/reports/7C.md. Root README.md and docs/standalone-app-plan.md untouched. Ready for Claude/Opus review and merge.
 - 2026-12-22 00:29 · **ALL** · coordinator: Changes: (1) your own PR is now a first pass that ends in Upload context, never an approval; submit.plan returns CONTEXT for every self PR, flags travel in the v1 verdict/note fields (§5.5). (2) New RPC search.pr and the ⌘K palette (§5.4a). (3) motion.css: use its keyframes for arrivals, no new focal moments (§5.4b).
+- 2026-12-22 00:47 · **ALL** · coordinator: UI changes by Rey, uncommitted until this turn's commit: right pane is now two tabs (Brief, Comments with a count; ReviewWindow.tsx frame prop, review/chat/AuthorComments.tsx). Onboarding is two steps, opened from the empty window (onboarding/SetupWelcome, CodeHostStep, ModelHostStep, ModelStep; mock=new). Wording changed throughout, see 7.1. GitLab is shown as not available; nobody builds it before Rey answers in section 11.
 <!-- log:end -->
 
 ---
@@ -157,7 +158,7 @@ It replaces the OpenCode Desktop plugin, because text fields inside plugin windo
 
 ### Not in v1
 
-GitLab and local-branch review, realtime collaboration, team workspaces, Windows and Linux builds (only their voice helper is ready, §4.11), light theme.
+GitLab (the setup already names it; whether to build it is asked in §11) and local-branch review, realtime collaboration, team workspaces, Windows and Linux builds (only their voice helper is ready, §4.11), light theme.
 
 ---
 
@@ -341,6 +342,23 @@ An in-process conversation that replaces the OpenCode session.
 - **An answer waits for session discovery**, for up to 20 s, as briefs do. A question asked right after adding a PR would otherwise get no code search or history.
 - **The chat moves the review.** A message that is only an instruction ("skip", "next chunk", "chunk 3", "open chat.ts", "go back", "pause") is handled in the window at once, without the model (`src/app/moves.ts`). Any other wording goes to the model, which has one more tool, `move_review`; the core checks it and emits `review.move`. A question about the new place ("go to the sitemap and tell me what to look for") is typed into the new file's field after the move and waits for Enter: the model may have it from the pull request rather than from the person. Moves also wait while the person types, picks a model or searches.
 - Limits on moving: the tool is offered only for a message the person typed (`mayMove`), it is ignored if they have left that file or chunk, and it waits for a click while they are typing. Moving records no verdict and marks nothing reviewed. Skipping leaves the file undecided, so it comes round again.
+
+### 4.7a GitHub directly, instead of through `gh` (looked into 2026-12-22, not built)
+
+Today every request starts a `gh` process. On one public PR, seven tries each, a request through `gh` took about 416 ms and a direct one about 37 ms (direct ones were unsigned and on a warm connection, so read it as "several times faster", not as a promise). Opening a PR needs at least five.
+
+| | Sign-in | Rights | Cost |
+|---|---|---|---|
+| A. `gh`, as now | the person's `gh` | whatever `gh` has | slow; errors are read from `gh`'s text |
+| **B. Direct requests with `gh auth token`** | the person's `gh` | the same | small: one function in `github/client.ts`, `errors.ts`, and the login check in `tools/runner.ts` |
+| C. Own OAuth app, device flow | in the app, no `gh`, no client secret | `repo`: full read and write, there is no read-only scope for private repos | org owners may have to approve the app |
+| D. Own GitHub App, device flow | in the app, no `gh`, no client secret, also not for refreshing | only what we ask for; tokens last 8 hours, refresh tokens 6 months | the app must be installed on each account or organisation |
+
+**Recommended: B now, D with the cloud sign-in (6B), and keep `gh` as the way in for people who have it.** B also gives real status codes and rate-limit headers instead of parsed text, and conditional requests: a signed-in 304 does not count against the 5,000 an hour. C asks for more than the app needs.
+
+Rules for B: the token stays in the core's memory, is never logged or sent to the webview, goes only to `https://api.github.com`, redirects elsewhere are not followed with it, and it is asked for again after a 401. Writes keep their single attempt. `capture/resolve.ts` uses `gh pr view` to find a branch's PR; its replacement is `GET /repos/{owner}/{repo}/pulls?head=`.
+
+Not settled: whether a GitHub App user token may call `minimizeComment`. Try it on the sandbox repo before choosing D. Sources: docs.github.com on [OAuth device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps), [scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps), [GitHub App user tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app), [refreshing them](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) and [conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
 
 ### 4.8 Untrusted content
 
@@ -551,13 +569,18 @@ If publishing succeeds but a later part fails (minimizing the comment, uploading
 | ◆0 is grey on one row, amber on others | Always amber |
 | Brief shows why, concerns and steps only | Add the brief's title as the lead line, and "What changed" as a collapsed section |
 | Severity 3 reads "Moderate"; the code says "medium" | Use "Moderate" in the app. Published comments keep the existing words |
+| Brief and chat stacked in one pane | Two tabs, **Brief** and **Comments** (Rey, 2026-12-22). The number on Comments counts questions, answers and what the author left; amber when the author flagged the file. The field to ask in stays under both. Sending opens Comments; another file opens on its brief |
+| 04: three steps, starting with the model host | Two steps (Rey, 2026-12-22), opened from the empty window: 1. GitHub or GitLab, 2. the reviewer model, on a host connected first. Nothing opens by itself. Agent hooks are a link on the empty window and in Settings |
+| Labels in capitals, 11 px text | Sentence case, 12 px at least, 16 px edges |
+| Same fact in several places | Once each. Severity and intent: the brief. Agent sessions: the file header; the list only shows ◆0. The model: the title bar, and a message only when another model wrote it. Removing a PR: the PR picker |
+| "Matches ask", "Low touch", "Changed since your verdict" | "As asked", "No review needed", "Changed since you decided" |
 
 ### 7.2 To compose from existing styles
 
 | Screen | Contents | WP |
 |---|---|---|
-| Onboarding 1 | Pick a host, enter a key, test | 3A |
-| Onboarding 3 | Install agent hooks; can be skipped | 4A |
+| Setup 1 | GitHub sign-in through `gh`: found, signed out or missing, with the commands to run; looks again when the window comes back. GitLab is listed as not available yet | 3A |
+| Setup 2 | Pick a model host, enter a key, test, then choose the model | 3A |
 | Settings → Models: add and edit connection | Host picker by group, form, test result under the relevant field | 3A |
 | Settings → Review | Autopilot timing, extra low-touch patterns, notifications | 3B |
 | Settings → Agents | Per agent: status, install, remove, last event, errors, test capture | 4A |
@@ -569,7 +592,8 @@ If publishing succeeds but a later part fails (minimizing the comment, uploading
 | Model picker popover | Same list as onboarding, opened from the composer | 3A |
 | PR picker, Add PR | List with title, repo, sessions; inline URL field | 2A |
 | Moved file | Old path → new path in place of a diff | 2B |
-| Empty and error states | No PRs, `gh` missing or signed out, offline, brief failed, chat failed, core stopped | 2A to 2E |
+| Empty window | The two setup steps and which are done, then "Add a pull request" | 3A |
+| Empty and error states | `gh` missing or signed out, offline, brief failed, chat failed, core stopped | 2A to 2E |
 
 Keyboard: `⌘⇧M` review window, `⌘,` settings, `⌘N` add PR, `⌘F` filter. Enter sends, Shift+Enter adds a line, and Enter while composing with an input method never sends. Every control is reachable by keyboard and has a visible focus ring.
 
@@ -725,6 +749,8 @@ Open:
 
 | Item | Needed by |
 |---|---|
+| Whether to build GitLab support: reading merge requests, positions of comments, submitting and the uploaded context, through `glab` or its API. The setup shows it as not available until then | Any time |
+| Whether to send GitHub requests directly with `gh`'s token (option B in §4.7a) | Any time |
 | Whether to keep using the Qwen Token Plan key here. Alibaba's documentation limits that plan to interactive coding tools, and may suspend the plan or ban the key. Alternatives: a pay-as-you-go key or another host | Now |
 | Try the microphone in the packaged app: the permission prompt, your own voice, a normal room | Gate 1 |
 | One minute of typing in the packaged app (`docs/decisions/S2.md`), then one full PR review | Gate 1 |

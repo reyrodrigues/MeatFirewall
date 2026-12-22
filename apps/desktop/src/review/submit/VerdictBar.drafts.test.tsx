@@ -48,7 +48,7 @@ describe("change notes and focus", () => {
 
     await open()
     expect(field().value).toBe("a long note")
-    await userEvent.click(screen.getAllByRole("button", { name: "Cancel" })[1]!)
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Request changes" }))
 
     show(F("b.ts"))
@@ -109,9 +109,9 @@ describe("change notes and focus", () => {
     expect(submitDrafts.get("changes:p:a.ts")).toBeUndefined()
   })
 
-  it("uses the design's short label and keeps the full name for assistive tech", () => {
+  it("shows the same words that assistive tech hears", () => {
     setup()
     const button = screen.getByRole("button", { name: "Request changes" })
-    expect(button.textContent).toBe("Changes")
+    expect(button.textContent).toBe("Request changes")
   })
 })

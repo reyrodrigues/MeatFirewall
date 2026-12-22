@@ -113,7 +113,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
       if (!(await update({ onboarded: false }))) return
       await hostActions?.onResetOnboarding?.()
       setResetOpen(false)
-      setNotice("Onboarding reset. The setup flow will appear the next time onboarding is opened.")
+      setNotice("The setup is open again.")
     } catch (err) {
       setActionError(toAppError(err))
       setResetOpen(false)
@@ -336,7 +336,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
 
         <FieldRow
           label="Reset onboarding"
-          help="Show the initial model and hook setup flow again. Your saved connections, Keychain keys, and PR history are preserved."
+          help="Go through connecting GitHub and choosing a model again. Nothing you saved is deleted."
         >
           <Button variant="secondary" size="sm" onClick={() => setResetOpen(true)}>
             Reset onboarding…
@@ -348,7 +348,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
         open={resetOpen}
         onClose={closeReset}
         title="Reset onboarding?"
-        description="MeatFirewall will mark onboarding as incomplete so you can walk through provider setup and hook installation again. None of your connections, keys, or review history will be deleted."
+        description="The setup opens again: first GitHub, then the reviewer model. Your connections, keys and reviews stay as they are."
         footer={
           <>
             <Button variant="ghost" size="md" onClick={closeReset}>

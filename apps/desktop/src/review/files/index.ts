@@ -7,7 +7,6 @@ export {
   OfflineBanner,
   CoreStoppedState,
   LeftPaneLoadingState,
-  type EmptyPrsStateProps,
   type GhStatusStateProps,
   type OfflineBannerProps,
   type CoreStoppedStateProps,

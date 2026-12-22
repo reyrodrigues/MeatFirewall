@@ -225,9 +225,7 @@
 .mf-host-group__label {
   font-size: var(--fs-small);
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .mf-host-grid {
@@ -330,9 +328,7 @@
 .mf-conn-meta-box__label {
   font-size: var(--fs-small);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .mf-conn-notes {

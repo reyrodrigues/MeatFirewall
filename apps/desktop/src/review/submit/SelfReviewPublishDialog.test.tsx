@@ -45,7 +45,6 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
           open
           prId={prId}
           expectedHeadSha={view.details!.headSha}
-          checkedCount={8}
           cloudSignedIn={false}
           onCloudSignIn={onCloudSignIn}
           onClose={vi.fn()}
@@ -57,12 +56,12 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     expect(await screen.findByText(/upload context for your colleagues/i)).toBeTruthy()
 
     // Trimmed-content notice (mock MAIN_PR has a large file so dropped is populated)
-    expect(screen.getByText(/some content was trimmed to fit github's comment limit/i)).toBeTruthy()
+    expect(screen.getByText(/left out to fit github's comment limit/i)).toBeTruthy()
     expect(screen.getByText(/older edit snippets for src\/chunks\.ts/i)).toBeTruthy()
 
     // Secret scan: redacted by default
-    expect(screen.getByText(/secret scan: 1 possible secret found/i)).toBeTruthy()
-    const keepCheckbox = screen.getByRole("checkbox", { name: /keep unredacted/i }) as HTMLInputElement
+    expect(screen.getByText(/1 possible secret found/i)).toBeTruthy()
+    const keepCheckbox = screen.getByRole("checkbox", { name: /send as it is/i }) as HTMLInputElement
     expect(keepCheckbox.checked).toBe(false)
 
     // Preview button opens exact comment text

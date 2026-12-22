@@ -7,7 +7,6 @@ export {
 } from "./BriefPane.tsx"
 export {
   WalkthroughSteps,
-  formatRowRanges,
   type WalkthroughStepsProps,
 } from "./WalkthroughSteps.tsx"
 export { AutopilotBar, type AutopilotBarProps } from "./AutopilotBar.tsx"

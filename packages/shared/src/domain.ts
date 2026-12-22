@@ -233,4 +233,4 @@ export const isPureRename = (f: Pick<PRFile, "status" | "additions" | "deletions
   Boolean(f && f.status === "renamed" && f.additions === 0 && f.deletions === 0 && diff && /^similarity index 100%$/m.test(diff))
 
 /** Severity words in the app. Published comments keep the original words ("medium" for 3). */
-export const SEVERITY_LABELS = ["Low touch", "Trivial", "Low", "Moderate", "High", "Critical"] as const
+export const SEVERITY_LABELS = ["No review needed", "Trivial", "Low", "Moderate", "High", "Critical"] as const

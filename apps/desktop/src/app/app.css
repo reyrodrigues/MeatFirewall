@@ -1,7 +1,7 @@
 /* Window layout only; the panes bring their own styles. */
 .app-window .titlebar .title { pointer-events: none; }
 .app-window .review { position: relative; }
-.app-window { --left-w: clamp(232px, 20vw, 286px); --right-w: clamp(300px, 26vw, 372px); }
+.app-window { --left-w: clamp(240px, 21vw, 300px); --right-w: clamp(300px, 27vw, 392px); }
 
 .app-diff { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
@@ -12,11 +12,20 @@
 /* So the last lines can be scrolled clear of it. */
 .app-diff .diff-scroll, .app-diff .chunk-stack { padding-bottom: 76px; }
 
-.app-brief { flex: 0 1 auto; max-height: 62%; min-height: 0; overflow-y: auto; border-bottom: 1px solid var(--border); }
+.app-chat { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* The brief and the comments take turns; the field to ask in stays under both. */
+.app-tabs { flex: 1; min-height: 0; gap: 0; }
+.app-tabs > .mf-tablist { display: flex; flex: none; padding: 5px calc(var(--gutter) - 11px) 0; }
+.app-tabs .mf-tab { padding-block: 9px; }
+.app-count { min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: var(--fs-small); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.app-count[data-flagged] { background: var(--accent); color: var(--accent-ink); }
+.app-tabs > [role="tabpanel"] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.app-brief { flex: 1; min-height: 0; overflow-y: auto; }
 .app-brief > .mfb-pane { border-bottom: 0; }
-.app-chat { flex: 1 1 0; min-height: 190px; display: flex; flex-direction: column; }
 
-.app-welcome { display: grid; place-items: center; }
+/* Nothing to say about a file while there is none. */
+.review-right:empty { display: none; }
+.app-welcome { display: grid; place-items: center; overflow-y: auto; }
 
 .app-screen { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; background: rgba(8, 8, 8, 0.82); }
 .app-screen__card { max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border-strong); color: var(--text-2); }
@@ -27,7 +36,7 @@
 .app-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; pointer-events: none; }
 .app-toast { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text-2); font-size: var(--fs-ui); }
 
-/* VerdictBar's Approve, Request changes and Clear do not fit 286px on one line. */
+/* VerdictBar's Approve, Request changes and Clear do not fit 300px on one line. */
 .app-window .mf-verdicts__btns { flex-wrap: wrap; }
 
 .app-screen--top { z-index: 50; }
@@ -39,10 +48,6 @@
 /* 3A's backdrop sits inside the overlay, with the way past it underneath. */
 .app-onboarding { display: flex; flex-direction: column; align-items: center; gap: 8px; max-height: 100%; min-height: 0; }
 .app-onboarding > .mf-onboarding-backdrop { position: static; background: none; padding: 0; min-height: 0; overflow: auto; }
-
-/* The publish dialog offers cloud storage, which nothing carries out yet. */
-.mf-cloud-option > * { display: none; }
-.mf-cloud-option::before { content: "Storing the full context in MeatFirewall Cloud is not available in this version."; color: var(--text-2); font-size: var(--fs-ui); }
 
 /* Less room, mostly because the person has zoomed in: the diff takes turns with the brief, and then
    with the files too. The switch above them says which. */
@@ -84,8 +89,8 @@
 @media (max-height: 540px) {
   .review > .review-left, .review > .review-right { overflow-y: auto; }
   .review > .review-left > * { flex: none; }
-  .review > .review-right > .app-brief { flex: none; max-height: none; }
-  .review > .review-right > .app-chat { flex: none; min-height: 260px; }
+  .review > .review-right > .app-chat { flex: none; min-height: 100%; }
+  .app-tabs > [role="tabpanel"], .app-brief { flex: none; }
   .app-panes { padding: 3px 10px; }
   .app-diff .file-head { padding: 7px 14px; gap: 5px; }
   .app-diff .touched { flex-wrap: nowrap; white-space: nowrap; }

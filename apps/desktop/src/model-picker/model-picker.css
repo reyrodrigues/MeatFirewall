@@ -19,9 +19,7 @@
 .mf-mp-group-label {
   font-size: var(--fs-small);
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
   padding: 8px 8px 3px;
 }
 

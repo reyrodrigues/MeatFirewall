@@ -15,7 +15,7 @@ afterEach(cleanup)
 
 describe("Badge & Severity primitives", () => {
   it("uses 'Moderate' for severity 3 and matches SEVERITY_LABELS for 0..5 (§7.1)", () => {
-    expect(getSeverityLabel(0)).toBe("Low touch")
+    expect(getSeverityLabel(0)).toBe("No review needed")
     expect(getSeverityLabel(1)).toBe("Trivial")
     expect(getSeverityLabel(2)).toBe("Low")
     expect(getSeverityLabel(3)).toBe("Moderate")
@@ -64,7 +64,7 @@ describe("Badge & Severity primitives", () => {
       </>,
     )
     expect(screen.getByText("Reviewer")).toBeTruthy()
-    expect(screen.getByText("Matches ask")).toBeTruthy()
+    expect(screen.getByText("As asked")).toBeTruthy()
     expect(screen.getByText("@dana · Claude")).toBeTruthy()
   })
 })

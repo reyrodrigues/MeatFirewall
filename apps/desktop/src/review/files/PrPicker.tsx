@@ -9,7 +9,6 @@ import {
   NoticeBanner,
   Popover,
   SessionCountBadge,
-  StatusPill,
   cx,
 } from "../../components"
 
@@ -32,6 +31,13 @@ export interface PrPickerProps {
 function formatPrTitle(pr: PRSummary): string {
   const base = `${pr.repo} #${pr.number}`
   return pr.title ? `${base} · ${pr.title}` : base
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
+
+function formatPosted(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 }
 
 export function PrPicker({
@@ -144,8 +150,6 @@ export function PrPicker({
     <div className="left-head">
       <div className="brand-row">
         <span className="name">Pull requests</span>
-        <span className="spacer" />
-        {isExternal && <StatusPill status="external" />}
       </div>
 
       {prs.length > 0 && (
@@ -288,15 +292,6 @@ export function PrPicker({
             >
               Refresh
             </Button>
-            <span style={{ flex: 1 }} />
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={removingId === selectedPrId}
-              onClick={() => void handleRemove(selectedPrId)}
-            >
-              Remove
-            </Button>
           </>
         )}
       </div>
@@ -343,10 +338,8 @@ export function PrPicker({
           className="mf-left-banner mf-left-banner--inline"
           title={`Using @${activeView.remoteContext.author}'s review context`}
         >
-          {activeView.remoteContext.reusedBriefs}{" "}
-          {activeView.remoteContext.reusedBriefs === 1 ? "brief" : "briefs"} reused ·{" "}
-          {activeView.remoteContext.sessions}{" "}
-          {activeView.remoteContext.sessions === 1 ? "session" : "sessions"} imported
+          {plural(activeView.remoteContext.reusedBriefs, "brief")} and {plural(activeView.remoteContext.sessions, "agent session")}, posted{" "}
+          {formatPosted(activeView.remoteContext.updatedAt)}
         </NoticeBanner>
       )}
     </div>

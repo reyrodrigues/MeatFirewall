@@ -278,7 +278,6 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
       <Modal
         open={deleteOpen}
         onClose={closeDeleteModal}
-        eyebrow="Danger zone"
         title="Delete cloud data and account?"
         description="This permanently deletes all synced PRs, briefs, chat messages, and revokes hosted context links in MeatFirewall Cloud. Your local data on this Mac stays intact."
         footer={

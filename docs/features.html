@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MeatFirewall features</title>
+<meta name="claude:search" content="A feature tour of MeatFirewall, a macOS app for reviewing pull requests written by coding agents. Each brick in a burning wall of ground beef links to a feature: capture, briefs, autopilot, chat, voice, search and publishing. Large screenshots, a voice and keyboard cheat sheet, and a plain list of what is not proven yet.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff3ed,#1d100e);--ink:light-dark(#2b0f0b,#ffe9e0);--soft:light-dark(#6b3a31,#d9b0a4);--panel:light-dark(#ffffff,#2a1815);--line:light-dark(#efc9bc,#4d2b25);--beef:#b8362c;--beef2:#8f241d;--fat:#ffd9cc;--fire:light-dark(#b8362c,#ff9d6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Alfa Slab One",Rockwell,Georgia,serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.4vw,52px)}
+h2{font-size:clamp(27px,3.6vw,38px)}
+h3{font-size:19px;line-height:1.3;margin:0 0 4px}
+p{margin:0;max-width:66ch}
+a{color:var(--fire)}
+:focus-visible{outline:3px solid var(--fire);outline-offset:3px}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.in{max-width:1180px;margin:auto}
+header{padding:clamp(28px,4vw,56px) max(5vw,16px) 0}
+header p{font-size:19px;margin-top:14px;color:var(--soft)}
+.fire{display:block;width:100%;height:clamp(110px,17vw,210px);margin-top:18px}
+.wall{background:var(--beef2);padding:7px 0 0;overflow:hidden}
+.wall nav{display:grid;gap:7px}
+.row{display:flex;gap:7px;margin:0 -30px}
+.row:nth-child(even){margin:0 -110px}
+.row a,.row i{flex:1 1 0;min-height:66px;display:grid;place-items:center;text-align:center;padding:8px 14px;color:#fff;font-weight:700;font-size:18px;text-decoration:none;border-radius:16px/12px;background:var(--beef) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='66'%3E%3Cg fill='none' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M5 -4q7 12 0 24t0 24t0 26' stroke='%23c9483c'/%3E%3Cpath d='M20 -4q-7 12 0 24t0 24t0 26' stroke='%23a92e25'/%3E%3Cpath d='M35 -4q7 12 0 24t0 24t0 26' stroke='%23c4433a'/%3E%3C/g%3E%3Cpath d='M12 14q4 5 1 10M28 40q-4 5 0 11' stroke='%23f0a595' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")}
+.row span{white-space:nowrap;background:#7e1c16;border-radius:7px;padding:3px 10px}
+.row a:hover span{background:#fff;color:#7e1c16}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
+.job{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,2.4vw,30px)}
+.job ol{margin:12px 0 0;padding-left:22px}.job li{margin:8px 0}.job li::marker{font-weight:700;color:var(--fire)}
+section h2+p{margin-top:12px}
+.shot{margin:26px 0 0}
+.shot a{display:block;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.shot img{display:block;width:100%;height:auto}
+.shot figcaption{font-size:15px;color:var(--soft);margin-top:8px}
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:22px clamp(20px,3vw,40px);margin:28px 0 0}
+.feats p{color:var(--soft);font-size:16px}
+.red{background:var(--beef);color:#fff}
+.red h2,.red a{color:#fff}.red .feats p,.red figcaption{color:var(--fat)}.red .shot a{border-color:var(--beef2)}
+.side{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3.4vw,48px);align-items:start}
+.side .shot{margin:0}.side .feats{grid-template-columns:1fr;gap:16px}
+table{border-collapse:collapse;width:100%;margin-top:18px}
+td{padding:9px 14px 9px 0;border-top:1px solid var(--line);vertical-align:top}
+td:first-child{font-weight:600;width:46%}
+.not{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:0 40px}
+.not li{border-top:1px solid var(--line);padding:12px 0}
+@media(max-width:820px){.two,.side{grid-template-columns:minmax(0,1fr)}.row a,.row i{font-size:15px;min-height:56px;padding:6px 6px}.row i{display:none}.row,.row:nth-child(even){margin:0;padding:0 7px}.row a{flex-grow:1}.row a:nth-of-type(even){flex-grow:1.25}}
+</style>
+</head>
+<body>
+<header><div class="in">
+<h1>Every line an agent writes gets past a person first</h1>
+<p>MeatFirewall is a macOS app for reviewing pull requests written by coding agents. It shows why each file changed, using the session that changed it. You decide.</p>
+</div>
+</header>
+<svg class="fire" viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">
+<path fill="#f26a2e" d="M0 200V120C40 130 60 90 50 50C100 80 110 110 104 134C140 110 150 60 136 10C200 50 214 100 204 140C236 120 246 90 240 62C290 90 300 126 292 146C330 120 350 70 336 24C404 66 420 110 408 150C440 130 452 100 446 74C490 96 502 126 496 150C540 118 566 60 548 0C630 50 650 104 636 148C668 128 680 98 672 66C722 92 734 126 726 150C764 124 780 74 768 30C834 70 850 112 838 150C870 130 880 104 876 80C918 100 928 126 924 148C966 116 984 66 970 14C1040 58 1056 106 1044 148C1076 128 1086 98 1080 70C1126 96 1138 124 1132 146C1160 128 1180 104 1200 60V200Z"/>
+<path fill="#ffc24d" d="M0 200V170C30 168 50 140 44 112C90 134 104 156 100 174C130 156 144 116 134 78C186 110 198 146 190 176C230 168 250 140 246 118C286 140 296 160 292 178C330 160 346 126 338 90C390 120 402 150 394 178C440 170 456 146 452 126C490 144 500 162 498 178C540 158 564 112 550 64C614 100 628 146 618 178C660 170 676 144 670 120C712 140 722 160 718 178C756 160 772 126 764 92C818 122 828 152 820 178C862 172 878 150 874 132C912 148 922 164 920 178C958 158 978 118 968 76C1024 108 1036 148 1028 178C1068 170 1084 144 1080 124C1118 142 1128 162 1126 178C1156 172 1180 160 1200 132V200Z"/>
+</svg>
+<div class="wall"><nav aria-label="Features" id="wall"></nav></div>
+
+<section class="band" id="jobs"><div class="in">
+<h2>Two people, one set of facts</h2>
+<p>Whoever ran the agent knows things the diff does not say. The author passes them on, and the colleague starts from there.</p>
+<div class="two" style="margin-top:26px">
+<div class="job"><h3>You wrote the pull request</h3><p>A first pass. You approve nothing.</p><ol><li>It appears by itself once your agent runs <code>gh pr create</code>.</li><li>Mark each file <b>Looks good</b>, or <b>Flag</b> it with a note.</li><li><b>Upload context</b>: your agent sessions, the briefs, your questions and your flags go up as one comment, already resolved.</li></ol></div>
+<div class="job"><h3>You review a colleague's</h3><p>The real review, with a head start.</p><ol><li>Add it by its URL. The author's context is found and loaded.</li><li>Read their notes and flags beside the same briefs, then <b>Approve</b> or <b>Request changes</b>, file by file.</li><li><b>Submit review</b>, after seeing exactly what will be sent.</li></ol></div>
+</div>
+</div></section>
+
+<section class="band red" id="briefs"><div class="in">
+<h2>A brief for every file</h2>
+<div class="feats" data-list="briefs"></div>
+<figure class="shot"><a href="images/review.jpg"><img src="images/review.jpg" alt="The review window with the file list, a diff, and a brief with a concern and steps" width="2040" height="1275"></a><figcaption>Sample data, like all the pictures here.</figcaption></figure>
+</div></section>
+
+<section class="band" id="capture"><div class="in">
+<h2>It knows which session made each edit</h2>
+<div class="feats" data-list="capture"></div>
+</div></section>
+
+<section class="band" id="autopilot" style="padding-top:0"><div class="in side">
+<div><h2>Autopilot and chunks</h2><div class="feats" data-list="autopilot"></div></div>
+<figure class="shot"><a href="images/chunks.jpg"><img loading="lazy" src="images/chunks.jpg" alt="A file with 1,096 changed lines, split into eight chunks with the fourth open" width="2040" height="1275"></a><figcaption>1,096 changed lines, in eight parts.</figcaption></figure>
+</div></section>
+
+<section class="band red" id="search"><div class="in side">
+<figure class="shot"><a href="images/search.jpg"><img loading="lazy" src="images/search.jpg" alt="The search list showing matches in settings, actions, the diff, briefs and chat" width="2040" height="1275"></a><figcaption>One list for everything, opened with ⌘K.</figcaption></figure>
+<div><h2>Search</h2><div class="feats" data-list="search"></div></div>
+</div></section>
+
+<section class="band" id="chat"><div class="in">
+<h2>Comments beside the brief</h2>
+<div class="feats" data-list="chat"></div>
+</div></section>
+
+<section class="band" id="voice" style="padding-top:0"><div class="in">
+<h2>Or do the whole thing out loud</h2>
+<p>Speech is recognised on your Mac, and the audio never leaves it. Every step of a review has a spoken way, and anything that decides or sends asks you to say "confirm" within ten seconds.</p>
+<div class="side" style="margin-top:26px">
+<table><tbody id="says"></tbody></table>
+<figure class="shot"><a href="images/voice.jpg"><img loading="lazy" src="images/voice.jpg" alt="A bar at the top asks: Mark src/reviewer.ts as checked? Say confirm or cancel" width="2040" height="1275"></a><figcaption>The line under the question shows the time left.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band red" id="publish"><div class="in">
+<h2>Nothing is sent until you press it</h2>
+<div class="feats" data-list="publish"></div>
+<div class="two">
+<figure class="shot"><a href="images/upload.jpg"><img loading="lazy" src="images/upload.jpg" alt="The author's upload dialog, listing one flagged file, what is included and a secret scan" width="2040" height="1275"></a><figcaption>The author uploads.</figcaption></figure>
+<figure class="shot"><a href="images/colleague.jpg"><img loading="lazy" src="images/colleague.jpg" alt="A colleague's window with the author's note and flag in the Comments tab" width="2040" height="1275"></a><figcaption>The colleague sees the flag and the note.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band" id="models"><div class="in side">
+<div><h2>Your model, your key</h2><div class="feats" data-list="models"></div></div>
+<figure class="shot"><a href="images/models.jpg"><img loading="lazy" src="images/models.jpg" alt="Settings with three model connections and the reviewer's defaults" width="2040" height="1275"></a><figcaption>Several hosts side by side, one reviewer.</figcaption></figure>
+</div></section>
+
+<section class="band red" id="setup"><div class="in side">
+<figure class="shot"><a href="images/setup.jpg"><img loading="lazy" src="images/setup.jpg" alt="Step 1 of 2: GitHub is signed out, with the command to sign in, and GitLab marked as not available yet" width="2040" height="1275"></a><figcaption>It notices the sign-in when you come back.</figcaption></figure>
+<div><h2>Two steps to start</h2><div class="feats" data-list="setup"></div></div>
+</div></section>
+
+<section class="band" id="details"><div class="in">
+<h2>Small things that matter on a long day</h2>
+<div class="feats" data-list="details"></div>
+</div></section>
+
+<section class="band" id="not" style="padding-top:0"><div class="in">
+<h2>Not proven yet</h2>
+<p>Version 0.1. It runs on macOS.</p>
+<ul class="not"><li>GitLab is not supported yet. The setup lists it as not available.</li><li>Publishing works against a stand-in for GitHub. It has not posted to a real pull request.</li><li>Voice has been tested with synthetic voices, never with a person in the packaged app.</li><li>Briefs and chat have run on an OpenAI-compatible host. The Claude connection has not been tried with a real key.</li><li>The Windows and Linux voice helper is written but has not run there. The app does not run there yet.</li><li>There is no signed download. You build it yourself.</li><li>Syncing between teammates through a cloud is planned. Today the comment on the pull request does that job.</li></ul>
+</div></section>
+<script>
+{
+const wall=[["Briefs","briefs"],["Agent history","capture"],["Autopilot","autopilot"],["Search","search"],["Comments","chat"],["Voice","voice"],["Publishing","publish"],["Models","models"],["Setup","setup"],["Details","details"],["Two roles","jobs"]];
+const rows=[wall.slice(0,3),wall.slice(3,7),wall.slice(7)];
+const link=([n,h])=>`<a href="#${h}"><span>${n}</span></a>`;
+document.getElementById("wall").innerHTML=rows.map((r,i)=>`<div class="row"><i></i>${r.map(link).join("")}<i></i></div>`).join("");
+const lists={
+briefs:[["Severity","From trivial to critical, and the list runs from least to most severe."],["Why it changed","In terms of what the agent was asked, naming the session."],["Is it what was asked?","As asked, partly, not as asked, or unexplained when no session accounts for it."],["Concerns and steps","What to worry about, then a walk through the lines that matter. A click scrolls there."],["No needless cost","Capturing a pull request spends nothing. A file that has not changed keeps its brief."],["Files you can skip","Lockfiles, generated files and pure moves are grouped apart and need no verdict."]],
+capture:[["Claude Code, OpenCode, Antigravity","A small hook notices when an agent opens a pull request. Settings installs and removes it."],["Edit by edit","Each change is traced to the session, the instruction behind it and what the agent said at the time."],["Unexplained changes stand out","A file marked ◆0 was edited by no captured session. That is worth a second look."],["Any pull request","Paste a GitHub address to review one that no agent of yours made."]],
+autopilot:[["It drives, you read","Autopilot opens each file, scrolls step by step and waits longer for bigger changes. Typing pauses it."],["Big files in parts","Above 1,000 changed lines a file is split into chunks. Removed lines stay next to what replaced them, and each chunk has its own brief."],["It keeps your place","Close the window and come back to the same file and chunk."]],
+search:[["Code, briefs and comments","Results open on the exact line, or the exact message."],["Files and pull requests","A few letters of the name are enough."],["Actions and settings","Start autopilot, flag a file, choose a model."],["Free","It calls no model. Approving is left out on purpose, so a stray Enter never approves anything."]],
+chat:[["Two tabs, one count","The brief and the comments take turns. A bubble counts the comments, and turns orange when the author flagged the file."],["Ask why","Answers draw on the diff, the agent's own history and the repository, which the model can read but not change."],["Tell it where to go","\"Skip\", \"next chunk\", \"open queue.ts\", \"go back\". Simple instructions cost nothing."],["It cannot decide","The model may turn the page. It can never approve, flag or publish, whatever a pull request tells it to do."],["It waits its turn","While you type, search or choose a model, nothing moves under you."]],
+publish:[["Read it first","The dialog shows the exact text and lists what had to be left out to fit."],["Keys and tokens are removed","Anything that looks like a secret is replaced unless you tick it. Local paths and account names go too."],["Only what you saw","A new commit makes your verdict stale and stops the upload, so unseen code is never approved."],["Once","A double click or a lost connection does not post the same thing twice."]],
+models:[["Hosts","Claude, OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek and Moonshot."],["On your own machine","Ollama, LM Studio, or any OpenAI-compatible address."],["Keys in the Keychain","Never in the database, the logs or the window."],["You set the spending","Effort, how many files at once, tokens per brief, and whether briefs start by themselves."]],
+setup:[["Connect GitHub","It uses the sign-in your GitHub command line tool already has, and never asks for a token."],["Choose the reviewer model","Connect a host, then pick from the models it really offers."],["Then the first review","The empty window shows which steps are left, and turns into the button that adds a pull request."]],
+details:[["A wall that fills up","Each decided file lays a brick of ground beef. The last one makes the fire flare."],["Keyboard all the way","⌘K search, ⌘F filter, ⌘N add, ⇧⌘M flag or request changes."],["Room to zoom","Up to 250%, with every pane one click away. Text meets the AA contrast level on the screens we measured."],["Offline","What was loaded stays readable, marked as cached."],["Drafts survive","A half-written note is still there after you switch files."],["Less motion","It follows the system setting and keeps only gentle fades."]]};
+for(const el of document.querySelectorAll("[data-list]"))el.innerHTML=lists[el.dataset.list].map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join("");
+document.getElementById("says").innerHTML=[["“Next”, “skip”, “open reviewer”, “go back”","Moves the review"],["“Looks good” or “approve”","Decides on this file"],["“Flag” or “request changes”","Opens a note. Speak it, then “save”"],["“Clear verdict”","Takes a decision back"],["“Upload” or “publish”","Opens the dialog, then sends it"],["“Cancel”","Never mind"]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join("");
+}
+</script>
+</body>
+</html>

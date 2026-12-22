@@ -8,84 +8,54 @@ import { OnboardingFlow } from "./OnboardingFlow.tsx"
 afterEach(cleanup)
 
 describe("OnboardingFlow", () => {
-  test("Step 1 -> Step 2 -> Step 3 enforces host selection, inline test, explicit model choice, and Step 3 slot", async () => {
+  test("GitHub, then a model host, then an explicit choice of model", async () => {
     const user = userEvent.setup()
-    const client = createMockCore({ latencyMs: 0, scenario: "no-model" })
+    const client = createMockCore({ latencyMs: 0, scenario: "new" })
     const onComplete = vi.fn()
-
     render(
       <CoreProvider client={client}>
-        <OnboardingFlow
-          onComplete={onComplete}
-          renderStep3={({ onBack, onComplete: finish }) => (
-            <div data-testid="custom-step-3">
-              <h2>Custom Hooks Step</h2>
-              <button type="button" onClick={onBack}>
-                Back to models
-              </button>
-              <button type="button" onClick={() => void finish()}>
-                Complete hooks
-              </button>
-            </div>
-          )}
-        />
+        <OnboardingFlow onComplete={onComplete} />
       </CoreProvider>,
     )
 
-    // Step 1: no host preselected, no recommended badge, hidden presets omitted
-    expect(screen.getByText(/Step 1 of 3/i)).toBeTruthy()
-    expect(screen.queryByText(/recommended/i)).toBeNull()
-    expect(screen.queryByText("Z.ai Coding Plan")).toBeNull()
+    // Step 1: signed out, and coming back from the terminal is enough.
+    expect(await screen.findByText("Signed out")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull()
+    window.dispatchEvent(new Event("focus"))
+    expect(await screen.findByText("Signed in as @sam")).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "Continue" }))
 
-    // Choose Claude, enter key, test inline, and continue
+    // Step 2 starts with a host, as none is connected. Nothing is preselected or recommended.
+    await screen.findByRole("heading", { name: "Connect a model host" })
+    expect(screen.queryByText(/recommended/i)).toBeNull()
     await user.click(screen.getByRole("button", { name: /^Claude/i }))
     await user.type(screen.getByLabelText(/^API key$/i), "sk-ant-test-key")
     await user.click(screen.getByRole("button", { name: /Test connection/i }))
+    await screen.findByText(/Connection succeeded/i)
+    await user.click(screen.getByRole("button", { name: "Save and continue" }))
 
-    await waitFor(() => {
-      expect(screen.getByText(/Connection succeeded/i)).toBeTruthy()
-      expect(screen.getByText(/212 ms/i)).toBeTruthy()
-    })
-
-    await user.click(screen.getByRole("button", { name: /Save & continue/i }))
-
-    // Step 2: live models loaded, no model preselected, Continue is disabled until a model is chosen (§6 #11)
-    await waitFor(() => {
-      expect(screen.getByText(/Step 2 of 3/i)).toBeTruthy()
-      expect(screen.getByText("Claude Opus 5.6")).toBeTruthy()
-    })
-    expect(screen.queryByText(/recommended/i)).toBeNull()
-    expect(screen.getByText(/Loaded from Claude/i)).toBeTruthy()
-
-    const continueBtn = screen.getByRole("button", { name: /Continue →/i }) as HTMLButtonElement
-    expect(continueBtn.disabled).toBe(true)
-
-    // Pick Claude Opus 5.6 and select Extra high effort
+    await screen.findByText("Claude Opus 5.6")
+    const finish = screen.getByRole<HTMLButtonElement>("button", { name: "Finish setup" })
+    expect(finish.disabled).toBe(true)
     await user.click(screen.getByRole("radio", { name: /Claude Opus 5\.6/i }))
-    expect(continueBtn.disabled).toBe(false)
-
     await user.click(screen.getByRole("radio", { name: "Extra high" }))
-    await user.click(continueBtn)
+    await user.click(finish)
 
-    // Step 3 slot is rendered
-    await waitFor(() => {
-      expect(screen.getByTestId("custom-step-3")).toBeTruthy()
-    })
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1))
+    const { settings } = await client.call("settings.get", {})
+    expect(settings.reviewerModel).toMatchObject({ modelId: "claude-opus-5-6", effort: "xhigh" })
+    expect(settings.onboarded).toBe(true)
+  })
 
-    // Verify reviewerModel was saved with chosen effort
-    const { settings: afterStep2 } = await client.call("settings.get", {})
-    expect(afterStep2.reviewerModel).toMatchObject({
-      modelId: "claude-opus-5-6",
-      effort: "xhigh",
-    })
-
-    // Complete Step 3 -> sets onboarded = true and invokes onComplete
-    await user.click(screen.getByRole("button", { name: /Complete hooks/i }))
-    await waitFor(() => {
-      expect(onComplete).toHaveBeenCalledTimes(1)
-    })
-
-    const { settings: finalSettings } = await client.call("settings.get", {})
-    expect(finalSettings.onboarded).toBe(true)
+  test("a missing GitHub CLI shows how to install it, and the step can wait", async () => {
+    const client = createMockCore({ latencyMs: 0, scenario: "new", ghMissing: true })
+    render(
+      <CoreProvider client={client}>
+        <OnboardingFlow onComplete={() => {}} />
+      </CoreProvider>,
+    )
+    expect(await screen.findByText("brew install gh")).toBeTruthy()
+    await userEvent.setup().click(screen.getByRole("button", { name: "Do this later" }))
+    await screen.findByRole("heading", { name: "Connect a model host" })
   })
 })

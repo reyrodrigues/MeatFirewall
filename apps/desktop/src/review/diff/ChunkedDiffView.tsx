@@ -122,18 +122,7 @@ export function ChunkedDiffView({
             <div className="mf-chunk-progress__fill" style={{ width: `${pct}%` }} />
           </div>
         </div>
-        <span>Use ↑/↓ to navigate chunks · R to mark reviewed</span>
-      </div>
-
-      <div className="chunk-note">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 11v5M12 8h.01" />
-        </svg>
-        <span>
-          Reviewed chunk by chunk. The current chunk is expanded; completed chunks stay marked <b>✓</b> and remain
-          collapsed until you open them.
-        </span>
+        <span>↑ ↓ moves between chunks, R marks one reviewed</span>
       </div>
 
       {chunks.map((chunk) => {

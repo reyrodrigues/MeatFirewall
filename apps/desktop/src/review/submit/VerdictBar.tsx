@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react"
 import { toAppError, type FileRow, type Verdict } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
-import { Badge, Button, ErrorBanner, NoticeBanner, cx } from "../../components"
+import { Button, ErrorBanner, NoticeBanner, cx } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
 import { submitDrafts } from "./drafts"
 import { BrickWall } from "./BrickWall"
@@ -34,14 +34,14 @@ export function SubmitReadinessButton({
   let statusText: string
   if (readiness.ready) {
     if (isSelfReview) {
-      statusText = `First pass done${readiness.changesCount ? ` · ${readiness.changesCount} flagged` : ""} · ready to upload`
+      statusText = `Ready to upload${readiness.changesCount ? `, ${readiness.changesCount} flagged` : ""}`
     } else if (readiness.changesCount > 0) {
       statusText = `${readiness.changesCount} change ${readiness.changesCount === 1 ? "request" : "requests"} ready`
     } else {
-      statusText = "All files approved · ready to submit"
+      statusText = "All approved, ready to submit"
     }
   } else if (readiness.stale.length > 0) {
-    statusText = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} changed since verdict`
+    statusText = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} to ${isSelfReview ? "check" : "review"} again`
   } else if (readiness.undecided.length > 0) {
     statusText = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"}`
   } else {
@@ -271,9 +271,9 @@ export function VerdictBar({
       )}
 
       {stale && (
-        <NoticeBanner variant="warn" title="Changed since your verdict">
+        <NoticeBanner variant="warn" title="Changed since you decided">
           This file&apos;s diff changed after you{" "}
-          {currentVerdict?.verdict === "changes" ? words.didFlag : words.didApprove}. {isSelfReview ? "Check it again." : "Review the updated diff and give a new verdict."}
+          {currentVerdict?.verdict === "changes" ? words.didFlag : words.didApprove}. {isSelfReview ? "Check it again." : "Read it again and decide."}
         </NoticeBanner>
       )}
 
@@ -305,9 +305,6 @@ export function VerdictBar({
                 {isSelfReview ? "A note for your colleagues on" : "Requesting changes on"} <code className="mono">{file.path}</code>
               </span>
             </span>
-            <Button variant="ghost" size="sm" data-voice="cancel-note" disabled={busy} onClick={closeComposer}>
-              Cancel
-            </Button>
           </div>
 
           <TextField
@@ -332,9 +329,9 @@ export function VerdictBar({
           />
 
           <div className="mf-change-composer__foot">
-            <span className="mf-change-composer__hint">Enter to save · Shift+Enter for newline · Esc to cancel</span>
+            <span className="mf-change-composer__hint">Enter saves, Shift+Enter starts a line</span>
             <div className="mf-change-composer__actions">
-              <Button variant="ghost" size="sm" disabled={busy} onClick={closeComposer}>
+              <Button variant="ghost" size="sm" data-voice="cancel-note" disabled={busy} onClick={closeComposer}>
                 Cancel
               </Button>
               <Button
@@ -381,7 +378,7 @@ export function VerdictBar({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
               </svg>
-              {isSelfReview ? (isFreshChanges ? "Flagged" : "Flag") : "Changes"}
+              {isSelfReview ? (isFreshChanges ? "Flagged" : "Flag") : isFreshChanges ? "Requested" : "Request changes"}
             </Button>
             {!readiness && clear}
           </div>
@@ -395,8 +392,7 @@ export function VerdictBar({
 
       {file.lowTouch && (
         <div className="mf-verdicts__file-row">
-          <Badge variant="neutral">Low touch</Badge>
-          <span>{file.lowTouchReason ?? "Optional — not required to submit"}</span>
+          <span>No review needed{file.lowTouchReason ? `: ${file.lowTouchReason}` : ""}</span>
         </div>
       )}
 

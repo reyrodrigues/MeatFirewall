@@ -17,13 +17,13 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 const PAUSE_LABELS: Record<AutopilotPauseReason, string> = {
   manual: "Paused",
-  chat: "Paused · Chat",
-  "change-request": "Paused · Verdict",
-  submit: "Paused · Submit",
-  "model-picker": "Paused · Model picker",
-  "waiting-brief": "Waiting for brief",
-  "waiting-diff": "Waiting for diff",
-  hidden: "Paused · Window hidden",
+  chat: "Paused for the chat",
+  "change-request": "Paused while you decide",
+  submit: "Paused before sending",
+  "model-picker": "Paused while a list is open",
+  "waiting-brief": "Waiting for the brief",
+  "waiting-diff": "Waiting for the diff",
+  hidden: "Paused while hidden",
 }
 
 function statusHeading(state: AutopilotState): string {

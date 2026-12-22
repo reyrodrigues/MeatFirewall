@@ -99,12 +99,12 @@ export function SearchPalette(props: SearchPaletteProps) {
       id: `file:${f.path}`,
       group: "Files",
       body: <span className="mono">{mark(f.path)}</span>,
-      aside: f.lowTouch ? "Low touch" : f.verdict && !f.verdictStale ? (f.verdict.verdict === "changes" ? (own ? "Flagged" : "Changes") : own ? "Checked" : "Approved") : "To do",
+      aside: f.lowTouch ? "No review needed" : f.verdict && !f.verdictStale ? (f.verdict.verdict === "changes" ? (own ? "Flagged" : "Changes") : own ? "Checked" : "Approved") : "To do",
       run: () => props.onOpenFile(f.path),
     })
     const hit = (h: SearchHit, i: number): Item => ({
       id: `hit:${i}:${h.path}:${h.row ?? h.messageId ?? ""}`,
-      group: h.kind === "diff" ? "In the diff" : h.kind === "brief" ? "In briefs" : "In the chat",
+      group: h.kind === "diff" ? "In the diff" : h.kind === "brief" ? "In briefs" : "In comments",
       body: (
         <>
           <span className={h.kind === "diff" ? "app-search__line mono" : "app-search__line"} data-change={h.change}>

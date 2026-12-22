@@ -2,7 +2,7 @@
 
 /* ---------- File verdict bar ---------- */
 .mf-verdicts {
-  padding: 10px 12px 12px;
+  padding: 10px var(--gutter) 14px;
   border-top: 1px solid var(--border);
   background: var(--panel);
   display: flex;
@@ -61,13 +61,13 @@
 }
 
 .mf-verdicts__note-preview {
-  padding: 7px 9px;
+  padding: 9px 12px;
   border-radius: var(--radius-xs);
   border: 1px solid var(--red-border);
   background: var(--red-soft);
   color: var(--text-2);
   font-size: var(--fs-ui);
-  line-height: 1.45;
+  line-height: 1.5;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -111,7 +111,7 @@
   min-width: 0;
 }
 
-/* The whole path stays readable in the 286 px pane. */
+/* The whole path stays readable in the narrow pane. */
 .mf-change-composer__banner-title > span {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -130,7 +130,7 @@
   color: var(--text);
   font-family: var(--sans);
   font-size: var(--fs-body);
-  line-height: 1.45;
+  line-height: 1.5;
   resize: none;
   outline: none;
 }
@@ -173,7 +173,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 4px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
 }
 
@@ -187,7 +187,7 @@
 .mf-submit-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
 /* The dialog's body scrolls. Nothing in it gives up height, so the exact text stays readable. */
@@ -196,59 +196,34 @@
   flex-shrink: 0;
 }
 
-.mf-submit-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.mf-kv-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.mf-kv {
-  display: flex;
-  align-items: center;
+.mf-contents {
+  display: grid;
   gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--fs-ui);
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.mf-contents > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.mf-contents dt {
   color: var(--muted);
 }
 
-.mf-kv:last-child {
-  border-bottom: none;
-}
-
-.mf-kv svg {
-  width: 14px;
-  height: 14px;
-  color: var(--green);
-  flex: none;
-}
-
-.mf-kv b {
+.mf-contents dd {
+  margin: 0;
   color: var(--text-2);
-  font-weight: 550;
-}
-
-.mf-kv__spacer {
-  flex: 1;
-}
-
-.mf-kv__val {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: var(--fs-small);
-  flex: none;
 }
 
 .mf-disclosure {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 11px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--input-bg);
@@ -297,35 +272,6 @@
   margin-top: 4px;
 }
 
-.mf-dest-card {
-  display: flex;
-  gap: 9px;
-  align-items: flex-start;
-  padding: 9px 11px;
-  border: 1px solid var(--accent-border);
-  border-radius: 9px;
-  background: var(--accent-soft);
-}
-
-.mf-dest-card__icon {
-  color: var(--accent);
-  margin-top: 2px;
-  flex: none;
-}
-
-.mf-dest-card__title {
-  font-size: var(--fs-ui);
-  font-weight: 550;
-  color: var(--text-2);
-}
-
-.mf-dest-card__desc {
-  font-size: var(--fs-small);
-  color: var(--muted);
-  margin-top: 2px;
-  line-height: 1.4;
-}
-
 .mf-cloud-option {
   display: flex;
   flex-direction: column;
@@ -349,10 +295,10 @@
   border: 1px solid var(--border-strong);
   background: var(--input-bg);
   border-radius: 10px;
-  padding: 9px 10px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .mf-note-box__label {
@@ -370,7 +316,7 @@
   color: var(--text);
   font-family: var(--sans);
   font-size: var(--fs-body);
-  line-height: 1.45;
+  line-height: 1.5;
   resize: none;
   outline: none;
 }
@@ -383,12 +329,8 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
   font-size: var(--fs-small);
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--muted);
 }
 
@@ -404,8 +346,8 @@
 .mf-submit-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 11px;
+  gap: 8px;
+  padding: 12px 14px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--panel-2);
@@ -430,7 +372,7 @@
   font-size: var(--fs-small);
   color: var(--muted);
   margin: 0;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 .mf-secret-row {
@@ -483,7 +425,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 7px 9px;
+  padding: 9px 12px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--input-bg);
@@ -530,3 +472,6 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* The wall belongs to the buttons above it, not to the line below. */
+.mf-verdicts__btns + .mf-wall { margin-top: 2px; }

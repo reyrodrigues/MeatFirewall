@@ -5,6 +5,7 @@ import { useCore, useCoreStatus, useEvent, useQuery } from "../bridge/index.tsx"
 import { isSupervised } from "../bridge/status.ts"
 import { CoreStoppedState } from "../review/files/States.tsx"
 import { ReviewWindow } from "./ReviewWindow.tsx"
+import type { OnboardingStep } from "../onboarding/index.ts"
 import { useSettingsRoute } from "./route.ts"
 import { OnboardingScreen, SettingsScreen } from "./screens.ts"
 import "../review/files/files.css"
@@ -19,7 +20,7 @@ export function AppShell() {
   const { route, open, close } = useSettingsRoute()
   const settingsQuery = useQuery("settings.get", {})
   const settings = settingsQuery.data?.settings
-  const [skipped, setSkipped] = useState(false)
+  const [setup, setSetup] = useState<OnboardingStep | null>(null)
   useEvent("models.changed", () => void settingsQuery.refetch())
 
   // Settings may have changed anything; ask again when the screen closes.
@@ -47,8 +48,26 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey)
   }, [route, close])
 
-  // Not "no model": step 2 of the flow saves one while step 3 is still to come.
-  const firstRun = Boolean(settings && !settings.onboarded && !skipped)
+  const closeSetup = () => {
+    setSetup(null)
+    void settingsQuery.refetch()
+  }
+  // The keyboard goes into the setup, and back to the button that opened it.
+  const setupScreen = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (setup === null) return
+    const from = document.activeElement as HTMLElement | null
+    setupScreen.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".mf-modal-backdrop")) closeSetup()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      from?.focus()
+    }
+  }, [setup])
+
   const failed = status.state === "failed" || status.state === "stopped"
 
   const everRan = useRef(false)
@@ -77,15 +96,16 @@ export function AppShell() {
         onOpenSettings={(section) => open(section)}
         onVoice={changeVoice}
         onChooseModel={(reviewerModel) => void chooseModel({ reviewerModel })}
-        covered={Boolean(route) || firstRun || failed}
+        onSetup={setSetup}
+        covered={Boolean(route) || setup !== null || failed}
         reconnecting={reconnecting}
       />
 
       {/* These stay mounted while the core is down, so nothing typed in them is lost. */}
-      {firstRun && (
-        <div className="app-screen" role="dialog" aria-modal="true" aria-label="First run">
+      {setup !== null && (
+        <div className="app-screen" role="dialog" tabIndex={-1} aria-modal="true" aria-label="Setup" ref={setupScreen}>
           <Suspense fallback={<div className="app-screen__card">Loading…</div>}>
-            <OnboardingScreen onDone={() => void settingsQuery.refetch()} onSkip={() => setSkipped(true)} />
+            <OnboardingScreen step={setup} onDone={closeSetup} onClose={closeSetup} />
           </Suspense>
         </div>
       )}
@@ -103,8 +123,8 @@ export function AppShell() {
               onSection={open}
               onClose={close}
               onResetOnboarding={() => {
-                setSkipped(false)
                 close()
+                setSetup(1)
               }}
             />
           </Suspense>

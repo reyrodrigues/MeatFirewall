@@ -99,7 +99,7 @@ describe.each(SCENARIOS)("scenario %s", (scenario) => {
     const { core, call, checkEvents } = setup({ scenario })
     await core.idle()
     const { prs } = await call("prs.list", {})
-    expect(prs.length === 0).toBe(scenario === "empty")
+    expect(prs.length === 0).toBe(["empty", "new"].includes(scenario))
     await call("connections.list", {})
     await call("models.list", {})
     await call("settings.get", {})

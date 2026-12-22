@@ -225,21 +225,9 @@ export function NormalSubmitDialog({
       size="wide"
       closeOnBackdrop={!submitting}
       closeOnEscape={!submitting}
-      eyebrow={
-        <span className="mf-submit-eyebrow">
-          <span>Submit review</span>
-          {plan && (
-            <Badge variant={eventBadgeVariant(plan.event)}>
-              {plan.event === "REQUEST_CHANGES"
-                ? `${plan.changes.length} change ${plan.changes.length === 1 ? "request" : "requests"}`
-                : `${plan.approved.length} of ${plan.total} approved`}
-            </Badge>
-          )}
-        </span>
-      }
       title={plan ? eventLabel(plan.event) : "Preparing review…"}
       description={
-        "Check your verdicts, change requests, and scan results before publishing to GitHub."
+        plan ? `You approved ${plan.approved.length} of ${plan.total} files${plan.changes.length ? ` and asked for changes in ${plan.changes.length}` : ""}. This is what GitHub gets.` : undefined
       }
       footer={
         <div className="mf-submit-foot">
@@ -284,13 +272,13 @@ export function NormalSubmitDialog({
           <>
             {!plan.ready && (
               <NoticeBanner variant="warn" title="Review is not complete">
-                {plan.decided} of {plan.total} required files have a fresh verdict. Finish reviewing before publishing.
+                You have decided on {plan.decided} of {plan.total} files.
               </NoticeBanner>
             )}
 
             {plan.stale.length > 0 && (
-              <NoticeBanner variant="warn" title="Files changed since your verdict">
-                Review these updated files before publishing:
+              <NoticeBanner variant="warn" title="Changed since you decided">
+                Read these again before publishing:
                 <ul className="mf-list-compact" style={{ marginTop: 4 }}>
                   {plan.stale.map((path) => (
                     <li key={path} className="mono">
@@ -305,7 +293,6 @@ export function NormalSubmitDialog({
               <section className="mf-submit-section" aria-label="Change requests">
                 <div className="mf-submit-section__head">
                   <span>Change requests ({plan.changes.length})</span>
-                  <Badge variant="red">Will be included</Badge>
                 </div>
                 {plan.changes.map((item) => (
                   <div key={item.path} className="mf-change-item">
@@ -319,11 +306,10 @@ export function NormalSubmitDialog({
             {plan.unseen.length > 0 && (
               <section className="mf-submit-section mf-submit-section--warn" aria-label="Unseen files">
                 <div className="mf-submit-section__head">
-                  <span>Unseen files ({plan.unseen.length})</span>
-                  <Badge variant="amber">No diff shown</Badge>
+                  <span>Nobody has read {plan.unseen.length === 1 ? "this file" : `these ${plan.unseen.length} files`}</span>
                 </div>
                 <p className="mf-submit-section__desc">
-                  GitHub did not provide a text diff for these files (binary or too large) and they have no verdict. Approving does not mean they were read.
+                  GitHub shows no text for {plan.unseen.length === 1 ? "it" : "them"} (binary or too large). Your review does not cover {plan.unseen.length === 1 ? "it" : "them"}.
                 </p>
                 <ul className="mf-list-compact">
                   {plan.unseen.map((path) => (
