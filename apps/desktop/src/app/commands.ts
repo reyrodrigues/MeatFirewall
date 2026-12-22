@@ -6,24 +6,29 @@
 import { listen } from "@tauri-apps/api/event"
 import { useEffect, useRef } from "react"
 import { isTauri } from "./client.ts"
+import { zoom, type ZoomStep } from "./zoom.ts"
 
-export type Command = "new-pr" | "find" | "request-changes" | "settings"
+export type Command = "new-pr" | "find" | "request-changes" | "settings" | "zoom-in" | "zoom-out" | "zoom-reset"
 export const MENU_EVENT = "menu://command"
 /** A key press and the menu event it also caused arrive well inside this. */
 export const DEDUPE_MS = 400
 
-const KEYS: Record<Command, { key: string; shift: boolean }> = {
+const KEYS: Record<Command, { key: string; shift?: boolean; also?: string }> = {
   "new-pr": { key: "n", shift: false },
   find: { key: "f", shift: false },
   "request-changes": { key: "m", shift: true },
   settings: { key: ",", shift: false },
+  // With Shift too: "+" needs it on most keyboards.
+  "zoom-in": { key: "=", also: "+" },
+  "zoom-out": { key: "-", also: "_" },
+  "zoom-reset": { key: "0" },
 }
 
 /** ⌘ only: Ctrl+F and Ctrl+N move the caret in every macOS text field. */
 export function commandFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): Command | null {
   if (!e.metaKey || e.ctrlKey || e.altKey) return null
   const key = e.key.toLowerCase()
-  return (Object.keys(KEYS) as Command[]).find((c) => KEYS[c].key === key && KEYS[c].shift === e.shiftKey) ?? null
+  return (Object.keys(KEYS) as Command[]).find((c) => (KEYS[c].key === key || KEYS[c].also === key) && (KEYS[c].shift ?? e.shiftKey) === e.shiftKey) ?? null
 }
 
 export interface CommandOptions {
@@ -31,7 +36,7 @@ export interface CommandOptions {
   onFind(): void
   onRequestChanges(): void
   onSettings(): void
-  /** True while a dialog or screen covers the review window: only ⌘, still works. */
+  /** True while a dialog or screen covers the review window: only ⌘, and zooming still work. */
   blocked: boolean
   now?: () => number
 }
@@ -55,6 +60,7 @@ export function createCommandRouter(options: () => CommandOptions) {
   const run = (command: Command) => {
     const o = options()
     if (command === "settings") return o.onSettings()
+    if (command.startsWith("zoom-")) return zoom(command.slice(5) as ZoomStep)
     if (o.blocked) return
     if (command === "new-pr") return o.onNewPr()
     if (command === "find") return o.onFind()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { toAppError, type FileRow, type Verdict } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
 import { Badge, Button, ErrorBanner, NoticeBanner, cx } from "../../components"
@@ -52,6 +52,7 @@ export function SubmitReadinessButton({
       <Button
         variant="primary"
         size="sm"
+        data-voice="open-submit"
         disabled={!canSubmit}
         title={canSubmit ? "Open submit preview" : statusText}
         onClick={onOpenSubmit}
@@ -77,6 +78,8 @@ export interface VerdictBarProps {
   /** Notifies parent (e.g. autopilot) when the Request changes composer opens or closes. */
   onRequestChangesOpenChange?: (open: boolean) => void
   draftStore?: DraftStore
+  /** The change note's field, for dictating into it. */
+  noteRef?: RefObject<TextFieldHandle | null>
   disabled?: boolean
   className?: string
 }
@@ -96,11 +99,13 @@ export function VerdictBar({
   onOpenSubmit,
   onRequestChangesOpenChange,
   draftStore = submitDrafts,
+  noteRef,
   disabled = false,
   className,
 }: VerdictBarProps) {
   const core = useCore()
-  const fieldRef = useRef<TextFieldHandle>(null)
+  const ownRef = useRef<TextFieldHandle>(null)
+  const fieldRef = noteRef ?? ownRef
   const approveRef = useRef<HTMLButtonElement>(null)
   const changesRef = useRef<HTMLButtonElement>(null)
   const editRef = useRef<HTMLButtonElement>(null)
@@ -272,7 +277,7 @@ export function VerdictBar({
                 Requesting changes on <code className="mono">{file.path}</code>
               </span>
             </span>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={closeComposer}>
+            <Button variant="ghost" size="sm" data-voice="cancel-note" disabled={busy} onClick={closeComposer}>
               Cancel
             </Button>
           </div>
@@ -307,6 +312,7 @@ export function VerdictBar({
               <Button
                 variant="danger"
                 size="sm"
+                data-voice="save-note"
                 disabled={verdictActionsDisabled || noteText.trim().length === 0}
                 onClick={() => void handleSubmitChanges()}
               >
@@ -321,6 +327,7 @@ export function VerdictBar({
             <Button
               ref={approveRef}
               variant="approve"
+              data-voice="approve"
               disabled={verdictActionsDisabled}
               aria-pressed={isFreshApproved}
               className={cx(isFreshApproved && "mf-verdicts__btn-active")}
@@ -334,6 +341,7 @@ export function VerdictBar({
             </Button>
             <Button
               ref={changesRef}
+              data-voice="changes"
               variant="danger"
               disabled={verdictActionsDisabled}
               aria-pressed={isFreshChanges}
@@ -353,6 +361,7 @@ export function VerdictBar({
                 size="sm"
                 disabled={disabled || busy}
                 aria-label="Clear verdict"
+                data-voice="clear"
                 title="Clear verdict"
                 style={{ flex: "none" }}
                 onClick={() => void handleClear()}

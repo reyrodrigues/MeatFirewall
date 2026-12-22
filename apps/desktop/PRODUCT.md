@@ -64,4 +64,4 @@ It reads the agent's own sessions, works out which session made each edit, and e
 ## Accessibility & Inclusion
 
 - WCAG 2.2 AA.
-- Every step of a review must also be possible by voice alone, including giving a verdict. (Moving, asking and autopilot work today; verdicts and publishing by voice do not yet.)
+- Every step of a review must also be possible by voice alone, including giving a verdict. (Moving, asking, verdicts and publishing work by voice. Settings, adding a PR and picking a model do not yet.)

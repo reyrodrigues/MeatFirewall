@@ -1,9 +1,9 @@
 /* Ported from docs/design/styles.css (.chat, .msg, .composer). Prefixed mfc- until WP 0C's components exist. */
-.mfc-pane { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--panel); color: var(--text); font-size: 13px; line-height: 1.45; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
+.mfc-pane { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--panel); color: var(--text); font-size: var(--fs-body); line-height: 1.45; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
 .mfc-pane button { font: inherit; color: inherit; cursor: pointer; }
 .mfc-pane button:disabled { cursor: default; }
 .mfc-pane :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.mfc-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 6px; font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.mfc-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 6px; font-size: var(--fs-small); color: var(--faint); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
 .mfc-head h2 { margin: 0; font: inherit; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mfc-head span { flex: none; }
 .mfc-list-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -11,22 +11,22 @@
 .mfc-list:focus-visible { outline-offset: -2px; }
 .mfc-content { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
 .mfc-msg { display: flex; flex-direction: column; gap: 4px; max-width: 100%; min-width: 0; }
-.mfc-who { display: flex; gap: 6px; align-items: center; font-size: 10.5px; color: var(--faint); min-width: 0; }
+.mfc-who { display: flex; gap: 6px; align-items: center; font-size: var(--fs-small); color: var(--faint); min-width: 0; }
 .mfc-who b { color: var(--text-2); font-weight: 550; }
-.mfc-tag { font-family: var(--mono); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mfc-tag { font-family: var(--mono); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mfc-user { align-self: flex-end; max-width: 86%; }
 .mfc-user .mfc-who { justify-content: flex-start; }
-.mfc-user .mfc-bubble { background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px 12px 4px 12px; padding: 8px 11px; font-size: 12.5px; color: var(--text); }
-.mfc-bot .mfc-bubble { padding: 0 2px; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+.mfc-user .mfc-bubble { background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px 12px 4px 12px; padding: 8px 11px; font-size: var(--fs-body); color: var(--text); }
+.mfc-bot .mfc-bubble { padding: 0 2px; font-size: var(--fs-body); line-height: 1.55; color: var(--text-2); }
 .mfc-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mfc-md { overflow-wrap: anywhere; min-width: 0; }
 .mfc-md > :first-child { margin-top: 0; }
 .mfc-md > :last-child { margin-bottom: 0; }
 .mfc-md p, .mfc-md ul, .mfc-md ol, .mfc-md pre, .mfc-md blockquote { margin: 0 0 8px; }
 .mfc-md ul, .mfc-md ol { padding-left: 18px; }
-.mfc-md h1, .mfc-md h2, .mfc-md h3, .mfc-md h4, .mfc-md h5, .mfc-md h6 { font-size: 13px; margin: 10px 0 6px; color: var(--text); }
+.mfc-md h1, .mfc-md h2, .mfc-md h3, .mfc-md h4, .mfc-md h5, .mfc-md h6 { font-size: var(--fs-body); margin: 10px 0 6px; color: var(--text); }
 .mfc-md blockquote { border-left: 2px solid var(--border-strong); padding-left: 9px; color: var(--muted); }
-.mfc-md code { font-family: var(--mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 1px 4px; border-radius: 4px; }
+.mfc-md code { font-family: var(--mono); font-size: var(--fs-small); color: var(--accent); background: var(--accent-soft); padding: 1px 4px; border-radius: 4px; }
 .mfc-md pre { overflow-x: auto; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
 .mfc-md pre code { display: block; width: max-content; color: var(--text-2); background: none; padding: 0; }
 .mfc-pane .mfc-link, .mfc-pane .mfc-ref { display: inline; border: 0; background: none; padding: 0; color: var(--accent); text-align: left; overflow-wrap: anywhere; }
@@ -34,31 +34,32 @@
 .mfc-pane .mfc-ref:hover { text-decoration: underline; }
 .mfc-ref code { cursor: pointer; }
 .mfc-noimg { color: var(--faint); }
-.mfc-state { font-size: 11px; color: var(--muted); }
+.mfc-state { font-size: var(--fs-small); color: var(--muted); }
 .mfc-user .mfc-state { align-self: flex-end; }
 .mfc-error { color: var(--red); overflow-wrap: anywhere; }
-.mfc-pane .mfc-small { align-self: flex-start; height: 22px; padding: 0 8px; border-radius: var(--radius-xs); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); font-size: 11px; }
+.mfc-pane .mfc-small { align-self: flex-start; height: 22px; padding: 0 8px; border-radius: var(--radius-xs); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); font-size: var(--fs-small); }
 .mfc-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.mfc-empty p { margin: 0 0 2px; color: var(--muted); font-size: 12px; }
-.mfc-pane .mfc-suggest { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 4px 10px; font-size: 11.5px; text-align: left; }
+.mfc-empty p { margin: 0 0 2px; color: var(--muted); font-size: var(--fs-ui); }
+.mfc-pane .mfc-suggest { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 4px 10px; font-size: var(--fs-ui); text-align: left; }
 .mfc-pane .mfc-suggest:hover { border-color: var(--border-strong); background: var(--surface-2); }
-.mfc-pane .mfc-latest { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); height: 22px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); font-size: 11px; }
+.mfc-pane .mfc-latest { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); height: 22px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-small); }
 .mfc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.mfc-notice { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 14px 0; font-size: 11.5px; color: var(--text-2); overflow-wrap: anywhere; }
+.mfc-notice { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 14px 0; font-size: var(--fs-ui); color: var(--text-2); overflow-wrap: anywhere; }
 .mfc-notice:empty { display: none; }
 .mfc-notice .mfc-small { flex: none; align-self: center; }
-.mfc-action-error { flex: none; margin: 4px 14px 0; font-size: 11px; color: var(--red); overflow-wrap: anywhere; }
+.mfc-action-error { flex: none; margin: 4px 14px 0; font-size: var(--fs-small); color: var(--red); overflow-wrap: anywhere; }
 .mfc-composer { flex: none; margin: 8px 12px 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; display: flex; flex-direction: column; }
 /* The box is the text field's focus ring. */
 .mfc-composer:has(.mfc-input:focus) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-border); }
-.mfc-pane .mfc-input { display: block; width: 100%; min-height: 46px; margin: 0; padding: 11px 13px 8px; border: 0; border-radius: 13px 13px 0 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; line-height: 18px; resize: none; overflow-y: hidden; caret-color: var(--accent); }
+.mfc-pane .mfc-input { display: block; width: 100%; min-height: 46px; margin: 0; padding: 11px 13px 8px; border: 0; border-radius: 13px 13px 0 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); line-height: 18px; resize: none; overflow-y: hidden; caret-color: var(--accent); }
 .mfc-pane .mfc-input::placeholder { color: var(--faint); }
 .mfc-pane .mfc-input:focus-visible { outline: none; }
 .mfc-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px 8px 9px; min-width: 0; }
-.mfc-pane .mfc-model { display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 24px; padding: 0 7px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.mfc-pane .mfc-model { display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 24px; padding: 0 7px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; }
 .mfc-pane .mfc-model:hover:not(:disabled) { background: var(--surface-2); color: var(--text-2); }
 .mfc-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .mfc-spacer { flex: 1; }
-.mfc-hint { font-size: 10px; color: var(--faint); padding-right: 4px; white-space: nowrap; }
+.mfc-hint { font-size: var(--fs-small); color: var(--faint); padding-right: 4px; white-space: nowrap; }
 .mfc-pane .mfc-send { flex: none; width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 0; background: var(--accent); color: var(--bg); display: grid; place-items: center; }
 .mfc-pane .mfc-stop { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
+.mfc-model__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

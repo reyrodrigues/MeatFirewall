@@ -81,7 +81,7 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
       />
       <div className="mfc-toolbar">
         <button type="button" className="mfc-model" disabled={!onOpenModelPicker} onClick={onOpenModelPicker} aria-label={`Reviewer model: ${modelLabel}`}>
-          <span className="mfc-dot" />{modelLabel}
+          <span className="mfc-dot" /><span className="mfc-model__name">{modelLabel}</span>
           {onOpenModelPicker ? <span aria-hidden="true">⌄</span> : null}
         </button>
         <span className="mfc-spacer" />

@@ -121,7 +121,7 @@ func tidy(_ text: String) -> String {
 final class Words: @unchecked Sendable {
   private let lock = NSLock()
   private var names: [String] = []
-  private let commands = ["skip", "next chunk", "previous chunk", "chunk", "next file", "previous file", "next step", "go back", "autopilot"]
+  private let commands = ["skip", "next chunk", "previous chunk", "chunk", "next file", "previous file", "next step", "go back", "autopilot", "approve", "request changes", "publish"]
   var all: [String] { lock.withLock { commands + names } }
   func set(_ new: [String]) { lock.withLock { names = Array(new.prefix(200)) } }
 }

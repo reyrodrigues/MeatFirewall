@@ -104,6 +104,13 @@ fn open_logs(core: State<'_, Core>) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+fn set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), AppError> {
+    window
+        .set_zoom(factor.clamp(0.5, 3.0))
+        .map_err(|e| AppError::new("internal", e.to_string()))
+}
+
+#[tauri::command]
 async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, ask: bool, device: Option<String>, words: Vec<String>) -> Result<(), AppError> {
     let voice = voice.inner().clone();
     blocking(move || {
@@ -199,6 +206,7 @@ pub fn run() {
             core_status,
             core_restart,
             open_logs,
+            set_zoom,
             voice_start,
             voice_stop,
             voice_devices

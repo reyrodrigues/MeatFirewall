@@ -18,7 +18,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 const PAUSE_LABELS: Record<AutopilotPauseReason, string> = {
   manual: "Paused",
   chat: "Paused · Chat",
-  "change-request": "Paused · Change request",
+  "change-request": "Paused · Verdict",
   submit: "Paused · Submit",
   "model-picker": "Paused · Model picker",
   "waiting-brief": "Waiting for brief",

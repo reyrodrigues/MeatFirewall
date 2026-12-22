@@ -103,10 +103,10 @@ describe("autopilot timing math (§5.2)", () => {
   })
 
   it("formats countdowns as MM:SS", () => {
-    expect(formatCountdown(0)).toBe("00:00")
-    expect(formatCountdown(-500)).toBe("00:00")
-    expect(formatCountdown(18_000)).toBe("00:18")
-    expect(formatCountdown(18_001)).toBe("00:19")
-    expect(formatCountdown(125_000)).toBe("02:05")
+    expect(formatCountdown(0)).toBe("0:00")
+    expect(formatCountdown(-500)).toBe("0:00")
+    expect(formatCountdown(18_000)).toBe("0:18")
+    expect(formatCountdown(18_001)).toBe("0:19")
+    expect(formatCountdown(125_000)).toBe("2:05")
   })
 })

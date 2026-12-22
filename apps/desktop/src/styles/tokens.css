@@ -18,8 +18,9 @@
   /* Text */
   --text: #eeece8;
   --text-2: #c9c5bd;
-  --muted: #918d85;
-  --faint: #6b6760;
+  /* At least 4.5:1 on every surface up to --surface-2 (WCAG 1.4.3). */
+  --muted: #a5a198;
+  --faint: #918d85;
 
   /* Brand & semantic colors */
   --accent: #e2995b;
@@ -32,7 +33,7 @@
   --green-soft: rgba(103, 192, 141, 0.12);
   --green-border: rgba(103, 192, 141, 0.3);
 
-  --red: #e2766a;
+  --red: #e98377;
   --red-soft: rgba(226, 118, 106, 0.12);
   --red-border: rgba(226, 118, 106, 0.3);
 
@@ -61,7 +62,12 @@
   /* Focus ring */
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 
-  /* Typography */
+  /* Typography. Nothing is smaller than 11px; the app zooms with Cmd + and Cmd -. */
+  --fs-small: 11px;
+  --fs-ui: 12px;
+  --fs-body: 13px;
+  --fs-title: 14px;
+  --fs-page: 19px;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
   --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
 

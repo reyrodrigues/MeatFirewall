@@ -46,7 +46,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--muted);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -55,7 +55,7 @@
 
 .mf-onboarding-head h1 {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--fs-page);
   letter-spacing: -0.02em;
   font-weight: 650;
   color: var(--text);
@@ -64,7 +64,7 @@
 .mf-onboarding-head p {
   margin: 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   line-height: 1.5;
 }
 
@@ -91,7 +91,7 @@
 }
 
 .mf-onboarding-source {
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--muted);
   display: inline-flex;
   align-items: center;
@@ -107,7 +107,7 @@
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--input-bg);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   color: var(--text-2);
 }
 
@@ -134,12 +134,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--fs-small);
   color: var(--muted);
 }
 
 .mf-onboarding-step3-placeholder {
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   color: var(--text-2);
   line-height: 1.55;
   margin: 0;

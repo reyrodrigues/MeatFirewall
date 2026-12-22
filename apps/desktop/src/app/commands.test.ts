@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createCommandRouter, DEDUPE_MS, type CommandOptions } from "./commands.ts"
+import { currentZoom, nextZoom } from "./zoom.ts"
 
 function setup(blocked = false) {
   let time = 1000
@@ -13,6 +14,25 @@ function setup(blocked = false) {
 }
 let cleanup = () => {}
 afterEach(() => cleanup())
+
+describe("zoom", () => {
+  it("works behind a dialog, with or without Shift, and stops at the ends", () => {
+    localStorage.clear()
+    const s = setup(true)
+    s.press("+", { metaKey: true, shiftKey: true })
+    expect(currentZoom()).toBe(1.1)
+    s.router.menu("zoom-in")
+    expect(currentZoom()).toBe(1.1)
+    s.later()
+    s.press("-")
+    s.press("-")
+    expect(currentZoom()).toBe(0.9)
+    s.press("0")
+    expect(currentZoom()).toBe(1)
+    expect(nextZoom(2.5, "in")).toBe(2.5)
+    expect(nextZoom(0.8, "out")).toBe(0.8)
+  })
+})
 
 describe("one action per key press", () => {
   it("runs ⌘N once whichever of key and menu arrives first", () => {

@@ -10,6 +10,7 @@ fn main() {
             "voice_start",
             "voice_stop",
             "voice_devices",
+            "set_zoom",
         ])),
     )
     .expect("tauri build script failed");

@@ -253,6 +253,7 @@ export function NormalSubmitDialog({
           <Button
             variant={plan?.event === "REQUEST_CHANGES" ? "danger" : "primary"}
             size="lg"
+            data-voice="publish"
             disabled={!canPublish}
             onClick={() => void handlePublish()}
           >

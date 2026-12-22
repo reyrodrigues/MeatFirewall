@@ -32,7 +32,7 @@
   background: transparent;
   color: var(--accent);
   font-family: var(--font);
-  font-size: 11px;
+  font-size: var(--fs-small);
   font-weight: 500;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
@@ -57,7 +57,7 @@
 
 .mf-touched-empty {
   color: var(--faint);
-  font-size: 11px;
+  font-size: var(--fs-small);
 }
 
 /* Virtualized diff container */
@@ -66,7 +66,7 @@
   min-height: 0;
   overflow: auto;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-small);
   line-height: 20px;
   position: relative;
 }
@@ -113,7 +113,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 6px 14px 0;
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--muted);
 }
 
@@ -196,7 +196,7 @@
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  font-size: 10.5px;
+  font-size: var(--fs-small);
   color: var(--muted);
   background: rgba(226, 153, 91, 0.06);
   border-bottom: 1px solid var(--border);
@@ -213,7 +213,7 @@
 }
 
 .mf-chunk-actions__hint {
-  font-size: 10.5px;
+  font-size: var(--fs-small);
   color: var(--faint);
 }
 
@@ -249,7 +249,7 @@
   flex-wrap: wrap;
   gap: 10px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   line-height: 1.5;
   width: 100%;
 }
@@ -274,7 +274,7 @@
 
 .mf-moved-note {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   color: var(--muted);
   line-height: 1.5;
 }
@@ -299,5 +299,5 @@
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }

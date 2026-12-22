@@ -1,10 +1,11 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
 import type { Brief, BriefStep, FileRow, ModelRef, PRView, ReviewMove, Settings } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { CoreProvider, onCoreRestarted, useCore, useEvent, useQuery } from "../bridge/index.tsx"
 import { Button, EmptyState, NoticeBanner } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot } from "../review/brief/index.ts"
-import { browserStorage, ChatPane, createDraftStore, type ChatHandle } from "../review/chat/index.ts"
+import { browserStorage, ChatPane, createDraftStore, type ChatHandle, type TextFieldHandle } from "../review/chat/index.ts"
 import { DiffPane, type AskWhyContext } from "../review/diff/index.ts"
 import { LeftPane, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
@@ -19,6 +20,7 @@ import { isTextEntry } from "./textEntry.ts"
 import { Titlebar, Toasts } from "./Titlebar.tsx"
 import { isSend, parseSpoken, spokenNames } from "../voice/spoken.ts"
 import { useVoice } from "../voice/useVoice.ts"
+import { SpokenPrompt, useSpokenReview } from "./useSpokenReview.tsx"
 import { VoiceButtons, VoiceCaption } from "../voice/VoiceButtons.tsx"
 
 export interface ReviewWindowProps {
@@ -31,6 +33,9 @@ export interface ReviewWindowProps {
   reconnecting: boolean
 }
 
+type Pane = "files" | "diff" | "brief"
+const PANES: [Pane, string][] = [["files", "Files"], ["diff", "Diff"], ["brief", "Brief and chat"]]
+
 export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice, covered, reconnecting }: ReviewWindowProps) {
   const core = useCore()
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState)
@@ -38,6 +43,10 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
   const [composerOpen, setComposerOpen] = useState(false)
   const [submitOpen, setSubmitOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  /** Which pane shows when the window is too narrow for all three (app.css). */
+  const [pane, setPane] = useState<Pane>("diff")
+  // At once: what is focused next may be in a pane that is hidden until then.
+  const showPane = (next: Pane) => flushSync(() => setPane(next))
   const chatBusy = useChatBusy()
   const leftPane = useRef<LeftPaneHandle>(null)
   const [startError, setStartError] = useState<{ prId: string; message: string } | null>(null)
@@ -124,6 +133,19 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     chunkBriefError: chunkIndex !== undefined ? (chunkQuery.error?.message ?? null) : null,
   }
 
+  // ------------------------------------------------------------------ verdicts by voice
+
+  const note = useRef<TextFieldHandle>(null)
+  const spoken = useSpokenReview({
+    path,
+    where: `${key}\u0000${diffHash ?? ""}`,
+    noteOpen: composerOpen,
+    submitOpen,
+    note,
+    onShow: showPane,
+    onCloseSubmit: () => setSubmitOpen(false),
+  })
+
   // ------------------------------------------------------------------ autopilot
 
   // DiffPane keeps chunk progress from its own clicks; reload it after autopilot moves past one.
@@ -141,7 +163,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     briefPending: chunkIndex !== undefined && chunkQuery.loading,
     chunks: shown?.chunks,
     config: settings?.autopilot,
-    pausedBy: { chat: chatBusy, changeRequest: composerOpen, submit: submitOpen, modelPicker: pickerOpen || covered || reconnecting },
+    pausedBy: { chat: chatBusy, changeRequest: composerOpen || Boolean(spoken.asking), submit: submitOpen, modelPicker: pickerOpen || covered || reconnecting },
     ...seen,
     onSelectFile: (p) => prId && dispatch({ type: "selectFile", prId, path: p }),
     onSelectChunk: (p, chunk) => {
@@ -248,9 +270,16 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
   useCommands({
     blocked: covered || submitOpen,
     onSettings: () => !submitOpen && onOpenSettings(),
-    onNewPr: () => leftPane.current?.openAddPr(),
-    onFind: () => leftPane.current?.focusFilter(),
+    onNewPr: () => {
+      showPane("files")
+      leftPane.current?.openAddPr()
+    },
+    onFind: () => {
+      showPane("files")
+      leftPane.current?.focusFilter()
+    },
     onRequestChanges: () => {
+      showPane("files")
       const buttons = document.querySelectorAll<HTMLButtonElement>(".mf-verdicts__btns button.mf-btn--danger")
       buttons[0]?.click()
     },
@@ -269,6 +298,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
 
   const askWhy = ({ path: asked }: AskWhyContext) => {
     autopilot.pause("chat")
+    showPane("brief")
     const field = document.querySelector<HTMLTextAreaElement>(".app-chat .mfc-input")
     if (!field) return
     field.focus()
@@ -359,12 +389,18 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     onHandsFree: (handsFree) => onVoice({ handsFree }),
     microphone: settings?.voice.microphone ?? null,
     onMicrophone: (microphone) => onVoice({ microphone }),
-    allowed: Boolean(prId && path) && !covered && !submitOpen && !composerOpen && !pickerOpen,
+    allowed: Boolean(prId && path) && !covered && !pickerOpen && (spoken.mode !== null || (!submitOpen && !composerOpen)),
     words: names,
     onUtterance(text, dictating) {
+      const done = spoken.hear(text)
+      if (done !== null) return done
       // Commands work in either mode. Anything else is dropped here unless it is being dictated.
       const m = parseSpoken(text, files)
-      if (m) return move(m)
+      if (m) {
+        // Moving on takes back a question that was still open.
+        if (spoken.asking) spoken.cancel()
+        return move(m)
+      }
       if (!dictating) return `Heard “${text}”, not a command`
       if (!isSend(text)) return chatPane.current?.insert(text)
       chatPane.current?.submit()
@@ -394,7 +430,14 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
           />
         }
       />
-      <div className="review">
+      <nav className="app-panes" aria-label="Panes">
+        {PANES.map(([id, label]) => (
+          <button key={id} type="button" data-pane={id} aria-pressed={pane === id} onClick={() => setPane(id)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="review" data-pane={pane}>
         <LeftPane
           ref={leftPane}
           shortcuts={false}
@@ -402,7 +445,11 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
           onSelectPr={selectPr}
           selectedFilePath={path}
           // The pane reports its own default before ours is loaded; ours wins.
-          onSelectFile={(p) => view && selectFile(p)}
+          onSelectFile={(p) => {
+            if (!view) return
+            selectFile(p)
+            setPane("diff")
+          }}
           autopilotPath={autopilot.state.running ? autopilot.state.currentPath : (view?.pr.autopilotPath ?? null)}
           onOpenSettings={onOpenSettings}
           footer={
@@ -416,6 +463,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
                 nextPath={nextUndecided(view.files, order, file.path)}
                 isSelfReview={Boolean(view.viewer?.isAuthor)}
                 draftStore={drafts}
+                noteRef={note}
                 onVerdictChanged={(verdict) => (verdict ? advanceFrom(file.path) : void viewQuery.refetch())}
                 onOpenSubmit={() => setSubmitOpen(true)}
                 onRequestChangesOpenChange={setComposerOpen}
@@ -535,6 +583,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
           {...{ shownHeadSha: headSha, shownFiles: view?.files }}
         />
       )}
+      <SpokenPrompt spoken={spoken} caption={voice.caption} />
       <Toasts />
     </div>
   )

@@ -397,6 +397,7 @@ export function SelfReviewPublishDialog({
             <Button
               variant="primary"
               size="lg"
+              data-voice="publish"
               disabled={busy || loading || outOfDate || Boolean(headMoved)}
               onClick={() => void handlePublish()}
             >

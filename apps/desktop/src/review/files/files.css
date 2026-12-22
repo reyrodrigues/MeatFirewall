@@ -1,7 +1,7 @@
 /* WP 2A — Left pane, PR picker, file list, and empty/error states. */
 
 .mf-left-pane {
-  width: 286px;
+  width: var(--left-w, 286px);
   flex: none;
   background: var(--panel);
   border-right: 1px solid var(--border);
@@ -54,7 +54,7 @@
 }
 
 .mf-pr-trigger__title {
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
@@ -63,7 +63,7 @@
 }
 
 .mf-pr-trigger__sub {
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -100,7 +100,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 4px 8px 6px;
-  font-size: 10.5px;
+  font-size: var(--fs-small);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -156,7 +156,7 @@
 }
 
 .mf-pr-item__title {
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
@@ -167,7 +167,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: var(--fs-small);
   color: var(--muted);
 }
 
@@ -206,7 +206,7 @@
 .mf-left-banner {
   margin: 0 12px 8px;
   padding: 8px 10px;
-  font-size: 11px;
+  font-size: var(--fs-small);
   line-height: 1.45;
 }
 
@@ -232,7 +232,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   text-align: left;
   cursor: pointer;
   transition: background 100ms ease, color 100ms ease;
@@ -287,11 +287,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--fs-ui);
 }
 
 .mf-file-row__stale {
-  font-size: 10px;
+  font-size: var(--fs-small);
   color: var(--yellow);
   display: inline-flex;
   align-items: center;
@@ -300,7 +300,7 @@
 }
 
 .mf-file-row__sub {
-  font-size: 10px;
+  font-size: var(--fs-small);
   color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
@@ -333,7 +333,7 @@
 .mf-file-row__prog {
   flex: none;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--fs-small);
   color: var(--accent);
 }
 
@@ -345,7 +345,7 @@
   width: 100%;
   padding: 7px 8px 7px 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   border-radius: 8px;
   border: none;
   background: transparent;
@@ -400,7 +400,7 @@
   align-items: center;
   gap: 4px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-small);
   overflow: hidden;
 }
 
@@ -452,7 +452,7 @@
   padding: 18px 12px;
   text-align: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   display: flex;
   flex-direction: column;
   align-items: center;

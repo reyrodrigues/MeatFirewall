@@ -121,6 +121,10 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-21 22:56 · **ALL** · coordinator: Contract change: chat.send takes mayMove, and there is a new event review.move (type ReviewMove). The chat can now move the review (D11, §4.7). Anything new that changes file or chunk should go through goTo/move in ReviewWindow.
 - 2026-12-21 23:27 · **ALL** · coordinator: Voice (D12, D13, §4.10): a second sidecar in Swift, built by tools/build-core.ts, so run that again before cargo. New setting voice.handsFree. New spoken commands belong in src/voice/spoken.ts and typed ones in src/app/moves.ts.
 - 2026-12-21 23:47 · **ALL** · coordinator: Voice: a second helper for Windows and Linux (src-tauri/listen-portable, plan §4.11), and a microphone picker (voice.microphone). settings.update replaces the whole voice group, so send both values.
+- 2026-12-22 00:03 · **VOICE** · gemini-review: Round-2 Opus review (4d74922..f02d69d): 0 blockers; spoken input cannot publish/approve/delete, transcripts never logged. IMPORTANT: lib.rs voice_start (async blocking) vs voice_stop (sync) race can leave mic open unfocused on fast focus/want flicker (capture generation before spawn_blocking + stop on Focused(false)/Destroyed/reload). MINOR: voice.rs:37 reject --device starting with '-' (avoids --ask/--list injection); voice.rs:84 add timeout to --list; AppShell.tsx:68 merge settings.voice from latest ref; useVoice.ts send voice_words over stdin instead of restarting helper on wordsKey; listen-portable model.rs re-hash or soften SHA-256 wording + honour MEATFIREWALL_HOME.
+- 2026-12-22 00:03 · **INT** · gemini-review: Round-2 Neon review (57c9ba2..f02d69d): 0 blockers. IMPORTANT: (1) ReviewWindow.tsx:183,332,500 + ChatPane.tsx:102 stale 'ask' (no prId, never cleared) replays old thenAsk on PR switch/remount; (2) ChatPane.tsx:101 + move.ts:48 + chat.ts:138,269 prompt-injected move_review(then_ask) auto-sends untrusted text as trusted role:'user' outside <untrusted> blocks (spends tokens, enters otherQuestions & published Q&A) — pre-fill composer or require click; (3) ReviewWindow.tsx:171,337 review.move misses !pickerOpen and isTextEntry(activeElement) (fires behind picker / while typing in filter or Add PR; play blurs focus).
+- 2026-12-22 00:03 · **ALL** · gemini-review: Round-2 tests (MEATFIREWALL_HOME=/tmp/mf-check-test): check:types PASS, core 540/540, cloud 120/120, desktop 410/411 (1 fail from uncommitted timing.ts:138 '0:18' vs autopilot.test.tsx:478 '00:18'). MINOR: ReviewWindow.tsx:325 open_file on current non-large file shows 'Chunk NaN.'; reviewState.ts:55 late files.diff for removed file can clear fallback's shown; ReviewWindow.tsx:535 freeze shownHeadSha/shownFiles when SubmitDialog opens.
+- 2026-12-22 00:08 · **ALL** · coordinator: Audit fixes: font sizes come from --fs-* (11px floor), zoom with Cmd +/-, panes take turns below 900px and 620px (plan 4.12), verdicts and publishing by voice (plan 4.10). Keep data-voice on the verdict and publish buttons.
 <!-- log:end -->
 
 ---
@@ -168,7 +172,7 @@ GitLab and local-branch review, realtime collaboration, team workspaces, Windows
 | D8 | Undesigned screens are composed from `docs/design/styles.css` and reviewed as screenshots at each gate | Rey |
 | D9 | One data home, `~/.local/share/meatfirewall/`, still overridable with `MEATFIREWALL_HOME` | §4.4 |
 | D10 | The logo is a burning wall of ground beef. It appears once in the window, in the title bar, and never in panes or dialogs. This overrides the logos drawn in `docs/design`. Use `Logo` from `src/components` in the app; `src-tauri/icons/icon.svg` is the source of the Mac icon | Rey |
-| D11 | The chat also moves the review: skip a file, next chunk, open a file, go back, start or pause autopilot (§4.7). It never approves, requests changes or submits | Rey; the limit is ours |
+| D11 | The chat also moves the review: skip a file, next chunk, open a file, go back, start or pause autopilot (§4.7). It never approves, requests changes or submits; a spoken verdict is separate (§4.10) | Rey; the limit is ours |
 | D12 | Voice: a microphone button dictates into the chat, and spoken commands work without pressing it (§4.10) | Rey |
 | D13 | Speech is recognised on the Mac with Apple's speech model. No audio or text of it goes to any host, the core, a file or a log. Needs macOS 26; on older versions the buttons are disabled | Follows from listening all the time |
 | D14 | Voice on Windows and Linux: a helper of its own with sherpa-onnx and a 28 MB English model, also entirely on the computer (§4.11). The app itself stays Mac-only in v1 | Rey |
@@ -381,11 +385,12 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 ### 4.10 Voice
 
 - **Helper:** `src-tauri/listen/main.swift`, a second sidecar built by `tools/build-core.ts`. It opens the microphone, waits for sound louder than the room, and gives each phrase its own `SpeechAnalyzer` with `DictationTranscriber`. That one takes hints, so it gets file names and "chunk" right; `SpeechTranscriber` did not. Rust (`src/voice.rs`) starts and stops it and passes its lines only to the webview.
-- **Hands-free** (setting `voice.handsFree`, on by default) hears commands while the window is in front. It closes the microphone when the window loses focus, or when settings, the submit dialog, the model picker or a change note is open. Only a phrase that is nothing but a command does something. Everything else is dropped, never sent to the model.
+- **Hands-free** (setting `voice.handsFree`, on by default) hears commands while the window is in front. It closes the microphone when the window loses focus, or when settings or the model picker is open. A change note or submit dialog closes it too, unless it was opened by voice. Only a phrase that is nothing but a command does something. Everything else is dropped, never sent to the model.
 - **The microphone button** dictates into the text field. Commands still work, and "send" sends.
 - **Choosing a microphone** (setting `voice.microphone`, null follows the system): the arrow beside the microphone button, shown when there is more than one or the chosen one is missing. An unplugged choice is kept and the system's is used meanwhile. `--list` names them without opening any.
 - The microphone prompt, and fetching Apple's speech model if it is missing, happen only after a click.
-- Spoken commands are the typed ones (§4.7), in English. They cannot approve, request changes or submit.
+- Spoken moves are the typed ones (§4.7), in English.
+- **Verdicts and publishing** (`src/voice/verdicts.ts`, `src/app/useSpokenReview.tsx`) are for the person's voice only: neither the model nor typed chat can do them. "Approve", "clear verdict" and, in the submit dialog, "publish" first ask; only "confirm" within ten seconds goes through. The question is void once the PR, file or diff changes, or after any other command. "Request changes" opens the note: speech is written into it until "save" or "cancel". "Publish" opens the submit dialog; "scroll down" reads on. Voice presses the same buttons as a hand (`data-voice`), so a disabled button stays disabled.
 - `bun tools/check-voice.ts` speaks to the real helper with three of the Mac's voices.
 
 ### 4.11 Windows and Linux
@@ -410,6 +415,12 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 | Third-party notices for sherpa-onnx, ONNX Runtime and the model | with the installers |
 
 This needs a Windows and a Linux machine, or CI, to test on.
+
+### 4.12 Text size, contrast and narrow windows
+
+- Font sizes come from `--fs-*` in `tokens.css`; nothing is below 11px. Text is at least 4.5:1 on its background, tinted diff rows included.
+- ⌘+, ⌘− and ⌘0 (and the View menu) zoom from 80% to 250% and are remembered (`src/app/zoom.ts`, Tauri command `set_zoom`). Zooming makes the layout narrower, so 200% in the smallest window is 480 × 300.
+- Below 900px the brief and the diff take turns, below 620px the files too, with a switch above them (`app.css`). Check new panes at 960 × 600 and 480 × 300.
 
 ---
 

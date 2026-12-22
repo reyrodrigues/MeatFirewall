@@ -80,6 +80,6 @@ function MicrophonePicker({ voice }: { voice: Voice }) {
 /** One line above the text field: what is being heard, or why nothing is. */
 export function VoiceCaption({ voice }: { voice: Voice }) {
   const { status, dictating, caption, error } = voice
-  const text = status === "preparing" ? "Getting Apple's speech model ready…" : error && status !== "unavailable" ? error : caption ? caption : dictating ? (status === "listening" ? "Listening… say “send” to send" : "Starting the microphone…") : ""
+  const text = status === "preparing" ? "Getting the speech model ready…" : error && status !== "unavailable" ? error : caption ? caption : dictating ? (status === "listening" ? "Listening… say “send” to send" : "Starting the microphone…") : ""
   return text ? <div className={error ? "mfv-caption mfv-caption--error" : "mfv-caption"} role={error ? "alert" : undefined}>{text}</div> : null
 }

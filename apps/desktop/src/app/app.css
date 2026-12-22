@@ -1,11 +1,12 @@
 /* Window layout only; the panes bring their own styles. */
 .app-window .titlebar .title { pointer-events: none; }
 .app-window .review { position: relative; }
+.app-window { --left-w: clamp(232px, 20vw, 286px); --right-w: clamp(300px, 26vw, 372px); }
 
 .app-diff { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
-/* Floats over the foot of the diff: the middle column, between the 286px and 372px panes. */
-.app-autopilot { position: absolute; left: 286px; right: 372px; bottom: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+/* Floats over the foot of the diff: the middle column, between the two side panes. */
+.app-autopilot { position: absolute; left: var(--left-w); right: var(--right-w); padding: 0 8px; bottom: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
 .app-autopilot > * { pointer-events: auto; }
 .app-diff .diff-scroll, .app-diff .chunk-stack { scroll-padding-bottom: 76px; }
 /* So the last lines can be scrolled clear of it. */
@@ -19,19 +20,19 @@
 
 .app-screen { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; background: rgba(8, 8, 8, 0.82); }
 .app-screen__card { max-width: 460px; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border-strong); color: var(--text-2); }
-.app-screen__card h1 { margin: 0; font-size: 18px; color: var(--text); }
+.app-screen__card h1 { margin: 0; font-size: var(--fs-page); color: var(--text); }
 .app-screen__card p { margin: 0; line-height: 1.55; }
 .app-screen__actions { display: flex; gap: 8px; }
 
 .app-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; pointer-events: none; }
-.app-toast { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text-2); font-size: 12px; }
+.app-toast { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text-2); font-size: var(--fs-ui); }
 
 /* VerdictBar's Approve, Request changes and Clear do not fit 286px on one line. */
 .app-window .mf-verdicts__btns { flex-wrap: wrap; }
 
 .app-screen--top { z-index: 50; }
 .app-screen--settings { padding: 0; place-items: stretch; background: var(--bg, #0d0d0d); }
-.app-settings { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.app-settings { display: flex; flex-direction: column; min-width: 0; min-height: 0; width: 100%; height: 100%; }
 .app-settings__bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .app-settings > .settings-shell { flex: 1; min-height: 0; overflow: auto; }
 
@@ -41,4 +42,68 @@
 
 /* The publish dialog offers cloud storage, which nothing carries out yet. */
 .mf-cloud-option > * { display: none; }
-.mf-cloud-option::before { content: "Storing the full context in MeatFirewall Cloud is not available in this version."; color: var(--text-2); font-size: 12px; }
+.mf-cloud-option::before { content: "Storing the full context in MeatFirewall Cloud is not available in this version."; color: var(--text-2); font-size: var(--fs-ui); }
+
+/* Less room, mostly because the person has zoomed in: the diff takes turns with the brief, and then
+   with the files too. The switch above them says which. */
+.app-panes { display: none; flex: none; gap: 4px; padding: 5px 10px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.app-panes button { flex: 1; height: 28px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-ui); }
+.app-panes button:hover { background: var(--surface); }
+.app-panes button[aria-pressed="true"] { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+@media (max-width: 899px) {
+  .app-panes { display: flex; }
+  .app-panes button[data-pane="files"] { display: none; }
+  .app-window { --right-w: 0px; }
+  .review:not([data-pane="brief"]) > .review-right,
+  .review[data-pane="brief"] > :is(.app-diff, .app-welcome, .app-autopilot) { display: none; }
+  .review > .review-right { flex: 1; width: auto; }
+}
+@media (max-width: 1199px) {
+  .review-left .section-label { white-space: nowrap; }
+  .review-left .section-label > .count:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .review-left .mf-verdicts__meta > :first-child { flex: none; }
+  .review-left .btn-row { gap: 2px; }
+  .review-left .btn-row .mf-btn { padding: 0 7px; }
+}
+@media (max-width: 619px) {
+  /* The status and the model's name give way; the settings button never does. */
+  .app-window .titlebar { grid-template-columns: auto 0 minmax(0, 1fr); gap: 6px; }
+  .app-window .titlebar .brand { font-size: 0; gap: 0; }
+  .app-window .titlebar-right { min-width: 0; max-width: 100%; }
+  .app-window .titlebar-right > :not(.app-status, .mf-icon-btn) { min-width: 0; }
+  .app-window .mf-mp-trigger { max-width: 100%; }
+  .app-window .mf-mp-trigger > span:not(.mf-mp-trigger__dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-panes button[data-pane="files"] { display: block; }
+  .app-window { --left-w: 0px; }
+  .app-window .titlebar .title { display: none; }
+  .review > .review-left { flex: 1; width: auto; border-right: 0; }
+  .review:not([data-pane="files"]) > .review-left,
+  .review[data-pane="files"] > :not(.review-left) { display: none; }
+}
+/* Too low for lists that scroll on their own: each pane scrolls as a whole. */
+@media (max-height: 540px) {
+  .review > .review-left, .review > .review-right { overflow-y: auto; }
+  .review > .review-left > * { flex: none; }
+  .review > .review-right > .app-brief { flex: none; max-height: none; }
+  .review > .review-right > .app-chat { flex: none; min-height: 260px; }
+  .app-panes { padding: 3px 10px; }
+  .app-diff .file-head { padding: 7px 14px; gap: 5px; }
+  .app-diff .touched { flex-wrap: nowrap; white-space: nowrap; }
+  .app-diff .touched > *, .app-diff .touched .chips > * { flex: none; }
+  .app-diff .touched > .chips { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; }
+  /* The step it names is in the brief. */
+  .app-autopilot { bottom: 6px; }
+  .app-autopilot .mfb-autopilot { padding-block: 2px; }
+  .app-autopilot :is(.mfb-autopilot__label, .mfb-autopilot__divider) { display: none; }
+  .app-diff .diff-scroll, .app-diff .chunk-stack { padding-bottom: 54px; scroll-padding-bottom: 54px; }
+  .mf-modal-backdrop { padding: 6px; }
+  .mf-modal-backdrop > .mf-card { max-height: 100%; overflow-y: auto; }
+  .mf-modal-backdrop > .mf-card > .mf-card__body { flex: none; overflow: visible; }
+}
+
+/* Over the title bar, where it covers nothing that is being read, not even in a dialog. */
+.app-spoken { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); z-index: calc(var(--z-modal) + 10); display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(640px, calc(100vw - 16px)); min-height: 34px; padding: 4px 6px 4px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); color: var(--text-2); font-size: var(--fs-ui); }
+.app-spoken:not([data-asking]) { padding-right: 14px; }
+.app-spoken[data-asking] { border-color: var(--accent); }
+.app-spoken b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.app-spoken .mf-btn { flex: none; }

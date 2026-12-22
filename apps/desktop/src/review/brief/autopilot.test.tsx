@@ -475,7 +475,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
 
     expect(screen.getByText("Autopilot · Step 2 of 4")).toBeTruthy()
     expect(screen.getByText("Guard model switch")).toBeTruthy()
-    expect(screen.getByText("00:18")).toBeTruthy()
+    expect(screen.getByText("0:18")).toBeTruthy()
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40")
 
     fireEvent.click(screen.getByRole("button", { name: "Pause autopilot" }))

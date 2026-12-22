@@ -3,7 +3,7 @@ use std::path::Path;
 use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig};
 
 /// The words of the commands (src/voice/spoken.ts), which are rare in the model's audiobooks.
-const COMMANDS: &[&str] = &["next chunk", "previous chunk", "chunk", "skip", "open", "go back", "next step", "next file", "previous file", "pause", "resume autopilot", "autopilot"];
+const COMMANDS: &[&str] = &["next chunk", "previous chunk", "chunk", "skip", "open", "go back", "next step", "next file", "previous file", "pause", "resume autopilot", "autopilot", "approve", "request changes", "publish", "confirm", "cancel", "save", "scroll down", "scroll up"];
 
 pub struct Recogniser(OfflineRecognizer);
 
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn hints_leave_out_what_the_model_cannot_spell() {
         let hints = hints(&["auth guard".into(), "utf8".into(), "café".into(), " ".into()]);
-        assert!(hints.starts_with("NEXT CHUNK/") && hints.ends_with("/AUTOPILOT/AUTH GUARD"), "{hints}");
+        assert!(hints.starts_with("NEXT CHUNK/") && hints.ends_with("/SCROLL UP/AUTH GUARD"), "{hints}");
     }
 
     #[test]

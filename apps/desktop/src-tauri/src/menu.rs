@@ -17,7 +17,11 @@ const FIND: (&str, &str, &str) = ("find", "Find File", "CmdOrCtrl+F");
 const REQUEST_CHANGES: (&str, &str, &str) = ("request-changes", "Request Changes", "CmdOrCtrl+Shift+M");
 const SETTINGS: (&str, &str, &str) = ("settings", "Settings…", "CmdOrCtrl+,");
 
-const COMMANDS: [(&str, &str, &str); 4] = [NEW_PR, FIND, REQUEST_CHANGES, SETTINGS];
+const ZOOM_IN: (&str, &str, &str) = ("zoom-in", "Zoom In", "CmdOrCtrl+=");
+const ZOOM_OUT: (&str, &str, &str) = ("zoom-out", "Zoom Out", "CmdOrCtrl+-");
+const ZOOM_RESET: (&str, &str, &str) = ("zoom-reset", "Actual Size", "CmdOrCtrl+0");
+
+const COMMANDS: [(&str, &str, &str); 7] = [NEW_PR, FIND, REQUEST_CHANGES, SETTINGS, ZOOM_IN, ZOOM_OUT, ZOOM_RESET];
 
 /// The command a menu event stands for; predefined items have ids of their own.
 pub fn command(id: &str) -> Option<&'static str> {
@@ -65,7 +69,18 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item(app, FIND)?,
         ],
     )?;
-    let view = Submenu::with_items(app, "View", true, &[&Item::fullscreen(app, None)?])?;
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[
+            &item(app, ZOOM_RESET)?,
+            &item(app, ZOOM_IN)?,
+            &item(app, ZOOM_OUT)?,
+            &Item::separator(app)?,
+            &Item::fullscreen(app, None)?,
+        ],
+    )?;
     let review = Submenu::with_items(app, "Review", true, &[&item(app, REQUEST_CHANGES)?])?;
     let window = Submenu::with_items(
         app,

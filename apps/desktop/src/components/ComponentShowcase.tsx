@@ -79,7 +79,7 @@ export function ComponentShowcase() {
               <span className="mf-swatch__chip" style={{ background: `var(${swatch.name})` }} />
               <div>
                 <div className="mono" style={{ fontSize: 11 }}>{swatch.name}</div>
-                <div className="muted mono" style={{ fontSize: 10 }}>{swatch.value}</div>
+                <div className="muted mono" style={{ fontSize: 11 }}>{swatch.value}</div>
               </div>
             </div>
           ))}
