@@ -11,7 +11,7 @@ import Screenshot from "../components/Screenshot.astro"
   <h1>Reviewing Pull Requests</h1>
   <p class="lead">
     Every review happens in a three-pane window: the file list on the left, the unified diff in the center,
-    and the Brief / Comments panel on the right.
+    and the Brief, Comments and Chat tabs on the right.
   </p>
 
   <Screenshot
@@ -32,11 +32,17 @@ import Screenshot from "../components/Screenshot.astro"
     opened here leaves by itself when it is merged or closed on GitHub.
   </p>
 
+  <Screenshot
+    src="/images/list.jpg"
+    alt="The open pull request list, grouped into Assigned to you and Opened by you, with a button to close each one"
+    caption="Your open pull requests, grouped by why they are listed. The &times; closes one here, not on GitHub."
+  />
+
   <h2>File list &amp; severity order</h2>
   <ul>
     <li><strong>Severity ordering:</strong> Files are ranked from trivial to critical and ordered from least to most severe so you build context before reaching the riskiest changes.</li>
     <li><strong>Low-touch files:</strong> Lockfiles, generated files, and pure renames/moves are grouped separately and require no verdict.</li>
-    <li><strong>Session badge (<code>&#9670;N</code>):</strong> Shows how many captured agent sessions edited the file. A file marked <code>&#9670;0</code> in amber had no captured session edit &mdash; an unexplained change worth checking carefully.</li>
+    <li><strong>No agent session:</strong> A file marked this way was edited by none of the captured sessions &mdash; an unexplained change worth checking carefully. For the others, the line above the diff names the agents that edited the file and how often.</li>
     <li><strong>Stale verdicts:</strong> If someone pushes new commits to a file after you decided on it, MeatFirewall flags the verdict as stale and asks you to review the updated diff.</li>
   </ul>
 

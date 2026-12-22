@@ -113,7 +113,7 @@ import { SITE, DOCS_LINKS } from "../data/site";
           <ul class="vs-list">
             <li>Files arrive sorted by severity; lockfiles and generated files sit out of your way.</li>
             <li>Your chosen model briefs each file against the <em>actual</em> agent session that wrote it.</li>
-            <li>Unclaimed edits get a loud <code>◆0</code> badge—so stray changes never hide.</li>
+            <li>Edits no session claims (<code>◆0</code>) are called out in the file list—so stray changes never hide.</li>
             <li>Pin comments with <kbd>a</kbd>, navigate with vim keys, or review hands-free by voice.</li>
             <li><strong>Nothing reaches GitHub until your hand or voice confirms the exact payload.</strong></li>
           </ul>
@@ -143,8 +143,8 @@ import { SITE, DOCS_LINKS } from "../data/site";
           <h3>You wrote the PR (your agent did)</h3>
           <ol class="step-list">
             <li>
-              <strong>Auto-capture on <code>gh pr create</code>.</strong>
-              Connect Claude Code, OpenCode, or Antigravity once—new PRs appear by themselves.
+              <strong>Your open PRs are already there.</strong>
+              Connect Claude Code, OpenCode, or Antigravity once, and each edit is traced to the session that made it.
             </li>
             <li>
               <strong>Triage every file.</strong>
@@ -153,7 +153,7 @@ import { SITE, DOCS_LINKS } from "../data/site";
             <li>
               <strong>Press Upload context…</strong>
               One already-resolved comment lands on the PR holding your agent sessions, briefs,
-              questions, and flags—redacted for secrets first.
+              questions, and flags—redacted for secrets first. Your line comments land on their lines in the diff.
             </li>
           </ol>
         </div>
@@ -166,14 +166,15 @@ import { SITE, DOCS_LINKS } from "../data/site";
           <h3>You review a colleague's PR</h3>
           <ol class="step-list">
             <li>
-              <strong>Paste the PR URL (or hit <kbd>⌘K</kbd>).</strong>
+              <strong>Pick it from your list.</strong>
+              Every PR you're assigned to or asked to review shows up by itself. For any other, paste its URL or hit <kbd>⌘K</kbd>.
               MeatFirewall pulls the author's context—or reconstructs intent from commits and diff
               and flags any claim the diff contradicts.
             </li>
             <li>
               <strong>Verdict each file.</strong>
               Give every file <strong>Approve</strong> or <strong>Request changes</strong>. Press
-              <kbd>a</kbd> to pin a comment to any line.
+              <kbd>a</kbd> to pin a comment to any line, right beside the comments already on GitHub.
             </li>
             <li>
               <strong>Press Submit review…</strong>

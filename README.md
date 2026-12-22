@@ -4,7 +4,7 @@
 
 An app for macOS and Windows for reviewing pull requests written by coding agents. It reads the sessions that produced a PR, works out which session made each edit, and has a model of your choice brief every file against what was actually asked. You decide on each file. Nothing reaches GitHub until you say so.
 
-![The review window: files on the left, the diff in the middle, the brief on the right, with the comments in a second tab](docs/images/review.jpg)
+![The review window: files on the left, the diff in the middle, the brief on the right, with comments and chat in their own tabs](docs/images/review.jpg)
 
 ## Who does what
 
@@ -68,13 +68,13 @@ With no pull requests yet, the window shows two steps and what is left of them.
 1. **Connect GitHub.** The app uses the sign-in of the GitHub CLI and never asks for a token. If the CLI is missing or signed out, the step shows the commands to run and looks again when you come back. GitLab is listed there, but does not work yet.
 2. **Choose the reviewer model**, after connecting the host it runs on. Claude, OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek and Moonshot are listed, and so are Ollama, LM Studio and any OpenAI-compatible address. Claude Code, Antigravity and Codex can write the briefs too, with their own sign-in. Chat and voice are off while one of them is the reviewer model, and because the terms of their plans leave this use unclear, the app asks before connecting them. Coding plans work too: Qwen Token Plan, Kimi Coding Plan, Mistral Vibe and Z.ai Coding Plan. The terms of the Qwen and Z.ai plans may not allow this app, so it asks before connecting them. Keys go into the macOS Keychain, or on Windows into a file that only your Windows account can decrypt. You can review without a model, but then there are no briefs.
 
-Then press ⌘K and pick a pull request, add one by its URL, or let them arrive by themselves: connect **your agents** in Settings > Agents: Claude Code, OpenCode and Antigravity. This installs a small hook that notices `gh pr create`. Restart the agent afterwards.
+Your open pull requests are then listed by themselves. Press ⌘K to find another, or add one by its URL. Connect **your agents** in Settings > Agents: Claude Code, OpenCode and Antigravity. This installs a small hook that notices `gh pr create`. Restart the agent afterwards.
 
 Capturing a PR costs nothing. Opening one sends each file to your model, which you pay for. You can turn that off in Settings > Models.
 
 ## Use
 
-- **Files** are listed from least to most severe. Lockfiles, generated files and pure moves sit in their own groups and need no verdict. `◆0` means no captured session edited the file, so nobody recorded why it changed.
+- **Files** are listed from least to most severe. Lockfiles, generated files and pure moves sit in their own groups and need no verdict. "No agent session" means no captured session edited the file, so nobody recorded why it changed.
 - **Autopilot** walks you through the files and scrolls to each step. At the end of a file it goes on to the next one, and at the end it opens the first file it leaves to you, such as a lockfile. Space starts and pauses it, and typing pauses it too.
 - **Large files** (over 1,000 changed lines) are reviewed in chunks.
 - **Brief, Comments and Chat** are three tabs. The number on Comments counts the open comments on the file, and turns orange when the author flagged it. Comments that are on GitHub already are at their lines too, with their replies; resolved ones are folded away, and so are those about the whole pull request. Refresh to read them again.
@@ -159,7 +159,7 @@ Reviews live in `~/.local/share/meatfirewall`. Set `MEATFIREWALL_HOME` to use an
 
 ## State of things
 
-Version 0.1, GitHub only. The review, briefs, comments and search work with sample data and have run against a real PR for reading. Publishing is tested against a stand-in for GitHub and has not yet posted to a real PR. The microphone has only been tested with synthetic voices, never with a person in the packaged app. On Windows, agents cannot report their pull requests yet, so add them by URL. Nobody has used the app there yet, and its installer carries no Microsoft signature, so Windows warns before running it. The app does not run on Linux. There is no MeatFirewall account or server: colleagues share through the pull request.
+Version 0.2, GitHub only. The review, briefs, comments and search work with sample data and have run against a real PR for reading. Publishing is tested against a stand-in for GitHub and has not yet posted to a real PR. The microphone has only been tested with synthetic voices, never with a person in the packaged app. On Windows, agents cannot report their sessions yet, but your open pull requests are listed from GitHub. Nobody has used the app there yet, and its installer carries no Microsoft signature, so Windows warns before running it. The app does not run on Linux. There is no MeatFirewall account or server: colleagues share through the pull request.
 
 ## Working on it
 

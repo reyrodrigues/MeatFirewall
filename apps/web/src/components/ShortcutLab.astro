@@ -5,7 +5,7 @@ const keys = [
   { id: "j", label: "j", desc: "Move down a line (or 5j)" },
   { id: "k", label: "k", desc: "Move up a line" },
   { id: "a", label: "a", desc: "Pin a comment on this line" },
-  { id: "p", label: "p", desc: "Toggle Autopilot walkthrough" },
+  { id: "p", label: "Space", desc: "Toggle Autopilot walkthrough" },
   { id: "cmdk", label: "⌘K", desc: "Search files, briefs & GitHub PRs" },
   { id: "approve", label: "⇧⌘A", desc: "Approve / Looks good (human gate)" },
 ];
@@ -18,7 +18,7 @@ const keys = [
       <span class="window-dot amber"></span>
       <span class="window-dot green"></span>
     </div>
-    <span>Shortcut Lab — click any key below, or click here and press <kbd>j</kbd> <kbd>k</kbd> <kbd>a</kbd> <kbd>p</kbd> <kbd>⌘K</kbd></span>
+    <span>Shortcut Lab — click any key below, or click here and press <kbd>j</kbd> <kbd>k</kbd> <kbd>a</kbd> <kbd>Space</kbd> <kbd>⌘K</kbd></span>
     <span class="klab-status" id="klab-autopilot">Autopilot: paused</span>
   </div>
 
@@ -135,13 +135,13 @@ const keys = [
       } else if (action === "p") {
         if (autopilotTimer !== null) {
           stopAutopilot();
-          if (banner) banner.textContent = "p → Autopilot paused. Typing also pauses it automatically.";
+          if (banner) banner.textContent = "Space → Autopilot paused. Typing also pauses it automatically.";
         } else {
           if (autopilotEl) {
             autopilotEl.textContent = "Autopilot: walking brief…";
             autopilotEl.classList.add("is-running");
           }
-          if (banner) banner.textContent = "p → Autopilot started: stepping through the diff and brief automatically.";
+          if (banner) banner.textContent = "Space → Autopilot started: stepping through the diff and brief automatically.";
           autopilotTimer = window.setInterval(() => {
             highlightLine((cursor + 1) % lines.length);
           }, 950);
@@ -179,7 +179,7 @@ const keys = [
         if (e.key === "j") { e.preventDefault(); trigger("j"); }
         else if (e.key === "k") { e.preventDefault(); trigger("k"); }
         else if (e.key === "a") { e.preventDefault(); trigger("a"); }
-        else if (e.key === "p") { e.preventDefault(); trigger("p"); }
+        else if ((e.key === " " && e.target === lab) || e.key === "p") { e.preventDefault(); trigger("p"); }
         else if (e.key === "Escape" && palette && !palette.hidden) {
           palette.hidden = true;
         }

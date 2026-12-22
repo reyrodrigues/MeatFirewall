@@ -6,7 +6,7 @@ export const SITE = {
   releasesUrl: "https://github.com/reyrodrigues/MeatFirewall/releases",
   latestReleaseUrl: "https://github.com/reyrodrigues/MeatFirewall/releases/latest",
   license: "AGPL-3.0",
-  version: "0.1",
+  version: "0.2",
 } as const
 
 export const DOCS_LINKS = {

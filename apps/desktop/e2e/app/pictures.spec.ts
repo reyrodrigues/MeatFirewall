@@ -1,0 +1,111 @@
+import { expect, test, type Page } from "@playwright/test"
+
+/**
+ * The pictures in the README, the manual and the website, from sample data. PICTURES=<folder> takes them as PNG.
+ * docs/releasing.md says where they go.
+ */
+const dir = process.env.PICTURES
+test.skip(!dir, "set PICTURES to take the pictures")
+test.use({ viewport: { width: 1360, height: 850 }, deviceScaleFactor: 1.5 })
+
+const settle = (page: Page) => page.waitForTimeout(600)
+const take = async (page: Page, name: string) => {
+  await settle(page)
+  await page.screenshot({ path: `${dir}/${name}.png` })
+}
+async function open(page: Page, scenario: string, more = "") {
+  await page.goto(`/?mock=${scenario}&latency=0${more}`)
+  await expect(page.getByTestId("verdict-bar")).toBeVisible()
+  await settle(page)
+}
+const file = (page: Page, name: RegExp) => page.getByRole("option", { name }).click()
+const tab = (page: Page, name: RegExp) => page.getByRole("tab", { name }).click()
+
+test("review", async ({ page }) => {
+  await open(page, "default")
+  await take(page, "review")
+})
+
+test("list", async ({ page }) => {
+  await open(page, "default")
+  await page.getByRole("button", { name: "Select pull request" }).click()
+  await take(page, "list")
+})
+
+test("chunks", async ({ page }) => {
+  await open(page, "default")
+  await file(page, /src\/chunks\.ts/)
+  await take(page, "chunks")
+})
+
+test("chat", async ({ page }) => {
+  await open(page, "default")
+  await page.getByRole("textbox", { name: /^Ask about/ }).fill("What happens when the stored session is gone?")
+  await page.keyboard.press("Enter")
+  await tab(page, /^Chat/)
+  await expect(page.getByText(/^Thought for/).last()).toBeVisible()
+  await take(page, "chat")
+})
+
+test("colleague", async ({ page }) => {
+  await open(page, "third-party")
+  await file(page, /src\/queue\.ts/)
+  await tab(page, /^Comments/)
+  await take(page, "colleague")
+})
+
+test("no-context", async ({ page }) => {
+  await open(page, "no-context")
+  await page.getByRole("button", { name: "Read it" }).click()
+  await take(page, "no-context")
+})
+
+test("upload", async ({ page }) => {
+  await open(page, "self")
+  // The flag moves on to another file, so the comment on a line goes first.
+  await page.getByTestId("diff-file-header").click()
+  await page.keyboard.press("a")
+  await page.keyboard.type("Is the old id still needed after this?")
+  await page.keyboard.press("Enter")
+  await page.getByTestId("verdict-bar").getByRole("button", { name: /^Flag/ }).click()
+  await page.getByRole("textbox", { name: /Note for colleagues/ }).fill("Second pair of eyes on the stale session case, please.")
+  await page.getByRole("button", { name: "Save flag" }).click()
+  await settle(page)
+  await page.getByRole("button", { name: "Upload context…" }).click()
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Preview" })).toBeVisible()
+  await take(page, "upload")
+})
+
+test("search", async ({ page }) => {
+  await open(page, "default")
+  await page.keyboard.press("Meta+k")
+  await page.keyboard.type("model")
+  await take(page, "search")
+})
+
+test("voice", async ({ page }) => {
+  await open(page, "default", "&mic=granted")
+  await page.locator("body").press("Escape")
+  await page.keyboard.down("v")
+  await page.evaluate(() => (window as any).__mfVoice.begin("looks good"))
+  await expect.poll(() => page.evaluate(() => (window as any).__mfVoice.running)).toBe(true)
+  await page.keyboard.up("v")
+  await expect(page.locator(".app-spoken")).toContainText("Mark src/reviewer.ts as checked?")
+  await take(page, "voice")
+})
+
+test("models and hosts", async ({ page }) => {
+  await open(page, "default")
+  await page.keyboard.press("Meta+,")
+  await page.getByRole("navigation", { name: "Settings sections" }).getByText("Models").first().click()
+  await take(page, "models")
+  await page.getByRole("button", { name: "Add a host" }).click()
+  await take(page, "hosts")
+})
+
+test("setup", async ({ page }) => {
+  await page.goto("/?mock=new&latency=0")
+  await page.getByRole("main").getByRole("button", { name: "Connect GitHub or GitLab" }).click()
+  await expect(page.getByRole("dialog", { name: "Setup" })).toContainText("Step 1 of 2")
+  await take(page, "setup")
+})

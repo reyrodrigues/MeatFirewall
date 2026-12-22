@@ -42,7 +42,7 @@ import { DOCS_LINKS } from "../data/site";
             briefs the diff against <em>what you actually asked for</em>.
           </p>
           <p>
-            If a file carries the <code>◆0</code> badge, <strong>no captured session claims that edit</strong>.
+            If a file says <strong>No agent session</strong>, that's a <code>◆0</code>: no captured session claims that edit.
             Maybe a tool ran outside the session, maybe you left a half-finished debug tweak, or
             maybe something touched a file nobody meant to change. Either way, it stands out
             immediately.
@@ -130,7 +130,7 @@ import { DOCS_LINKS } from "../data/site";
         <h2>Keep your hands on the home row.</h2>
         <p class="lead">
           Navigate diffs with vim motions, pin comments with <kbd>a</kbd>, toggle Autopilot with
-          <kbd>p</kbd>, and search every PR you can access with <kbd>⌘K</kbd>. Try the live lab
+          <kbd>Space</kbd>, and search every PR you can access with <kbd>⌘K</kbd>. Try the live lab
           below.
         </p>
       </div>
@@ -163,15 +163,15 @@ import { DOCS_LINKS } from "../data/site";
               <span>Move through files and chunks</span>
             </div>
             <div class="voice-row">
-              <code>"looks good" → "confirm"</code>
+              <code>hold V: "looks good" → "confirm"</code>
               <span>Approve or mark file looking good</span>
             </div>
             <div class="voice-row">
-              <code>"flag", your note, "save"</code>
+              <code>hold V: "flag", your note, "save"</code>
               <span>Attach a spoken flag to the file</span>
             </div>
             <div class="voice-row">
-              <code>"publish" → "publish" → "confirm"</code>
+              <code>hold V: "publish" → "publish" → "confirm"</code>
               <span>Double-confirmed publish gate</span>
             </div>
           </div>

@@ -123,6 +123,12 @@ If macOS asks whether `codesign` may use your key, choose Always Allow.
    bun tools/release.ts version 0.2.0
    ```
 
+   If the app looks different, take the pictures for the README, the manual and the website again. This saves them as PNG; they go into `docs/images`, `apps/docs/public/images` and `apps/web/public/images` as JPEG:
+
+   ```sh
+   (cd apps/desktop && PICTURES=/tmp/pictures bunx playwright test pictures)
+   ```
+
 2. Run the Release workflow. It builds, signs and notarizes, opens the result on both kinds of Mac and on Windows, and leaves a draft release:
 
    ```sh

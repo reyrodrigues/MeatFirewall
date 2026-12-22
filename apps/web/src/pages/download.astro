@@ -64,7 +64,7 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
     </div>
   </section>
 
-  <!-- State of Things (v0.1) -->
+  <!-- State of Things -->
   <section class="section-tight section-border">
     <div class="container">
       <div class="callout callout-amber state-box">
@@ -77,7 +77,7 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
         </p>
         <ul class="state-list">
           <li><strong>macOS 13+</strong> is required. On-device <strong>voice review needs macOS 26+</strong> (and has so far been tested mostly with synthetic voices).</li>
-          <li><strong>Windows (x64)</strong> is brand-new and <strong>unsigned</strong>, so SmartScreen will squint suspiciously at you. Agent auto-capture isn't wired up on Windows yet—add PRs by URL or <kbd>⌘K</kbd> (<kbd>Ctrl+K</kbd>).</li>
+          <li><strong>Windows (x64)</strong> is brand-new and <strong>unsigned</strong>, so SmartScreen will squint suspiciously at you. Agent sessions aren't captured on Windows yet, but your open PRs are still listed from GitHub.</li>
           <li><strong>GitHub only</strong> for now. GitLab appears in setup, but doesn't work yet.</li>
           <li><strong>Linux?</strong> Not yet. Contributions welcome.</li>
           <li><strong>License:</strong> {SITE.license}. Use it, fork it, inspect every line.</li>
@@ -142,8 +142,7 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
               <strong>Connect your coding agents</strong>
               <p>
                 In <code>Settings &gt; Agents</code>, enable Claude Code, OpenCode, or Antigravity
-                and restart the agent. New PRs from <code>gh pr create</code> will show up
-                automatically.
+                and restart the agent. MeatFirewall then knows which session made each edit in the PRs they open.
                 <a href={DOCS_LINKS.gettingStarted} target="_blank" rel="noopener noreferrer">
                   Full setup guide ↗
                 </a>
