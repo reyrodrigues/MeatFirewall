@@ -34,11 +34,13 @@ Every push to `main` also runs the **Build** workflow, which tests the code and 
 
    The private half goes to `~/.tauri/meatfirewall.key`. Keep a copy somewhere safe: without it, everyone has to download the next version by hand. Commit the change to `release.conf.json`, which holds the public half.
 
-4. **Secrets for the Release workflow.** In Keychain Access, export the "Developer ID Application" certificate with its private key as a `.p12` file with a password. Then store these; `gh` asks for each value that is not read from a file:
+4. **Secrets for the Release workflow.** In Keychain Access, export the "Developer ID Application" certificate with its private key as a `.p12` file. Then store these; `gh` asks for each value that is not read from a file:
 
    ```sh
    base64 -i <certificate.p12> | gh secret set APPLE_CERTIFICATE
    ```
+
+   Only if you gave the file a password:
 
    ```sh
    gh secret set APPLE_CERTIFICATE_PASSWORD

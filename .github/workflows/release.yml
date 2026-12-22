@@ -61,7 +61,7 @@ jobs:
           NOTARY_KEY: ${{ secrets.APPLE_API_KEY_P8 }}
           UPDATER_KEY: ${{ secrets.UPDATER_KEY }}
         run: |
-          for name in CERTIFICATE CERTIFICATE_PASSWORD NOTARY_KEY UPDATER_KEY; do
+          for name in CERTIFICATE NOTARY_KEY UPDATER_KEY; do
             [ -n "${!name}" ] || { echo "::error::A secret is missing ($name). See docs/releasing.md."; exit 1; }
           done
           umask 077
@@ -73,8 +73,13 @@ jobs:
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/certificate.p12"
+          # `security` refuses a certificate without a password, so it gets this run's own.
+          export password
+          cd "$RUNNER_TEMP"
+          /usr/bin/openssl pkcs12 -in certificate.p12 -passin env:CERTIFICATE_PASSWORD -nodes -out certificate.pem
+          /usr/bin/openssl pkcs12 -export -in certificate.pem -passout env:password -out certificate.p12
+          security import certificate.p12 -k "$keychain" -P "$password" -T /usr/bin/codesign
+          rm certificate.p12 certificate.pem
           # Lets codesign use the key without a dialog.
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
@@ -88,7 +93,7 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
-          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/updater.key"
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/certificate.pem" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/updater.key"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
