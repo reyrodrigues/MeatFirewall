@@ -263,6 +263,20 @@ describe("autopilot only reviews what is on screen", () => {
     expect(onSelectFile).toHaveBeenLastCalledWith("b")
   })
 
+  it("goes on to the next file when every file was reviewed already, and stops after the last", async () => {
+    const { core } = fakeCore()
+    const onFinished = vi.fn()
+    const files = [F("a", { reviewed: true }), F("b", { reviewed: true })]
+    const h = renderHook(() => useHost({ core, prId: "p", files, order: [], briefsStatus: "done", onFinished }, 1))
+    act(() => h.result.current.play())
+    await tick(31_000)
+    expect(h.result.current.state.currentPath).toBe("b")
+    expect(h.result.current.state.running).toBe(true)
+    await tick(31_000)
+    expect(h.result.current.state.running).toBe(false)
+    expect(onFinished).toHaveBeenCalledExactlyOnceWith("b")
+  })
+
   it("does not count a file with a stale verdict as done", () => {
     const stale = { verdict: "approved" as const, at: 1, diffHash: "old" }
     expect(isFileReviewedForAutopilot(F("a", { reviewed: true, verdictStale: true, verdict: stale }))).toBe(false)

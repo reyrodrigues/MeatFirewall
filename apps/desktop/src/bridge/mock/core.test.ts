@@ -72,6 +72,7 @@ test("every method and event satisfies the contract", async () => {
   const { comment } = await call("comments.save", { ...line, body: "Why?" })
   await call("comments.save", { ...line, id: comment.id, body: "Why this?" })
   expect((await call("comments.list", { prId: MAIN })).comments).toMatchObject([{ body: "Why this?" }])
+  expect((await call("comments.imported", { prId: MAIN })).threads.length).toBeGreaterThan(0)
   await call("comments.delete", { prId: MAIN, id: comment.id })
   const plan = await call("submit.plan", { prId: MAIN, summary: "One thing." })
   await call("submit.review", { prId: MAIN, event: "COMMENT", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash })

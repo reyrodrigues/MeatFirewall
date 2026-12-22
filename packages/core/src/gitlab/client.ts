@@ -1,5 +1,5 @@
 /** GitLab (gitlab.com or a company's own) through the person's own `glab` CLI. */
-import { AppError, codeHostOf, prDetails, reviewEvent, validGitLabRepo, type PRDetails, type PRFile } from "@meatfirewall/shared"
+import { AppError, codeHostOf, hostThread, prDetails, reviewEvent, validGitLabRepo, type HostThread, type PRDetails, type PRFile } from "@meatfirewall/shared"
 import { z } from "zod"
 import { splitDiff } from "../github/diff.ts"
 import { createBlameCache } from "../hosts/blame.ts"
@@ -49,6 +49,11 @@ const rawDiff = z.object({
 const rawNote = z.object({
   id: z.number(), author: z.object({ username: z.string() }).nullish(), body: z.string().nullish(), system: z.boolean().nullish(),
   created_at: z.string().nullish(), updated_at: z.string().nullish(),
+  resolvable: z.boolean().nullish(), resolved: z.boolean().nullish(),
+  position: z.object({
+    position_type: z.string().nullish(), head_sha: z.string().nullish(),
+    old_path: z.string().nullish(), new_path: z.string().nullish(), old_line: z.number().nullish(), new_line: z.number().nullish(),
+  }).nullish(),
 })
 const rawDiscussion = z.object({ id: z.string().min(1), notes: z.array(rawNote).nullish() })
 const rawBlame = z.object({ commit: z.object({ id: z.string(), message: z.string(), author_name: z.string(), authored_date: z.string() }), lines: z.array(z.string()) })
@@ -367,6 +372,28 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     })
   }
 
+  function threads(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<HostThread[]>> {
+    const force = opts.force === true
+    return shared(pr, "threads", force, async () => {
+      const { entry, stale, cause } = await cached(pr, "threads", z.array(hostThread), force, () => true, async () => {
+        const [head, found] = await Promise.all([headSha(pr), pages(pr, `${mrPath(pr)}/discussions`, rawDiscussion, "comments")])
+        return found.flatMap((t): HostThread[] => {
+          const notes = (t.notes ?? []).filter((n) => !n.system)
+          if (!notes.length) return []
+          const at = notes[0]!.position
+          const line = at?.position_type === "file" ? null : (at?.new_line ?? at?.old_line ?? null)
+          const settles = notes.filter((n) => n.resolvable)
+          return [{
+            id: t.id, path: at ? (at.new_path ?? at.old_path ?? null) : null, side: at && !at.new_line && at.old_line ? "old" : "new", line,
+            resolved: settles.length > 0 && settles.every((n) => n.resolved), outdated: Boolean(at?.head_sha && at.head_sha !== head),
+            comments: notes.map((n) => ({ author: n.author?.username ?? "ghost", body: n.body ?? "", url: `${pr.url}#note_${n.id}`, at: n.created_at ?? "" })),
+          }]
+        })
+      })
+      return fetched(entry, stale, cause)
+    })
+  }
+
   // ------------------------------------------------------------ a review
 
   /** Refused with "moved" when the merge request is no longer at the commit that was reviewed. */
@@ -411,6 +438,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     // GitLab already gives the commit its own diff starts from.
     mergeBase: async (_pr, base) => base,
     comments,
+    threads,
     /** As a thread, since only those can be resolved. */
     async createComment(pr, body) {
       const created = await write(pr, "POST", `${mrPath(pr)}/discussions`, { body: defuseQuickActions(body) }, rawDiscussion)

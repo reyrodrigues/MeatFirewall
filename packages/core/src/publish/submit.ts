@@ -1,14 +1,15 @@
 /**
  * submit.review, submit.contextPreview and submit.context: the only code that makes anything
  * public. The head commit is checked right before each write, one publish runs at a time, and
- * a write whose outcome is unknown is never repeated.
+ * a write whose outcome is unknown is never repeated blindly: a context is looked up again, and so are
+ * the comments that go with it.
  */
-import { AppError, toAppError, type Input, type Output, type PRRecord } from "@meatfirewall/shared"
+import { AppError, toAppError, type ContextPreview, type Input, type Output, type PRRecord } from "@meatfirewall/shared"
 import type { IssueComment } from "../ports.ts"
 import { compose, previewHash } from "./build.ts"
 import type { PublishDeps } from "./deps.ts"
 import { findContextComment } from "./import.ts"
-import { planHash, plannedComments, scrubFor } from "./plan.ts"
+import { planHash, plannedComments, scrubFor, type PlannedComment } from "./plan.ts"
 import { redactText, secretId } from "./secrets.ts"
 import { decide, requirePR, sameLogin, snapshot, type Snapshot } from "./snapshot.ts"
 
@@ -27,6 +28,8 @@ type Attempt = "sending" | "unknown" | "done"
 const LAST = "last"
 
 const PREVIEW = "publish:preview"
+/** GitHub wants a text for a review that neither approves nor asks for changes. */
+const COMMENTS_BODY = "Comments from the author's own first pass."
 
 export function submitter(deps: PublishDeps) {
   const running = new Map<string, { args: string; promise: Promise<unknown> }>()
@@ -105,12 +108,54 @@ export function submitter(deps: PublishDeps) {
         throw new AppError(e.code, `${e.message}. The review may have been posted: check the PR before trying again.`, e.details)
       }
       mark("done")
-      const sentAt = deps.clock.now()
-      const sent = new Map(comments.map((c) => [c.id, c]))
-      for (const c of deps.store.listLineComments(prId)) if (sent.has(c.id)) deps.store.putLineComment({ ...c, sentAt })
-      if (sent.size) deps.events?.emit("comments.changed", { prId })
+      markSent(prId, comments)
       record(prId, { submittedReview: { event, at: deps.clock.now(), headSha: expectedHeadSha } })
     })
+  }
+
+  function markSent(prId: string, comments: readonly PlannedComment[]): void {
+    const sentAt = deps.clock.now()
+    const sent = new Map(comments.map((c) => [c.id, c.body]))
+    for (const c of deps.store.listLineComments(prId)) {
+      const body = sent.get(c.id)
+      if (body !== undefined) deps.store.putLineComment({ ...c, sentAt, ...(body === c.body ? {} : { sentBody: body }) })
+    }
+    if (sent.size) deps.events?.emit("comments.changed", { prId })
+  }
+
+  /**
+   * The author's comments, on their lines as one review. What is there already counts as posted, so that
+   * trying again after an unknown outcome posts nothing twice.
+   */
+  async function postComments(s: Snapshot, comments: readonly PlannedComment[]): Promise<{ posted: number; commentsError?: string }> {
+    const placed = comments.filter((c) => c.placed)
+    if (!placed.length) return { posted: 0 }
+    const done: PlannedComment[] = []
+    try {
+      const { data, stale, cause } = await deps.github.threads(s.pr, { force: true })
+      if (stale) throw cause ?? new AppError("offline", "GitHub could not be reached.")
+      const key = (c: { path: string | null; side: string; line: number | null; body: string }) => JSON.stringify([c.path, c.side, c.line, c.body.replace(/\r\n/g, "\n").trim()])
+      const there = data.filter((t) => sameLogin(t.comments[0]?.author, s.viewer)).map((t) => key({ ...t, body: t.comments[0]!.body }))
+      const left = placed.filter((c) => {
+        const at = there.indexOf(key(c))
+        if (at < 0) return true
+        there.splice(at, 1)
+        done.push(c)
+        return false
+      })
+      if (left.length) {
+        await assertHead(s.pr, s.headSha)
+        await deps.github.submitReview(s.pr, { event: "COMMENT", body: COMMENTS_BODY, commitSha: s.headSha, comments: left.map(({ path, side, line, body }) => ({ path, side, line, body })) })
+        done.push(...left)
+      }
+    } catch (err) {
+      const e = toAppError(err)
+      deps.logger?.warn("could not post the author's comments on lines", { prId: s.pr.id, code: e.code })
+      markSent(s.pr.id, done)
+      return { posted: done.length, commentsError: e.message }
+    }
+    markSent(s.pr.id, done)
+    return { posted: done.length }
   }
 
   async function ownComment(s: Snapshot): Promise<IssueComment | undefined> {
@@ -129,7 +174,14 @@ export function submitter(deps: PublishDeps) {
       updatesExisting: Boolean(existing),
       createdAt: (signature) => at ?? (previewed?.signature === signature ? previewed.createdAt : deps.clock.now()),
     })
-    return { s, existing, ...composed }
+    const { comments, secrets } = plannedComments(deps, s, input.keepSecrets)
+    const preview: ContextPreview = {
+      ...composed.preview,
+      comments,
+      secrets: [...new Map([...composed.preview.secrets, ...secrets].map((f) => [f.id, f])).values()],
+      previewHash: previewHash(composed.createdAt, composed.preview.body, comments),
+    }
+    return { s, existing, ...composed, preview }
   }
 
   async function contextPreview(input: Input<"submit.contextPreview">): Promise<Output<"submit.contextPreview">> {
@@ -147,7 +199,7 @@ export function submitter(deps: PublishDeps) {
       if (s.headSha !== expectedHeadSha) throw moved(s.headSha)
       const d = decide(s)
       if (!d.ready) throw new AppError("conflict", "The context is uploaded once you have gone through every file as it is now")
-      if (previewHash(createdAt, preview.body) !== input.previewHash) throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
+      if (previewHash(createdAt, preview.body, preview.comments) !== input.previewHash) throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
 
       await assertHead(s.pr, expectedHeadSha)
       // One write, never repeated here. A later attempt looks the comment up first, so it updates rather than duplicates.
@@ -166,7 +218,7 @@ export function submitter(deps: PublishDeps) {
         deps.logger?.warn("could not resolve the context comment", { prId, code: toAppError(err).code })
       }
       if (resolved) record(prId, { contextComment: { ...ref, resolved: true } })
-      return { url: comment.url, resolved, updated: Boolean(existing), chars: preview.body.length }
+      return { url: comment.url, resolved, updated: Boolean(existing), chars: preview.body.length, ...(await postComments(s, preview.comments)) }
     })
   }
 

@@ -75,11 +75,11 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 ## Use
 
 - **Files** are listed from least to most severe. Lockfiles, generated files and pure moves sit in their own groups and need no verdict. `◆0` means no captured session edited the file, so nobody recorded why it changed.
-- **Autopilot** walks you through the files and scrolls to each step. Typing pauses it.
+- **Autopilot** walks you through the files and scrolls to each step. At the end of a file it goes on to the next one, and at the end it opens the first file it leaves to you, such as a lockfile. Space starts and pauses it, and typing pauses it too.
 - **Large files** (over 1,000 changed lines) are reviewed in chunks.
-- **Brief and Comments** are two tabs. The number on Comments counts what is in it: your questions, the answers, and what the author left. It turns orange when the author flagged the file.
-- **Comments on lines:** press `a`, or click the + beside a line, type, and press Enter. The line gets a numbered pin, the comment a card with the same number, and you are back in the code. They stay on your computer until you submit your review, or upload the context of your own PR. On GitHub they are posted on their lines. If a line has changed since, its comment goes into the review text.
-- **Asking** works from both tabs. The model answers from the diff, the repo and the agent's history. You can also tell it where to go: "skip", "next chunk", "open queue.ts", "go back".
+- **Brief, Comments and Chat** are three tabs. The number on Comments counts the open comments on the file, and turns orange when the author flagged it. Comments that are on GitHub already are at their lines too, with their replies; resolved ones are folded away, and so are those about the whole pull request. Refresh to read them again.
+- **Comments on lines:** press `a`, or click the + beside a line, type, and press Enter. The line gets a numbered pin, the comment a card with the same number, and you are back in the code. They stay on your computer until you submit your review, or upload the context of your own PR. Both post them on their lines on GitHub. If a line has changed since, its comment goes into the review text, or stays in the context.
+- **Asking** works from every tab, and the answer comes in Chat. The model's reasoning is shown while it thinks, where its host sends it, and then folds into one line you can open. The model answers from the diff, the repo and the agent's history. It can read or search files up to 40 times for one answer. You can also tell it where to go: "skip", "next chunk", "open queue.ts", "go back".
 - **Blame:** the bar under the diff names the commit that last changed the selected lines. Click a line, Shift-click or drag for more, and click the commit to open it.
 - **Finding pull requests:** ⌘K lists the latest open ones from GitHub and searches the rest as you type, merged and closed ones included. It covers the repositories you own, your organizations' repositories, those you collaborate on, and pull requests elsewhere that involve you. A repository's name, a number and GitHub's own words such as `author:dana` work too. Picking one adds it to the app.
 - **Stale verdicts:** when a file changes after you decided, it asks again.
@@ -112,8 +112,8 @@ While you are not typing, these work as in vim:
 | J K | Next file to review, previous file |
 | ]] [[ | Next, previous chunk |
 | n N | Next, previous step of the brief |
-| p | Start or pause autopilot |
-| b c | Show the brief, the comments |
+| Space, p | Start or pause autopilot |
+| b c t | Show the brief, the comments, the chat |
 | i, Esc | Ask about the file; leave the field |
 | v, held down | Talk; let go when you are done |
 | Enter, right after v | Send what you said |

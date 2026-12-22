@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import {
   AppError, defaultSettings, type Brief, type ChatMessage, type Connection, type EventName, type FileState, type LineComment, type LlmClient, type LlmTestResult,
-  type ModelInfo, type PRDetails, type PRFile, type PRRecord, type SessionRef, type Settings,
+  type ModelInfo, type HostThread, type PRDetails, type PRFile, type PRRecord, type SessionRef, type Settings,
 } from "@meatfirewall/shared"
 import type { DiffTools, FileMap, GitHub, Llm, PRSearch, RemoteContextRow, SessionTranscript, Sessions, Store, ToolRunner } from "../../src/ports.ts"
 import { createDispatcher } from "../../src/server/dispatch.ts"
@@ -140,6 +140,11 @@ export class FakeGitHub implements GitHub {
   async blame(_pr: unknown, commit: string, path: string) { return [{ start: 1, end: 1, sha: commit, url: "", title: path, author: "ann", at: 0 }] }
   async mergeBase(_pr: unknown, base: string) { return `base of ${base}` }
   async comments() { return [] }
+  threadList: HostThread[] = []
+  async threads(_pr?: unknown, opts?: { force?: boolean }) {
+    this.calls.push({ kind: "threads", force: opts?.force ?? false })
+    return { data: clone(this.threadList), stale: this.stale }
+  }
   createComment(): never { throw new Error("no writes to GitHub from the server") }
   updateComment(): never { throw new Error("no writes to GitHub from the server") }
   async minimizeComment() {}

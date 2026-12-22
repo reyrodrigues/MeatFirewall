@@ -1,5 +1,5 @@
-/* Comments on lines, above the chat in the sidebar. The number is the one on the pin in the diff. */
-.mf-line-comments { display: flex; flex-direction: column; gap: 10px; }
+/* Comments on lines, in the sidebar. The number is the one on the pin in the diff. */
+.mf-line-comments, .mf-line-comments__list { display: flex; flex-direction: column; gap: 10px; }
 .mf-line-comment { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); min-width: 0; }
 .mf-line-comment.is-active { border-color: var(--accent-border); }
 .mf-line-comment--draft { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-border); }
@@ -17,3 +17,10 @@ button.mf-line-comment__where:hover { color: var(--accent); text-decoration: und
 .mf-line-comment__foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .mf-line-comment__foot .mf-line-comment__hint { margin-right: auto; }
 .mf-line-comment__hint { font-size: var(--fs-small); color: var(--muted); }
+.mf-line-comment__said { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.mf-line-comment__said--reply { padding-top: 6px; border-top: 1px solid var(--border); }
+.mf-line-comment button.mf-line-comment__link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-small); cursor: pointer; }
+.mf-line-comment button.mf-line-comment__link:hover { color: var(--accent); text-decoration: underline; }
+.mf-line-comments__fold > summary { padding: 4px 0; font-size: var(--fs-small); color: var(--muted); cursor: pointer; }
+.mf-line-comments__fold > summary:hover { color: var(--text-2); }
+.mf-line-comments__fold[open] > summary { margin-bottom: 6px; }

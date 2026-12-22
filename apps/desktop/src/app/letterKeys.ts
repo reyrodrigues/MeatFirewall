@@ -10,7 +10,7 @@ import { isTextEntry } from "./textEntry.ts"
 export type LetterAction =
   | { do: "diff"; move: DiffMove }
   | { do: "review"; move: ReviewMove }
-  | { do: "autopilot" | "ask" | "brief" | "comments" | "comment" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
+  | { do: "autopilot" | "ask" | "brief" | "comments" | "chat" | "comment" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
   | { do: "pin"; by: 1 | -1 }
 
 type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "repeat"> & { shiftKey?: boolean }
@@ -25,6 +25,7 @@ const SINGLE: Record<string, LetterAction> = {
   K: review("previous_file"),
   n: review("next_step"),
   N: review("previous_step"),
+  " ": { do: "autopilot" },
   p: { do: "autopilot" },
   a: { do: "comment" },
   o: { do: "openLine" },
@@ -34,6 +35,7 @@ const SINGLE: Record<string, LetterAction> = {
   i: { do: "ask" },
   b: { do: "brief" },
   c: { do: "comments" },
+  t: { do: "chat" },
   "/": { do: "search" },
   "?": { do: "help" },
 }
@@ -73,12 +75,13 @@ export function createKeyReader(now: () => number = Date.now) {
     if (e.key === "G") return diff(count === null ? { to: "end" } : { to: "line", line: count })
     if (/^[g[\]]$/.test(e.key)) return hold(e.key)
     // With caps lock on, V without shift is the key to talk.
-    if (!Object.hasOwn(SINGLE, e.key) || (e.key === "V" && e.shiftKey === false)) return null
+    if (!Object.hasOwn(SINGLE, e.key) || (e.key === "V" && e.shiftKey === false) || (e.key === " " && e.shiftKey)) return null
     // Held down, only scrolling repeats: a file must not fly past.
     return e.repeat && e.key !== "h" && e.key !== "l" ? "wait" : SINGLE[e.key]!
   }
 }
 
+const PRESSED_BY_SPACE = 'button:not([role="option"], [aria-selected="true"]), a[href], summary, [role="button"], input'
 /** Dialogs, popovers and lists other than the files have keys of their own. */
 const ELSEWHERE = '[role="dialog"], [role="menu"], [role="combobox"], [role="listbox"]:not(.files), select'
 
@@ -105,6 +108,8 @@ export function useLetterKeys({ on, onAction, onLeaveField }: {
       }
       // In the file list and on a chunk's title these two already go up and down.
       if ((e.key === "j" || e.key === "k") && target.closest(".files, .mf-chunk-head-btn")) return
+      // On a button it presses that button. A file or tab just clicked is open already.
+      if (e.key === " " && target.closest(PRESSED_BY_SPACE)) return
       const action = read(e)
       if (!action) return
       // Escape has other uses, such as leaving full screen.

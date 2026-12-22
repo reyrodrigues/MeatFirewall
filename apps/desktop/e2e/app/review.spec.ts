@@ -681,6 +681,10 @@ test("autopilot walks every file that needs review, at its real pace, and marks 
   const after = await files()
   expect(after.filter((f) => f.walked && !f.done)).toEqual([])
   expect(after.filter((f) => !f.walked).map((f) => f.reviewed)).toEqual(before.filter((f) => !f.walked).map((f) => f.reviewed))
+  // It ends on the first file it leaves to the person.
+  const left = after.filter((f) => !f.walked && !f.done).map((f) => f.path)
+  expect(left.length).toBeGreaterThan(0)
+  await expect.poll(async () => { const h = (await header(page).textContent())!; return left.some((p) => h.includes(p)) }).toBe(true)
   // Each file it marked was on screen.
   for (const f of after.filter((a) => a.reviewed && !before.find((b) => b.path === a.path)!.reviewed)) expect([...seen].some((h) => h.includes(f.path))).toBe(true)
 })
@@ -807,7 +811,7 @@ test("⌘K keeps the highlighted result when GitHub answers late, and works with
   await expect(active).toContainText(/Settings|Models/)
 })
 
-test("the brief and the comments are separate tabs, with the field to ask in under both", async ({ page }) => {
+test("the brief, the comments and the chat are separate tabs, with the field to ask in under each", async ({ page }) => {
   await open(page)
   const right = page.locator(".review-right")
   const tab = (name: RegExp) => right.getByRole("tab", { name })
@@ -817,9 +821,14 @@ test("the brief and the comments are separate tabs, with the field to ask in und
   // Asking shows the answer; the next file starts on its brief.
   await right.getByRole("textbox").fill("Is this safe?")
   await page.keyboard.press("Enter")
-  await expect(tab(/Comments/)).toHaveAttribute("aria-selected", "true")
+  await expect(tab(/Chat/)).toHaveAttribute("aria-selected", "true")
   await expect(right.getByRole("log")).toContainText("Is this safe?")
-  // The bubble counts every comment in the tab.
+  // What the model thought is one line once it answers, and opens again.
+  const thought = right.getByRole("button", { name: /^Thought for \d+/ }).last()
+  await expect(thought).toHaveAttribute("aria-expanded", "false")
+  await thought.click()
+  await expect(right.locator(".mfc-thinking__text")).toContainText("The diff and the session that wrote it")
+  // The bubble counts every message in the tab.
   await expect.poll(async () => Number(await right.locator(".app-count").innerText())).toBe(await right.getByRole("article").count())
   await expect(page.locator(".app-brief")).toHaveCount(0)
   await page.getByRole("option", { name: /src\/detect\.ts/ }).click()
@@ -833,7 +842,8 @@ test("the brief and the comments are separate tabs, with the field to ask in und
   await page.getByRole("option", { name: /queue\.ts/ }).click()
   await expect(tab(/Comments.*2.*flagged by the author/)).toBeVisible()
   await tab(/Comments/).click()
-  await expect(right.getByRole("log")).toContainText("Is it safe to retry a delivery that timed out?")
+  await expect(right.getByRole("region", { name: "Comments on this file" })).toContainText("Is it safe to retry a delivery that timed out?")
+  await expect(right.getByRole("log")).toHaveCount(0)
 })
 
 test("vim keys move through the lines, the files and the steps, and stay out of text fields", async ({ page }) => {
@@ -866,6 +876,13 @@ test("vim keys move through the lines, the files and the steps, and stay out of 
   await expect(page.locator('.app-brief [aria-current="step"]')).toContainText("Switch the reviewer model")
   await press("c")
   await expect(page.getByRole("tab", { name: /Comments/ })).toHaveAttribute("aria-selected", "true")
+  await press("t")
+  await expect(page.getByRole("tab", { name: /Chat/ })).toHaveAttribute("aria-selected", "true")
+  // The space bar is autopilot's, also right after a click on a file.
+  await press("Space")
+  await expect(page.getByRole("button", { name: "Pause autopilot" })).toBeVisible()
+  await press("Space")
+  await expect(page.getByRole("button", { name: "Play autopilot" })).toBeVisible()
   const before = await header(page).textContent()
   await press("Shift+J")
   await expect(header(page)).not.toHaveText(before!)

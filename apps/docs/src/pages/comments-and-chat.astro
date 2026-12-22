@@ -10,16 +10,15 @@ import Screenshot from "../components/Screenshot.astro"
 >
   <h1>Line Comments &amp; Chat</h1>
   <p class="lead">
-    The right-hand panel switches between two tabs: <strong>Brief</strong> (<kbd>b</kbd>) and
-    <strong>Comments</strong> (<kbd>c</kbd>). The badge on Comments counts everything in it &mdash; line comments,
-    your questions, the model's answers, and notes from the author &mdash; and turns orange when the author
-    flagged the file.
+    The right-hand panel has three tabs: <strong>Brief</strong> (<kbd>b</kbd>), <strong>Comments</strong>
+    (<kbd>c</kbd>) and <strong>Chat</strong> (<kbd>t</kbd>). The badge on Comments counts the open comments on the
+    file and the author's notes, and turns orange when the author flagged the file.
   </p>
 
   <Screenshot
     src="/images/colleague.jpg"
     alt="Colleague's review window with the Comments tab open showing the author's flag and note"
-    caption="The Comments tab shows author flags, line comments, and Q&A in one place."
+    caption="The Comments tab shows author flags and line comments in one place."
   />
 
   <h2>Commenting on lines</h2>
@@ -33,13 +32,20 @@ import Screenshot from "../components/Screenshot.astro"
   </ol>
   <p>
     Jump between commented lines with <kbd>]a</kbd> and <kbd>[a</kbd>. Drafts stay local on your computer until
-    you submit your review or upload your author context. When published to GitHub, line comments are posted
-    directly on their lines (or folded into the review summary if the line has since changed).
+    you submit your review or upload your author context. Both post them directly on their lines on GitHub. If
+    the line has since changed, the comment goes into the review summary, or stays in the uploaded context.
+  </p>
+
+  <h2>Comments already on GitHub</h2>
+  <p>
+    Comments that are on the pull request already appear in the same tab, pinned to their lines, with their replies
+    and a link to answer on GitHub. Resolved conversations and comments about the whole pull request are folded at
+    the end. They are only shown, never posted again. Refresh the pull request to read them again.
   </p>
 
   <h2>Asking the reviewer model</h2>
   <p>
-    You can ask questions from either tab &mdash; press <kbd>i</kbd> to focus the input field and <kbd>Esc</kbd> to
+    You can ask questions from any tab, and the answer appears in Chat &mdash; press <kbd>i</kbd> to focus the input field and <kbd>Esc</kbd> to
     return to the diff. The model answers using:
   </p>
   <ul>
@@ -47,6 +53,12 @@ import Screenshot from "../components/Screenshot.astro"
     <li>The authoring agent's session history and prompts</li>
     <li>Read-only inspection of the local repository (the model can read files, never modify them)</li>
   </ul>
+
+  <p>
+    While the model thinks, its reasoning is shown as it arrives, if the model's host sends it. Once the answer
+    starts, it folds into a line that says how long it took; click the line to read it. For one answer the model can
+    read or search files up to 40 times.
+  </p>
 
   <h2>Navigating from chat</h2>
   <p>

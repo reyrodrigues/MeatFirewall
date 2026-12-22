@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ChatMessage } from "@meatfirewall/shared"
 import { MarkdownView } from "../../components/index.ts"
 import type { Outgoing, Thread } from "./store.ts"
+import { Thinking } from "./Thinking.tsx"
 
 export const SUGGESTIONS = [
   "What could break because of this?",
@@ -17,13 +18,14 @@ interface RowProps {
   modelId?: string
   retryable: boolean
   onRetry: (message: ChatMessage) => void
+  onExpand: () => void
   onOpenFile?: (path: string, line?: number) => void
   onOpenLink: (url: string) => void
 }
 
 const chunkLabel = (chunkIndex: number | undefined) => (chunkIndex === undefined ? null : <span>on chunk {chunkIndex + 1}</span>)
 
-const Row = memo(function Row({ message: m, modelId, retryable, onRetry, onOpenFile, onOpenLink }: RowProps) {
+const Row = memo(function Row({ message: m, modelId, retryable, onRetry, onExpand, onOpenFile, onOpenLink }: RowProps) {
   const user = m.role === "user"
   return (
     <article className={`mfc-msg ${user ? "mfc-user" : "mfc-bot"}`} data-status={m.status} data-id={m.id} aria-label={user ? "You" : "MeatFirewall"}>
@@ -32,11 +34,12 @@ const Row = memo(function Row({ message: m, modelId, retryable, onRetry, onOpenF
           ? <><b>You</b>{chunkLabel(m.chunkIndex)}</>
           : <><b>MeatFirewall</b>{m.model && m.model.modelId !== modelId ? <span>with {m.model.modelId}</span> : null}</>}
       </div>
+      {m.reasoning?.trim() ? <Thinking message={m} onExpand={onExpand} /> : null}
       {user
         ? <div className="mfc-bubble mfc-plain">{m.text}</div>
         : m.text
           ? <MarkdownView className="mfc-bubble mfc-md" content={m.text} onOpenFile={onOpenFile} onOpenExternalUrl={onOpenLink} />
-          : m.status === "streaming" ? <div className="mfc-state">Thinking…</div> : null}
+          : m.status === "streaming" && !m.reasoning?.trim() ? <div className="mfc-state">Thinking…</div> : null}
       {m.status === "queued" ? <div className="mfc-state">Queued</div> : null}
       {m.status === "stopped" ? <div className="mfc-state">Stopped</div> : null}
       {m.error || m.status === "error" ? <div className="mfc-state mfc-error">{m.error || "The answer failed."}</div> : null}
@@ -63,8 +66,6 @@ export interface MessageListProps {
   commands?: boolean
   /** Nothing can be asked now, so nothing offers to. */
   off?: boolean
-  /** Shown above the messages: what the author left. */
-  before?: ReactNode
   onRetry: (message: ChatMessage) => void
   onReload: () => void
   onSuggest: (question: string) => void
@@ -73,7 +74,7 @@ export interface MessageListProps {
 }
 
 /** Give one per thread (by React key): scroll position starts fresh for each. */
-export const MessageList = memo(function MessageList({ modelId, thread, commands, off, before, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
+export const MessageList = memo(function MessageList({ modelId, thread, commands, off, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -102,6 +103,9 @@ export const MessageList = memo(function MessageList({ modelId, thread, commands
     setAway(!stick.current && !empty)
   }
 
+  // What was just opened stays under the pointer, instead of the end of the list.
+  const hold = useCallback(() => void (stick.current = false), [])
+
   // A question just sent is always worth showing.
   const sending = useRef(0)
   useLayoutEffect(() => {
@@ -123,9 +127,8 @@ export const MessageList = memo(function MessageList({ modelId, thread, commands
     <div className="mfc-list-wrap">
       <div ref={scroller} className="mfc-list" role="log" aria-live="off" aria-label="Messages" tabIndex={0} onScroll={onScroll}>
         <div ref={content} className="mfc-content">
-          {before}
           {thread.loadError
-            ? <div className="mfc-state mfc-error">Couldn't load the comments: {thread.loadError} <button type="button" className="mfc-small" onClick={onReload}>Try again</button></div>
+            ? <div className="mfc-state mfc-error">Couldn't load the chat: {thread.loadError} <button type="button" className="mfc-small" onClick={onReload}>Try again</button></div>
             : !thread.loaded && !thread.messages.length ? <div className="mfc-state">Loading…</div> : null}
           {empty && !off ? (
             <div className="mfc-empty">
@@ -140,6 +143,7 @@ export const MessageList = memo(function MessageList({ modelId, thread, commands
               modelId={modelId}
               retryable={!off && (m.status === "error" || m.status === "stopped") && questionFor(thread.messages, i) !== undefined}
               onRetry={onRetry}
+              onExpand={hold}
               onOpenFile={onOpenFile}
               onOpenLink={onOpenLink}
             />

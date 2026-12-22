@@ -252,6 +252,36 @@ describe("other reads", () => {
     expect(comments[100]).toEqual({ id: 101, nodeId: "IC_101", author: "octo", body: "hi", url: "u", createdAt: "c", updatedAt: "u" })
   })
 
+  test("threads: on lines, on files and on the whole, without drafts, read again after posting", async () => {
+    const s = setup()
+    const page = (what: string, nodes: unknown[], next?: string) => JSON.stringify({ data: { repository: { pullRequest: { [what]: { pageInfo: { hasNextPage: Boolean(next), endCursor: next ?? null }, nodes } } } } })
+    const said = (body: string, state = "SUBMITTED") => ({ author: { login: "ann" }, body, url: `u/${body}`, state, createdAt: "2026-01-02" })
+    const thread = (id: string, over: object, ...comments: unknown[]) => ({ id, isResolved: false, isOutdated: false, path: "a.ts", line: 3, originalLine: 2, diffSide: "RIGHT", subjectType: "LINE", comments: { nodes: comments }, ...over })
+    s.rules(
+      { match: '"after":"p2"', stdout: page("reviewThreads", [thread("T3", { subjectType: "FILE", line: null, originalLine: null }, said("file"))]) },
+      { match: "reviewThreads(", stdout: page("reviewThreads", [
+        thread("T1", { isResolved: true, diffSide: "LEFT" }, said("one"), { ...said("two"), author: null }),
+        thread("T2", { isOutdated: true, line: null }, said("old")),
+        thread("TX", {}, said("draft", "PENDING")),
+      ], "p2") },
+      { match: "reviews(", stdout: page("reviews", [{ id: "R1", ...said("all good"), submittedAt: "2026-01-03" }, { id: "R2", ...said("", "APPROVED"), submittedAt: "2026-01-03" }]) },
+      { match: "issues/7/comments", stdout: JSON.stringify([{ id: 1, node_id: "IC", user: null, body: "general", html_url: "g", created_at: "2026-01-01" }]) },
+      { match: "pulls/7/reviews", stdout: "{}" },
+    )
+    const { data } = await s.github.threads(PR)
+    expect(data.map((t) => [t.id, t.path, t.side, t.line, t.resolved, t.outdated])).toEqual([
+      ["T1", "a.ts", "old", 3, true, false], ["T2", "a.ts", "new", 2, false, true], ["T3", "a.ts", "new", null, false, false],
+      ["IC", null, "new", null, false, false], ["R1", null, "new", null, false, false],
+    ])
+    expect(data[0]!.comments).toEqual([{ author: "ann", body: "one", url: "u/one", at: "2026-01-02" }, { author: "ghost", body: "two", url: "u/two", at: "2026-01-02" }])
+    const reads = s.calls().length
+    await s.github.threads(PR)
+    expect(s.calls()).toHaveLength(reads)
+    await s.github.submitReview(PR, { event: "COMMENT", body: "x", commitSha: HEAD })
+    await s.github.threads(PR)
+    expect(s.calls()).toHaveLength(2 * reads + 1)
+  })
+
   test("viewer is undefined when signed out", async () => {
     const s = setup()
     s.rules({ match: "GET user", code: 4, stderr: "gh auth login" })

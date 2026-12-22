@@ -54,6 +54,43 @@ describe("3: keep-alives", () => {
   })
 })
 
+describe("reasoning is passed on as it is written", () => {
+  const thoughts = (events: LlmEvent[]) => events.flatMap((e) => (e.type === "reasoning" && e.delta ? [e.delta] : [])).join("")
+  const piece = (delta: object) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`
+  const end = chunk("done", "stop") + "data: [DONE]\n\n"
+
+  test.each([
+    ["reasoning_content", piece({ reasoning_content: "let me " }) + piece({ reasoning_content: "see" })],
+    ["reasoning", piece({ reasoning: "let me " }) + piece({ reasoning: "see" })],
+    ["reasoning_details", piece({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "let me " }] }) + piece({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "see" }] })],
+    ["both fields, once", piece({ reasoning: "let me ", reasoning_details: [{ type: "reasoning.text", index: 0, text: "let me " }] }) + piece({ reasoning: "see", reasoning_details: [{ type: "reasoning.text", index: 0, text: "see" }] })],
+    ["Mistral's chunks", piece({ content: [{ type: "thinking", thinking: [{ type: "text", text: "let me see" }] }] })],
+    ["a <think> tag", chunk("<thi", null) + chunk("nk>let me", null) + chunk(" see</th", null) + chunk("ink>", null)],
+  ])("%s", async (_name, sent) => {
+    const events = await collect(setup(host(() => sse(sent + end)).url).client().stream(request()))
+    expect(thoughts(events)).toBe("let me see")
+    expect(textOf(events)).toBe("done")
+  })
+
+  const claude = (url: string) => setup(url, { presetId: "anthropic", kind: "anthropic" })
+  test("Anthropic is asked for the summary only when it is shown", async () => {
+    const said = ev({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "let me see" } })
+    const h = host(() => sse(started + thinking + said + answered))
+    const { client } = claude(h.url)
+    expect(thoughts(await collect(client().stream(request({ showReasoning: true }))))).toBe("let me see")
+    await collect(client().stream(request()))
+    expect(h.seen.map((r) => r.body.thinking)).toEqual([{ type: "adaptive", display: "summarized" }, { type: "adaptive" }])
+  })
+
+  test("a model that does not know the setting still thinks", async () => {
+    const h = host((r) => (r.body.thinking?.display
+      ? json({ type: "error", error: { type: "invalid_request_error", message: "thinking.adaptive.display: Extra inputs are not permitted" } }, 400)
+      : sse(started + thinking + answered)))
+    expect(textOf(await collect(claude(h.url).client().stream(request({ showReasoning: true }))))).toBe("done")
+    expect(h.seen.at(-1)!.body.thinking).toEqual({ type: "adaptive" })
+  })
+})
+
 const MINUTE = 60_000
 const doneEvent: LlmEvent = { type: "done", stop: "end", usage: { inputTokens: 1, outputTokens: 1, cachedInputTokens: 0 }, assistant: { role: "assistant", content: [] } }
 

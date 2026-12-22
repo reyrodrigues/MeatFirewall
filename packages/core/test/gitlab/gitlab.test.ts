@@ -211,4 +211,21 @@ describe("writing", () => {
     await gl.minimizeComment(PR, "abc")
     expect(writes().at(-1)).toMatchObject({ method: "PUT", input: { resolved: true } })
   })
+
+  test("threads: where they are, whether they are settled or about older code", async () => {
+    const note = (id: number, over = {}) => ({ id, author: { username: "ann" }, body: `n${id}`, system: false, created_at: "t", ...over })
+    const at = (over = {}) => ({ position_type: "text", head_sha: HEAD, old_path: "o.ts", new_path: "n.ts", old_line: null, new_line: null, ...over })
+    routes[`GET ${AT}/discussions`] = [
+      { id: "a", notes: [note(1, { position: at({ new_line: 4, old_line: 3 }), resolvable: true, resolved: true }), note(2, { resolvable: true, resolved: true })] },
+      { id: "b", notes: [note(3, { position: at({ old_line: 8, head_sha: BASE }), resolvable: true, resolved: false })] },
+      { id: "c", notes: [note(4, { position: at({ position_type: "file" }) })] },
+      { id: "d", notes: [note(5)] },
+      { id: "e", notes: [note(6, { system: true })] },
+    ]
+    const { data } = await client().threads(PR)
+    expect(data.map((t) => [t.id, t.path, t.side, t.line, t.resolved, t.outdated])).toEqual([
+      ["a", "n.ts", "new", 4, true, false], ["b", "n.ts", "old", 8, false, true], ["c", "n.ts", "new", null, false, false], ["d", null, "new", null, false, false],
+    ])
+    expect(data[0]!.comments).toEqual([{ author: "ann", body: "n1", url: `${PR.url}#note_1`, at: "t" }, { author: "ann", body: "n2", url: `${PR.url}#note_2`, at: "t" }])
+  })
 })

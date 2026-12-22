@@ -1,6 +1,6 @@
 import "./setup.ts"
 import { describe, expect, test } from "bun:test"
-import { diffLines, placeComment } from "@meatfirewall/shared"
+import { AppError, diffLines, hostLine, placeComment } from "@meatfirewall/shared"
 import { parseContextComment } from "../../src/publish/import.ts"
 import { HEAD, World, diffOf } from "./fakes.ts"
 import { FAKE } from "../../../../fixtures/5A/secrets.ts"
@@ -33,6 +33,12 @@ describe("which line a comment belongs to", () => {
     const twice = diffLines(diffOf("a", "+}", "+x", "+}"))
     expect(placeComment(twice, { side: "new", line: 9, quote: "}" })).toBeUndefined()
     expect(placeComment(twice, { side: "new", line: 3, quote: "}" })?.line).toBe(3)
+  })
+  test("finds an unchanged line by its old number, as a host may give it", () => {
+    expect(hostLine(lines, { side: "old", line: 2 })?.row).toBe(6)
+    expect(hostLine(lines, { side: "old", line: 1 })?.row).toBe(4)
+    expect(hostLine(lines, { side: "new", line: 3 })?.row).toBe(7)
+    expect(hostLine(lines, { side: "new", line: 40 })).toBeUndefined()
   })
 })
 
@@ -96,7 +102,6 @@ describe("comments in a review", () => {
   test("a refused review leaves them to be sent again", async () => {
     const w = reviewer()
     w.comment("src/a.ts", 3, "last", "Why last?")
-    const { AppError } = await import("@meatfirewall/shared")
     w.github.submitError = new AppError("github", "no", { status: 422 })
     await fails(w.publish.submitReview(await w.planned()), "github")
     expect(w.store.lineComments[0]!.sentAt).toBeUndefined()
@@ -116,12 +121,88 @@ describe("the author's comments", () => {
     expect(preview.body).not.toContain(FAKE.github)
     expect(preview.body).not.toContain("KEY=value")
     expect(parseContextComment(preview.body)!.files["src/a.ts"]!.comments).toMatchObject([{ side: "new", line: 1, quote: "hello" }])
-    // Still theirs to change: the next upload replaces this one.
-    expect(w.store.lineComments[0]!.sentAt).toBeUndefined()
 
     w.github.login = "reviewer"
     await w.remote.importContext("acme-app-7")
     expect(w.remote.forReviewer("acme-app-7")!.comments).toMatchObject([{ path: "src/a.ts", line: 1, quote: "hello" }, { path: ".env", line: 1, body: "New key" }])
+  })
+
+  const said = (w: World) => w.github.reviews.flatMap((r) => r.comments ?? [])
+
+  test("go on their lines too, in one review after the context, and only once", async () => {
+    const w = World.ready()
+    w.comment("src/a.ts", 9, "hello", "Start here")
+    w.comment("src/a.ts", 1, "rewritten", "Gone")
+    const { preview, result } = await w.previewAndPublish()
+    expect(preview.comments).toMatchObject([{ line: 1, placed: true }, { placed: false }])
+    expect(preview.body).toContain("Gone")
+    expect(w.github.writes).toEqual(["create", "minimize", "review"])
+    expect(w.github.reviews[0]).toMatchObject({ event: "COMMENT", commitSha: HEAD, comments: [{ path: "src/a.ts", side: "new", line: 1, body: "Start here" }] })
+    expect(result).toMatchObject({ posted: 1 })
+    expect(result.commentsError).toBeUndefined()
+    expect(w.store.lineComments.map((c) => Boolean(c.sentAt)).sort()).toEqual([false, true])
+    const next = await w.previewAndPublish({ note: "More" })
+    expect(next.preview.comments).toMatchObject([{ body: "Gone" }])
+    expect(next.preview.body).toContain("Start here")
+    expect(said(w)).toHaveLength(1)
+  })
+
+  test("a review that may have arrived is looked up, not repeated", async () => {
+    const w = World.ready()
+    w.comment("src/a.ts", 1, "hello", "Start here")
+    w.github.submitError = new AppError("timeout", "slow", { maybeApplied: true })
+    const first = await w.previewAndPublish()
+    expect(first.result).toMatchObject({ resolved: true, posted: 0, commentsError: "slow" })
+    expect(w.store.lineComments[0]!.sentAt).toBeUndefined()
+    w.github.submitError = undefined
+    // It did arrive.
+    w.github.land(first.preview.comments)
+    expect((await w.previewAndPublish()).result).toMatchObject({ posted: 1 })
+    expect(w.github.reviews).toEqual([])
+    expect(w.store.lineComments[0]!.sentAt).toBeNumber()
+  })
+
+  test("the same words from someone else, or on another line, do not count as posted", async () => {
+    const w = World.ready()
+    w.comment("src/a.ts", 1, "hello", "Start here")
+    w.github.land([{ path: "src/a.ts", side: "new", line: 5, body: "Start here" }, { path: "src/a.ts", side: "new", line: 1, body: "Start here" }])
+    w.github.threadList[1]!.comments[0]!.author = "stranger"
+    await w.previewAndPublish()
+    expect(said(w)).toHaveLength(1)
+  })
+
+  test("nothing is posted on lines when what is there cannot be read", async () => {
+    const w = World.ready()
+    w.comment("src/a.ts", 1, "hello", "Start here")
+    w.github.threadsError = new AppError("network", "no route")
+    const { result } = await w.previewAndPublish()
+    expect(result).toMatchObject({ posted: 0, commentsError: "no route" })
+    expect(w.github.writes).toEqual(["create", "minimize"])
+  })
+
+  test("one written after the preview stops the upload, and secrets stay out of the lines", async () => {
+    const w = World.ready()
+    w.comment("src/a.ts", 1, "hello", `key ${FAKE.github}`)
+    const { preview } = await w.previewAndPublish()
+    expect(preview.secrets).toHaveLength(1)
+    expect(JSON.stringify(w.github.reviews)).not.toContain(FAKE.github)
+    expect(w.store.lineComments[0]!.sentBody).toBe(preview.comments[0]!.body)
+
+    const late = World.ready()
+    const shown = await late.publish.contextPreview(late.previewInput())
+    late.comment("src/a.ts", 1, "hello", "Late")
+    await fails(late.publish.publishContext({ ...late.previewInput(), expectedHeadSha: HEAD, previewHash: shown.previewHash }), "conflict")
+    expect(late.github.writes).toEqual([])
+  })
+
+  test("on GitLab they stay in the context", async () => {
+    const w = World.ready()
+    w.store.pr.url = "https://gitlab.com/acme/app/-/merge_requests/7"
+    w.comment("src/a.ts", 1, "hello", "Start here")
+    const { preview, result } = await w.previewAndPublish()
+    expect(preview.comments).toMatchObject([{ placed: false }])
+    expect(result.posted).toBe(0)
+    expect(w.github.reviews).toEqual([])
   })
 
   test("nonsense in a context is dropped", () => {

@@ -12,6 +12,17 @@ export function nextUndecided(files: readonly FileRow[], order: readonly string[
   }) ?? null
 }
 
+/** The next file autopilot leaves to the person (low touch, a pure rename, no diff) that is not reviewed yet. */
+export function nextUnwalked(files: readonly FileRow[], order: readonly string[], path: string): string | null {
+  const all = [...order, ...files.map((f) => f.path).filter((p) => !order.includes(p))]
+  const at = all.indexOf(path)
+  const byPath = new Map(files.map((f) => [f.path, f]))
+  return [...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))].find((p) => {
+    const f = byPath.get(p)
+    return f && (f.lowTouch || f.pureRename || !f.hasDiff) && ((!f.reviewed && !f.verdict) || f.verdictStale)
+  }) ?? null
+}
+
 const LEAD = /^(?:(?:ok|okay|please|now|and|let's|lets|let us|can you|could you|can we|i want to|just)[, ]+)+/
 const GO = "(?:(?:go|move|jump|skip|take me|bring me)(?: on)?(?: to)?|open|show(?: me)?|switch to)"
 const PATTERNS: [RegExp, ReviewMove["action"]][] = [

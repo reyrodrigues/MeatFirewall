@@ -26,6 +26,13 @@ const terminal = (m: ChatMessage) => rank(m) === 2
 
 /** Combine what we hold with a copy from the core. Never goes back to an earlier state. */
 export function mergeMessage(held: ChatMessage | undefined, next: ChatMessage): ChatMessage {
+  const merged = mergeText(held, next)
+  // A copy from the disk may trail the reasoning that was streamed.
+  const reasoning = [held, next].reduce((a, m) => ((m?.reasoning?.length ?? 0) > (a?.reasoning?.length ?? 0) ? m : a), merged)
+  return !reasoning || reasoning === merged || reasoning.reasoning === merged.reasoning ? merged : { ...merged, reasoning: reasoning.reasoning, reasoningMs: reasoning.reasoningMs }
+}
+
+function mergeText(held: ChatMessage | undefined, next: ChatMessage): ChatMessage {
   if (!held) return next
   if (terminal(next)) return next
   if (rank(next) < rank(held)) {
@@ -70,17 +77,18 @@ export class ChatStore {
 
   /** Listen to the core. Returns the unsubscribe function. */
   start(): () => void {
-    const offDelta = this.core.on("chat.delta", ({ prId, path, messageId, delta }) => {
+    const grow = (prId: string, path: string, id: string, add: (m: ChatMessage) => Partial<ChatMessage>) =>
       this.update(threadKey(prId, path), (t) => {
-        const held = t.messages.find((m) => m.id === messageId)
+        const held = t.messages.find((m) => m.id === id)
         if (held && terminal(held)) return t
-        const next: ChatMessage = held
-          ? { ...held, status: "streaming", text: held.text + delta }
-          : { id: messageId, prId, path, role: "assistant", text: delta, status: "streaming", createdAt: Date.now() }
+        const from: ChatMessage = held ?? { id, prId, path, role: "assistant", text: "", status: "streaming", createdAt: Date.now() }
+        const next: ChatMessage = { ...from, status: "streaming", ...add(from) }
         const messages = held ? t.messages.map((m) => (m === held ? next : m)) : [...t.messages, next]
         return { ...t, messages, awaiting: null }
       }, true)
-    })
+    const offDelta = this.core.on("chat.delta", ({ prId, path, messageId, delta }) => grow(prId, path, messageId, (m) => ({ text: m.text + delta })))
+    const offReasoning = this.core.on("chat.reasoning", ({ prId, path, messageId, delta, reasoningMs }) =>
+      grow(prId, path, messageId, (m) => ({ reasoning: (m.reasoning ?? "") + delta, reasoningMs })))
     const offUpdated = this.core.on("chat.updated", ({ prId, message }) => {
       this.update(threadKey(prId, message.path), (t) => ({
         ...t,
@@ -90,6 +98,7 @@ export class ChatStore {
     })
     return () => {
       offDelta()
+      offReasoning()
       offUpdated()
       this.cancelFrame?.()
       this.cancelFrame = null
@@ -169,7 +178,7 @@ export class ChatStore {
           const next = found?.find((f) => f.id === m.id)
           if (!next) return { ...m, status: "stopped" }
           // The stored copy may trail what was already shown.
-          return terminal(next) && next.text.length < m.text.length && m.text.startsWith(next.text) ? { ...next, text: m.text } : mergeMessage(m, next)
+          return terminal(next) && next.text.length < m.text.length && m.text.startsWith(next.text) ? { ...mergeMessage(m, next), text: m.text } : mergeMessage(m, next)
         })
         for (const next of found ?? []) if (!ids.has(next.id)) messages = upsert(messages, next)
         return { ...t, messages, loaded: t.loaded || found !== undefined, loadError: found ? null : t.loadError }

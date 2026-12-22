@@ -102,6 +102,31 @@ describe("ChatPane", () => {
     expect(screen.getByText("The answer was cut off at the token limit.")).toBeTruthy()
   })
 
+  it("streams the reasoning, then folds it into one line that opens again", async () => {
+    const core = new ScriptedCore()
+    render(<ChatPane core={core} prId="p" path="a.ts" />)
+    await settle()
+    let id = ""
+    const think = (delta: string, reasoningMs: number) => core.emit("chat.reasoning", { prId: "p", path: "a.ts", messageId: id, delta, reasoningMs })
+    act(() => {
+      id = core.answer("p", "a.ts")
+      think("Look at ", 0)
+      think("the guard.", 4200)
+    })
+    await settle()
+    expect(screen.getByRole("button", { name: "Thinking for 4 seconds" }).getAttribute("aria-expanded")).toBe("true")
+    expect(screen.getByText("Look at the guard.")).toBeTruthy()
+    act(() => core.delta(id, "It is safe."))
+    await settle()
+    expect(screen.queryByText("Look at the guard.")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Thought for 4 seconds" }))
+    expect(screen.getByText("Look at the guard.")).toBeTruthy()
+    // The final copy here lacks the reasoning, as one written by an older version would.
+    act(() => core.finish(id))
+    await settle()
+    expect(screen.getByText("Look at the guard.")).toBeTruthy()
+  })
+
   const stored = () => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join("")
   const send = (text: string) => {
     fireEvent.input(screen.getByRole("textbox"), { target: { value: text } })

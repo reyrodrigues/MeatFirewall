@@ -54,6 +54,7 @@ export interface CallOptions {
   signal: AbortSignal
   idleMs: number
   onText?: (delta: string) => void
+  onReasoning?: (delta: string) => void
   /** Longest stretch of nothing but keep-alives. */
   quietMs?: number
   /** For tests. */
@@ -84,6 +85,8 @@ export async function callModel(client: LlmClient, req: LlmRequest, opts: CallOp
       if (event.type === "text") {
         text += event.delta
         opts.onText?.(event.delta)
+      } else if (event.type === "reasoning") {
+        if (event.delta) opts.onReasoning?.(event.delta)
       } else if (event.type === "tool_call") calls.push({ id: event.id, name: event.name, input: event.input })
       else if (event.type === "done") return { text, calls, stop: event.stop, assistant: event.assistant, refused: refusedBy(event) }
     }

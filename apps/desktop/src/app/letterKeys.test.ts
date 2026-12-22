@@ -31,7 +31,14 @@ describe("keys without ⌘", () => {
     expect(read(press("j", { metaKey: true }))).toBeNull()
     expect(read(press("n", { ctrlKey: true }))).toBeNull()
     expect(read(press("d", { ctrlKey: true }))).toEqual({ do: "diff", move: { to: "half", by: 1 } })
-    for (const key of ["Enter", " ", "Tab", "q", "constructor"]) expect(read(press(key))).toBeNull()
+    for (const key of ["Enter", "Tab", "q", "constructor"]) expect(read(press(key))).toBeNull()
+  })
+
+  it("starts and pauses autopilot with the space bar, once however long it is held", () => {
+    const read = createKeyReader()
+    expect(read(press(" "))).toEqual({ do: "autopilot" })
+    expect(read(press(" ", { repeat: true }))).toBe("wait")
+    expect(read(press(" ", { shiftKey: true }))).toBeNull()
   })
 
   it("selects lines with Shift+V, but not with caps lock, where V talks", () => {

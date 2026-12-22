@@ -61,13 +61,16 @@ export interface LlmRequest {
   tools?: LlmTool[]
   /** Includes reasoning tokens. */
   maxTokens: number
+  /** Someone reads along. Some hosts leave the reasoning out unless asked for it. */
+  showReasoning?: boolean
 }
 
 export interface LlmUsage { inputTokens: number; outputTokens: number; cachedInputTokens: number }
 
 export type LlmEvent =
   | { type: "text"; delta: string }
-  | { type: "reasoning" }
+  /** `delta` is missing when the host says only that the model is thinking. */
+  | { type: "reasoning"; delta?: string }
   | { type: "tool_call"; id: string; name: string; input: unknown }
   | { type: "done"; stop: "end" | "max_tokens" | "tool_use" | "refusal"; usage: LlmUsage; assistant: LlmMessage }
 

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import {
   AppError, defaultSettings,
-  type Brief, type ChatMessage, type FileState, type FileTouch, type LineComment, type PRDetails, type PRFile, type PRRecord, type Settings,
+  type Brief, type ChatMessage, type FileState, type FileTouch, type HostThread, type LineComment, type PRDetails, type PRFile, type PRRecord, type Settings,
 } from "@meatfirewall/shared"
 import type { DiffTools, GitHub, IssueComment, RemoteContextRow, Sessions, Store } from "../../src/ports.ts"
 import { createPublishService, createRemoteContext, type PublishDeps } from "../../src/publish/index.ts"
@@ -59,6 +59,12 @@ export class FakeGitHub implements GitHub {
   async readFileAt() { return undefined }
   async blame(_pr: unknown, commit: string, path: string) { return [{ start: 1, end: 1, sha: commit, url: "", title: path, author: "ann", at: 0 }] }
   async mergeBase(_pr: unknown, base: string) { return `base of ${base}` }
+  threadList: HostThread[] = []
+  threadsError: AppError | undefined
+  async threads() {
+    if (this.threadsError) throw this.threadsError
+    return { data: structuredClone(this.threadList), stale: false }
+  }
   async comments() { return structuredClone(this.commentList) }
   addComment(author: string, body: string, updatedAt = "2026-12-01T00:00:00Z"): IssueComment {
     const id = this.nextId++
@@ -76,15 +82,20 @@ export class FakeGitHub implements GitHub {
     c.body = body
     return { ...c }
   }
+  /** Puts comments on the pull request, as a review that arrived does. */
+  land(comments: { path: string; side: "old" | "new"; line: number; body: string }[]) {
+    for (const { body, ...at } of comments) this.threadList.push({ id: `t${this.nextId++}`, ...at, resolved: false, outdated: false, comments: [{ author: this.login!, body, url: "", at: "" }] })
+  }
   async minimizeComment() {
     this.writes.push("minimize")
     if (this.minimizeError) throw this.minimizeError
   }
-  async submitReview(_: unknown, review: { event: string; body: string; commitSha: string; comments?: unknown[] }) {
+  async submitReview(_: unknown, review: { event: string; body: string; commitSha: string; comments?: { path: string; side: "old" | "new"; line: number; body: string }[] }) {
     this.writes.push("review")
     await Bun.sleep(1)
     if (this.submitError) throw this.submitError
     this.reviews.push(review)
+    this.land(review.comments ?? [])
   }
 }
 

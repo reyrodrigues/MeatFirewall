@@ -96,7 +96,7 @@ describe("only what was shown is published", () => {
     }
     core.hooks["submit.context"] = async (input, real) => {
       if (extra && !input.previewHash.startsWith("new-")) throw new AppError("conflict", "The comment differs from the preview.")
-      return extra ? { url: "https://github.com/a/b/pull/1#c", resolved: true, updated: false, chars: 1 } : real()
+      return extra ? { url: "https://github.com/a/b/pull/1#c", resolved: true, updated: false, chars: 1, posted: 0 } : real()
     }
     const ui = await open(SELF, core)
     await preview()
@@ -194,6 +194,29 @@ describe("only what was shown is published", () => {
     await waitFor(() => expect(ui.onContextPublished).toHaveBeenCalledWith(expect.objectContaining({ resolved: true })))
     expect(core.calls.slice(before).map((c) => c.method)).toEqual(["submit.resolveContext"])
   })
+
+  it("retrying comments that did not reach their lines sends what was agreed to, and nothing else", async () => {
+    const core = await kind(SELF, "self")
+    let failing = true
+    core.hooks["submit.context"] = async (_i, real) => (failing ? { ...(await real()), posted: 0, commentsError: "GitHub is slow." } : real())
+    const ui = await open(SELF, core)
+    await userEvent.click(await ready())
+    expect((await screen.findByTestId("partial-failure-recovery")).textContent).toContain("GitHub is slow.")
+    expect(ui.onContextPublished).not.toHaveBeenCalled()
+
+    const preview = core.hooks["submit.contextPreview"]
+    core.hooks["submit.contextPreview"] = async (_i, real) => ({ ...((await real()) as object), body: "different" })
+    const sent = core.sent("submit.context").length
+    await userEvent.click(screen.getByRole("button", { name: "Retry posting comments" }))
+    expect(await screen.findByText(/Something changed since you agreed/)).toBeTruthy()
+    expect(core.sent("submit.context")).toHaveLength(sent)
+
+    if (preview) core.hooks["submit.contextPreview"] = preview
+    else delete core.hooks["submit.contextPreview"]
+    failing = false
+    await userEvent.click(screen.getByRole("button", { name: "Retry posting comments" }))
+    await waitFor(() => expect(ui.onContextPublished).toHaveBeenCalledTimes(1))
+  })
 })
 
 describe("the commit on screen", () => {
@@ -267,7 +290,7 @@ describe("the core restarting", () => {
     await core.setState("restarting")
     expect(await screen.findByText(MAYBE)).toBeTruthy()
     // Even an answer that still turns up is not taken for success.
-    await act(async () => settle(method === "submit.review" ? { ok: true } : { url: "https://x.test/1", resolved: true, updated: false, chars: 1 }))
+    await act(async () => settle(method === "submit.review" ? { ok: true } : { url: "https://x.test/1", resolved: true, updated: false, chars: 1, posted: 0 }))
     await core.setState("running")
     expect(screen.getByText(MAYBE)).toBeTruthy()
     expect(ui.onClose).not.toHaveBeenCalled()

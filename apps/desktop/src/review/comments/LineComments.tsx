@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
-import { Button, cx } from "../../components/index.ts"
+import type { HostThread } from "@meatfirewall/shared"
+import { Button, MarkdownView, cx, isSafeHttpsUrl } from "../../components/index.ts"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat/index.ts"
-import type { LineDraft, LineItem, LineCommentsState } from "./useLineComments.ts"
+import { where, type LineDraft, type LineItem, type LineCommentsState } from "./useLineComments.ts"
 import "./comments.css"
 
 export interface LineCommentsProps {
@@ -9,6 +10,9 @@ export interface LineCommentsProps {
   drafts: DraftStore
   /** The author's own go out with their context, a reviewer's with the review. */
   own: boolean
+  /** Where the pull request is: "GitHub" or "GitLab". */
+  host: string
+  onOpenExternalUrl(url: string): void
   /** Shows the line in the diff. */
   onShow(item: LineItem): void
   /** The field was left, by saving or by Escape: back to the code. */
@@ -16,7 +20,44 @@ export interface LineCommentsProps {
   onDelete(item: LineItem): void
 }
 
-const lineName = (at: Pick<LineItem, "side" | "line">) => `${at.side === "old" ? "Removed line" : "Line"} ${at.line}`
+const lineName = (at: Pick<LineItem, "side" | "line">) => where(at.side, at.line).replace(/^./, (c) => c.toUpperCase())
+
+/** What was said on GitHub or GitLab, by anyone: shown as formatted text without pictures or HTML. */
+function Said({ thread, host, onOpenExternalUrl }: { thread: HostThread; host: string; onOpenExternalUrl(url: string): void }) {
+  const url = isSafeHttpsUrl(thread.comments[0]!.url)
+  return (
+    <>
+      {thread.comments.map((c, i) => (
+        <div key={i} className={cx("mf-line-comment__said", i > 0 && "mf-line-comment__said--reply")}>
+          {i > 0 && <div className="mf-line-comment__head"><span>@{c.author}</span></div>}
+          <MarkdownView className="mf-line-comment__body" content={c.body} onOpenExternalUrl={onOpenExternalUrl} />
+        </div>
+      ))}
+      {url && <button type="button" role="link" className="mf-line-comment__link" title={url} onClick={() => onOpenExternalUrl(url)}>{thread.path === null ? `Open on ${host}` : `Reply on ${host}`}</button>}
+    </>
+  )
+}
+
+/** Conversations out of the way until asked for. */
+function Fold({ label, threads, ...said }: { label: string; threads: HostThread[]; host: string; onOpenExternalUrl(url: string): void }) {
+  if (!threads.length) return null
+  return (
+    <details className="mf-line-comments__fold">
+      <summary>{label} ({threads.length})</summary>
+      <div className="mf-line-comments__list">
+        {threads.map((t) => (
+          <article key={t.id} className="mf-line-comment">
+            <div className="mf-line-comment__head">
+              {t.path !== null && <span className="mf-line-comment__where">{lineName(t)}</span>}
+              <span>@{t.comments[0]!.author}</span>
+            </div>
+            <Said thread={t} {...said} />
+          </article>
+        ))}
+      </div>
+    </details>
+  )
+}
 
 function Editor({ draft, state, drafts, onDone }: { draft: LineDraft; state: LineCommentsState; drafts: DraftStore; onDone(): void }) {
   const field = useRef<TextFieldHandle>(null)
@@ -69,13 +110,13 @@ function Editor({ draft, state, drafts, onDone }: { draft: LineDraft; state: Lin
   )
 }
 
-export function LineComments({ state, drafts, own, onShow, onDone, onDelete }: LineCommentsProps) {
-  const { items, draft, active, error } = state
+export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onShow, onDone, onDelete }: LineCommentsProps) {
+  const { items, resolved, general, imported, draft, active, error } = state
   const box = useRef<HTMLElement>(null)
   useEffect(() => {
     if (active) box.current?.querySelector(`[data-comment="${CSS.escape(active)}"]`)?.scrollIntoView?.({ block: "nearest" })
   }, [active])
-  if (!items.length && !draft && !error) return null
+  if (!items.length && !resolved.length && !general.length && !imported.error && !draft && !error) return null
   // The one being written sits where it will be once saved.
   const before = draft && !draft.editing ? items.filter((i) => i.row !== undefined && i.row <= (draft.row ?? Infinity)).length : -1
   const editor = draft && <Editor key="editor" draft={draft} state={state} drafts={drafts} onDone={onDone} />
@@ -99,8 +140,10 @@ export function LineComments({ state, drafts, own, onShow, onDone, onDelete }: L
           )}
         </div>
         {item.quote?.trim() && <code className="mf-line-comment__quote">{item.quote.trim()}</code>}
-        <div className="mfc-plain mf-line-comment__body">{item.body}</div>
-        {item.row === undefined && <div className="mf-line-comment__hint">This code has changed since{open && !own ? ". The comment goes into the text of your review" : ""}.</div>}
+        {item.thread
+          ? <Said thread={item.thread} host={host} onOpenExternalUrl={onOpenExternalUrl} />
+          : <div className="mfc-plain mf-line-comment__body">{item.body}</div>}
+        {item.row === undefined && item.line !== null && <div className="mf-line-comment__hint">{item.thread && !item.thread.outdated ? "This line is not in the diff on screen" : "This code has changed since"}{open && !own ? ". The comment goes into the text of your review" : ""}.</div>}
       </article>
     )
   })
@@ -109,7 +152,21 @@ export function LineComments({ state, drafts, own, onShow, onDone, onDelete }: L
     <section ref={box} className="mf-line-comments" aria-label="Comments on lines">
       {cards}
       {error && <div className="mfc-state mfc-error" role="alert">{error}</div>}
-      {items.some((i) => i.own && !i.own.sentAt) && <div className="mf-line-comment__hint">{own ? "Your colleagues get these with the context you upload." : "Only you see these until you submit your review."}</div>}
+      {items.some((i) => i.own && !i.own.sentAt) && (
+        <div className="mf-line-comment__hint">
+          {!own ? "Only you see these until you submit your review."
+            : host === "GitHub" ? "Yours are posted on their lines when you upload your context."
+            : "Your colleagues get yours with the context you upload."}
+        </div>
+      )}
+      {imported.error && (
+        <div className="mfc-state mfc-error" role="alert">
+          The comments on {host} could not be read: {imported.error.message} <Button variant="ghost" size="sm" onClick={imported.retry}>Try again</Button>
+        </div>
+      )}
+      {imported.stale && !imported.error && <div className="mf-line-comment__hint">{host} could not be reached. Newer comments may be missing.</div>}
+      <Fold label="Resolved" threads={resolved} host={host} onOpenExternalUrl={onOpenExternalUrl} />
+      <Fold label="On the whole pull request" threads={general} host={host} onOpenExternalUrl={onOpenExternalUrl} />
     </section>
   )
 }

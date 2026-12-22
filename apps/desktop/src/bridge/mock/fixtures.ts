@@ -1,5 +1,5 @@
 /** Synthetic PRs for the mock core. No real code, sessions or accounts. */
-import type { AgentKind, BlameRange, BriefStep, FileSessionLink, FoundPR, IntentMatch, SessionRef, WrittenContext } from "@meatfirewall/shared"
+import type { AgentKind, BlameRange, BriefStep, FileSessionLink, FoundPR, HostThread, IntentMatch, SessionRef, WrittenContext } from "@meatfirewall/shared"
 import { fillerHunk, hunkRows, renameDiff, rowsBetween, unifiedDiff, type Hunk } from "./diff.ts"
 
 export const T0 = Date.UTC(2026, 11, 21, 12, 0, 0)
@@ -230,6 +230,23 @@ const mainFiles: MockFile[] = [
     path: "docs/media/review.png", status: "added", diff: null, lowTouchReason: "Binary file", severity: 0,
     title: "Screenshot", what: "Adds a screenshot.", why: "Documentation.", intent: "matches", concerns: [], steps: [], links: [],
   },
+]
+
+/** Conversations that are on the pull request on GitHub before anyone opens it here. */
+export const HOST_THREADS: HostThread[] = [
+  { id: "t1", path: "src/prereview.ts", side: "new", line: 344, resolved: false, outdated: false, comments: [
+    { author: "dana", body: "Is the hash **stable** across renames?", url: "https://github.com/acme/meatfirewall/pull/1#discussion_r1", at: "2026-12-20T10:00:00Z" },
+    { author: "sam", body: "Yes, the old path is part of it.", url: "https://github.com/acme/meatfirewall/pull/1#discussion_r2", at: "2026-12-20T11:00:00Z" },
+  ] },
+  { id: "t2", path: "src/prereview.ts", side: "new", line: 12, resolved: false, outdated: true, comments: [
+    { author: "dana", body: "This read the whole file twice.", url: "https://github.com/acme/meatfirewall/pull/1#discussion_r3", at: "2026-12-19T10:00:00Z" },
+  ] },
+  { id: "t3", path: "src/prereview.ts", side: "new", line: 350, resolved: true, outdated: false, comments: [
+    { author: "dana", body: "Typo in the name.", url: "https://github.com/acme/meatfirewall/pull/1#discussion_r4", at: "2026-12-19T09:00:00Z" },
+  ] },
+  { id: "t4", path: null, side: "new", line: null, resolved: false, outdated: false, comments: [
+    { author: "dana", body: "Looks good overall, two questions on the cache.", url: "https://github.com/acme/meatfirewall/pull/1#issuecomment-1", at: "2026-12-20T12:00:00Z" },
+  ] },
 ]
 
 export const MAIN_PR: MockPR = {

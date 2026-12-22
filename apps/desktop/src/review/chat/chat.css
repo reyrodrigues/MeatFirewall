@@ -32,6 +32,11 @@
 .mfc-ref code { cursor: pointer; }
 .mfc-noimg { color: var(--faint); }
 .mfc-state { font-size: var(--fs-small); color: var(--muted); }
+.mfc-pane .mfc-thinking__line { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.mfc-pane .mfc-thinking__line:hover { color: var(--text-2); }
+.mfc-thinking__line svg { flex: none; }
+.mfc-thinking__line[aria-expanded="true"] svg { transform: rotate(90deg); }
+.mfc-thinking__text { margin: 4px 0 6px 4px; padding-left: 11px; border-left: 2px solid var(--border-strong); color: var(--muted); font-size: var(--fs-small); line-height: 1.55; }
 .mfc-user .mfc-state { align-self: flex-end; }
 .mfc-error { color: var(--red); overflow-wrap: anywhere; }
 .mfc-pane .mfc-small { align-self: flex-start; height: 22px; padding: 0 8px; border-radius: var(--radius-xs); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); font-size: var(--fs-small); }

@@ -5,7 +5,7 @@
  */
 import type {
   AgentKind, ImportReport,
-  AppError, BlameRange, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, FoundPR, LineComment, LlmClient,
+  AppError, BlameRange, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, FoundPR, HostThread, LineComment, LlmClient,
   ModelInfo, PRDetails, PRFile, PRRecord, RemoteContextInfo, ReviewEvent, SessionRef, Settings, TranscriptMessage,
 } from "@meatfirewall/shared"
 
@@ -140,6 +140,8 @@ export interface GitHub {
   /** Where the pull request's changes start from: removed lines are numbered as of this commit. */
   mergeBase(pr: PRKey, base: string, head: string): Promise<string>
   comments(pr: PRKey): Promise<IssueComment[]>
+  /** Every conversation: on lines, on files and on the whole pull request. Not what is still a draft. */
+  threads(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<HostThread[]>>
   createComment(pr: PRKey, body: string): Promise<IssueComment>
   updateComment(pr: PRKey, id: number, body: string): Promise<IssueComment>
   /** Folds the comment away as settled. */

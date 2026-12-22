@@ -1,9 +1,9 @@
 /**
- * The comments on lines of the file on screen: the person's own, and what the author of the pull
- * request left in their context. One is written at a time. Moving on keeps it: nothing that was
+ * The comments on lines of the file on screen: the person's own, what is on the pull request already,
+ * and what its author left in their context. One is written at a time. Moving on keeps it: nothing that was
  * typed is thrown away, and nothing is sent before the review is.
  */
-import { diffLines, placeComment, toAppError, type CoreClient, type DiffLine, type LineComment, type PRView } from "@meatfirewall/shared"
+import { diffLines, hostLine, placeComment, toAppError, type AppError, type CoreClient, type DiffLine, type HostThread, type LineComment, type PRView } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useEvent, useQuery } from "../../bridge/index.tsx"
 import type { DraftStore } from "../chat/index.ts"
@@ -16,13 +16,16 @@ export interface LineItem {
   /** Who wrote it, when that was not the person here. */
   by?: string
   side: LineComment["side"]
-  line: number
+  /** Null for one about the whole file. */
+  line: number | null
   quote?: string
   body: string
   /** Its row in the diff. Undefined when the code it was about is no longer there. */
   row?: number
   /** Set for the person's own. */
   own?: LineComment
+  /** Set for a conversation on the pull request itself. `body` is what it starts with. */
+  thread?: HostThread
 }
 
 export interface LineDraft {
@@ -40,6 +43,12 @@ export interface LineDraft {
 
 export interface LineCommentsState {
   items: LineItem[]
+  /** Conversations on this file that were settled on the pull request. They have no pin. */
+  resolved: HostThread[]
+  /** What was said about the pull request as a whole. */
+  general: HostThread[]
+  /** The conversations on the pull request could not be read, or only from an earlier time. */
+  imported: { error: AppError | undefined; stale: boolean; retry(): void }
   draft: LineDraft | null
   /** The one last opened or saved. */
   active: string | null
@@ -55,7 +64,10 @@ export interface LineCommentsState {
   setActive(key: string | null): void
 }
 
-const where = (side: LineComment["side"], line: number) => `${side === "old" ? "removed line" : "line"} ${line}`
+export const where = (side: LineComment["side"], line: number | null) => (line === null ? "whole file" : `${side === "old" ? "removed line" : "line"} ${line}`)
+
+const NONE: readonly HostThread[] = []
+const same = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b.replace(/\r\n/g, "\n").trim()
 
 export function useLineComments({ core, prId, path, diff, context, drafts, onStart, onOpen }: {
   core: CoreClient
@@ -71,25 +83,40 @@ export function useLineComments({ core, prId, path, diff, context, drafts, onSta
   onOpen(key: string): void
 }): LineCommentsState {
   const query = useQuery("comments.list", { prId: prId ?? "" }, { enabled: Boolean(prId) })
-  useEvent("comments.changed", (e) => e.prId === prId && void query.refetch())
+  const host = useQuery("comments.imported", { prId: prId ?? "" }, { enabled: Boolean(prId) })
+  useEvent("comments.changed", (e) => e.prId === prId && (void query.refetch(), void host.refetch()))
+  // Served from the core's cache, unless it is old or the person refreshed.
+  useEvent("pr.updated", (e) => e.prId === prId && void host.refetch())
 
   const lines = useMemo(() => (diff ? diffLines(diff) : []), [diff])
   const byRow = useMemo(() => new Map(lines.map((l) => [l.row, l])), [lines])
 
   const own = query.data?.comments
+  const threads = host.data?.threads ?? NONE
+  const here = useMemo(() => threads.filter((t) => t.path !== null && t.path === path), [threads, path])
+  const resolved = useMemo(() => here.filter((t) => t.resolved), [here])
+  const general = useMemo(() => threads.filter((t) => t.path === null), [threads])
   const items = useMemo(() => {
+    // Once posted, a comment comes back with its replies. That one is shown, not both.
+    const back = (side: string, body: string, by?: string) =>
+      here.some((t) => t.side === side && same(t.comments[0]!.body, body) && (!by || t.comments[0]!.author.toLowerCase() === by.toLowerCase()))
     const all: Omit<LineItem, "n">[] = [
-      ...(own ?? []).filter((c) => c.prId === prId && c.path === path).map((c) => ({ key: c.id, side: c.side, line: c.line, quote: c.quote, body: c.body, own: c })),
-      ...(context?.comments ?? []).filter((c) => c.path === path).map((c, i) => ({ key: `author-${i}`, by: context!.author, side: c.side, line: c.line, quote: c.quote, body: c.body })),
+      ...(own ?? []).filter((c) => c.prId === prId && c.path === path && !(c.sentAt && back(c.side, c.sentBody ?? c.body))).map((c) => ({ key: c.id, side: c.side, line: c.line, quote: c.quote, body: c.body, own: c })),
+      ...(context?.comments ?? []).filter((c) => c.path === path && !back(c.side, c.body, context!.author)).map((c, i) => ({ key: `author-${i}`, by: context!.author, side: c.side, line: c.line, quote: c.quote, body: c.body })),
     ]
-    return all
-      .map((item) => {
-        const at = placeComment(lines, item)
-        return { ...item, row: at?.row, line: at?.line ?? item.line }
-      })
+    const placed = all.map((item) => {
+      const at = placeComment(lines, { ...item, line: item.line! })
+      return { ...item, row: at?.row, line: at?.line ?? item.line }
+    })
+    for (const t of here) {
+      if (t.resolved) continue
+      const at = t.outdated || t.line === null ? undefined : hostLine(lines, { side: t.side, line: t.line })
+      placed.push({ key: `host-${t.id}`, by: t.comments[0]!.author, side: at?.side ?? t.side, line: at?.line ?? t.line, quote: at?.text, body: t.comments[0]!.body, row: at?.row, thread: t })
+    }
+    return placed
       .sort((a, b) => (a.row ?? Infinity) - (b.row ?? Infinity) || 0)
       .map((item, i): LineItem => ({ ...item, n: i + 1 }))
-  }, [own, context, prId, path, lines])
+  }, [own, here, context, prId, path, lines])
 
   const [draft, setDraft] = useState<LineDraft | null>(null)
   const [active, setActive] = useState<string | null>(null)
@@ -156,7 +183,7 @@ export function useLineComments({ core, prId, path, diff, context, drafts, onSta
       if (!item.own || item.own.sentAt) return
       callbacks.current.onStart()
       setActive(item.key)
-      begin({ prId: item.own.prId, path: item.own.path, side: item.side, line: item.line, quote: item.own.quote, row: item.row, editing: item.own, draftKey: `line:${item.key}` })
+      begin({ prId: item.own.prId, path: item.own.path, side: item.side, line: item.line ?? item.own.line, quote: item.own.quote, row: item.row, editing: item.own, draftKey: `line:${item.key}` })
     },
     [begin],
   )
@@ -235,5 +262,9 @@ export function useLineComments({ core, prId, path, diff, context, drafts, onSta
   }, [])
   const forDiff = useMemo<DiffComments>(() => ({ lines: byRow, pins, onComment: start, onOpen: open }), [byRow, pins, start, open])
 
-  return { items, draft, active, error, diff: forDiff, edit, save, cancel, remove, restore, setActive }
+  const { error: unread, refetch: reread } = host
+  const stale = host.data?.stale ?? false
+  const imported = useMemo(() => ({ error: unread, stale, retry: () => void reread() }), [unread, stale, reread])
+
+  return { items, resolved, general, imported, draft, active, error, diff: forDiff, edit, save, cancel, remove, restore, setActive }
 }

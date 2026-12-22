@@ -3,12 +3,12 @@ import {
   canChat,
   AppError, defaultSettings, diffLines, placeComment, isLargeFile, isPureRename, methods, searchPR, settings as settingsSchema,
   type BlameRange, type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
-  type EventName, type EventPayload, type FileRow, type FileState, type FoundPR, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
+  type EventName, type EventPayload, type FileRow, type FileState, type FoundPR, type HostThread, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
   type Output, type PRRecord, type PRView, type Settings, type SubmitPlan,
 } from "@meatfirewall/shared"
 import { chunkDiff } from "./chunks.ts"
 import { countLines, hashText } from "./diff.ts"
-import { addedPR, BLAME, FOUND_PRS, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
+import { addedPR, BLAME, FOUND_PRS, HOST_THREADS, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
 import { readOptions, type MockOptions, type Scenario } from "./scenarios.ts"
 
 export interface MockCore extends CoreClient {
@@ -40,6 +40,8 @@ interface PRData {
   files: Map<string, FileData>
   messages: ChatMessage[]
   comments: LineComment[]
+  /** Already on GitHub. */
+  threads: HostThread[]
   /** The review last posted from here: only a repeat of that one is a duplicate. */
   lastReview?: string
   job: { status: BriefsState["status"]; done: number; total: number; error: string | null }
@@ -126,6 +128,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       files,
       messages: [],
       comments: [],
+      threads: structuredClone(source.id === MAIN_PR.id ? HOST_THREADS : []),
       job: { status: "idle", done: 0, total: files.size, error: null },
       chat: { queue: [], models: new Map(), mayMove: new Set() },
       record: {
@@ -344,6 +347,13 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   const planHash = (p: Omit<SubmitPlan, "planHash">, body: string, event: string, headSha: string, keep: string[] = []) =>
     hashText(JSON.stringify([event === "CONTEXT" ? "COMMENT" : event, body.trim(), headSha, [...keep].sort(), p.approved, p.changes, p.stale, p.unseen, p.total, p.comments]))
 
+  /** Comments not posted yet, on the lines they belong to now. */
+  const unsent = (pr: PRData): SubmitPlan["comments"] =>
+    pr.comments.filter((c) => !c.sentAt).map(({ id, path, side, line, quote, body }) => {
+      const at = placeComment(diffLines(pr.files.get(path)?.diff ?? ""), { side, line, quote })
+      return { id, path, side, line: at?.line ?? line, body, placed: at !== undefined }
+    })
+
   const plan = (pr: PRData, summary?: string, keep?: string[]): SubmitPlan => {
     const required = [...pr.files.values()].filter((f) => !isLow(f))
     const decided = required.filter((f) => f.state.verdict && !stale(f))
@@ -354,10 +364,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const ready = decided.length === required.length && open.length === 0
     const event = self ? "CONTEXT" : changes.length ? "REQUEST_CHANGES" : ready ? "APPROVE" : "COMMENT"
     const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
-    const comments = self ? [] : pr.comments.filter((c) => !c.sentAt).map(({ id, path, side, line, quote, body }) => {
-      const at = placeComment(diffLines(pr.files.get(path)?.diff ?? ""), { side, line, quote })
-      return { id, path, side, line: at?.line ?? line, body, placed: at !== undefined }
-    })
+    const comments = self ? [] : unsent(pr)
     const shown: Omit<SubmitPlan, "planHash"> = {
       comments,
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
@@ -375,6 +382,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   const contextPreview = (pr: PRData, note?: string, keep: string[] = []): ContextPreview => {
     const files = [...pr.files.values()]
+    const comments = unsent(pr)
     const secretId = "secret-1"
     const hasSecret = pr.source.id === MAIN_PR.id
     const value = keep.includes(secretId) ? "sk-example-not-a-real-key" : "[redacted]"
@@ -385,7 +393,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       ...files.filter((f) => f.brief && !isLow(f)).map((f) => `### ${f.path}\n${f.brief!.title}`),
     ].join("\n")
     return {
-      body, previewHash: hashText(body), chars: body.length, limit: BODY_LIMIT,
+      body, comments, previewHash: hashText(body + JSON.stringify(comments)), chars: body.length, limit: BODY_LIMIT,
       dropped: files.some(large) ? ["Older edit snippets for src/chunks.ts"] : [],
       counts: {
         sessions: pr.source.sessions.length,
@@ -435,6 +443,14 @@ export function createMockCore(options: MockOptions = {}): MockCore {
         update(reply)
         emit("review.move", { prId, path: question.path, chunkIndex: question.chunkIndex, move: { action: "next_file", ...(asked[1] ? { thenAsk: asked[1] } : {}) } })
         return pumpChat(pr)
+      }
+      const started = now()
+      for (const delta of `Someone asks about ${question.path}. The diff and the session that wrote it should say why it changed. `.match(/\S+\s*/g) ?? []) {
+        await sleep(latencyMs)
+        if (controller.signal.aborted) break
+        reply.reasoning = (reply.reasoning ?? "") + delta
+        reply.reasoningMs = Math.max(0, now() - started)
+        emit("chat.reasoning", { prId, path: reply.path, messageId: reply.id, delta, reasoningMs: reply.reasoningMs })
       }
       const pieces = answerFor(getFile(pr, question.path), question.text).match(/\S+\s*/g) ?? []
       let failure = broken ? "The model host rejected the request (401). Check the API key." : offline ? "Can't reach the model host. Check your connection." : undefined
@@ -655,6 +671,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       return { verdict: f.state.verdict ?? null }
     },
     "comments.list": ({ prId }) => ({ comments: getPR(prId).comments }),
+    "comments.imported": ({ prId }) => ({ threads: getPR(prId).threads, stale: scenario === "offline" }),
     "comments.save": ({ prId, id, body, ...where }) => {
       const pr = getPR(prId)
       const old = id === undefined ? undefined : pr.comments.find((c) => c.id === id)
@@ -704,9 +721,14 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const url = commentUrl(pr, 2002)
       pr.record.contextComment = { id: 2002, url, at: now(), resolved: true }
       pr.record.submittedReview = { event: "CONTEXT", at: now(), headSha: pr.headSha }
+      // They come back as conversations, as they do from GitHub.
+      const posted = preview.comments.filter((c) => c.placed)
+      for (const { id, path, side, line, body } of posted) pr.threads.push({ id: `t-${id}`, path, side, line, resolved: false, outdated: false, comments: [{ author: pr.source.author, body, url: `${pr.record.url}#discussion_${id}`, at: new Date(now()).toISOString() }] })
+      pr.comments = pr.comments.map((c) => (posted.some((p) => p.id === c.id) ? { ...c, sentAt: now() } : c))
+      if (posted.length) emit("comments.changed", { prId })
       touch(pr)
       emit("toast", { kind: "success", title: updated ? "Context comment updated" : "Context published" })
-      return { url, resolved: true, updated, chars: preview.chars }
+      return { url, resolved: true, updated, chars: preview.chars, posted: posted.length }
     },
 
     "submit.resolveContext": ({ prId }) => {

@@ -21,11 +21,12 @@ import Screenshot from "../components/Screenshot.astro"
   </p>
   <p>
     When you press <strong>Upload context&hellip;</strong>, MeatFirewall opens a preview dialog showing the exact
-    comment it will post to GitHub:
+    comment it will post to GitHub, and the line comments that go with it:
   </p>
   <ul>
     <li>One single comment on the PR, marked as already resolved so it stays out of the way of human discussion.</li>
     <li>Includes your captured agent sessions, file briefs, your Q&amp;A, line comments, and flagged files.</li>
+    <li>Your line comments are also posted on their lines in the GitHub diff, together as one review. A comment whose line has changed since stays in the context only.</li>
     <li>If a huge PR exceeds GitHub's 64&nbsp;KB comment limit, MeatFirewall trims lower-priority details first and tells you exactly what was left out.</li>
   </ul>
 

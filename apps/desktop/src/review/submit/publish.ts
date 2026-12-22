@@ -83,6 +83,7 @@ export function describePreviewChanges(before: ContextPreview, after: ContextPre
     ...named("Newly trimmed", added(before.dropped, after.dropped)),
     ...named("New possible secret", after.secrets.filter((s) => !before.secrets.some((o) => o.id === s.id)).map((s) => `${s.kind} in ${s.where}`)),
     ...(before.updatesExisting === after.updatesExisting ? [] : [after.updatesExisting ? "It now updates an existing comment" : "It now posts a new comment"]),
+    ...(JSON.stringify(before.comments) === JSON.stringify(after.comments) ? [] : [`Comments on lines: ${before.comments.length} before, ${after.comments.length} now`]),
     ...(fresh.length || gone ? [`Comment text: ${fresh.length} ${fresh.length === 1 ? "line" : "lines"} new, ${gone} gone`] : []),
   ]
   return { changes, added: fresh.join("\n") }

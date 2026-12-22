@@ -59,7 +59,11 @@ export const anthropic: Adapter = {
     const body: Record<string, unknown> = { model: req.modelId, max_tokens: maxTokens, stream: true }
 
     if (!dropped.has("thinking")) {
-      body.thinking = { type: "adaptive" }
+      // Newer models send empty thinking blocks unless asked for the summary.
+      const display = req.showReasoning && !dropped.has("thinking_display")
+      body.thinking = { type: "adaptive", ...(display ? { display: "summarized" } : {}) }
+      // First, or a complaint about it would cost the thinking too.
+      if (display) optional.push({ id: "thinking_display", names: ["display"] })
       optional.push({ id: "thinking", names: [], pattern: /adaptive thinking|thinking\.(type|adaptive)|thinking: extra inputs/ })
     }
     if (req.effort && !dropped.has(`effort:${req.effort}`)) {
@@ -118,7 +122,7 @@ export const anthropic: Adapter = {
       else if (type === "content_block_start") {
         const block = { ...data.content_block } as Block
         blocks[data.index] = block
-        if (isThinking(block)) yield { type: "reasoning" }
+        if (isThinking(block)) yield block.thinking ? { type: "reasoning", delta: block.thinking } : { type: "reasoning" }
         else if (block.type === "text" && block.text) yield { type: "text", delta: block.text }
       } else if (type === "content_block_delta") {
         const block = blocks[data.index]
@@ -129,7 +133,7 @@ export const anthropic: Adapter = {
           yield d.text ? { type: "text", delta: d.text } : HEARTBEAT
         } else if (d.type === "thinking_delta") {
           block.thinking = (block.thinking ?? "") + d.thinking
-          yield { type: "reasoning" }
+          yield d.thinking ? { type: "reasoning", delta: d.thinking } : { type: "reasoning" }
         } else {
           if (d.type === "signature_delta") block.signature = (block.signature ?? "") + d.signature
           else if (d.type === "input_json_delta") json[data.index] = (json[data.index] ?? "") + (d.partial_json ?? "")

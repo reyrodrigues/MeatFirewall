@@ -1,8 +1,8 @@
 /** GitHub through the person's own `gh` CLI. */
 import { z } from "zod"
 import {
-  AppError, prDetails, reviewEvent,
-  type PRDetails, type PRFile,
+  AppError, hostThread, prDetails, reviewEvent,
+  type HostThread, type PRDetails, type PRFile,
 } from "@meatfirewall/shared"
 import { assertCommitAndPath, commitsEntry, createPRCache, diffsEntry, filesEntry, fillDiffsFromPatches, keyOf, parseResponse, sha, withMaybeApplied } from "../hosts/prcache.ts"
 import { createBlameCache } from "../hosts/blame.ts"
@@ -60,6 +60,19 @@ const toComment = (c: z.infer<typeof rawComment>): IssueComment => ({
   id: c.id, nodeId: c.node_id, author: c.user?.login ?? "", body: c.body ?? "", url: c.html_url ?? "",
   createdAt: c.created_at ?? "", updatedAt: c.updated_at ?? "",
 })
+
+const cursor = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() })
+const said = { author: z.object({ login: z.string() }).nullish(), body: z.string(), url: z.string(), state: z.string() }
+const inPR = <T extends z.ZodRawShape>(shape: T) => z.object({ data: z.object({ repository: z.object({ pullRequest: z.object(shape) }) }) })
+const rawThreads = inPR({ reviewThreads: z.object({ pageInfo: cursor, nodes: z.array(z.object({
+  id: z.string(), isResolved: z.boolean(), isOutdated: z.boolean(), path: z.string(), line: z.number().nullish(), originalLine: z.number().nullish(),
+  diffSide: z.string().nullish(), subjectType: z.string().nullish(),
+  comments: z.object({ nodes: z.array(z.object({ ...said, createdAt: z.string() })) }),
+})) }) })
+const rawReviews = inPR({ reviews: z.object({ pageInfo: cursor, nodes: z.array(z.object({ ...said, id: z.string(), submittedAt: z.string().nullish() })) }) })
+const paged = (what: string) => `query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${what} } } }`
+const THREADS = paged("reviewThreads(first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line originalLine diffSide subjectType comments(first: 100) { nodes { author { login } body url state createdAt } } } }")
+const REVIEWS = paged("reviews(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id author { login } body url state submittedAt } }")
 
 const rawCommit = z.object({ sha: z.string(), commit: z.object({ message: z.string() }) })
 
@@ -279,7 +292,56 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     })
   }
 
+  /** Posted here since the last read: the cache is not enough then. */
+  const posted = new Set<string>()
+
+  async function connection<T, N>(pr: PRKey, query: string, schema: z.ZodType<T>, pick: (page: T) => { pageInfo: z.infer<typeof cursor>; nodes: N[] }): Promise<N[]> {
+    assertPRKey(pr)
+    const all: N[] = []
+    let after: string | null = null
+    for (let page = 1; page <= MAX_COMMENT_PAGES; page++) {
+      const input = JSON.stringify({ query, variables: { owner: pr.owner, name: pr.repo, number: pr.number, after } })
+      const { nodes, pageInfo } = pick(parseResponse(schema, await gh(["graphql", "--input", "-"], { input }), "GitHub"))
+      all.push(...nodes)
+      if (!pageInfo.hasNextPage || !pageInfo.endCursor) return all
+      after = pageInfo.endCursor
+    }
+    throw new AppError("github", "This pull request has too many comments to read them all.", { reason: "comments_capped" })
+  }
+
+  async function readThreads(pr: PRKey): Promise<HostThread[]> {
+    const [onLines, reviews, general] = await Promise.all([
+      connection(pr, THREADS, rawThreads, (p) => p.data.repository.pullRequest.reviewThreads),
+      connection(pr, REVIEWS, rawReviews, (p) => p.data.repository.pullRequest.reviews),
+      comments(pr),
+    ])
+    const whole = (id: string, author: string, body: string, url: string, at: string): HostThread =>
+      ({ id, path: null, side: "new", line: null, resolved: false, outdated: false, comments: [{ author, body, url, at }] })
+    return [
+      ...onLines.flatMap((t): HostThread[] => {
+        // PENDING: a draft only its writer can see.
+        const list = t.comments.nodes.filter((c) => c.state !== "PENDING").map((c) => ({ author: c.author?.login ?? "ghost", body: c.body, url: c.url, at: c.createdAt }))
+        const line = t.subjectType === "FILE" ? null : (t.line ?? t.originalLine ?? null)
+        return list.length ? [{ id: t.id, path: t.path, side: t.diffSide === "LEFT" ? "old" : "new", line, resolved: t.isResolved, outdated: t.isOutdated, comments: list }] : []
+      }),
+      ...[
+        ...reviews.filter((r) => r.state !== "PENDING" && r.body.trim()).map((r) => whole(r.id, r.author?.login ?? "ghost", r.body, r.url, r.submittedAt ?? "")),
+        ...general.map((c) => whole(c.nodeId, c.author || "ghost", c.body, c.url, c.createdAt)),
+      ].sort((a, b) => a.comments[0]!.at.localeCompare(b.comments[0]!.at)),
+    ]
+  }
+
+  function threads(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<HostThread[]>> {
+    const force = opts.force === true || posted.has(keyOf(pr))
+    return shared(pr, "threads", force, async () => {
+      posted.delete(keyOf(pr))
+      const { entry, stale, cause } = await cached(pr, "threads", z.array(hostThread), force, () => true, () => readThreads(pr))
+      return fetched(entry, stale, cause)
+    })
+  }
+
   return {
+    threads,
     viewer,
     details,
     files,
@@ -315,6 +377,7 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
       if (!body && event.data !== "APPROVE") throw new AppError("invalid_input", "This kind of review needs a comment.")
       // One request for the review and all of its comments: either everything is posted or nothing.
       const comments = (review.comments ?? []).map((c) => ({ path: c.path, line: c.line, side: c.side === "old" ? "LEFT" : "RIGHT", body: c.body }))
+      posted.add(keyOf(pr))
       await write("POST", `${base}/pulls/${pr.number}/reviews`, { event: event.data, commit_id: review.commitSha, ...(body ? { body } : {}), ...(comments.length ? { comments } : {}) }, z.object({}).loose())
     },
   }

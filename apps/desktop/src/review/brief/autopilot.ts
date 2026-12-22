@@ -153,6 +153,8 @@ export interface UseAutopilotOptions {
   onSelectFile?: (path: string) => void
   onSelectChunk?: (path: string, chunkIndex: number) => void
   onSelectStep?: (stepIndex: number, step: BriefStep) => void
+  /** Autopilot has no file left to walk. `path` is the one it ended on. */
+  onFinished?: (path: string) => void
 }
 
 export interface AutopilotClock {
@@ -237,6 +239,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
     onSelectFile,
     onSelectChunk,
     onSelectStep,
+    onFinished,
   } = options
 
   const reviewable = useMemo(() => getReviewableFiles(files, order), [files, order])
@@ -275,6 +278,8 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   const visitedRef = useRef<Map<string, Set<number>>>(new Map())
   const doneUnitsRef = useRef<Set<string>>(new Set())
   const announcedRef = useRef<string | null>(null)
+  /** Started with every file reviewed: it goes on down the list, to its end. */
+  const replayRef = useRef(false)
 
   const resetElapsed = useCallback(() => {
     if (elapsedRef.current === 0) return
@@ -288,8 +293,8 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   )
 
   // Keep latest callbacks in refs so timers never capture stale closures.
-  const callbacksRef = useRef({ onSelectFile, onSelectChunk, onSelectStep })
-  callbacksRef.current = { onSelectFile, onSelectChunk, onSelectStep }
+  const callbacksRef = useRef({ onSelectFile, onSelectChunk, onSelectStep, onFinished })
+  callbacksRef.current = { onSelectFile, onSelectChunk, onSelectStep, onFinished }
 
   // The file and chunk the person has open. `shown` stands in when the host does not control selection.
   const followPath = activePath ?? shown?.path
@@ -633,7 +638,10 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
         if (markLast) persistFocus(markLast.path, undefined, markLast.chunk)
 
         const nextUnreviewed = findNextUnreviewedFile(reviewable, currentFileIndex, isFileDone)
+        const nextReplayed = replayRef.current && !nextUnreviewed ? reviewable[currentFileIndex + 1] : undefined
+        if (nextReplayed) return goToFile(nextReplayed, nextReplayed.large ? 0 : undefined)
         if (!nextUnreviewed) {
+          callbacksRef.current.onFinished?.(currentFile.path)
           setRunning(false)
           setFinished(true)
           resetElapsed()
@@ -715,6 +723,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   const play = useCallback(() => {
     setRunning(true)
     setManualPauseReason("manual")
+    replayRef.current = reviewable.every(isFileDone)
     // After finishing, move on to whatever has turned up since.
     if (finished && currentFile && isFileDone(currentFile)) {
       const next = findNextUnreviewedFile(reviewable, currentFileIndex, isFileDone)

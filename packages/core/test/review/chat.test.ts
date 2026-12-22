@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { AppError, type ChatMessage, type LlmClient, type LlmEvent, type LlmRequest } from "@meatfirewall/shared"
-import { fitMessages, MAX_TOOL_CALLS } from "../../src/review/chat.ts"
+import { fitMessages } from "../../src/review/chat.ts"
+import { MAX_TOOL_CALLS } from "../../src/review/prompts.ts"
 import { createReviewRuntime } from "../../src/review/index.ts"
 import type { ServerDeps } from "../../src/server/deps.ts"
 import type { ReviewService } from "../../src/server/services.ts"
@@ -43,6 +44,34 @@ describe("chat", () => {
     expect(contextOf(first, 0)).toContain("please change the value")
     expect(contextOf(first, 1)).toContain("+new")
     expect(first.tools?.map((t) => t.name)).toEqual(["read_file", "grep", "glob"])
+  })
+
+  test("streams the reasoning beside the answer, keeps it, and never sends it back", async () => {
+    const h = harness()
+    h.llm.script = async function* () {
+      yield { type: "reasoning" as const }
+      yield { type: "reasoning" as const, delta: "SECRET " }
+      yield { type: "reasoning" as const, delta: "thought" }
+      yield* say("Because.")
+    }
+    await send(h, "Why?")
+    await h.runtime.idle()
+    expect(h.calls[0]!.showReasoning).toBe(true)
+    expect(h.of("chat.reasoning").map((e) => (e as { delta: string }).delta).join("")).toBe("SECRET thought")
+    expect((await list(h))[1]).toMatchObject({ text: "Because.", reasoning: "SECRET thought", status: "done" })
+    await send(h, "And?")
+    await h.runtime.idle()
+    expect(JSON.stringify(h.calls[1])).not.toContain("SECRET")
+  })
+
+  test("says how many file reads are left when few are", async () => {
+    let n = 0
+    const h = harness({ script: () => (n++ < MAX_TOOL_CALLS - 3 ? callTool(`t${n}`, "read_file", { path: "a.ts" }) : say("done")) })
+    h.gh.at["a.ts"] = "const x = 1"
+    await send(h, "q")
+    await h.runtime.idle()
+    expect(JSON.stringify(h.calls[1]!.messages.at(-1))).not.toContain("more file reads")
+    expect(JSON.stringify(h.calls.at(-1)!.messages.at(-1))).toContain("[3 more file reads or searches for this answer]")
   })
 
   test("a coding agent only writes briefs: a question to it is refused, and not kept", async () => {

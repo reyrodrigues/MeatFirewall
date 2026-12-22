@@ -35,6 +35,12 @@ export function diffLines(diff: string): DiffLine[] {
   return out
 }
 
+/** The line a host's comment is on. GitHub and GitLab may number an unchanged line by its old side. */
+export function hostLine(lines: readonly DiffLine[], at: Pick<LineComment, "side" | "line">): DiffLine | undefined {
+  // Added lines carry the number of the old line they precede, so the unchanged line is the last one with it.
+  return lines.find((l) => l.side === at.side && l.line === at.line) ?? (at.side === "old" ? lines.findLast((l) => l.side === "new" && l.other === at.line) : undefined)
+}
+
 /**
  * Where a comment belongs now: its line while that still reads the same, else the only line that does.
  * Undefined when the code it was about is gone or could be in several places: a comment is never put on a guess.

@@ -221,6 +221,10 @@ export const chatMessage = z.object({
   chunkIndex: z.number().int().optional(),
   role: z.enum(["user", "assistant"]),
   text: z.string(),
+  /** What the model thought on the way to its answer. Never sent back to it, and never published. */
+  reasoning: z.string().optional(),
+  /** From the first of it to the last, with the tool calls in between. */
+  reasoningMs: z.number().optional(),
   status: z.enum(["queued", "streaming", "done", "stopped", "error"]),
   error: z.string().optional(),
   model: modelRef.optional(),
@@ -243,8 +247,25 @@ export const lineComment = z.object({
   updatedAt: z.number(),
   /** Set once posted with a review. It cannot be changed here after that. */
   sentAt: z.number().optional(),
+  /** What was posted, where that is not `body` word for word: a secret or a local path was taken out. */
+  sentBody: z.string().optional(),
 })
 export type LineComment = z.infer<typeof lineComment>
+
+/** A conversation on the pull request itself, read from GitHub or GitLab. Written by others: never trusted. */
+export const hostThread = z.object({
+  id: z.string(),
+  /** Null for one about the whole pull request. */
+  path: z.string().nullable(),
+  side: z.enum(["old", "new"]),
+  /** Null for one about the whole file. */
+  line: z.number().int().positive().nullable(),
+  resolved: z.boolean(),
+  /** Written about an earlier version of the code: its line number may mean another line now. */
+  outdated: z.boolean(),
+  comments: z.array(z.object({ author: z.string(), body: z.string(), url: z.string(), at: z.string() })).min(1),
+})
+export type HostThread = z.infer<typeof hostThread>
 
 /** Where the reviewer can ask to go, in the chat. None of these decides anything about a file. */
 export const MOVE_ACTIONS = ["next", "next_file", "previous_file", "open_file", "next_chunk", "previous_chunk", "open_chunk", "next_step", "previous_step", "back", "play", "pause"] as const

@@ -34,8 +34,6 @@ export interface ChatPaneProps {
   /** Buttons beside Send, and a line above the text field. */
   tools?: ReactNode
   caption?: ReactNode
-  /** Above the messages: what the author left. */
-  before?: ReactNode
   /** Puts the messages somewhere, e.g. in a tab. The text field stays below it, whatever it shows. */
   frame?: (messages: ReactNode, count: number) => ReactNode
   /** Next to the send button, e.g. "Sending pauses autopilot". */
@@ -75,7 +73,7 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, off, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onCommand, notice, handle, tools, caption, before, frame, hint }: ChatPaneProps) {
+export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, off, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onCommand, notice, handle, tools, caption, frame, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
@@ -128,7 +126,6 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
       key={key}
       modelId={model?.modelId}
       thread={thread}
-      before={before}
       commands={Boolean(onCommand)}
       off={Boolean(off)}
       onRetry={retry}
@@ -140,7 +137,7 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
   )
 
   return (
-    <section className="mfc-pane" aria-label={`Comments on ${path}`} onKeyDown={escape}>
+    <section className="mfc-pane" aria-label={`Chat about ${path}`} onKeyDown={escape}>
       {frame ? frame(messages, thread.messages.length + thread.outbox.length) : messages}
       <div className="mfc-sr" role="status" aria-live="polite">{announcement}</div>
       <div className="mfc-notice" role="status">

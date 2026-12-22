@@ -23,7 +23,8 @@ describe("20, 21: pr.updated", () => {
     t.github.diff["a.ts"] = diffOf("a.ts", "+NEW")
     await t.call("prs.refresh", PR)
     expect(t.emitted.map((e) => e.event)).toContain("pr.updated")
-    expect(seen).toBe(3)
+    // Details, files, diffs, and the comments on the pull request.
+    expect(seen).toBe(4)
   })
 
   test("verdicts and the reviewed flag announce a change once, and a repeat or a read not at all", async () => {

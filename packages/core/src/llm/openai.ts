@@ -59,14 +59,17 @@ function toMessages(t: Target, req: LlmRequest, replay: boolean): { messages: Me
   return { messages, replayed, usedTools }
 }
 
+const reasoned = (delta: string | undefined): LlmEvent => (delta ? { type: "reasoning", delta } : { type: "reasoning" })
+
 /** Splits a leading `<think>…</think>` out of the answer, for hosts that do not separate reasoning. */
 function thinkFilter() {
   let state: "start" | "inside" | "after" | "text" = "start"
   let held = ""
   return {
-    push(delta: string): { text: string; reasoning: boolean } {
+    push(delta: string): { text: string; reasoning: boolean; thought?: string } {
       if (state === "text") return { text: delta, reasoning: false }
       held += delta
+      let thought = ""
       if (state === "start") {
         const lead = held.trimStart()
         if ("<think>".startsWith(lead)) return { text: "", reasoning: false }
@@ -82,16 +85,20 @@ function thinkFilter() {
       if (state === "inside") {
         const end = held.indexOf("</think>")
         if (end < 0) {
-          held = held.slice(-("</think>".length - 1))
-          return { text: "", reasoning: true }
+          // The end may be the first part of the closing tag.
+          const keep = "</think>".length - 1
+          thought = held.slice(0, -keep)
+          held = held.slice(-keep)
+          return { text: "", reasoning: true, thought }
         }
         state = "after"
+        thought = held.slice(0, end)
         held = held.slice(end + "</think>".length)
       }
       const text = held.trimStart()
       held = ""
       if (text) state = "text"
-      return { text, reasoning: true }
+      return { text, reasoning: true, thought }
     },
     /** What was held back because it might have been the start of a tag. */
     end: () => (state === "start" ? held : ""),
@@ -184,7 +191,7 @@ export const openaiCompatible: Adapter = {
       const out = think.push(piece)
       text += out.text
       const events: LlmEvent[] = []
-      if (out.reasoning) events.push({ type: "reasoning" })
+      if (out.reasoning) events.push(reasoned(out.thought))
       if (out.text) events.push({ type: "text", delta: out.text })
       return events
     }
@@ -209,19 +216,21 @@ export const openaiCompatible: Adapter = {
       if (field && delta[field]) {
         thoughtField ??= field
         if (field === thoughtField) thought += delta[field]
-        yield { type: "reasoning" }
+        yield reasoned(field === thoughtField ? delta[field] : undefined)
       }
       if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length) {
         mergeDetails(details, delta.reasoning_details)
-        yield { type: "reasoning" }
+        // Hosts that send both repeat the same words in the plain field.
+        yield reasoned(thoughtField ? undefined : delta.reasoning_details.map((d: any) => d?.text ?? d?.summary).filter((t: unknown) => typeof t === "string").join(""))
       }
       if (typeof delta.content === "string") yield* say(delta.content)
       else if (Array.isArray(delta.content)) {
         for (const part of delta.content) {
           if (part?.type === "text") yield* say(part.text ?? "")
           else if (part?.type === "thinking") {
-            chunkThought += Array.isArray(part.thinking) ? part.thinking.map((p: any) => p?.text ?? "").join("") : (part.thinking ?? "")
-            yield { type: "reasoning" }
+            const piece = Array.isArray(part.thinking) ? part.thinking.map((p: any) => p?.text ?? "").join("") : String(part.thinking ?? "")
+            chunkThought += piece
+            yield reasoned(piece)
           }
         }
       }

@@ -18,7 +18,7 @@ import { useCommands } from "./commands.ts"
 import { openExternal } from "./external.ts"
 import { useLetterKeys } from "./letterKeys.ts"
 import { Shortcuts } from "./Shortcuts.tsx"
-import { destination, nextUndecided, parseCommand, type Place } from "./moves.ts"
+import { destination, nextUndecided, nextUnwalked, parseCommand, type Place } from "./moves.ts"
 import { fileKey, initialReviewState, reviewReducer, shownFor } from "./reviewState.ts"
 import { isTextEntry } from "./textEntry.ts"
 import { SearchPalette, type SearchAction } from "./SearchPalette.tsx"
@@ -48,11 +48,11 @@ export interface ReviewWindowProps {
 const SEEN_MS = 1000
 
 type Pane = "files" | "diff" | "brief"
-type Tab = "brief" | "comments"
+type Tab = "brief" | "comments" | "chat"
 const PANES: [Pane, string][] = [["files", "Files"], ["diff", "Diff"], ["brief", "Brief and comments"]]
 
-/** How many comments the tab holds, the author's included. Amber when the author flagged this file. */
-function CommentCount({ count, flagged }: { count: number; flagged: boolean }) {
+/** How much the tab holds, the author's included. Amber when the author flagged this file. */
+function Count({ count, flagged }: { count: number; flagged?: boolean }) {
   if (count === 0) return null
   return (
     <span className="app-count" data-flagged={flagged || undefined} title={flagged ? "The author flagged this file" : undefined}>
@@ -205,6 +205,11 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     onSelectChunk: (p, chunk) => {
       if (!prId) return
       dispatch({ type: "setChunk", prId, path: p, chunk })
+    },
+    // What autopilot does not walk is left for the person: open the first of those, unmarked.
+    onFinished: (from) => {
+      const left = nextUnwalked(files, order, from)
+      if (prId && left) dispatch({ type: "selectFile", prId, path: left })
     },
   })
   const playing = autopilot.state.status === "playing" || autopilot.state.status === "waiting"
@@ -386,7 +391,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       return void focusOn(".app-diff .diff-scroll, .app-diff .chunk-stack")
     }
     showPane("brief")
-    showTab(hit.kind === "chat" ? "comments" : "brief", fileKey(prId, hit.path))
+    showTab(hit.kind === "chat" ? "chat" : "brief", fileKey(prId, hit.path))
     foundMessage.current = hit.messageId ?? null
   }
   const foundMessage = useRef<string | null>(null)
@@ -563,7 +568,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     const list: SearchAction[] = hasActiveFile
       ? [
           { name: "Next file that needs a look", keys: letters ? "J" : undefined, run: () => latestMove.current({ action: "next_file" }) },
-          { name: isAutopilotRunning ? "Pause autopilot" : "Start autopilot", keys: letters ? "p" : undefined, run: toggleAutopilot },
+          { name: isAutopilotRunning ? "Pause autopilot" : "Start autopilot", keys: letters ? "Space" : undefined, run: toggleAutopilot },
           ...(isAuthor
             ? [
                 { name: "Flag this file for colleagues", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) },
@@ -619,7 +624,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       if (action.do === "search") return setSearching(true)
       if (!prId || !path) return
       if (action.do === "autopilot") return toggleAutopilot()
-      if (action.do === "brief" || action.do === "comments") {
+      if (action.do === "brief" || action.do === "comments" || action.do === "chat") {
         showPane("brief")
         return showTab(action.do)
       }
@@ -756,6 +761,32 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const flagged = Boolean(view?.remoteContext?.flags?.some((f) => f.path === path))
   const fromAuthor = (flagged ? 1 : 0) + (view?.remoteContext?.note ? 1 : 0)
+  const commentCount = fromAuthor + lineComments.items.length
+  const commentsTab = path && (
+    <div className="mfc-list" role="region" aria-label="Comments on this file" tabIndex={0}>
+      <div className="mfc-content">
+        <AuthorComments context={view?.remoteContext} path={path} />
+        <LineComments
+          state={lineComments}
+          drafts={drafts}
+          own={isAuthor}
+          host={hostName}
+          onOpenExternalUrl={openExternal}
+          onShow={showLine}
+          onDone={() => {
+            showPane("diff")
+            leaveField()
+          }}
+          onDelete={(item) => {
+            const deleted = item.own!
+            void lineComments.remove(item)
+            setNotice({ key: here, text: `Deleted your comment on line ${item.line}.`, action: { label: "Undo", run: () => (setNotice(null), void lineComments.restore(deleted)) } })
+          }}
+        />
+        {commentCount === 0 && !lineComments.resolved.length && !lineComments.draft && <p className="mfc-state">No comments on this file. Click the + beside a line{letters ? ", or press a," : ""} to write one.</p>}
+      </div>
+    </div>
+  )
   const briefTab = prId && path && (
     <div className="app-brief" key={key}>
       {settings && !model && brief && (
@@ -934,7 +965,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                   onOpenLink={openExternal}
                   onSend={() => {
                     autopilot.pause("chat")
-                    showTab("comments")
+                    showTab("chat")
                   }}
                   onBusyChange={setChatBusy}
                   onCommand={onCommand}
@@ -942,26 +973,6 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                   tools={<VoiceButtons voice={voice} holdKey={letters} />}
                   caption={<VoiceCaption voice={voice} />}
                   notice={notice?.key === here ? notice : null}
-                  before={
-                    <>
-                      <AuthorComments context={view?.remoteContext} path={path} />
-                      <LineComments
-                        state={lineComments}
-                        drafts={drafts}
-                        own={isAuthor}
-                        onShow={showLine}
-                        onDone={() => {
-                          showPane("diff")
-                          leaveField()
-                        }}
-                        onDelete={(item) => {
-                          const deleted = item.own!
-                          void lineComments.remove(item)
-                          setNotice({ key: here, text: `Deleted your comment on line ${item.line}.`, action: { label: "Undo", run: () => (setNotice(null), void lineComments.restore(deleted)) } })
-                        }}
-                      />
-                    </>
-                  }
                   frame={(messages, count) => (
                     <Tabs
                       className="app-tabs"
@@ -973,9 +984,10 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                         {
                           id: "comments",
                           label: "Comments",
-                          badge: <CommentCount count={count + fromAuthor + lineComments.items.length} flagged={flagged} />,
-                          content: messages,
+                          badge: <Count count={commentCount} flagged={flagged} />,
+                          content: commentsTab,
                         },
+                        { id: "chat", label: "Chat", badge: <Count count={count} />, content: messages },
                       ]}
                     />
                   )}
