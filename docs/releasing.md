@@ -1,6 +1,6 @@
 # Releasing
 
-A release holds a disk image for Macs with Apple silicon, one for Intel Macs, an installer for Windows, and the files that installed apps update from. GitHub builds it: the **Release** workflow. You can also build it on your own Mac.
+A release holds a disk image for Macs with Apple silicon, an installer for Windows, and the files that installed apps update from. GitHub builds it: the **Release** workflow. You can also build it on your own Mac.
 
 Every push to `main` also runs the **Build** workflow, which tests the code and keeps unsigned apps for seven days.
 
@@ -64,18 +64,6 @@ Every push to `main` also runs the **Build** workflow, which tests the code and 
 
    Delete the `.p12` file afterwards. The workflow needs the App Store Connect key from step 2, not an Apple ID.
 
-5. **Only to build on your own Mac: Rust for the other kind of Mac.** With rustup:
-
-   ```sh
-   rustup target add x86_64-apple-darwin
-   ```
-
-   Without it, for example with Homebrew's Rust, this fetches the same official library. Repeat it after Rust is updated:
-
-   ```sh
-   bun tools/release.ts rust-target
-   ```
-
 ## Building on your own Mac, through GitHub
 
 GitHub sometimes has no Mac free. Then your own can do the job that builds and signs. It needs Apple silicon, Bun 1.4.2, Rust, Xcode, and the certificate from step 1 in its keychain. The other keys still come from the secrets, and are deleted afterwards.
@@ -129,7 +117,7 @@ If macOS asks whether `codesign` may use your key, choose Always Allow.
    (cd apps/desktop && PICTURES=/tmp/pictures bunx playwright test pictures)
    ```
 
-2. Run the Release workflow. It builds, signs and notarizes, opens the result on both kinds of Mac and on Windows, and leaves a draft release:
+2. Run the Release workflow. It builds, signs and notarizes, opens the result on a Mac and on Windows, and leaves a draft release:
 
    ```sh
    gh workflow run release.yml

@@ -5,7 +5,7 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
 
 <SiteLayout
   title="Download"
-  description="Download MeatFirewall for macOS (Apple Silicon and Intel) and Windows (x64), or build from source. Free and open source under AGPL-3.0."
+  description="Download MeatFirewall for macOS (Apple Silicon) and Windows (x64), or build from source. Free and open source under AGPL-3.0."
   currentPath="/download/"
 >
   <section class="section brick-backdrop">
@@ -20,7 +20,7 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
       </div>
 
       <!-- Platform Download Cards -->
-      <div class="grid-3 download-grid">
+      <div class="grid-2 download-grid">
         {DOWNLOAD_TARGETS.map((target) => (
           <div class={`card dl-card ${target.recommended ? "card-flame" : ""}`}>
             <div class="dl-head">
@@ -76,7 +76,7 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
           We'd rather tell you what's rough before you install than waste your afternoon:
         </p>
         <ul class="state-list">
-          <li><strong>macOS 13+</strong> is required. On-device <strong>voice review needs macOS 26+</strong> (and has so far been tested mostly with synthetic voices).</li>
+          <li><strong>macOS 13+ on Apple Silicon</strong> is required. There is no Intel Mac build from v0.2 on. On-device <strong>voice review needs macOS 26+</strong> (and has so far been tested mostly with synthetic voices).</li>
           <li><strong>Windows (x64)</strong> is brand-new and <strong>unsigned</strong>, so SmartScreen will squint suspiciously at you. Agent sessions aren't captured on Windows yet, but your open PRs are still listed from GitHub.</li>
           <li><strong>GitHub only</strong> for now. GitLab appears in setup, but doesn't work yet.</li>
           <li><strong>Linux?</strong> Not yet. Contributions welcome.</li>

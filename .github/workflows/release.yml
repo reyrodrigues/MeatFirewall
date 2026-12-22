@@ -1,6 +1,6 @@
-# Actions > Release > Run workflow. Builds the version in tauri.conf.json for Windows and both kinds of Mac,
-# signs it, has Apple notarize the Mac apps, tries all three, and leaves a draft release. docs/releasing.md lists the secrets it needs.
-# The job with the signing keys cannot write to the repository, and the job that can has no keys.
+# Actions > Release > Run workflow. Builds the version in tauri.conf.json for Windows and for Macs with Apple silicon,
+# signs it, has Apple notarize the Mac app, tries both, and leaves a draft release. docs/releasing.md lists the secrets it needs.
+# The jobs with the signing keys cannot write to the repository, and the job that can has no keys.
 name: Release
 
 on:
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Has no keys: the next job signs the installer for the updater. It carries no Microsoft signature.
+  # Has no keys: the "sign" job signs the installer for the updater. It carries no Microsoft signature.
   windows:
     name: Build for Windows
     if: github.ref == 'refs/heads/main'
@@ -44,7 +44,7 @@ jobs:
 
   build:
     name: Build for Mac, sign and notarize
-    needs: windows
+    if: github.ref == 'refs/heads/main'
     # Never "self-hosted": only this job may reach the owner's Mac.
     runs-on: ${{ inputs.mac == 'mine' && 'meatfirewall-release' || 'macos-26' }}
     timeout-minutes: 120
@@ -59,12 +59,7 @@ jobs:
       # That action would replace the Bun in the home folder, so the owner's Mac brings its own.
       - if: inputs.mac == 'mine'
         run: '[ "$(bun --version)" = 1.4.2 ] || { echo "::error::This Mac needs Bun 1.4.2, it has $(bun --version)."; exit 1; }'
-      - run: if command -v rustup; then rustup target add x86_64-apple-darwin; else bun tools/release.ts rust-target; fi
       - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows
-          path: dist-release/windows
       - name: Put the keys in files
         env:
           NOTARY_KEY: ${{ secrets.APPLE_API_KEY_P8 }}
@@ -106,7 +101,7 @@ jobs:
           NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: bun tools/release.ts --key "$RUNNER_TEMP/updater.key" --windows dist-release/windows/*-setup.exe --out dist-release/files
+        run: bun tools/release.ts --key "$RUNNER_TEMP/updater.key" --out dist-release/files
       # Without opening the window, which would use the keys saved by the app that is installed here.
       - name: Try it on this Mac
         if: inputs.mac == 'mine'
@@ -118,6 +113,47 @@ jobs:
           [ ! -e "$RUNNER_TEMP/release.keychain-db" ] || security delete-keychain "$RUNNER_TEMP/release.keychain-db"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: mac
+          path: dist-release/files
+          retention-days: 3
+          if-no-files-found: error
+
+  # Apart from the builds, so that they run at the same time.
+  sign:
+    name: Sign the Windows installer for the updater
+    needs: [windows, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac
+          path: dist-release/files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: dist-release/windows
+      - name: Sign
+        env:
+          UPDATER_KEY: ${{ secrets.UPDATER_KEY }}
+        run: |
+          [ -n "$UPDATER_KEY" ] || { echo "::error::A secret is missing (UPDATER_KEY). See docs/releasing.md."; exit 1; }
+          umask 077
+          printf '%s' "$UPDATER_KEY" > "$RUNNER_TEMP/updater.key"
+          unset UPDATER_KEY
+          bun tools/release.ts windows dist-release/windows/*-setup.exe --key "$RUNNER_TEMP/updater.key" --out dist-release/files
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/updater.key"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
           name: release
           path: dist-release/files
           retention-days: 3
@@ -125,12 +161,12 @@ jobs:
 
   try:
     name: Try it on ${{ matrix.computer }}
-    needs: build
+    needs: sign
     strategy:
       matrix:
         # The owner's Mac has already tried its own, and GitHub's may be the ones there are none of.
-        computer: ${{ fromJSON(inputs.mac == 'mine' && '["Intel", "Windows"]' || '["Apple silicon", "Intel", "Windows"]') }}
-    runs-on: ${{ fromJSON('{"Apple silicon":"macos-26","Intel":"macos-26-intel","Windows":"windows-2025"}')[matrix.computer] }}
+        computer: ${{ fromJSON(inputs.mac == 'mine' && '["Windows"]' || '["Apple silicon", "Windows"]') }}
+    runs-on: ${{ fromJSON('{"Apple silicon":"macos-26","Windows":"windows-2025"}')[matrix.computer] }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,7 +182,7 @@ jobs:
       - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_$FILE --launch $FLAGS
         shell: bash
         env:
-          FILE: ${{ fromJSON('{"Apple silicon":"aarch64.dmg","Intel":"x64.dmg","Windows":"x64-setup.exe"}')[matrix.computer] }}
+          FILE: ${{ fromJSON('{"Apple silicon":"aarch64.dmg","Windows":"x64-setup.exe"}')[matrix.computer] }}
           FLAGS: ${{ matrix.computer != 'Windows' && '--notarized' || '' }}
 
   draft:

@@ -46,16 +46,6 @@ export const DOWNLOAD_TARGETS: readonly DownloadTarget[] = [
     recommended: true,
   },
   {
-    id: "macos-x64",
-    platform: "macOS",
-    arch: "Intel (x64)",
-    label: "Download for Intel Mac",
-    artifact: ".dmg",
-    requirements: "macOS 13+",
-    note: "Native x64 build for Intel Macs.",
-    href: SITE.latestReleaseUrl,
-  },
-  {
     id: "windows-x64",
     platform: "Windows",
     arch: "x64",
