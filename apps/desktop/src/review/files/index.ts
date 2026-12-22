@@ -14,6 +14,7 @@ export {
 } from "./States"
 export {
   orderReviewFiles,
+  computeReviewOrder,
   filterFiles,
   computeFileCounts,
   getFileSeverity,

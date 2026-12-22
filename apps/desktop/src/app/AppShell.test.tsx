@@ -272,4 +272,69 @@ describe("single-source PR & brief queries", () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
     expect(count("briefs.get")).toBe(1)
   })
+
+  it("re-orders files live as brief.updated arrives and syncs authoritative server order on briefs.progress done", async () => {
+    const base = superviseMock(createMockCore({ search: "?mock=default", latencyMs: 0 }), "?latency=0")
+    const baseView = await base.call("prs.get", { prId: PR })
+    const fileA = { ...baseView.files[0]!, path: "a.ts", additions: 5, deletions: 0, diffHash: "ha", lowTouch: false, pureRename: false, verdict: null, verdictStale: false, reviewed: false }
+    const fileB = { ...baseView.files[0]!, path: "b.ts", additions: 50, deletions: 0, diffHash: "hb", lowTouch: false, pureRename: false, verdict: null, verdictStale: false, reviewed: false }
+    const customView = {
+      ...baseView,
+      pr: { ...baseView.pr, autopilotPath: null },
+      files: [fileA, fileB],
+      order: ["a.ts", "b.ts"],
+    }
+    const briefA = {
+      v: 2 as const, path: "a.ts", lowTouch: false, severity: 5, title: "High risk", what: "w", why: "y",
+      intent: "matches" as const, concerns: [], steps: [], sessions: [], diffHash: "ha", origin: "local" as const, createdAt: 1,
+    }
+    const briefB = {
+      v: 2 as const, path: "b.ts", lowTouch: false, severity: 1, title: "Trivial", what: "w", why: "y",
+      intent: "matches" as const, concerns: [], steps: [], sessions: [], diffHash: "hb", origin: "local" as const, createdAt: 1,
+    }
+    let serverBriefs: typeof briefA[] = []
+    let serverOrder = ["a.ts", "b.ts"]
+    const calls: Method[] = []
+    const client: CoreClient = {
+      ...base,
+      async call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>> {
+        calls.push(method)
+        if (method === "prs.get") return customView as Output<M>
+        if (method === "briefs.get") {
+          return { status: serverBriefs.length ? "done" : "idle", done: serverBriefs.length, total: 2, error: null, briefs: serverBriefs, order: serverOrder } as Output<M>
+        }
+        if (method === "files.diff") {
+          const p = (input as { path: string }).path
+          return { diff: "@@ -1 +1 @@\n+x", diffHash: p === "a.ts" ? "ha" : "hb", large: false, chunks: [], progress: null } as Output<M>
+        }
+        if (method === "files.sessions") return { sessions: [] } as Output<M>
+        return base.call(method, input)
+      },
+    }
+
+    render(<CoreProvider client={client}><AppShell /></CoreProvider>)
+    const listbox = await screen.findByRole("listbox", { name: "Pull request files" })
+    const paths = () => within(listbox).getAllByRole("option").map((el) => el.getAttribute("data-file-path"))
+
+    // Initially unbriefed: smaller file a.ts sits ahead of larger file b.ts.
+    expect(paths()).toEqual(["a.ts", "b.ts"])
+    const briefsBefore = calls.filter((c) => c === "briefs.get").length
+
+    // Emit brief.updated: a.ts gets severity 5, b.ts gets severity 1 -> b.ts immediately re-orders ahead of a.ts without refetching briefs.get.
+    act(() => {
+      base.emit("brief.updated", { prId: PR, brief: briefA })
+      base.emit("brief.updated", { prId: PR, brief: briefB })
+    })
+    await waitFor(() => expect(paths()).toEqual(["b.ts", "a.ts"]))
+    expect(calls.filter((c) => c === "briefs.get")).toHaveLength(briefsBefore)
+
+    // When briefing finishes (done), briefs.get runs once to sync authoritative server order.
+    serverBriefs = [briefA, briefB]
+    serverOrder = ["b.ts", "a.ts"]
+    act(() => {
+      base.emit("briefs.progress", { prId: PR, status: "done", done: 2, total: 2 })
+    })
+    await waitFor(() => expect(calls.filter((c) => c === "briefs.get")).toHaveLength(briefsBefore + 1))
+    expect(paths()).toEqual(["b.ts", "a.ts"])
+  })
 })

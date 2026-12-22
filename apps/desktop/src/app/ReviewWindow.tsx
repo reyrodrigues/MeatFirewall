@@ -7,7 +7,7 @@ import { Button, NoticeBanner, Tabs } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot, useBriefs, useChunkBrief } from "../review/brief/index.ts"
 import { AuthorComments, browserStorage, ChatPane, createDraftStore, type ChatHandle, type TextFieldHandle } from "../review/chat/index.ts"
 import { DiffPane, type AskWhyContext, type DiffMover, type LoadedDiff } from "../review/diff/index.ts"
-import { LeftPane, usePrData, type LeftPaneHandle } from "../review/files/index.ts"
+import { computeReviewOrder, LeftPane, usePrData, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
 import { ModelPickerPopover } from "../model-picker/index.ts"
 import { createVoiceSource } from "./client.ts"
@@ -103,10 +103,12 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   // ------------------------------------------------------------------ file and chunk
 
   const files = view?.files ?? []
-  const order = useMemo(
-    () => (briefs?.order.length ? briefs.order : (view?.order ?? [])),
-    [briefs?.order, view?.order],
-  )
+  const order = useMemo(() => {
+    if (files.length > 0 && (!briefsHook.orderSynced || !briefs?.order.length)) {
+      return computeReviewOrder(files, briefsHook.briefsByPath)
+    }
+    return briefs?.order.length ? briefs.order : (view?.order ?? [])
+  }, [files, briefsHook.orderSynced, briefsHook.briefsByPath, briefs?.order, view?.order])
   const stored = prId ? state.paths[prId] : undefined
   const has = (p: string | undefined) => (p && files.some((f) => f.path === p) ? p : undefined)
   const path = view ? (has(stored) ?? has(view.pr.autopilotPath) ?? has(order[0]) ?? files[0]?.path ?? null) : null
@@ -589,6 +591,30 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const empty = prs !== undefined && prs.length === 0 && !prId
 
+  const briefProgress = useMemo(
+    () => (briefs ? { done: briefs.done, total: briefs.total } : undefined),
+    [briefs?.done, briefs?.total],
+  )
+  const handleRebrief = useCallback(
+    () => (model ? void briefsHook.rebrief().then(chunkBrief.invalidate) : onSetup(2)),
+    [model, briefsHook.rebrief, chunkBrief.invalidate, onSetup],
+  )
+  // Neither retrying nor generating forces: only the confirmed "Re-brief all" pays again.
+  const handleBriefRetry = useCallback(() => {
+    if (chunkIndex !== undefined) void chunkBrief.retry()
+    else if (briefsHook.loadError) void briefsHook.refetch()
+    else void briefsHook.startBriefs()
+  }, [chunkIndex, chunkBrief.retry, briefsHook.loadError, briefsHook.refetch, briefsHook.startBriefs])
+  const handleBriefGenerate = useCallback(() => {
+    if (!model) onSetup(2)
+    else if (chunkIndex !== undefined) void chunkBrief.retry()
+    else void briefsHook.startBriefs()
+  }, [model, onSetup, chunkIndex, chunkBrief.retry, briefsHook.startBriefs])
+  const handleRetryList = useCallback(() => void prData.refetchList(), [prData.refetchList])
+  const handleRetryView = useCallback(() => void prData.refetchView(), [prData.refetchView])
+  const handleOpenSettingsRoot = useCallback(() => onOpenSettings(), [onOpenSettings])
+  const handleOpenSearch = useCallback(() => setSearching(true), [])
+
   const flagged = Boolean(view?.remoteContext?.flags?.some((f) => f.path === path))
   const fromAuthor = (flagged ? 1 : 0) + (view?.remoteContext?.note ? 1 : 0)
   const briefTab = prId && path && (
@@ -601,7 +627,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       <BriefPane
         brief={brief}
         briefsStatus={briefs?.status ?? "idle"}
-        progress={briefs ? { done: briefs.done, total: briefs.total } : undefined}
+        progress={briefProgress}
         briefsError={briefsHook.error?.message ?? briefs?.error ?? null}
         chunkIndex={chunkIndex}
         chunkLoading={chunkIndex !== undefined && chunkBrief.loading}
@@ -610,17 +636,10 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         withoutContext={Boolean(view && view.sessions.length === 0 && !view.remoteContext)}
         activeStepIndex={stepIndex}
         onSelectStep={selectStep}
-        onRebrief={() => (model ? void briefsHook.rebrief().then(chunkBrief.invalidate) : onSetup(2))}
-        // Neither retrying nor generating forces: only the confirmed "Re-brief all" pays again.
-        onRetry={
-          chunkIndex !== undefined
-            ? () => void chunkBrief.retry()
-            : briefsHook.loadError
-              ? () => void briefsHook.refetch()
-              : () => void briefsHook.startBriefs()
-        }
+        onRebrief={handleRebrief}
+        onRetry={handleBriefRetry}
         loading={briefsHook.loading && !briefs}
-        onGenerate={() => (!model ? onSetup(2) : chunkIndex !== undefined ? void chunkBrief.retry() : void briefsHook.startBriefs())}
+        onGenerate={handleBriefGenerate}
         onOpenExternalUrl={openExternal}
       />
     </div>
@@ -631,9 +650,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       <Titlebar
         view={view}
         reconnecting={reconnecting}
-        onOpenSettings={() => onOpenSettings()}
+        onOpenSettings={handleOpenSettingsRoot}
         updates={updates}
-        onSearch={() => setSearching(true)}
+        onSearch={handleOpenSearch}
         model={
           <ModelPickerPopover
             value={model}
@@ -674,8 +693,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           onAddPr={handleAddPr}
           onRefreshPr={handleRefreshPr}
           onRemovePr={handleRemovePr}
-          onRetryList={() => void prData.refetchList()}
-          onRetryView={() => void prData.refetchView()}
+          onRetryList={handleRetryList}
+          onRetryView={handleRetryView}
           onOpenSettings={onOpenSettings}
           footer={
             prId && view && file ? (
