@@ -285,11 +285,12 @@ Keep the provider catalogue as pure TypeScript in `packages/shared`.
 
 | Group | Hosts |
 |---|---|
+| Many models, one key | OpenRouter, at the top (Rey, 2026-12-22) |
 | Frontier | Claude, OpenAI, Google Gemini, Azure OpenAI |
 | Europe | Mistral |
 | Chinese model makers | Z.ai, Qwen, DeepSeek, Moonshot |
-| Coding plans | Qwen Token Plan, Kimi Coding Plan, Mistral Vibe, Z.ai Coding Plan (all shown, Rey 2026-12-22). Shown second in the app |
-| Other clouds | Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter. Was "Zero data retention", which is not confirmed for Cerebras and DeepInfra; each card states its own policy |
+| Coding plans | Qwen Token Plan, Kimi Coding Plan, Mistral Vibe, Z.ai Coding Plan (all shown, Rey 2026-12-22). Shown right after Frontier |
+| Other clouds | Fireworks, Cerebras, DeepInfra, Groq, Together AI. Was "Zero data retention", which is not confirmed for Cerebras and DeepInfra; each card states its own policy |
 | Your own | Ollama, LM Studio, Other endpoint |
 
 **What the plans allow**, from their own documentation on 2026-12-22:

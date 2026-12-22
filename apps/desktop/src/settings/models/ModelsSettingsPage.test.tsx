@@ -53,7 +53,8 @@ describe("ModelsSettingsPage", () => {
     await user.click(screen.getByRole("button", { name: /Add connection/i }))
     const dialog = screen.getByRole("dialog", { name: /Add model connection/i })
 
-    // Groups from §4.5 are present
+    // Groups from §4.5 are present, OpenRouter first
+    expect(within(within(dialog).getByTestId("host-picker")).getAllByRole("button")[0]!.textContent).toContain("OpenRouter")
     expect(within(dialog).getByText("Frontier")).toBeTruthy()
     expect(within(dialog).getByText("Other clouds")).toBeTruthy()
     expect(within(dialog).getByText("Europe")).toBeTruthy()

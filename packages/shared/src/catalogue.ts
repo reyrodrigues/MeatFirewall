@@ -7,7 +7,7 @@
  */
 import type { ConnectionKind } from "./llm.ts"
 
-export type ProviderGroup = "frontier" | "plan" | "europe" | "china" | "cloud" | "own"
+export type ProviderGroup = "router" | "frontier" | "plan" | "europe" | "china" | "cloud" | "own"
 
 /** Where the model list comes from. "manual": the person types ids (the list, if any, is not usable). */
 export type ModelListing = "anthropic" | "openai" | "manual"
@@ -78,6 +78,16 @@ const preset = (p: Input): ProviderPreset => ({
 const region = (id: string, label: string, baseUrl: string) => ({ id, label, baseUrl })
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
+  preset({
+    id: "openrouter", name: "OpenRouter", group: "router",
+    baseUrl: "https://openrouter.ai/api/v1",
+    keyUrl: "https://openrouter.ai/settings/keys",
+    keyCheckPath: "/key",
+    effort: "reasoning_object",
+    zdrBody: { provider: { zdr: true, data_collection: "deny" } },
+    privacy: "With “zero data retention only”, requests are routed to such endpoints and providers that collect data are refused.",
+    unverified: ["key page URL"],
+  }),
   preset({
     id: "anthropic", name: "Claude", group: "frontier", kind: "anthropic",
     baseUrl: "https://api.anthropic.com",
@@ -154,16 +164,6 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     keyUrl: "https://api.together.ai/settings/api-keys",
     privacy: "Zero data retention is an organization setting.",
     unverified: ["key page URL", "model list fields"],
-  }),
-  preset({
-    id: "openrouter", name: "OpenRouter", group: "cloud",
-    baseUrl: "https://openrouter.ai/api/v1",
-    keyUrl: "https://openrouter.ai/settings/keys",
-    keyCheckPath: "/key",
-    effort: "reasoning_object",
-    zdrBody: { provider: { zdr: true, data_collection: "deny" } },
-    privacy: "With “zero data retention only”, requests are routed to such endpoints and providers that collect data are refused.",
-    unverified: ["key page URL"],
   }),
   preset({
     id: "mistral", name: "Mistral", group: "europe",
