@@ -38,8 +38,10 @@ describe("resolve", () => {
     const onPath = w.tool("path", "gh")
     runner.reset()
     expect(await runner.resolve("gh")).toBe(onPath)
-    overrides.gh = w.tool("override", "my-gh")
+    overrides.gh = w.tool("override", "gh")
     expect(await runner.resolve("gh")).toBe(overrides.gh)
+    overrides.gh = w.tool("override", "not-gh")
+    expect(await runner.resolve("gh")).toBeUndefined()
   })
 
   test("a broken override is reported, not replaced", async () => {
@@ -112,6 +114,17 @@ describe("run", () => {
     expect(dirs[0]).toBe(join(gh, ".."))
     expect(dirs).toContain(join(w.dir, "login"))
     expect([debug, host, prompt]).toEqual(["", "", "1"])
+  })
+
+  test("strips GitHub tokens from non-gh/git tools and the login shell", async () => {
+    const w = world({}, { GH_TOKEN: "ghp_secret", GITHUB_TOKEN: "ghp_other", GITLAB_TOKEN: "glpat_secret" })
+    w.tool("path", "gh", 'echo "$GH_TOKEN|$GITHUB_TOKEN|$GITLAB_TOKEN"')
+    w.tool("path", "opencode", 'echo "$GH_TOKEN|$GITHUB_TOKEN|$GITLAB_TOKEN"')
+    w.tool("path", "git", 'echo "$GH_TOKEN|$GITHUB_TOKEN|$GITLAB_TOKEN"')
+    const runner = w.make()
+    expect((await runner.run("gh", [])).stdout.trim()).toBe("ghp_secret|ghp_other|")
+    expect((await runner.run("git", [])).stdout.trim()).toBe("ghp_secret|ghp_other|glpat_secret")
+    expect((await runner.run("opencode", [])).stdout.trim()).toBe("||")
   })
 
   test("a timeout kills the whole process group", async () => {

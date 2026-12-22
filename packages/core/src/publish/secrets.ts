@@ -60,9 +60,9 @@ const RULES: Rule[] = [
   { kind: "connection string password", re: /(?:AccountKey|SharedAccessKey|Password|Pwd)=([^;\s"'&]{4,200})/g, group: 1, accept: (v) => !PLACEHOLDER.test(v) },
   {
     kind: "authorization header",
-    re: /\b(?:proxy-authorization|authorization|x-api-key|api-key|x-auth-token|x-goog-api-key)["']?\s*[:=]\s*["']?(?:(?:bearer|basic|token|apikey)\s+)?([A-Za-z0-9._~+\/=-]{8,})/gi,
+    re: /\b(?:proxy-authorization|authorization|x-api-key|api-key|x-auth-token|x-goog-api-key)["']?(?:\s*[:=]\s*|\s+(?:value|is)\s+)["']?(?:(?:bearer|basic|token|apikey)\s+)?([A-Za-z0-9._~+\/=-]{8,})/gi,
     group: 1,
-    accept: (v) => !EXPRESSION.test(v) && !CODE_WORDS.test(v) && !/^(?:bearer|basic|token)$/i.test(v),
+    accept: (v) => !EXPRESSION.test(v) && !CODE_WORDS.test(v) && !/^(?:bearer|basic|token|value|is)$/i.test(v),
   },
   { kind: "authorization header", re: /\bbearer\s+([A-Za-z0-9._~+\/=-]{16,})/gi, group: 1, accept: (v) => /[0-9._+\/=-]/.test(v) && !EXPRESSION.test(v) },
   { kind: "cookie", re: /\b(?:set-cookie|cookie)["']?\s*:\s*["']?([^\r\n"']{8,})/gi, group: 1, accept: (v) => v.includes("=") },
@@ -87,6 +87,44 @@ const RULES: Rule[] = [
     re: /\b(?:password|passwd|passphrase)\s+is\s+["'`]?([^\s"'`,;]{4,})/gi,
     group: 1,
     accept: (v) => /[0-9!@#$%^&*]/.test(v),
+  },
+  // Bare value after a secret word without `:` or `=` (e.g. "2FA secret JBSWY3DPEHPK3PXP", "backup code ...").
+  {
+    kind: "password or secret",
+    re: /\b(?:secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|(?:backup|recovery)\s+code)(?:\s+is)?[ \t]+["'`]?([^\s"'`,;<>(){}\[\]]{8,})["'`]?/gi,
+    group: 1,
+    accept: (v) =>
+      !PLACEHOLDER.test(v) &&
+      !CODE_WORDS.test(v) &&
+      !EXPRESSION.test(v) &&
+      !/^--/.test(v) &&
+      !/^https?:\/\//i.test(v) &&
+      !/[a-z]+\/[a-z]+/i.test(v) &&
+      (/[0-9]/.test(v) && /[A-Za-z]/.test(v)),
+  },
+  // Base32 / TOTP seeds (uppercase A-Z and 2-7, 16+ chars, with at least one digit and letter).
+  {
+    kind: "base32 secret",
+    re: /\b([A-Z2-7]{16,}={0,6})\b/g,
+    group: 1,
+    accept: (v) => {
+      const bare = v.replace(/=+$/, "")
+      return bare.length >= 16 && /[2-7]/.test(bare) && /[A-Z]/.test(bare) && entropy(bare) >= 2.8
+    },
+  },
+  // UUID-shaped tokens / client IDs (excluding the nil UUID).
+  {
+    kind: "UUID token",
+    re: /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi,
+    group: 1,
+    accept: (v) => !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(v),
+  },
+  // Unlabelled hex tokens (32+ hex chars, mixed digits and hex letters, decent entropy).
+  {
+    kind: "hex token",
+    re: /\b([0-9a-f]{32,})\b/gi,
+    group: 1,
+    accept: (v) => /[0-9]/.test(v) && /[a-f]/i.test(v) && entropy(v.toLowerCase()) >= 3.0,
   },
 ]
 
@@ -254,8 +292,15 @@ function mask(value: string, kind: string): string {
 export class Redactor {
   private found = new Map<string, SecretFinding & { value: string }>()
   private scanned = new Map<string, Span[]>()
+  private allow: ReadonlySet<string>
 
-  constructor(private keep: ReadonlySet<string> = new Set()) {}
+  constructor(private keep: ReadonlySet<string> = new Set(), allow: ReadonlySet<string> = new Set()) {
+    this.allow = allow
+  }
+
+  private allowed(value: string): boolean {
+    return this.allow.has(value) || this.allow.has(value.toLowerCase())
+  }
 
   scan({ where, text }: SecretSource): void {
     if (!text) return
@@ -265,7 +310,10 @@ export class Redactor {
       spans = merge(allSpans(t))
       this.scanned.set(t, spans)
     }
-    for (const span of spans) this.add(t.slice(span.start, span.end), span.kind, where)
+    for (const span of spans) {
+      const value = t.slice(span.start, span.end)
+      if (!this.allowed(value)) this.add(value, span.kind, where)
+    }
   }
 
   private add(value: string, kind: string, where: string): void {
@@ -291,7 +339,7 @@ export class Redactor {
     for (let i = spans.length - 1; i >= 0; i--) {
       const span = spans[i]!
       const value = t.slice(span.start, span.end)
-      if (this.keep.has(secretId(value))) continue
+      if (this.allowed(value) || this.keep.has(secretId(value))) continue
       t = `${t.slice(0, span.start)}[redacted: ${span.kind}]${t.slice(span.end)}`
     }
     return t
@@ -312,13 +360,20 @@ export class Redactor {
   leftovers(text: string): SecretSource[] {
     let t = text
     for (const f of this.found.values()) if (this.keep.has(f.id)) t = t.split(f.value).join(" ")
-    return merge(allSpans(t)).map((s) => ({ where: "assembled text", text: t.slice(s.start, s.end) })).filter((s) => !this.keep.has(secretId(s.text)))
+    return merge(allSpans(t))
+      .map((s) => ({ where: "assembled text", text: t.slice(s.start, s.end) }))
+      .filter((s) => !this.allowed(s.text) && !this.keep.has(secretId(s.text)))
   }
 }
 
 /** One-off scan of a single text, such as a review body. */
-export function redactText(text: string, where: string, keep?: ReadonlySet<string>): { text: string; findings: SecretFinding[] } {
-  const r = new Redactor(keep)
+export function redactText(
+  text: string,
+  where: string,
+  keep?: ReadonlySet<string>,
+  allow?: ReadonlySet<string>,
+): { text: string; findings: SecretFinding[] } {
+  const r = new Redactor(keep, allow)
   r.scan({ where, text })
   return { text: r.redact(text), findings: r.findings() }
 }

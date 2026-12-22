@@ -363,7 +363,7 @@ export function isPrivateHost(hostname: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
   if (!m) return false
   const [a, b] = [Number(m[1]), Number(m[2])]
-  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254)
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
 }
 
 export type BaseUrlCheck = { ok: true; url: string } | { ok: false; reason: string }

@@ -2,6 +2,7 @@
 import { closeSync, constants, existsSync, fstatSync, openSync, readSync } from "node:fs"
 import type { ToolRunner } from "../ports.ts"
 import { antigravityTranscript as findAntigravityTranscript } from "../sessions/antigravity.ts"
+import { safeTranscriptPath } from "../sessions/paths.ts"
 import { extractPRUrl, parseStrictPRUrl, prCreateSegments } from "./detect.ts"
 import type { CaptureEvent } from "./events.ts"
 
@@ -11,9 +12,9 @@ const TRANSCRIPT_TAIL = 4 * 1024 * 1024
 /** How far past the tool call to look for its result. */
 const RESULT_STEPS = 5
 
-/** The conversation transcript: the payload's path when it exists, else Antigravity's brain/ layout. */
+/** The conversation transcript: the payload's path inside brain/ when valid, else Antigravity's brain/ layout. */
 export function antigravityTranscript(userHome: string, sessionId: string, given?: string): string | undefined {
-  return findAntigravityTranscript(sessionId, given, userHome) ?? given
+  return findAntigravityTranscript(sessionId, given, userHome) ?? safeTranscriptPath("antigravity", given, userHome)
 }
 
 function readTail(file: string): string {

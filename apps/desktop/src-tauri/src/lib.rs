@@ -64,7 +64,7 @@ impl Host for Bridge {
     fn forget_secret(&self, connection_id: &str) -> Result<(), AppError> {
         // The Keychain item is shared by every data folder. A core with a folder of its own has never
         // heard of the real connections, and must not delete their keys.
-        if std::env::var_os("MEATFIREWALL_HOME").is_some_and(|v| !v.is_empty()) {
+        if std::env::var_os("MEATFIREWALL_HOME").is_some_and(|v| PathBuf::from(&v).is_absolute()) {
             return Ok(());
         }
         self.keys.set(connection_id, None)
@@ -151,15 +151,18 @@ fn voice_finish(voice: State<'_, voice::Voice>, turn: u64) {
     voice.finish(turn)
 }
 
-/// Same rule as the core (plan D9).
-fn data_home() -> PathBuf {
-    match std::env::var_os("MEATFIREWALL_HOME").filter(|v| !v.is_empty()) {
-        Some(home) => home.into(),
-        None => {
-            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-            PathBuf::from(home.unwrap_or_default()).join(".local/share/meatfirewall")
-        }
+/// Same rule as the core (plan D9): `MEATFIREWALL_HOME` must be absolute so it can never be
+/// interpreted as an option or a relative path.
+fn resolve_data_home(override_home: Option<std::ffi::OsString>, user_home: Option<std::ffi::OsString>) -> PathBuf {
+    match override_home.map(PathBuf::from).filter(|p| p.is_absolute()) {
+        Some(home) => home,
+        None => PathBuf::from(user_home.unwrap_or_default()).join(".local/share/meatfirewall"),
     }
+}
+
+fn data_home() -> PathBuf {
+    let user_home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    resolve_data_home(std::env::var_os("MEATFIREWALL_HOME"), user_home)
 }
 
 /// Tauri puts the `externalBin` sidecar next to the app's executable, in builds and in dev.
@@ -282,4 +285,25 @@ pub fn run() {
             stop_helpers(app);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_data_home;
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    #[test]
+    fn data_home_requires_absolute_override() {
+        let user = Some(OsString::from("/Users/alice"));
+        let fallback = PathBuf::from("/Users/alice/.local/share/meatfirewall");
+        assert_eq!(resolve_data_home(None, user.clone()), fallback);
+        assert_eq!(resolve_data_home(Some(OsString::from("")), user.clone()), fallback);
+        assert_eq!(resolve_data_home(Some(OsString::from("-a")), user.clone()), fallback);
+        assert_eq!(resolve_data_home(Some(OsString::from("relative/path")), user.clone()), fallback);
+        assert_eq!(
+            resolve_data_home(Some(OsString::from("/tmp/custom-mf")), user),
+            PathBuf::from("/tmp/custom-mf")
+        );
+    }
 }

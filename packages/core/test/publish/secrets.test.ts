@@ -21,6 +21,19 @@ describe("scanner", () => {
     ["base64", `data: ${b64(`token=${FAKE.github}`)}`, b64(`token=${FAKE.github}`)],
     ["gzip+base64", `gz:${gzipSync(`x ${FAKE.anthropic}`).toString("base64")}`, gzipSync(`x ${FAKE.anthropic}`).toString("base64")],
     ["cut-off key", FAKE.privateKey.slice(0, 60), FAKE.privateKey.slice(32, 60)],
+    ["unlabelled 32-char hex", "use 5f2a9c1e8b7d4a6f0c3e2b1d9a8f7e6c for the staging service", "5f2a9c1e8b7d4a6f0c3e2b1d9a8f7e6c"],
+    [
+      "unlabelled 64-char hex",
+      "the signing secret is 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 and it rotates",
+      "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    ],
+    ["bare secret base32", "2FA secret JBSWY3DPEHPK3PXP if you need it", "JBSWY3DPEHPK3PXP"],
+    ["bare backup code base32", "backup code JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP for recovery", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"],
+    ["UUID client id", "client id is 3f2c1b0a-9e8d-7c6f-5a4b-3c2d1e0f9a8b on prod", "3f2c1b0a-9e8d-7c6f-5a4b-3c2d1e0f9a8b"],
+    ["header value prose", "pass it as X-Api-Key value k9TmQ2vL7xWz4Rd8", "k9TmQ2vL7xWz4Rd8"],
+    ["labelled hex", "the token: 5f2a9c1e8b7d4a6f0c3e2b1d9a8f7e6c", "5f2a9c1e8b7d4a6f0c3e2b1d9a8f7e6c"],
+    ["high-entropy value", "value: qZ3vJ8xT1mK5pR9wL2cD6fG0aH4bN7sQ", "qZ3vJ8xT1mK5pR9wL2cD6fG0aH4bN7sQ"],
+    ["password is", "the database password is Hunter2SuperSecret!", "Hunter2SuperSecret!"],
   ]
   for (const [name, text, secret] of cases)
     test(name, () => {
@@ -41,7 +54,8 @@ describe("scanner", () => {
       "See https://github.com/acme/app/pull/7 and @meatfirewall/shared",
       "integrity sha512-q7Zp2Lm9Xv4Kd8Rt1Wb6Ns3Hy5Jc0q7Zp2Lm9Xv4Kd8Rt1==",
     ].join("\n")
-    expect(redactText(text, "x")).toEqual({ text, findings: [] })
+    const allow = new Set(["3f786850e387550fdab836ed7e6dc881de23001b", "11111111-2222-3333-4444-555555555555"])
+    expect(redactText(text, "x", undefined, allow)).toEqual({ text, findings: [] })
   })
 
   test("large hostile text is scanned quickly", () => {

@@ -49,13 +49,21 @@ describe("connections", () => {
 
   test("rejects plain http to public hosts and credentials in the address", () => {
     for (const ok of ["https://a.com", "http://localhost:11434/v1", "http://127.0.0.1:1234", "http://192.168.1.9", "http://[::1]:8000"]) checkBaseUrl(ok)
-    for (const bad of ["http://a.com", "http://127.evil.com", "ftp://localhost", "https://key@a.com", "nope"]) expect(() => checkBaseUrl(bad)).toThrow()
+    for (const bad of ["http://a.com", "http://127.evil.com", "http://169.254.169.254/latest/meta-data", "ftp://localhost", "https://key@a.com", "nope"]) expect(() => checkBaseUrl(bad)).toThrow()
   })
 
   test("a bad secret request never echoes the secret", async () => {
     const t = setup()
     const error = await t.call("host.setSecret", { secret: "sk-supersecretvalue" }).catch((e) => e)
     expect(error.message).not.toContain("supersecret")
+  })
+
+  test("settings.update rejects toolPaths pointing to unrelated binaries", async () => {
+    const t = setup()
+    await expect(t.call("settings.update", { patch: { toolPaths: { gh: "/bin/sh" } } })).rejects.toMatchObject({ code: "invalid_input" })
+    await expect(t.call("settings.update", { patch: { toolPaths: { gh: "relative/gh" } } })).rejects.toMatchObject({ code: "invalid_input" })
+    const ok = await t.call("settings.update", { patch: { toolPaths: { gh: "/opt/homebrew/bin/gh" } } })
+    expect(ok.settings.toolPaths.gh).toBe("/opt/homebrew/bin/gh")
   })
 })
 

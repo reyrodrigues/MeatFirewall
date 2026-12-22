@@ -81,7 +81,12 @@ afterAll(() => {
 
 describe("transcripts and touches", () => {
   test("Claude Code transcript + subagent + failed edit dropped", async () => {
-    const claudePath = path.join(FIXTURES_DIR, "claude-session.jsonl")
+    const fakeHome = path.join(tempRoot, "claude-home")
+    const projDir = path.join(fakeHome, ".claude", "projects", "test-proj")
+    mkdirSync(projDir, { recursive: true })
+    const claudePath = path.join(projDir, "claude-session.jsonl")
+    cpSync(path.join(FIXTURES_DIR, "claude-session.jsonl"), claudePath)
+    cpSync(path.join(FIXTURES_DIR, "claude-session"), path.join(projDir, "claude-session"), { recursive: true })
     const ref: SessionRef = {
       agent: "claude-code",
       sessionId: "claude-session",
@@ -96,7 +101,7 @@ describe("transcripts and touches", () => {
     expect(modernMsgs.some((m) => m.text.includes("Sidechain note"))).toBe(false)
 
     const store = makeTouchStore()
-    const modernT = await claudeTouches(ref, store)
+    const modernT = await claudeTouches(ref, store, undefined, fakeHome)
     expect(modernT).toMatchSnapshot()
     expect(store.puts).toBe(1)
 
@@ -114,7 +119,7 @@ describe("transcripts and touches", () => {
     expect(shellTouch?.targets).toEqual(["mv", "src/old.ts", "src/new.ts"])
 
     // Second call hits Store cache without re-writing
-    const cachedT = await claudeTouches(ref, store)
+    const cachedT = await claudeTouches(ref, store, undefined, fakeHome)
     expect(cachedT).toEqual(modernT)
     expect(store.puts).toBe(1)
   })
@@ -347,7 +352,13 @@ describe("transcripts and touches", () => {
         throw new Error(`unexpected: ${tool} ${args.join(" ")}`)
       },
     }
-    const sessions = createSessions({ store, tools })
+    const fakeHome = path.join(tempRoot, "sessions-home")
+    const projDir = path.join(fakeHome, ".claude", "projects", "test-proj")
+    mkdirSync(projDir, { recursive: true })
+    const safeClaudePath = path.join(projDir, "claude-session.jsonl")
+    cpSync(claudePath, safeClaudePath)
+    cpSync(path.join(FIXTURES_DIR, "claude-session"), path.join(projDir, "claude-session"), { recursive: true })
+    const sessions = createSessions({ store, tools, homeDir: fakeHome })
     const pr: PRRecord = {
       id: "acme-widget-42",
       url: "https://github.com/acme/widget/pull/42",
@@ -357,7 +368,7 @@ describe("transcripts and touches", () => {
       agent: "claude-code",
       directory: "/repo",
       sessions: [
-        { agent: "claude-code", sessionId: "claude-session", transcriptPath: claudePath, cwd: "/repo", recordedAt: 1 },
+        { agent: "claude-code", sessionId: "claude-session", transcriptPath: safeClaudePath, cwd: "/repo", recordedAt: 1 },
         { agent: "opencode", sessionId: "ses_fixture_001", cwd: "/repo", recordedAt: 2 },
       ],
       createdAt: 1,

@@ -242,7 +242,19 @@ export async function compose(
   const signature = secretId(JSON.stringify(base.context))
   const createdAt = opts.createdAt(signature)
   base.context.createdAt = createdAt
-  const redactor = new Redactor(new Set(opts.keepSecrets ?? []))
+  // Known PR commit/file SHAs and session IDs are not secrets.
+  const known = new Set<string>(
+    [
+      s.headSha,
+      s.details.baseSha,
+      ...s.files.flatMap((f) => [f.file.sha, f.hash]),
+      ...s.pr.sessions.map((x) => x.sessionId),
+      ...base.context.sessions.map((x) => x.id),
+    ]
+      .filter((v): v is string => Boolean(v))
+      .map((v) => v.toLowerCase()),
+  )
+  const redactor = new Redactor(new Set(opts.keepSecrets ?? []), known)
 
   // A change to a .env or key file is secret as a whole.
   for (const e of base.envEdits) if (e.change) e.change = redactor.redactWhole(e.change, "secret file content", "code change of a .env or key file")

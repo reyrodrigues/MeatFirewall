@@ -658,7 +658,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     words: names,
     onUtterance(text, dictating, byKey) {
       heardByKey.current = byKey
-      const done = spoken.hear(text)
+      const done = spoken.hear(text, byKey)
       // Text put into a field takes the focus there, where the next V would be typed.
       if (byKey && isTextEntry(document.activeElement)) leaveField()
       if (done !== null) return done

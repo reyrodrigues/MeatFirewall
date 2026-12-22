@@ -1,5 +1,5 @@
 //! The speech model: k2-fsa's small English zipformer, Apache-2.0, 28 MB. Pinned to one revision,
-//! and checked when it is fetched; later only its size is.
+//! and SHA-256 verified on download and on every startup check.
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -23,8 +23,36 @@ pub fn folder() -> Option<PathBuf> {
     Some(data?.join("dev.meatfirewall.app").join("speech-model-1"))
 }
 
+fn verified(place: &Path, size: u64, hash: &str) -> bool {
+    if !fs::metadata(place).is_ok_and(|m| m.is_file() && m.len() == size) {
+        return false;
+    }
+    let Ok(mut file) = fs::File::open(place) else {
+        return false;
+    };
+    let (mut digest, mut buffer, mut total) = (Sha256::new(), vec![0u8; 64 * 1024], 0u64);
+    loop {
+        let Ok(n) = file.read(&mut buffer) else {
+            return false;
+        };
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        if total > size {
+            return false;
+        }
+        digest.update(&buffer[..n]);
+    }
+    if total != size {
+        return false;
+    }
+    let got: String = digest.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    got == hash
+}
+
 pub fn installed(folder: &Path) -> bool {
-    let whole = |(name, size, _): &(&str, u64, &str)| fs::metadata(folder.join(name)).is_ok_and(|m| m.len() == *size);
+    let whole = |(name, size, hash): &(&str, u64, &str)| verified(&folder.join(name), *size, hash);
     FILES.iter().all(whole) && (folder.join(VOCABULARY).exists() || write_vocabulary(folder).is_ok())
 }
 
@@ -33,7 +61,7 @@ pub fn fetch(folder: &Path) -> Result<(), String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(20))).timeout_recv_body(Some(Duration::from_secs(600))).build().into();
     for (name, size, hash) in FILES {
         let place = folder.join(name);
-        if fs::metadata(&place).is_ok_and(|m| m.len() == size) {
+        if verified(&place, size, hash) {
             continue;
         }
         let answer = agent.get(format!("{FROM}/{name}")).call().map_err(|e| e.to_string())?;
@@ -101,6 +129,10 @@ mod tests {
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         save(&b"hello"[..], &place, 5, hash).unwrap();
         assert_eq!(fs::read(&place).unwrap(), b"hello");
+        assert!(verified(&place, 5, hash));
+        // Swapping in a same-size file with different bytes fails verification.
+        fs::write(&place, b"jello").unwrap();
+        assert!(!verified(&place, 5, hash));
         assert!(!installed(&dir));
         fs::remove_dir_all(&dir).unwrap();
     }

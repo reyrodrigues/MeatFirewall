@@ -119,7 +119,7 @@ export function createSessions(deps: SessionsDeps): Sessions {
 
   async function loadAllTranscripts(pr: PRRecord): Promise<SessionTranscript[]> {
     const [claude, rest] = await Promise.all([
-      loadClaudeTranscripts(pr),
+      loadClaudeTranscripts(pr, homeDir),
       mapConcurrent(
         pr.sessions.filter((ref) => ref.agent === "opencode" || ref.agent === "antigravity"),
         6,
@@ -147,7 +147,7 @@ export function createSessions(deps: SessionsDeps): Sessions {
     const loaded = await mapConcurrent(pr.sessions, 6, async (ref): Promise<SessionTouches | undefined> => {
       try {
         if (ref.agent === "claude-code") {
-          return { ref, touches: await claudeTouches(ref, store) }
+          return { ref, touches: await claudeTouches(ref, store, undefined, homeDir) }
         }
         if (ref.agent === "antigravity") {
           return { ref, touches: await antigravityTouches(ref, store, homeDir, { parseMain: parseAgOnce }) }

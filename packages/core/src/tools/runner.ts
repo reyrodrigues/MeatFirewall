@@ -4,7 +4,7 @@
  */
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { delimiter, dirname, isAbsolute, join, win32 } from "node:path"
+import { delimiter, dirname, basename, isAbsolute, join, win32 } from "node:path"
 import { AppError, type Output, type Settings } from "@meatfirewall/shared"
 import type { ToolRunner } from "../ports.ts"
 import { classifyGh } from "../github/errors.ts"
@@ -35,8 +35,19 @@ export interface MeatToolRunner extends ToolRunner {
 /** What `tools.status` reports. */
 const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "git", "opencode", "agy", "claude", "codex"]
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+const GH_TOKEN_ENVS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]
+const GLAB_TOKEN_ENVS = ["GITLAB_TOKEN", "GL_TOKEN"]
 
 const windows = process.platform === "win32"
+
+/** An override must be an absolute path whose filename matches the tool itself. */
+export function isValidToolOverride(tool: Tool, override: string): boolean {
+  const trimmed = override.trim()
+  if (!trimmed || trimmed.includes("\0")) return false
+  if (!isAbsolute(trimmed) && !/^~(?=[\\/])/.test(trimmed)) return false
+  const name = basename(trimmed)
+  return windows ? name.toLowerCase() === `${tool}.exe` : name === tool
+}
 
 /** Where Windows installers, winget, Scoop and Chocolatey put programs. */
 export function windowsDirs(home: string, env: Record<string, string | undefined>): string[] {
@@ -172,9 +183,11 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
       let stdout = ""
       try {
         // `env` prints a colon-separated PATH even from shells (fish) where $PATH is a list.
+        const shellEnv: Record<string, string | undefined> = { ...env, HOME: home, TERM: "dumb" }
+        for (const key of [...GH_TOKEN_ENVS, ...GLAB_TOKEN_ENVS]) delete shellEnv[key]
         ;({ stdout } = await exec(shell, ["-ilc", "echo; echo __MF_ENV__; /usr/bin/env; echo __MF_END__"], {
           cwd: defaultCwd(),
-          env: { ...env, HOME: home, TERM: "dumb" },
+          env: shellEnv,
           timeoutMs: options.loginShellTimeoutMs ?? 3000,
           maxBytes: 4 * 1024 * 1024,
           label: "login shell",
@@ -196,7 +209,7 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     // Only real programs: Windows runs a .cmd through its shell, which would read arguments as commands.
     const file = windows ? `${tool}.exe` : tool
     // A configured path that does not work is reported as missing, never silently replaced.
-    if (override) return isAbsolute(override) && (await usable(override)) ? override : undefined
+    if (override) return isAbsolute(override) && isValidToolOverride(tool, override) && (await usable(override)) ? override : undefined
     for (const dir of [...splitPath(env.PATH), ...wellKnown]) {
       const candidate = join(dir, file)
       if (await usable(candidate)) return candidate
@@ -238,6 +251,8 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     }
     // Debug output can contain tokens; the others redirect gh, glab or git somewhere else.
     for (const key of ["GH_DEBUG", "DEBUG", "GH_HOST", "GH_REPO", "GH_FORCE_TTY", "GLAB_DEBUG", "GLAB_DEBUG_HTTP", "GITLAB_HOST", "GITLAB_URI", "GL_HOST", "GITLAB_REPO", "GITLAB_GROUP", "CLICOLOR_FORCE", "GIT_DIR", "GIT_WORK_TREE", "GIT_TRACE", "GIT_TRACE_CURL"]) delete child[key]
+    if (tool !== "gh" && tool !== "git") for (const key of GH_TOKEN_ENVS) delete child[key]
+    if (tool !== "glab" && tool !== "git") for (const key of GLAB_TOKEN_ENVS) delete child[key]
     return child
   }
 

@@ -1,7 +1,8 @@
 /**
  * Verdicts and publishing by voice. It presses the same buttons a hand would, so whatever keeps
- * those from working (a diff still loading, a stale plan) holds here too. Approving, clearing and
- * publishing first ask, and only the word "confirm" within ten seconds goes through.
+ * those from working (a diff still loading, a stale plan) holds here too. Verdicts, publishing and
+ * confirming require holding the push-to-talk key (V) so room audio cannot decide or publish;
+ * hands-free remains available for navigation and cancelling.
  */
 import { useEffect, useState, type RefObject } from "react"
 import { createPortal } from "react-dom"
@@ -63,10 +64,11 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
   }
 
   /** Null when the words are for someone else. Otherwise done, with something to show if any. */
-  const hear = (text: string): string | null => {
+  const hear = (text: string, byKey = false): string | null => {
     const act = parseAct(text)
     if (act === "confirm") {
       if (!asking) return "Nothing to confirm."
+      if (!byKey) return "Hold V and say “confirm” to go ahead."
       confirm()
       return ""
     }
@@ -79,6 +81,7 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
 
     if (mode === "note") {
       if (act === "save") {
+        if (!byKey) return "Hold V and say “save” to save the note."
         const save = button("save-note")
         save?.click()
         return save ? "" : own ? "Say what they should look at first." : "Say what needs to change first."
@@ -94,19 +97,22 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
         scroll(card && card.scrollHeight > card.clientHeight + 1 ? card : card?.querySelector(".mf-card__body"), act === "down" ? 1 : -1)
       }
       else if (act === "publish") {
+        if (!byKey) return `Hold V and say “${own ? "upload" : "publish"}”.`
         if (!button("publish")) return "This cannot be published yet. See the dialog for why."
         setAsk({ press: "publish", question: own ? "Upload this to GitHub?" : "Publish this to GitHub?", yes: own ? "Upload" : "Publish", where: place })
-      } else return `Heard “${text}”. Say “scroll down”, “${own ? "upload" : "publish"}” or “cancel”.`
+      } else return `Heard “${text}”. Say “scroll down” or “cancel”, or hold V and say “${own ? "upload" : "publish"}”.`
       return ""
     }
 
     if (act === "approve" || act === "clear") {
+      if (!byKey) return "Hold V for verdicts and publishing."
       if (!button(act)) return act === "clear" ? "There is no verdict to clear." : "The diff is not on screen yet."
       onShow("diff")
       setAsk({ press: act, question: act === "approve" ? (own ? `Mark ${path} as checked?` : `Approve ${path}?`) : `Clear the verdict on ${path}?`, yes: act === "approve" ? (own ? "Looks good" : "Approve") : "Clear", where: place })
       return ""
     }
     if (act === "changes") {
+      if (!byKey) return "Hold V for verdicts and publishing."
       const open = button("changes")
       if (!open) return "The diff is not on screen yet."
       onShow("files")
@@ -115,6 +121,7 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
       return ""
     }
     if (act === "publish") {
+      if (!byKey) return "Hold V for verdicts and publishing."
       const open = button("open-submit")
       if (!open) return document.querySelector<HTMLElement>("[data-voice=open-submit]")?.title || "There is nothing to publish."
       setOpened("submit")
@@ -135,13 +142,13 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
 export function SpokenPrompt({ spoken, caption }: { spoken: ReturnType<typeof useSpokenReview>; caption: string }) {
   const { asking, mode, own, confirm, cancel } = spoken
   if (!asking && !mode) return null
-  const hint = mode === "note" ? `Say what ${own ? "they should look at" : "needs to change"}, then “save” or “cancel”.` : `Say “scroll down”, “${own ? "upload" : "publish"}” or “cancel”.`
+  const hint = mode === "note" ? `Say what ${own ? "they should look at" : "needs to change"}, then hold V and say “save”, or say “cancel”.` : `Say “scroll down” or “cancel”, or hold V and say “${own ? "upload" : "publish"}”.`
   return createPortal(
     <div className="app-spoken" role={asking ? "alert" : "status"} data-asking={asking ? "" : undefined}>
       <span className="app-spoken__text">
         {asking ? (
           <>
-            <b>{asking.question}</b> Say “confirm” or “cancel”.
+            <b>{asking.question}</b> Hold V and say “confirm”, or say “cancel”.
           </>
         ) : (
           caption || hint

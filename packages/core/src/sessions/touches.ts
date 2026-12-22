@@ -1,8 +1,10 @@
 import { readFile, readdir, stat } from "node:fs/promises"
+import { homedir } from "node:os"
 import path from "node:path"
 import type { FileSessionLink, FileTouch, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
 import type { FileMap, Store, ToolRunner } from "../ports.ts"
 import { redactText } from "../publish/secrets.ts"
+import { safeTranscriptPath } from "./paths.ts"
 import { mutatingSegments } from "./shell.ts"
 
 /**
@@ -270,13 +272,15 @@ export async function extractClaudeFile(file: string, subagent?: string, onRead?
 }
 
 /** Main transcript plus `<transcript>/subagents/agent-*.jsonl`. */
-async function claudeFiles(transcriptPath: string): Promise<{ file: string; subagent?: string }[]> {
+async function claudeFiles(transcriptPath: string, homeDir: string): Promise<{ file: string; subagent?: string }[]> {
   const out: { file: string; subagent?: string }[] = [{ file: transcriptPath }]
   const dir = path.join(transcriptPath.replace(/\.jsonl$/, ""), "subagents")
   try {
     for (const name of await readdir(dir)) {
       const m = name.match(/^agent-(.+)\.jsonl$/)
-      if (m && m[1]) out.push({ file: path.join(dir, name), subagent: m[1] })
+      if (!m || !m[1]) continue
+      const safe = safeTranscriptPath("claude-code", path.join(dir, name), homeDir, { mustExist: true })
+      if (safe) out.push({ file: safe, subagent: m[1] })
     }
   } catch {
     /* no subagents */
@@ -297,9 +301,10 @@ async function claudeSignature(files: { file: string }[]): Promise<string> {
   return parts.join("|")
 }
 
-export async function claudeTouches(ref: SessionRef, store?: TouchStore, onMainRead?: (raw: string) => void): Promise<FileTouch[]> {
-  if (!ref.transcriptPath) return []
-  const files = await claudeFiles(ref.transcriptPath)
+export async function claudeTouches(ref: SessionRef, store?: TouchStore, onMainRead?: (raw: string) => void, homeDir = homedir()): Promise<FileTouch[]> {
+  const safe = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true })
+  if (!safe) return []
+  const files = await claudeFiles(safe, homeDir)
   const sig = `v${CACHE_VERSION}|${await claudeSignature(files)}`
   const cached = store?.getTouches(ref)
   if (cached && cached.sig === sig) return cached.touches

@@ -1,7 +1,7 @@
 /** connections.*, models.list, settings.*, tools.status and host.setSecret. */
 import { AppError, settings as settingsSchema, type Connection, type ModelInfo, type Output, type Settings } from "@meatfirewall/shared"
 import { checkBaseUrl as checkCatalogueBaseUrl, getPreset } from "@meatfirewall/shared/catalogue"
-import { checkToolsStatus } from "../tools/runner.ts"
+import { checkToolsStatus, isValidToolOverride, type Tool } from "../tools/runner.ts"
 import { singleFlight } from "./async.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers, HostHandlers } from "./dispatch.ts"
@@ -146,6 +146,13 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
       if (unknown.length) throw new AppError("invalid_input", "Unknown setting")
       const parsed = settingsSchema.safeParse({ ...store.getSettings(), ...patch })
       if (!parsed.success) throw new AppError("invalid_input", `Invalid setting: ${parsed.error.issues.map((i) => i.path.join(".")).slice(0, 5).join(", ")}`)
+      if (keys.includes("toolPaths")) {
+        for (const [tool, value] of Object.entries(parsed.data.toolPaths)) {
+          if (value?.trim() && !isValidToolOverride(tool as Tool, value)) {
+            throw new AppError("invalid_input", `Invalid path for ${tool}: must be an absolute path named ${tool}`)
+          }
+        }
+      }
       const next = Object.fromEntries(keys.map((k) => [k, parsed.data[k as keyof Settings]])) as Partial<Settings>
       const saved = store.updateSettings(next)
       if (keys.includes("toolPaths")) {

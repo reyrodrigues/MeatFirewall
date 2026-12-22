@@ -14,6 +14,8 @@ import { parseStrictPRUrl, type ParsedPR } from "./detect.ts"
 import { BadEvent, SESSION_MAX_AGE_MS, normalizeEvent, type CaptureEvent } from "./events.ts"
 import { assertSafeHome } from "./guard.ts"
 import { antigravityTranscript, headFlag, resolvePRUrl } from "./resolve.ts"
+import { githubSlug } from "../sessions/discover.ts"
+import { safeTranscriptPath } from "../sessions/paths.ts"
 
 export type CaptureStore = Pick<Store, "getPR" | "listPRs" | "putPR" | "updatePR" | "recordSession" | "listSessions" | "latestSessionByAgent">
 
@@ -218,9 +220,24 @@ export function createInbox(deps: InboxDeps): Inbox {
   }
 
   const withTranscript = (ref: SessionRef): SessionRef => {
-    if (ref.agent !== "antigravity") return ref
-    const transcriptPath = antigravityTranscript(userHome, ref.sessionId, ref.transcriptPath)
-    return transcriptPath ? { ...ref, transcriptPath } : ref
+    let transcriptPath: string | undefined
+    if (ref.agent === "antigravity") transcriptPath = antigravityTranscript(userHome, ref.sessionId, ref.transcriptPath)
+    else if (ref.agent === "claude-code") transcriptPath = safeTranscriptPath("claude-code", ref.transcriptPath, userHome)
+    if (transcriptPath) return { ...ref, transcriptPath }
+    if (ref.transcriptPath === undefined) return ref
+    const { transcriptPath: _, ...rest } = ref
+    return rest
+  }
+
+  const matchesRepo = async (dir: string, owner: string, repo: string): Promise<boolean> => {
+    if (!tools || !existsSync(dir)) return false
+    try {
+      const { stdout } = await tools.run("git", ["remote", "-v"], { cwd: dir, timeoutMs: 5000, maxBytes: 64 * 1024, signal: lookups.signal })
+      const want = `${owner}/${repo}`.toLowerCase()
+      return stdout.split("\n").some((line) => githubSlug(line.split(/\s+/)[1] ?? "") === want)
+    } catch {
+      return false
+    }
   }
 
   /** Synchronous throughout, so nothing else in this process interleaves with read-then-write. */
@@ -294,6 +311,19 @@ export function createInbox(deps: InboxDeps): Inbox {
     }
     const pr = parseStrictPRUrl(url)
     if (!pr) throw new BadEvent("not a GitHub pull request URL")
+    if (extra.directory && tools) {
+      const ok = await matchesRepo(extra.directory, pr.owner, pr.repo)
+      if (lookups.signal.aborted) return false
+      if (!ok) {
+        const badDir = extra.directory
+        extra = { ...extra, directory: undefined }
+        sessions = sessions.map((s) => {
+          if (s.cwd !== badDir) return s
+          const { cwd: _, ...rest } = s
+          return rest
+        })
+      }
+    }
     const { id, changed } = register(pr, event.agent, event.at, sessions, extra)
     done()
     if (changed) {

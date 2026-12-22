@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { MAX_EVENT_BYTES, MAX_INBOX_FILES, RETRY_DELAYS_MS, createInbox } from "../../src/capture/inbox.ts"
+import { loadClaudeTranscripts } from "../../src/sessions/transcripts.ts"
+import { claudeTouches } from "../../src/sessions/touches.ts"
 import { cleanup, fakeTools, harness, listInbox, prEvent, runHook, sandbox, sessionEvent } from "./helpers.ts"
 
 cleanup()
@@ -61,11 +63,11 @@ describe("from the hook script to the store", () => {
   })
 
   test("asks gh about the right branch when the output has no URL", async () => {
-    const { tools, calls } = fakeTools(() => "https://github.com/o/r/pull/9\n")
+    const { tools, calls } = fakeTools((args) => (args[0] === "remote" ? "origin\thttps://github.com/o/r.git (fetch)\n" : "https://github.com/o/r/pull/9\n"))
     const h = harness(sandbox(), { tools })
     runHook(h, prEvent(h.root, "", { tool_input: { command: "gh pr create --web --head=feature/x" } }))
     await h.inboxService.drain()
-    expect(calls).toEqual([{ args: ["pr", "view", "feature/x", "--json", "url", "--jq", ".url"], cwd: h.root }])
+    expect(calls[0]).toEqual({ args: ["pr", "view", "feature/x", "--json", "url", "--jq", ".url"], cwd: h.root })
     expect(h.store.getPR("o-r-9")?.branch).toBe("feature/x")
   })
 
@@ -142,7 +144,7 @@ describe("Antigravity", () => {
     runHook(h, JSON.stringify(event(h, "")), { agent: "antigravity" })
     await h.inboxService.drain()
     expect(h.store.listPRs().map((p) => p.number)).toEqual([2])
-    expect(h.store.getPR("o-r-2")!.sessions[0]).toMatchObject({ agent: "antigravity", sessionId: "conv-1", transcriptPath: transcript, cwd: h.root })
+    expect(h.store.getPR("o-r-2")!.sessions[0]).toMatchObject({ agent: "antigravity", sessionId: "conv-1", transcriptPath: realpathSync(transcript), cwd: h.root })
   })
 
   test("falls back to gh, and ignores failed commands", async () => {
@@ -316,5 +318,52 @@ while (readdirSync(inbox.dir).some((n) => n.startsWith("p."))) await inbox.drain
     await h.inboxService.drain()
     expect(JSON.stringify([h.store.listPRs(), h.store.listSessions({ since: 0 })])).not.toContain("PRIVATE")
     expect(readFileSync(path.join(h.home, "app.db")).includes("PRIVATE")).toBe(false)
+  })
+})
+
+describe("path boundaries", () => {
+  test("drops transcript_path outside the agent's transcript folder, including symlinks, on ingest and read", async () => {
+    const h = harness()
+    const secretFile = path.join(h.root, "outside.jsonl")
+    writeFileSync(secretFile, JSON.stringify({ type: "user", message: { role: "user", content: "svc_acme_9137" } }) + "\n")
+
+    const claudeDir = path.join(h.userHome, ".claude", "projects", "proj")
+    mkdirSync(claudeDir, { recursive: true })
+    const escapeLink = path.join(claudeDir, "escape.jsonl")
+    symlinkSync(secretFile, escapeLink)
+    const validFile = path.join(claudeDir, "valid.jsonl")
+    writeFileSync(validFile, JSON.stringify({ type: "user", message: { role: "user", content: "legit ask" } }) + "\n")
+
+    runHook(h, prEvent(h.root, "https://github.com/o/r/pull/42", { session_id: "outside", transcript_path: secretFile }))
+    runHook(h, prEvent(h.root, "https://github.com/o/r/pull/42", { session_id: "symlink", transcript_path: escapeLink }))
+    runHook(h, prEvent(h.root, "https://github.com/o/r/pull/42", { session_id: "valid", transcript_path: validFile }))
+    await h.inboxService.drain()
+
+    const pr = h.store.getPR("o-r-42")!
+    expect(pr.sessions.find((s) => s.sessionId === "outside")?.transcriptPath).toBeUndefined()
+    expect(pr.sessions.find((s) => s.sessionId === "symlink")?.transcriptPath).toBeUndefined()
+    expect(pr.sessions.find((s) => s.sessionId === "valid")?.transcriptPath).toBe(validFile)
+
+    // Even if a stored record already has an outside or symlinked path, reading refuses it.
+    const poisoned = {
+      ...pr,
+      sessions: [
+        { agent: "claude-code" as const, sessionId: "outside", transcriptPath: secretFile, recordedAt: 1 },
+        { agent: "claude-code" as const, sessionId: "symlink", transcriptPath: escapeLink, recordedAt: 1 },
+      ],
+    }
+    expect(await loadClaudeTranscripts(poisoned, h.userHome)).toEqual([])
+    expect(await claudeTouches(poisoned.sessions[0]!, undefined, undefined, h.userHome)).toEqual([])
+    expect(await claudeTouches(poisoned.sessions[1]!, undefined, undefined, h.userHome)).toEqual([])
+  })
+
+  test("drops cwd when its git remote does not match the PR's owner/repo", async () => {
+    const { tools } = fakeTools((args) => (args[0] === "remote" ? "origin\thttps://github.com/other/repo.git (fetch)\n" : ""))
+    const h = harness(sandbox(), { tools })
+    runHook(h, prEvent(h.root, "https://github.com/o/r/pull/42"))
+    await h.inboxService.drain()
+    const pr = h.store.getPR("o-r-42")!
+    expect(pr.directory).toBeUndefined()
+    expect(pr.sessions[0]?.cwd).toBeUndefined()
   })
 })

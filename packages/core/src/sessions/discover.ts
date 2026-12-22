@@ -260,9 +260,10 @@ export async function discoverSessions(
   for (const root of await mapConcurrent(uniqueCwds, 6, (cwd) => gitRoot(tools, cwd, rootCache))) {
     if (root) roots.add(root)
   }
-  if (pr.directory) roots.add(pr.directory)
+  const validPrDir = pr.directory && (await matches(pr.directory)) ? pr.directory : undefined
+  if (validPrDir) roots.add(validPrDir)
   const directory =
-    pr.directory ?? [...roots].sort((a, b) => Number(isWorktree(a)) - Number(isWorktree(b)) || a.length - b.length)[0]
+    validPrDir ?? [...roots].sort((a, b) => Number(isWorktree(a)) - Number(isWorktree(b)) || a.length - b.length)[0]
 
   const ocRefs: SessionRef[] = []
   const ocUpdated = new Map<string, number>()
@@ -301,7 +302,7 @@ export async function discoverSessions(
       let touches
       if (ref.agent === "claude-code") {
         let rawText: string | undefined
-        touches = await claudeTouches(ref, store, (raw) => { rawText = raw })
+        touches = await claudeTouches(ref, store, (raw) => { rawText = raw }, homeDir)
         const [mentions, onBranch] = await fileMentions(ref.transcriptPath, needles, rawText)
         if (mentions) evidence.push("mentions PR")
         if (onBranch) evidence.push(`on branch ${branch}`)

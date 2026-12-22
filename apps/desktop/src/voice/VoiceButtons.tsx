@@ -16,7 +16,7 @@ export function VoiceButtons({ voice, holdKey }: { voice: Voice; holdKey: boolea
         aria-pressed={handsFree}
         disabled={unavailable}
         data-live={(handsFree && live) || undefined}
-        title={unavailable ? (error ?? "Voice is not available here") : handsFree ? "Listening for commands such as “next chunk” while this window is in front. Click to turn off." : "Listen for commands without pressing anything"}
+        title={unavailable ? (error ?? "Voice is not available here") : handsFree ? "Listening for navigation commands while this window is in front — anything the microphone hears counts. Hold V for verdicts and publishing. Click to turn off." : "Listen for navigation commands without pressing anything (anything the microphone hears counts)"}
         onClick={voice.toggleHandsFree}
       >
         <span className="mfv-dot" aria-hidden="true" />
