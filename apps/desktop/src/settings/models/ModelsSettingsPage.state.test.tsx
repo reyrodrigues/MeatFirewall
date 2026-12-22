@@ -6,6 +6,8 @@ import { ModelsSettingsPage } from "./ModelsSettingsPage.tsx"
 
 afterEach(cleanup)
 
+const hosts = (n: number) => waitFor(() => expect(document.querySelectorAll(".mf-conn").length).toBe(n))
+
 const prereview = async (core: ReturnType<typeof createTestCore>) => (await core.mock.call("settings.get", {})).settings.prereview
 
 describe("5. loading, errors and lost changes", () => {
@@ -16,9 +18,8 @@ describe("5. loading, errors and lost changes", () => {
     renderWith(core.client, <ModelsSettingsPage />)
     const toggle = screen.getByRole("switch", { name: /Brief the files/ }) as HTMLButtonElement
     expect(toggle.disabled).toBe(true)
-    expect((screen.getByRole("button", { name: "Increase Parallel brief calls" }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.queryByText(/No model hosts connected/)).toBeNull()
-    expect(screen.queryByText(/Connect a host to load models/)).toBeNull()
+    expect((screen.getByRole("button", { name: "Increase Files briefed at the same time" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByText(/No model hosts yet/)).toBeNull()
     gate.release()
     await waitFor(() => expect(toggle.disabled).toBe(false))
   })
@@ -32,20 +33,19 @@ describe("5. loading, errors and lost changes", () => {
     await screen.findByText("settings broke")
     await screen.findByText("database is locked")
     await screen.findByText("models broke")
-    expect(screen.queryByText(/No model hosts connected/)).toBeNull()
-    expect(screen.queryByText(/Connect a host to load models/)).toBeNull()
+    expect(screen.queryByText(/No model hosts yet/)).toBeNull()
     delete core.over["connections.list"]
     await userEvent.setup().click(screen.getAllByRole("button", { name: "Retry" })[1]!)
-    await screen.findByText("3 configured")
+    await hosts(3)
   })
 
-  test("a failed Refresh all still reports what else is broken", async () => {
+  test("a failed refresh still reports what else is broken", async () => {
     const core = createTestCore()
     renderWith(core.client, <ModelsSettingsPage />)
-    await screen.findByText("3 configured")
+    await hosts(3)
     core.over["connections.list"] = fail("database is locked")
     core.over["models.list"] = fail("models broke")
-    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh all" }))
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh models" }))
     await screen.findByText("database is locked")
   })
 
@@ -57,7 +57,7 @@ describe("5. loading, errors and lost changes", () => {
     await waitFor(() => expect(toggle.disabled).toBe(false))
     // The refetch after a save is slow.
     core.over["settings.get"] = async (_i, real) => (await new Promise((r) => setTimeout(r, 50)), real())
-    fireEvent.click(screen.getByRole("button", { name: "Increase Parallel brief calls" }))
+    fireEvent.click(screen.getByRole("button", { name: "Increase Files briefed at the same time" }))
     fireEvent.click(toggle)
     await new Promise((r) => setTimeout(r, 150))
     expect(await prereview(core)).toEqual({ auto: false, concurrency: 4, maxBriefTokens: 64000 })
@@ -65,22 +65,21 @@ describe("5. loading, errors and lost changes", () => {
 })
 
 describe("10 and 12. the Models page", () => {
-  test("⌘F focuses the filter, Ctrl+F does not", async () => {
-    renderWith(createTestCore().client, <ModelsSettingsPage />)
-    await screen.findByText("3 configured")
-    const filter = screen.getByRole("searchbox", { name: "Filter models" })
-    fireEvent.keyDown(window, { key: "f", ctrlKey: true })
-    expect(document.activeElement).not.toBe(filter)
-    fireEvent.keyDown(window, { key: "f", metaKey: true })
-    expect(document.activeElement).toBe(filter)
+  test("a host whose models could not be loaded says so on its own row", async () => {
+    const core = createTestCore()
+    core.over["models.list"] = async (_i, real) => ({ ...(await real()), errors: [{ connectionId: "conn-ollama", message: "Connection refused" }] })
+    const { container } = renderWith(core.client, <ModelsSettingsPage />)
+    const alert = await screen.findByText(/Its models could not be loaded: Connection refused/)
+    expect(alert.closest(".mf-conn-item")!.textContent).toContain("Ollama")
+    expect(container.querySelectorAll(".mf-conn__error").length).toBe(1)
   })
 
-  test("is not a second padded settings area, and says when a host was last tested", async () => {
+  test("is not a second padded settings area, and says which hosts were never tested", async () => {
     const core = createTestCore()
     await core.mock.call("connections.test", { id: "conn-anthropic" })
     const { container } = renderWith(core.client, <ModelsSettingsPage />)
-    await screen.findByText("3 configured")
+    await hosts(3)
     expect(container.querySelector(".settings-main")).toBeNull()
-    expect([...container.querySelectorAll(".mf-conn__meta")].filter((e) => /· tested \S/.test(e.textContent!)).length).toBe(1)
+    expect([...container.querySelectorAll(".mf-conn__meta")].map((e) => /not tested/.test(e.textContent!))).toEqual([false, true, true])
   })
 })

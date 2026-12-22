@@ -53,7 +53,7 @@ describe("AgentsSettings (WP 3B)", () => {
     // Install Antigravity hook (starts not installed in default mock)
     const agyCard = document.querySelector('[data-agent="antigravity"]') as HTMLElement
     expect(agyCard).toBeTruthy()
-    await user.click(within(agyCard).getByRole("button", { name: "Install hook" }))
+    await user.click(within(agyCard).getByRole("button", { name: "Install" }))
 
     await waitFor(async () => {
       const { agents } = await client.call("agents.status", {})
@@ -70,7 +70,7 @@ describe("AgentsSettings (WP 3B)", () => {
     })
 
     // Test capture triggers RPC and shows feedback
-    await user.click(screen.getByRole("button", { name: "Test capture" }))
+    await user.click(screen.getByRole("button", { name: "Test the hook script" }))
     await waitFor(() => {
       expect(screen.getByText(/hook script wrote a test event/i)).toBeTruthy()
     })
@@ -89,13 +89,13 @@ describe("AccountSettings (WP 3B)", () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText("Connected as @sam")).toBeTruthy()
+      expect(screen.getByText("Signed in as @sam")).toBeTruthy()
       expect(screen.getByText("/opt/homebrew/bin/gh")).toBeTruthy()
       expect(screen.getByText("2.83.0")).toBeTruthy()
     })
 
     // Signed-out state & privacy statement
-    expect(screen.getByText(/fully usable signed out/i)).toBeTruthy()
+    expect(screen.getByText(/only needed to sync between devices/i)).toBeTruthy()
     expect(screen.getByText(/not end-to-end encrypted/i)).toBeTruthy()
 
     // Sync toggle starts off and persists when toggled
@@ -119,7 +119,7 @@ describe("AccountSettings (WP 3B)", () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText("GitHub CLI needs attention")).toBeTruthy()
+      expect(screen.getByText("Sign in to GitHub")).toBeTruthy()
       expect(screen.getAllByText(/gh auth login/i).length).toBeGreaterThan(0)
     })
   })
@@ -152,7 +152,7 @@ describe("DataPrivacySettings (WP 3B)", () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText("Data home")).toBeTruthy()
+      expect(screen.getByText("Data folder")).toBeTruthy()
       expect(screen.getByText("5.00 MB total")).toBeTruthy()
     })
 
@@ -192,7 +192,7 @@ describe("DataPrivacySettings (WP 3B)", () => {
 })
 
 describe("GeneralSettings (WP 3B)", () => {
-  test("displays external tools, saves path overrides, and confirms reset onboarding", async () => {
+  test("displays external tools, saves path overrides, and runs the setup again", async () => {
     const user = userEvent.setup()
     const client = createMockCore({ latencyMs: 0 })
     const onOpenLogs = vi.fn()
@@ -222,7 +222,7 @@ describe("GeneralSettings (WP 3B)", () => {
 
     // Save tool path override for gh
     const ghCard = document.querySelector('[data-tool="gh"]') as HTMLElement
-    const ghInput = within(ghCard).getByLabelText("Override path for gh")
+    const ghInput = within(ghCard).getByLabelText("Path of gh")
     await user.type(ghInput, "/usr/local/bin/gh")
     await user.click(within(ghCard).getByRole("button", { name: "Save" }))
 
@@ -235,10 +235,8 @@ describe("GeneralSettings (WP 3B)", () => {
     await user.click(screen.getByRole("button", { name: "Open logs" }))
     expect(onOpenLogs).toHaveBeenCalledTimes(1)
 
-    // Reset onboarding with confirmation modal
-    await user.click(screen.getByRole("button", { name: "Reset onboarding…" }))
-    expect(screen.getByRole("dialog")).toBeTruthy()
-    await user.click(screen.getByRole("button", { name: "Confirm reset" }))
+    // Running the setup again deletes nothing, so it does not ask first
+    await user.click(screen.getByRole("button", { name: "Run setup again" }))
 
     await waitFor(async () => {
       const { settings } = await client.call("settings.get", {})

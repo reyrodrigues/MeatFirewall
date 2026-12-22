@@ -163,8 +163,8 @@ export function ComponentShowcase() {
         <div className="block-head">
           <h3>Inputs, Selects &amp; Controls</h3>
         </div>
-        <div className="settings-cols">
-          <div className="settings-left">
+        <div className="settings-section">
+          <div className="settings-section">
             <SearchInput
               aria-label="Filter models"
               placeholder="Filter models…"
@@ -197,7 +197,7 @@ export function ComponentShowcase() {
               rows={3}
             />
           </div>
-          <div className="settings-right">
+          <div className="settings-section">
             <FieldRow
               label="Brief the files when a PR is opened"
               help="Capturing a PR never spends tokens."

@@ -26,15 +26,6 @@
   white-space: nowrap;
 }
 
-.mf-verdicts__file-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--fs-ui);
-  color: var(--text-2);
-}
-
 .mf-verdicts__file-path {
   font-family: var(--mono);
   font-size: var(--fs-small);
@@ -325,22 +316,7 @@
   color: var(--faint);
 }
 
-.mf-privacy-foot {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: var(--fs-small);
-  line-height: 1.5;
-  color: var(--muted);
-}
 
-.mf-privacy-foot svg {
-  width: 14px;
-  height: 14px;
-  color: var(--faint);
-  flex: none;
-  margin-top: 1px;
-}
 
 /* ---------- Secrets & Unseen lists ---------- */
 .mf-submit-section {

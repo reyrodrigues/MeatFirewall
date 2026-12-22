@@ -299,16 +299,11 @@
 .mf-chunk-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   padding: 8px 12px;
   border-top: 1px solid var(--border);
   background: var(--panel);
-}
-
-.mf-chunk-actions__hint {
-  font-size: var(--fs-small);
-  color: var(--faint);
 }
 
 /* Moved file view (§7.2) */
@@ -364,13 +359,6 @@
   color: var(--text);
   font-weight: 550;
   word-break: break-all;
-}
-
-.mf-moved-note {
-  margin: 0;
-  font-size: var(--fs-ui);
-  color: var(--muted);
-  line-height: 1.5;
 }
 
 /* Error & loading wrappers */

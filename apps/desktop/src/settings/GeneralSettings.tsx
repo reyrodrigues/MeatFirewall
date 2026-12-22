@@ -2,22 +2,24 @@ import { useRef, useState } from "react"
 import { toAppError, type AppError, type Output } from "@meatfirewall/shared"
 import { useToolsStatus } from "../bridge/hooks.ts"
 import { openLogs, useQuery } from "../bridge/index.tsx"
-import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner, Toggle } from "../components/index.ts"
+import { Badge, Button, Disclosure, ErrorBanner, FieldRow, NoticeBanner, Toggle } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
 import type { SettingsCapabilities, SettingsHostActions } from "./types.ts"
 import { useSettings } from "./useSettings.ts"
-import { isWindows } from "../platform.ts"
 
 type ToolName = Output<"tools.status">["tools"][number]["name"]
 
 const TOOL_LABELS: Record<ToolName, { label: string; help: string }> = {
-  gh: { label: "gh (GitHub CLI)", help: "Required to fetch pull requests, diffs, and submit reviews." },
-  git: { label: "git", help: "Used for read-only repo tools and commit resolution." },
-  opencode: { label: "opencode", help: "Optional. Needed only to export OpenCode sessions attached to a PR." },
-  agy: { label: "agy (Antigravity)", help: "Optional. Used for Antigravity capture, and to write briefs with Antigravity." },
-  claude: { label: "claude (Claude Code)", help: "Optional. Needed only to write briefs with Claude Code." },
-  codex: { label: "codex (Codex)", help: "Optional. Needed only to write briefs with Codex." },
+  gh: { label: "gh", help: "Reads pull requests and sends reviews." },
+  git: { label: "git", help: "Reads the repository for chat and briefs." },
+  opencode: { label: "opencode", help: "Optional. Exports the OpenCode sessions behind a pull request." },
+  agy: { label: "agy", help: "Optional. Lets Antigravity write briefs." },
+  claude: { label: "claude", help: "Optional. Lets Claude Code write briefs." },
+  codex: { label: "codex", help: "Optional. Lets Codex write briefs." },
 }
+
+/** Missing is no problem: a review works without them. */
+const OPTIONAL: ReadonlySet<ToolName> = new Set(["opencode", "agy", "claude", "codex"])
 
 const TOOL_ORDER: ReadonlyArray<ToolName> = ["gh", "git", "opencode", "agy", "claude", "codex"]
 
@@ -27,7 +29,7 @@ export interface GeneralSettingsProps {
 }
 
 export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSettingsProps) {
-  const { settings, saving, saved, error: settingsError, update, retry, dismissError } = useSettings()
+  const { settings, saving, saved, error: settingsError, update, retry } = useSettings()
   const application = capabilities.launchAtLogin || capabilities.menuBar || capabilities.autoUpdate
   const tools = useToolsStatus()
   const helloQuery = useQuery("core.hello", {})
@@ -35,7 +37,6 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
   const [checking, setChecking] = useState(false)
   const [actionError, setActionError] = useState<AppError | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [resetOpen, setResetOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
 
   const fieldRefs = useRef<Partial<Record<ToolName, TextFieldHandle | null>>>({})
@@ -101,26 +102,18 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
     }
   }
 
-  const handleConfirmResetOnboarding = async () => {
+  const handleRunSetup = async () => {
     setResetting(true)
     setActionError(null)
     try {
-      // Not saved: the dialog stays open and says why.
+      // Not saved: the banner at the top says why.
       if (!(await update({ onboarded: false }))) return
       await hostActions?.onResetOnboarding?.()
-      setResetOpen(false)
-      setNotice("The setup is open again.")
     } catch (err) {
       setActionError(toAppError(err))
-      setResetOpen(false)
     } finally {
       setResetting(false)
     }
-  }
-
-  const closeReset = () => {
-    setResetOpen(false)
-    dismissError()
   }
 
   if (!settings) {
@@ -128,7 +121,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
       <section className="settings-section" aria-label="General settings">
         <div className="page-head">
           <h1>General</h1>
-          {!settingsError && <p>Loading general settings…</p>}
+          {!settingsError && <p>Loading…</p>}
         </div>
         {settingsError && (
           <ErrorBanner title="Could not load general settings" message={settingsError.message} onRetry={() => void retry()} />
@@ -147,12 +140,11 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
     <section className="settings-section" aria-label="General settings">
       <div className="page-head">
         <h1>General</h1>
-        <p>{application ? "Updates, keyboard, external tools and diagnostics." : "Keyboard, external tools and diagnostics."}</p>
       </div>
 
       {(actionError || tools.recheckError || settingsError || tools.queryError) && (
         <ErrorBanner
-          title="General settings error"
+          title="Could not save or check"
           message={(actionError ?? tools.recheckError ?? settingsError ?? tools.queryError)!.message}
           code={(actionError ?? tools.recheckError ?? settingsError ?? tools.queryError)!.code}
           onRetry={() => void (settingsError ? retry().then((ok) => (ok ? recheckTools() : undefined)) : recheckTools())}
@@ -173,12 +165,12 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
             {saving ? (
               <Badge variant="amber">Saving…</Badge>
             ) : saved ? (
-              <Badge variant="green">Saved</Badge>
+              <Badge variant="green" className="mf-saved">Saved</Badge>
             ) : null}
           </div>
 
           {capabilities.launchAtLogin && (
-            <FieldRow label="Launch at login" help="Start MeatFirewall in the background when you sign in to macOS.">
+            <FieldRow label="Launch at login" help="Starts in the background.">
               <Toggle
                 aria-label="Launch at login"
                 checked={general.launchAtLogin}
@@ -190,7 +182,6 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
           {capabilities.menuBar && (
             <FieldRow
               label="Show menu bar icon"
-              help="Keep a MeatFirewall icon in the macOS menu bar for quick access and capture counts."
             >
               <Toggle
                 aria-label="Show menu bar icon"
@@ -201,7 +192,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
           )}
 
           {capabilities.autoUpdate && (
-            <FieldRow label="Automatic updates" help="Download new versions in the background. They are installed when you press Restart to update.">
+            <FieldRow label="Automatic updates" help="Installed only when you press Restart to update.">
               <div className="settings-item-card__actions">
                 {hostActions?.onCheckForUpdates && (
                   <Button variant="ghost" size="sm" loading={checking} onClick={() => void handleCheckUpdates()}>
@@ -223,7 +214,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
         <div className="block-head">
           <h3>Keyboard</h3>
         </div>
-        <FieldRow label="Single-letter shortcuts" help="Move through a review as in vim: j and k for lines, J and K for files. Hold v to talk. Press ? in the review for the whole list.">
+        <FieldRow label="Single-letter shortcuts" help="Vim-style moves in a review. Press ? there to see them all.">
           <Toggle
             aria-label="Single-letter shortcuts"
             checked={settings.keyboard.letters}
@@ -234,8 +225,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
 
       <div className="block">
         <div className="block-head">
-          <h3>External tools</h3>
-          <span className="sub">{isWindows ? "Resolved from override → PATH → the usual folders" : "Resolved from override → login shell PATH → Homebrew / local bin"}</span>
+          <h3>Command-line tools</h3>
           <span className="spacer" />
           <Button
             variant="secondary"
@@ -243,13 +233,16 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
             loading={tools.rechecking}
             onClick={() => void recheckTools()}
           >
-            Recheck tools
+            Check again
           </Button>
         </div>
 
+        <div className="settings-tools">
         {TOOL_ORDER.map((name) => {
           const info = toolsByName.get(name)
           const meta = TOOL_LABELS[name]
+          // "Not found" is what the badge says.
+          const detail = info?.detail === "Not found" ? null : info?.detail
           const savedOverride = toolPaths[name] ?? ""
           const draft = drafts[name] ?? savedOverride
           const dirty = draft.trim() !== savedOverride
@@ -264,28 +257,24 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
                       info.ok ? (
                         <Badge variant="green">Found</Badge>
                       ) : (
-                        <Badge variant="red">{info.path ? "Issue" : "Not found"}</Badge>
+                        <Badge variant={OPTIONAL.has(name) ? "neutral" : "red"}>{info.path ? "Problem" : "Not found"}</Badge>
                       )
                     ) : (
                       <Badge>Checking…</Badge>
                     )}
-                    {info?.version && <Badge>{info.version}</Badge>}
                   </div>
-                  <div className="settings-item-card__meta">
-                    <span>Resolved:</span>
-                    <code>{info?.path ?? "Not found"}</code>
-                    {info?.detail && (
-                      <>
-                        <span>·</span>
-                        <span>{info.detail}</span>
-                      </>
-                    )}
-                  </div>
+                  <div className="mf-field-row__help">{meta.help}</div>
+                  {(info?.path || detail) && (
+                    <div className="settings-item-card__meta">
+                      {info?.path && <code>{info.path}</code>}
+                      {info?.version && <span>{info.version}</span>}
+                      {detail && <span>{detail}</span>}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="mf-field-row__help">{meta.help}</div>
-
+              <Disclosure summary="Use another path" open={Boolean(savedOverride)}>
               <div className="settings-inline-form">
                 <div className="settings-inline-form__field">
                   <TextField
@@ -294,8 +283,8 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
                     }}
                     draftKey={`settings.general.toolPath.${name}`}
                     initialValue={savedOverride}
-                    aria-label={`Override path for ${name}`}
-                    placeholder={`Auto-detect (${info?.path ?? `/opt/homebrew/bin/${name}`})`}
+                    aria-label={`Path of ${name}`}
+                    placeholder="Found automatically"
                     rows={1}
                     maxHeight={48}
                     className="settings-textfield"
@@ -318,23 +307,25 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
                     disabled={saving}
                     onClick={() => void handleClearToolPath(name)}
                   >
-                    Clear
+                    Find automatically
                   </Button>
                 )}
               </div>
+              </Disclosure>
             </div>
           )
         })}
+        </div>
       </div>
 
       <div className="block">
         <div className="block-head">
-          <h3>Diagnostics &amp; setup</h3>
+          <h3>Setup and logs</h3>
         </div>
 
         <FieldRow
-          label="Application logs"
-          help={`Logs are kept in ${logsPath} with secrets removed.`}
+          label="Logs"
+          help={`${logsPath}, with secrets removed`}
         >
           <Button variant="secondary" size="sm" onClick={() => void handleOpenLogs()}>
             Open logs
@@ -344,41 +335,15 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
         <div className="settings-divider" />
 
         <FieldRow
-          label="Reset onboarding"
-          help="Go through connecting GitHub and choosing a model again. Nothing you saved is deleted."
+          label="Setup"
+          help="Nothing you saved is deleted."
         >
-          <Button variant="secondary" size="sm" onClick={() => setResetOpen(true)}>
-            Reset onboarding…
+          <Button variant="secondary" size="sm" loading={resetting} onClick={() => void handleRunSetup()}>
+            Run setup again
           </Button>
         </FieldRow>
       </div>
 
-      <Modal
-        open={resetOpen}
-        onClose={closeReset}
-        title="Reset onboarding?"
-        description="The setup opens again: first GitHub, then the reviewer model. Your connections, keys and reviews stay as they are."
-        footer={
-          <>
-            <Button variant="ghost" size="md" onClick={closeReset}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              loading={resetting}
-              onClick={() => void handleConfirmResetOnboarding()}
-            >
-              Confirm reset
-            </Button>
-          </>
-        }
-      >
-        <p className="mf-field-row__help">
-          Current onboarding state: <b>{settings.onboarded ? "Completed" : "Not completed"}</b>.
-        </p>
-        {settingsError && <ErrorBanner title="Could not reset onboarding" message={settingsError.message} />}
-      </Modal>
     </section>
   )
 }

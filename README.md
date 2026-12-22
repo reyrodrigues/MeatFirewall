@@ -139,9 +139,9 @@ Reviews live in `~/.local/share/meatfirewall`. Set `MEATFIREWALL_HOME` to use an
 | You see | Do this |
 |---|---|
 | "GitHub CLI is signed out" | Run `gh auth login`, then Refresh |
-| "GitHub CLI (gh) not found" | Install it, or set its path in Settings > GitHub & Account |
+| "GitHub CLI not found" | Install it, or set its path in Settings > General |
 | A PR did not appear | Check Settings > Agents, or add it with ⌘N |
-| No briefs | Press **Choose a model** above the brief, then Generate |
+| No briefs | Press **Choose a model** where the brief goes, then **Generate brief** |
 | "Changed since you decided" | Someone pushed. Look at the file again |
 
 ## State of things

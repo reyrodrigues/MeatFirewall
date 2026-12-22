@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
 import type { Brief, FileRow } from "@meatfirewall/shared"
-import { Button, DiffStats, SearchInput, SessionCountBadge, SeverityDot, cx, type SeverityLevel } from "../../components"
+import { Button, DiffStats, SearchInput, SeverityDot, cx, type SeverityLevel } from "../../components"
 import { computeFileCounts, filterFiles, getFileSeverity, isFileReviewed, orderReviewFiles } from "./ordering"
 
 const EMPTY_BRIEFS: ReadonlyArray<Brief> = []
@@ -24,11 +24,13 @@ const NeedsReviewRow = memo(function NeedsReviewRow({
   isCurrent,
   isAutopilot,
   severity,
+  noSession,
   onSelectFile,
 }: {
   file: FileRow
   isCurrent: boolean
   isAutopilot: boolean
+  noSession: boolean
   severity: SeverityLevel | undefined
   onSelectFile: (path: string) => void
 }) {
@@ -69,6 +71,8 @@ const NeedsReviewRow = memo(function NeedsReviewRow({
         {file.verdictStale && (
           <span className="mf-file-row__stale">Changed since you decided</span>
         )}
+        {/* Only the odd case is worth the room: nobody recorded why this file changed. */}
+        {noSession && <span className="mf-file-row__sub">No agent session</span>}
       </div>
 
       <DiffStats additions={file.additions} deletions={file.deletions} />
@@ -81,9 +85,6 @@ const NeedsReviewRow = memo(function NeedsReviewRow({
           {file.progress.reviewed.length}/{file.progress.total}
         </span>
       )}
-
-      {/* Only the odd case is worth the room: nobody recorded why this file changed. */}
-      {file.sessionCount === 0 && <SessionCountBadge count={0} />}
 
       {isChanges ? (
         <span className="mf-file-row__changes" title="Changes requested" aria-label="Changes requested">
@@ -202,6 +203,9 @@ export const FileList = memo(function FileList({
   // Real counts from the full file set (never hardcoded sample numbers per §7.1).
   const counts = useMemo(() => computeFileCounts(files), [files])
 
+  // When no file has a session, saying so on every row is noise. The file header still does.
+  const anySession = useMemo(() => files.some((f) => f.sessionCount > 0), [files])
+
   const filtered = useMemo(() => filterFiles(files, query), [files, query])
   const { needsReview, movedFiles, lowTouchFiles } = useMemo(
     () => orderReviewFiles(filtered, briefsByPath, order),
@@ -295,6 +299,7 @@ export const FileList = memo(function FileList({
                     isCurrent={file.path === selectedPath}
                     isAutopilot={autopilotPath === file.path}
                     severity={getFileSeverity(file, briefsByPath.get(file.path))}
+                    noSession={anySession && file.sessionCount === 0}
                     onSelectFile={onSelectFile}
                   />
                 ))}

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { defaultSettings } from "@meatfirewall/shared"
-import { Badge, Button, ErrorBanner, FieldRow, NoticeBanner, Stepper, Toggle } from "../components/index.ts"
+import { Badge, Button, Disclosure, ErrorBanner, FieldRow, NoticeBanner, Stepper, Toggle } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
 import type { SettingsCapabilities } from "./types.ts"
 import { useSettings } from "./useSettings.ts"
@@ -32,7 +32,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
       <section className="settings-section" aria-label="Review settings">
         <div className="page-head">
           <h1>Review</h1>
-          {!error && <p>Loading review preferences…</p>}
+          {!error && <p>Loading…</p>}
         </div>
         {error && <ErrorBanner title="Could not load review settings" message={error.message} onRetry={() => void retry()} />}
       </section>
@@ -75,7 +75,6 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
     <section className="settings-section" aria-label="Review settings">
       <div className="page-head">
         <h1>Review</h1>
-        <p>How fast autopilot goes{notify ? ", which files to skip, and what to tell you about" : " and which files to skip"}.</p>
       </div>
 
       {error && (
@@ -89,22 +88,21 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
 
       <div className="block">
         <div className="block-head">
-          <h3>Autopilot timing</h3>
-          <span className="sub">Walks files least severe first, pausing on chat or verdicts</span>
+          <h3>Autopilot</h3>
           <span className="spacer" />
           {saving ? (
             <Badge variant="amber">Saving…</Badge>
           ) : saved ? (
-            <Badge variant="green">Saved</Badge>
+            <Badge variant="green" className="mf-saved">Saved</Badge>
           ) : null}
           <Button variant="ghost" size="sm" onClick={handleResetAutopilot} disabled={saving}>
-            Reset defaults
+            Reset to defaults
           </Button>
         </div>
 
         <FieldRow
           label="Base time per file"
-          help="Minimum duration spent on each normal file before advancing."
+          help="Autopilot pauses while you chat or decide."
         >
           <Stepper
             aria-label="Base time per file"
@@ -118,38 +116,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
         </FieldRow>
 
         <FieldRow
-          label="Extra time per changed line"
-          help="Added for each changed line above the line threshold."
-        >
-          <Stepper
-            aria-label="Extra time per changed line"
-            value={round2(autopilot.perLineSeconds)}
-            min={0}
-            max={2}
-            step={0.05}
-            formatValue={(v) => `${round2(v).toFixed(2)}s`}
-            onChange={(v) => updateAutopilot({ perLineSeconds: round2(v) })}
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Changed-line threshold"
-          help="Files at or below this count use only the base duration."
-        >
-          <Stepper
-            aria-label="Changed-line threshold"
-            value={autopilot.lineThreshold}
-            min={0}
-            max={500}
-            step={10}
-            formatValue={(v) => `${v} lines`}
-            onChange={(lineThreshold) => updateAutopilot({ lineThreshold })}
-          />
-        </FieldRow>
-
-        <FieldRow
           label="Maximum time per file"
-          help="Cap on autopilot time for a regular file."
         >
           <Stepper
             aria-label="Maximum time per file"
@@ -162,47 +129,74 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           />
         </FieldRow>
 
-        <div className="settings-divider" />
+        <Disclosure summary="Long files">
+          <FieldRow
+            label="Extra time per changed line"
+            help="For lines the base time does not cover."
+          >
+            <Stepper
+              aria-label="Extra time per changed line"
+              value={round2(autopilot.perLineSeconds)}
+              min={0}
+              max={2}
+              step={0.05}
+              formatValue={(v) => `${round2(v).toFixed(2)}s`}
+              onChange={(v) => updateAutopilot({ perLineSeconds: round2(v) })}
+            />
+          </FieldRow>
 
-        <FieldRow
-          label="Large-file chunk minimum"
-          help="Minimum time per chunk on files over 1,000 changed lines."
-        >
-          <Stepper
-            aria-label="Large-file chunk minimum"
-            value={autopilot.chunkMinSeconds}
-            min={5}
-            max={120}
-            step={5}
-            formatValue={formatDuration}
-            onChange={(chunkMinSeconds) => updateAutopilot({ chunkMinSeconds })}
-          />
-        </FieldRow>
+          <FieldRow
+            label="Lines covered by the base time"
+          >
+            <Stepper
+              aria-label="Lines covered by the base time"
+              value={autopilot.lineThreshold}
+              min={0}
+              max={500}
+              step={10}
+              formatValue={(v) => `${v} lines`}
+              onChange={(lineThreshold) => updateAutopilot({ lineThreshold })}
+            />
+          </FieldRow>
 
-        <FieldRow
-          label="Large-file chunk maximum"
-          help="Total cap across all chunks of a single large file."
-        >
-          <Stepper
-            aria-label="Large-file chunk maximum"
-            value={autopilot.chunkMaxSeconds}
-            min={120}
-            max={3600}
-            step={60}
-            formatValue={formatDuration}
-            onChange={(chunkMaxSeconds) => updateAutopilot({ chunkMaxSeconds })}
-          />
-        </FieldRow>
+          <FieldRow
+            label="Least time per chunk"
+            help="Files over 1,000 changed lines are read in chunks."
+          >
+            <Stepper
+              aria-label="Least time per chunk"
+              value={autopilot.chunkMinSeconds}
+              min={5}
+              max={120}
+              step={5}
+              formatValue={formatDuration}
+              onChange={(chunkMinSeconds) => updateAutopilot({ chunkMinSeconds })}
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Most time for all chunks"
+          >
+            <Stepper
+              aria-label="Most time for all chunks"
+              value={autopilot.chunkMaxSeconds}
+              min={120}
+              max={3600}
+              step={60}
+              formatValue={formatDuration}
+              onChange={(chunkMaxSeconds) => updateAutopilot({ chunkMaxSeconds })}
+            />
+          </FieldRow>
+        </Disclosure>
       </div>
 
       <div className="block">
         <div className="block-head">
-          <h3>More files to skip</h3>
-          <span className="sub">{lowTouchPatterns.length} custom</span>
+          <h3>Files to skip</h3>
         </div>
 
         <p className="mf-field-row__help">
-          Lockfiles, snapshots and generated files already need no review. Add patterns for others, such as docs/**.
+          Lockfiles, snapshots and generated files are already skipped.
         </p>
 
         <div className="settings-inline-form">
@@ -211,7 +205,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
               ref={patternFieldRef}
               draftKey="settings.review.lowTouchPattern"
               aria-label="Pattern for files to skip"
-              placeholder="e.g. **/*.generated.ts or docs/snapshots/**"
+              placeholder="docs/**"
               rows={1}
               maxHeight={60}
               className="settings-textfield"
@@ -220,7 +214,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
             />
           </div>
           <Button
-            variant="primary"
+            variant="secondary"
             size="md"
             disabled={!patternDraft.trim() || saving}
             onClick={() => handleAddPattern()}
@@ -235,9 +229,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           </NoticeBanner>
         )}
 
-        {lowTouchPatterns.length === 0 ? (
-          <div className="disclosure">You have not added any.</div>
-        ) : (
+        {lowTouchPatterns.length > 0 && (
           <ul className="settings-pattern-list" aria-label="Files to skip">
             {lowTouchPatterns.map((pattern) => (
               <li key={pattern} className="settings-pattern-item">
@@ -263,7 +255,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           </div>
 
           {capabilities.captureNotifications && (
-            <FieldRow label="PR captured" help="Show a notification when an agent hook captures a new pull request.">
+            <FieldRow label="A pull request arrives">
               <Toggle
                 aria-label="Notify when a PR is captured"
                 checked={notifications.capture}
@@ -273,7 +265,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           )}
 
           {capabilities.briefNotifications && (
-            <FieldRow label="Briefs ready" help="Show a notification when briefs finish for a PR.">
+            <FieldRow label="Its briefs are ready">
               <Toggle
                 aria-label="Notify when briefs finish"
                 checked={notifications.briefsDone}

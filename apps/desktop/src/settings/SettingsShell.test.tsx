@@ -33,8 +33,8 @@ describe("SettingsShell (WP 3B)", () => {
     await user.click(screen.getByRole("button", { name: "Agents" }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Agents" })).toBeTruthy())
 
-    await user.click(screen.getByRole("button", { name: "GitHub & Account" }))
-    await waitFor(() => expect(screen.getByRole("heading", { name: "GitHub & Account" })).toBeTruthy())
+    await user.click(screen.getByRole("button", { name: "GitHub" }))
+    await waitFor(() => expect(screen.getByRole("heading", { name: "GitHub" })).toBeTruthy())
 
     await user.click(screen.getByRole("button", { name: "Data & Privacy" }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Data & Privacy" })).toBeTruthy())
@@ -120,7 +120,7 @@ describe("ReviewSettings (WP 3B)", () => {
     })
 
     // Reset autopilot timing defaults
-    await user.click(screen.getByRole("button", { name: "Reset defaults" }))
+    await user.click(screen.getByRole("button", { name: "Reset to defaults" }))
     await waitFor(async () => {
       const { settings } = await client.call("settings.get", {})
       expect(settings.autopilot.baseSeconds).toBe(30)

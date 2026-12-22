@@ -272,7 +272,7 @@ export const DiffPane = memo(function DiffPane({
               </svg>
             }
             title="No file selected"
-            description="Choose a file from the left pane to inspect its diff and authoring sessions."
+            description="Choose a file on the left to see its diff."
           />
         </div>
       </main>
@@ -324,11 +324,11 @@ export const DiffPane = memo(function DiffPane({
                       <path d="m21 15-5-5L5 21" />
                     </svg>
                   }
-                  title={isBinary ? "Binary file — no diff available" : "GitHub gave no diff for this file"}
+                  title={isBinary ? "Binary file" : "GitHub gave no diff for this file"}
                   description={
                     isBinary
-                      ? "GitHub does not return a text diff for binary files. You can inspect the file on GitHub and still record a verdict."
-                      : "You can view it on GitHub and still record a verdict."
+                      ? "GitHub shows no diff for it. Open it there, then decide here."
+                      : "Open it there, then decide here."
                   }
                   actions={
                     page ? (
@@ -357,8 +357,8 @@ export const DiffPane = memo(function DiffPane({
         ) : !parsed || parsed.displayRows.length === 0 ? (
           <div className="mf-diff-state" data-testid="diff-empty-state">
             <EmptyState
-              title="No textual changes"
-              description="This file has no hunk lines to display."
+              title="No text changes"
+              description="GitHub's diff of this file has no changed lines."
             />
           </div>
         ) : isLargeChunked ? (

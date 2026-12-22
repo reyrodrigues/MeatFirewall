@@ -30,8 +30,8 @@ describe("OnboardingFlow", () => {
     expect(screen.queryByText(/recommended/i)).toBeNull()
     await user.click(screen.getByRole("button", { name: /^Claude(?! Code)/i }))
     await user.type(screen.getByLabelText(/^API key$/i), "sk-ant-test-key")
-    await user.click(screen.getByRole("button", { name: /Test connection/i }))
-    await screen.findByText(/Connection succeeded/i)
+    await user.click(screen.getByRole("button", { name: "Test" }))
+    await screen.findByText("It works")
     await user.click(screen.getByRole("button", { name: "Save and continue" }))
 
     await screen.findByText("Claude Opus 5.6")
@@ -55,7 +55,7 @@ describe("OnboardingFlow", () => {
       </CoreProvider>,
     )
     expect(await screen.findByText("brew install gh")).toBeTruthy()
-    await userEvent.setup().click(screen.getByRole("button", { name: "Do this later" }))
+    await userEvent.setup().click(screen.getByRole("button", { name: "Skip this step" }))
     await screen.findByRole("heading", { name: "Connect a model host" })
   })
 })

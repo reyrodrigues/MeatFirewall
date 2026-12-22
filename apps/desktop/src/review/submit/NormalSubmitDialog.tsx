@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { toAppError, type ReviewEvent, type SubmitPlan } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
-import { Button, ErrorBanner, Modal, NoticeBanner } from "../../components"
+import { Button, ErrorBanner, Modal, NoticeBanner, flareLogo } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
 import { ConflictNotice } from "./ConflictNotice"
 import { submitDrafts } from "./drafts"
@@ -107,6 +107,7 @@ export function NormalSubmitDialog({
       )
       summaryRef.current?.clear()
       draftStore.remove(draftKey)
+      flareLogo()
       onPublished?.({ event, headSha: currentPlan.headSha })
       onClose()
     } catch (err) {
@@ -141,7 +142,7 @@ export function NormalSubmitDialog({
       title={plan ? eventLabel(plan.event) : "Preparing review…"}
       description={
         plan
-          ? `You approved ${plan.approved.length} of ${plan.total} files${plan.changes.length ? ` and asked for changes in ${plan.changes.length}` : ""}. This is what GitHub gets.`
+          ? `You approved ${plan.approved.length} of ${plan.total} files${plan.changes.length ? ` and asked for changes in ${plan.changes.length}` : ""}. Nothing reaches GitHub until you publish.`
           : undefined
       }
       footer={
@@ -150,7 +151,6 @@ export function NormalSubmitDialog({
             Cancel
           </Button>
           <span className="mf-submit-foot__spacer" />
-          <span className="mf-submit-foot__note">Nothing is sent until you press publish</span>
           <Button
             variant={plan?.event === "REQUEST_CHANGES" ? "danger" : "primary"}
             size="lg"
@@ -259,7 +259,7 @@ export function NormalSubmitDialog({
             </div>
 
             <PreviewDisclosure
-              label="Exact review body"
+              label="The exact review text"
               outOfDate={state.outOfDate}
               expanded={state.previewExpanded}
               onToggle={() => state.setPreviewExpanded((v) => !v)}

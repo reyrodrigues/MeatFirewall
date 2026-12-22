@@ -24,11 +24,19 @@ export interface GhStatusStateProps {
  */
 export function GhStatusState({ code, message, compact = false, onRefresh, onOpenSettings }: GhStatusStateProps) {
   const isMissing = code === "tool_missing"
-  const title = isMissing ? "GitHub CLI (gh) not found" : "GitHub CLI is signed out"
-  const defaultMsg = isMissing
-    ? "Install GitHub CLI (gh) or set its path in Settings to load pull requests."
-    : "Run `gh auth login` in your terminal, then refresh."
-  const body = message || defaultMsg
+  // The path of a tool is set under General.
+  const section = isMissing ? "general" : "account"
+  const cli = message?.includes("GitLab") ? "GitLab CLI" : "GitHub CLI"
+  const title = isMissing ? `${cli} not found` : `${cli} is signed out`
+  // The title says the problem, so only the way out goes under it. GitLab's own messages name its CLI and host.
+  const body = message?.includes("GitLab") ? (
+    message
+  ) : (
+    <>
+      {isMissing ? "Install it, or set its path in Settings." : <>Run <code className="mono">gh auth login</code> in a terminal, then refresh.</>}
+      {compact && " Until then you see the last saved copy."}
+    </>
+  )
 
   if (compact) {
     return (
@@ -41,7 +49,7 @@ export function GhStatusState({ code, message, compact = false, onRefresh, onOpe
         retryLabel="Refresh"
         action={
           onOpenSettings ? (
-            <Button variant="ghost" size="sm" onClick={() => onOpenSettings("github")}>
+            <Button variant="ghost" size="sm" onClick={() => onOpenSettings(section)}>
               Settings
             </Button>
           ) : undefined
@@ -69,7 +77,7 @@ export function GhStatusState({ code, message, compact = false, onRefresh, onOpe
               </Button>
             )}
             {onOpenSettings && (
-              <Button variant="outline" size="sm" onClick={() => onOpenSettings("github")}>
+              <Button variant="outline" size="sm" onClick={() => onOpenSettings(section)}>
                 Open Settings
               </Button>
             )}
@@ -92,7 +100,7 @@ export function OfflineBanner({ message, onRefresh, refreshing = false }: Offlin
     <NoticeBanner
       variant="warn"
       className="mf-left-banner"
-      title="Offline · Cached data"
+      title="Offline"
       action={
         onRefresh ? (
           <Button variant="ghost" size="sm" loading={refreshing} onClick={onRefresh}>
@@ -103,7 +111,7 @@ export function OfflineBanner({ message, onRefresh, refreshing = false }: Offlin
         )
       }
     >
-      {message || "Can't reach GitHub. Showing the last saved copy (may be stale)."}
+      {message || "GitHub can't be reached. This is the last saved copy, which may be out of date."}
     </NoticeBanner>
   )
 }
@@ -125,10 +133,10 @@ export function CoreStoppedState({ message, onRestart, onOpenLogs, restarting = 
             <path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
           </svg>
         }
-        title="MeatFirewall core stopped"
+        title="The review engine stopped"
         description={
           message ||
-          "The background review engine exited unexpectedly. Restart it to continue reviewing, or open logs to see what happened."
+          "Restart it to go on reviewing, or open the logs to see what happened."
         }
         actions={
           <>

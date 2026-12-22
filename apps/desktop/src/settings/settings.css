@@ -19,7 +19,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 760px;
   width: 100%;
 }
 
@@ -100,15 +99,15 @@
 }
 
 /* Agent & tool rows */
+/* Rows of their panel, as wide as it is. A line parts them, not another box. */
 .settings-item-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 11px 12px;
-  background: var(--input-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 12px 0;
 }
+.settings-item-card + .settings-item-card { border-top: 1px solid var(--border); }
+.block > .settings-item-card:last-child { padding-bottom: 2px; }
 
 .settings-item-card__head {
   display: flex;
@@ -154,6 +153,14 @@
   gap: 6px;
   flex: none;
 }
+
+/* As many beside each other as fit, so a wide window is not a tall list. */
+.settings-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  column-gap: 28px;
+}
+.settings-tools > .settings-item-card { border-top: 1px solid var(--border); }
 
 /* Failed inbox items */
 .settings-failed-list {
@@ -239,10 +246,8 @@
   .settings-layout { flex-direction: column; }
   .settings-layout .mf-sidebar-nav { width: auto; flex-direction: row; overflow-x: auto; padding: 6px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
   .settings-layout .mf-sidebar-nav__item { flex: none; width: auto; }
-  .settings-layout :is(.mf-sidebar-nav__title, .mf-sidebar-nav__footer) { display: none; }
+  .settings-layout .mf-sidebar-nav__footer { display: none; }
   .settings-main { padding: 16px; }
-  .settings-cols { flex-direction: column; }
-  .settings-left, .settings-right { flex: none; }
   .settings-storage-grid {
     grid-template-columns: 1fr;
   }

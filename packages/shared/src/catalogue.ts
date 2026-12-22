@@ -126,26 +126,26 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   }),
   app({
     id: "claude-code", name: "Claude Code", cli: "claude",
-    privacy: "Set by the account Claude Code is signed in to.",
+    privacy: "Your Claude account decides how long data is kept.",
     termsWarning:
-      "Anthropic lets you sign in to Claude Code with your own plan, but does not let other apps route requests through a plan on your behalf. Its terms do not say which applies to an app that starts your own Claude Code. If that is a concern, use the Claude API instead.",
-    notes: ["Briefs only: chat and voice are off.", "Briefs count against the limits of your Claude plan.", "It runs without tools, hooks or your CLAUDE.md, and saves no session."],
+      "Anthropic does not let other apps route requests through your plan. Its terms do not say whether running your own Claude Code counts. The Claude API avoids the question.",
+    notes: ["Briefs only: chat and voice are off.", "Uses your Claude plan's limits."],
     unverified: ["that the terms allow this use"],
   }),
   app({
     id: "antigravity", name: "Antigravity", cli: "agy",
-    privacy: "Set by the account Antigravity is signed in to. It can search the web, which cannot be turned off.",
+    privacy: "Your Google account decides how long data is kept. It can always search the web.",
     termsWarning:
-      "Google allows other apps to run the unmodified Antigravity CLI, but not to use it as a raw model proxy. Its terms do not say which of the two writing briefs is.",
-    notes: ["Briefs only: chat and voice are off.", "Briefs count against your Antigravity quota, and each adds about 18,000 tokens of its own instructions.", "It may not read files, run commands or open pages. Its conversation is deleted afterwards."],
+      "Google lets other apps run the Antigravity CLI, but not as a raw model proxy. Its terms do not say which of the two this is.",
+    notes: ["Briefs only: chat and voice are off.", "Uses your Antigravity quota, with about 18,000 extra tokens per brief."],
     unverified: ["that the terms allow this use"],
   }),
   app({
     id: "codex", name: "Codex", cli: "codex",
-    privacy: "Set by the account Codex is signed in to.",
+    privacy: "Your OpenAI account decides how long data is kept.",
     termsWarning:
-      "OpenAI recommends an API key for running Codex from other programs. Its documentation does not say whether an app may run it on your ChatGPT plan.",
-    notes: ["Briefs only: chat and voice are off.", "Briefs count against the limits of your ChatGPT plan.", "It runs read-only without a shell or your config.toml, and saves no session."],
+      "OpenAI recommends an API key for this. Its documentation does not say whether an app may use your ChatGPT plan.",
+    notes: ["Briefs only: chat and voice are off.", "Uses your ChatGPT plan's limits."],
     unverified: ["that the terms allow this use", "everything: written from the documentation, never run against a real Codex"],
   }),
   preset({

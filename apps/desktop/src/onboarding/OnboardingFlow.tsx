@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { toAppError } from "@meatfirewall/shared"
 import { useConnectionsAndModels } from "../bridge/hooks.ts"
 import { useCore } from "../bridge/index.tsx"
-import { ErrorBanner } from "../components/index.ts"
+import { ErrorBanner, flareLogo } from "../components/index.ts"
 import { cleanUpTempConnections } from "../settings/models/tempConnections.ts"
 import { CodeHostStep } from "./CodeHostStep.tsx"
 import { ModelHostStep } from "./ModelHostStep.tsx"
@@ -33,6 +33,7 @@ export function OnboardingFlow({ initialStep = 1, onComplete }: OnboardingFlowPr
     setError(null)
     try {
       await client.call("settings.update", { patch: { onboarded: true } })
+      flareLogo()
       onComplete()
     } catch (err) {
       setError(toAppError(err).message)

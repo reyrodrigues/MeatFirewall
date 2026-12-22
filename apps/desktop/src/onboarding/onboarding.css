@@ -42,14 +42,21 @@
   gap: 6px;
 }
 
-.mf-onboarding-brand {
+.mf-onboarding-title {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mf-onboarding-title span {
+  flex: none;
   font-size: var(--fs-small);
   color: var(--muted);
-  font-weight: 600;
 }
+
+.mf-onboarding-step { display: inline-flex; align-items: center; gap: 1px; }
+.mf-onboarding-step .mf-brick + .mf-brick { margin-right: 7px; }
 
 .mf-onboarding-head h1 {
   margin: 0;
@@ -149,11 +156,10 @@
   font-size: var(--fs-body);
   line-height: 1.55;
 }
-.mf-setup-host[data-off] { background: none; border-color: var(--border); color: var(--muted); }
 .mf-setup-host p { margin: 0; }
 .mf-setup-host__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mf-setup-host h2 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
-.mf-setup-host[data-off] h2 { color: var(--text-2); }
+.mf-setup-later { margin: 0; color: var(--muted); font-size: var(--fs-body); }
 .mf-setup-command { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 6px 5px 12px; border-radius: 8px; background: var(--surface); }
 .mf-setup-command code { font-family: var(--mono); font-size: var(--fs-ui); color: var(--text); user-select: all; }
 
@@ -164,7 +170,8 @@
 .mf-setup-step { display: flex; align-items: center; gap: 16px; padding: 20px 0; }
 .mf-setup-step + .mf-setup-step { border-top: 1px solid var(--border); }
 .mf-setup-step__mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
-.mf-setup-step[data-done] .mf-setup-step__mark { color: var(--green); border-color: var(--green-border); background: var(--green-soft); }
+.mf-setup-step[data-done] .mf-setup-step__mark { border-color: transparent; }
+.mf-setup-step__mark .mf-brick { width: 27px; height: 15px; }
 .mf-setup-step__text { flex: 1; min-width: 0; }
 .mf-setup-step h2 { margin: 0 0 4px; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
 .mf-setup-step p { margin: 0; color: var(--muted); font-size: var(--fs-ui); line-height: 1.5; overflow-wrap: anywhere; }

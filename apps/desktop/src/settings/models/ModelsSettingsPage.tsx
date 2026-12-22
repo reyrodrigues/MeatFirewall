@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { toAppError, type Connection, type ModelInfo, type ModelRef, type Settings } from "@meatfirewall/shared"
 import { useConnectionsAndModels } from "../../bridge/hooks.ts"
 import { useCore } from "../../bridge/index.tsx"
 import {
   Badge,
   Button,
+  Disclosure,
   EmptyState,
   ErrorBanner,
   FieldRow,
   Modal,
   NoticeBanner,
-  SearchInput,
   SegmentedControl,
   Stepper,
   Toggle,
@@ -20,18 +20,13 @@ import {
   ModelPickerPopover,
   connectionMonogram,
   effortOptions,
-  filterModels,
-  formatContextWindow,
-  formatToolsCapability,
-  groupModelsByConnection,
-  isSameModelRef,
   modelRefFor,
   resolveEffort,
 } from "../../model-picker/index.ts"
-import { formatRelativeTime, useSettings } from "../useSettings.ts"
+import { useSettings } from "../useSettings.ts"
 import { ConnectionForm } from "./ConnectionForm.tsx"
 import { cleanUpTempConnections } from "./tempConnections.ts"
-import { hasCommandKey, isWindows, KEY_STORE } from "../../platform.ts"
+import { KEY_STORE } from "../../platform.ts"
 import "./models-settings.css"
 
 export interface ModelsSettingsPageProps {
@@ -61,9 +56,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   } = useConnectionsAndModels()
   const { settings, saved, error: settingsError, update, retry, dismissError, refetch: refetchSettings } = useSettings()
 
-  const [catalogueFilter, setCatalogueFilter] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const filterRef = useRef<HTMLInputElement>(null)
   const [testByConn, setTestByConn] = useState<Record<string, InlineTestStatus>>({})
 
   const [modalMode, setModalMode] = useState<"closed" | "add" | "edit">("closed")
@@ -78,18 +71,6 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   useEffect(() => {
     void cleanUpTempConnections(client)
   }, [client])
-
-  const modalOpen = modalMode !== "closed" || deletingConn !== null
-  useEffect(() => {
-    if (modalOpen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (!hasCommandKey(e) || e.shiftKey || e.key.toLowerCase() !== "f") return
-      e.preventDefault()
-      filterRef.current?.focus()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [modalOpen])
 
   const reviewerModel = settings?.reviewerModel ?? null
   const selectedModelInfo: ModelInfo | undefined = useMemo(
@@ -109,15 +90,6 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     }
     return counts
   }, [models])
-
-  const filteredCatalogue = useMemo(
-    () => filterModels(models, connections, catalogueFilter),
-    [models, connections, catalogueFilter],
-  )
-  const catalogueGroups = useMemo(
-    () => groupModelsByConnection(filteredCatalogue, connections),
-    [filteredCatalogue, connections],
-  )
 
   const handleSelectReviewerModel = (next: ModelRef) => {
     void update({ reviewerModel: next })
@@ -173,18 +145,11 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     }
   }
 
-  const activeEffort = selectedModelInfo
-    ? resolveEffort(selectedModelInfo, reviewerModel?.effort)
-    : undefined
-
   return (
     <div className={cx("mf-models-page", className)}>
       <div className="page-head">
         <h1>Models</h1>
-        <p>
-          Connect model hosts once, then pick the reviewer MeatFirewall uses to brief files and answer
-          questions. Keys are stored in {KEY_STORE}.
-        </p>
+        <p>The reviewer model writes the briefs and answers your questions. Keys stay in {KEY_STORE}.</p>
       </div>
 
       {settingsError && (
@@ -197,313 +162,230 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
       )}
       {refreshError && <ErrorBanner message={refreshError} onDismiss={clearRefreshError} />}
 
-      <div className="settings-cols">
-        <div className="settings-left">
-          <section className="block" aria-label="Model connections">
-            <div className="block-head">
-              <h3>Model connections</h3>
-              {connQuery.data && <span className="sub">{connections.length} configured</span>}
-              <span className="spacer" />
-              <Button
-                size="sm"
-                variant="ghost"
-                loading={refreshingAll}
-                onClick={() => void handleRefreshAll()}
-              >
-                Refresh all
-              </Button>
-            </div>
+      <section className="block" aria-label="Model hosts">
+        <div className="block-head">
+          <h3>Model hosts</h3>
+          <span className="spacer" />
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={refreshingAll}
+            onClick={() => void handleRefreshAll()}
+          >
+            Refresh models
+          </Button>
+        </div>
 
-            {connQuery.error && (
-              <ErrorBanner
-                title="Could not load connections"
-                message={connQuery.error.message}
-                onRetry={() => void connQuery.refetch()}
-              />
-            )}
+        {connQuery.error && (
+          <ErrorBanner
+            title="Could not load your hosts"
+            message={connQuery.error.message}
+            onRetry={() => void connQuery.refetch()}
+          />
+        )}
 
-            {!connQuery.data ? (
-              !connQuery.error && <div className="mf-mp-empty">Loading connections…</div>
-            ) : connections.length === 0 ? (
-              <EmptyState
-                title="No model hosts connected"
-                description="Add a connection to fetch models and choose a reviewer."
-              />
-            ) : (
-              <div className="mf-conn-list">
-                {connections.map((conn) => {
-                  const inlineTest = testByConn[conn.id]
-                  const count = modelCountByConn.get(conn.id) ?? 0
-                  const testOk = inlineTest?.ok ?? conn.lastTest?.ok
-                  const latencyMs = inlineTest?.latencyMs ?? conn.lastTest?.latencyMs
-                  const testErr = inlineTest?.ok === false ? inlineTest.message : conn.lastTest?.ok === false ? conn.lastTest.message : undefined
+        {modelsQuery.error && (
+          <ErrorBanner
+            title="Could not load models"
+            message={modelsQuery.error.message}
+            onRetry={() => void modelsQuery.refetch()}
+          />
+        )}
 
-                  return (
-                    <div key={conn.id} className="mf-conn-item">
-                      <div className="mf-conn">
-                        <div className="mf-conn__icon" aria-hidden="true">
-                          {connectionMonogram(conn.name)}
-                        </div>
-                        <div className="mf-conn__info">
-                          <div className="mf-conn__name">
-                            <span>{conn.name}</span>
-                            <Badge>{conn.kind === "cli" ? "Briefs only" : conn.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"}</Badge>
-                            {conn.zdrOnly && <Badge variant="blue">ZDR only</Badge>}
-                            {testOk === true && <Badge variant="green">Connected</Badge>}
-                            {testOk === false && <Badge variant="red">Error</Badge>}
-                          </div>
-                          <div className="mf-conn__meta">
-                            {conn.kind === "cli" ? "On this computer" : <code>{conn.baseUrl}</code>}
-                            {" · "}
-                            {conn.kind === "cli" ? "Its own sign-in" : conn.hasKey ? (isWindows ? "Key saved" : "Key in Keychain") : "No key"}
-                            {" · "}
-                            {count} {count === 1 ? "model" : "models"}
-                            {testOk === true && latencyMs !== undefined ? ` · ${latencyMs} ms` : ""}
-                            {testOk === undefined ? " · not tested" : ""}
-                            {conn.lastTest ? ` · tested ${formatRelativeTime(conn.lastTest.at)}` : ""}
-                          </div>
-                        </div>
-                        <div className="mf-conn__actions">
-                          <Button
-                            size="sm"
-                            loading={Boolean(inlineTest?.testing)}
-                            onClick={() => void handleTestConnection(conn)}
-                          >
-                            Test
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setEditingConn(conn)
-                              setModalMode("edit")
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Delete ${conn.name}`}
-                            onClick={() => setDeletingConn(conn)}
-                          >
-                            Delete
-                          </Button>
-                        </div>
-                      </div>
-                      {testErr && (
-                        <div className="mf-conn__error" role="alert">
-                          {testErr}
-                        </div>
-                      )}
+        {!connQuery.data ? (
+          !connQuery.error && <div className="mf-mp-empty">Loading your hosts…</div>
+        ) : connections.length === 0 ? (
+          <EmptyState
+            title="No model hosts yet"
+            description="Add one to choose a reviewer model. You can review without it."
+          />
+        ) : (
+          <div className="mf-conn-list">
+            {connections.map((conn) => {
+              const inlineTest = testByConn[conn.id]
+              const count = modelCountByConn.get(conn.id) ?? 0
+              const testOk = inlineTest?.ok ?? conn.lastTest?.ok
+              const testErr = inlineTest?.ok === false ? inlineTest.message : conn.lastTest?.ok === false ? conn.lastTest.message : undefined
+              const modelsErr = modelErrors.find((e) => e.connectionId === conn.id && e.message !== testErr)?.message
+
+              return (
+                <div key={conn.id} className="mf-conn-item">
+                  <div className="mf-conn">
+                    <div className="mf-conn__icon" aria-hidden="true">
+                      {connectionMonogram(conn.name)}
                     </div>
-                  )
-                })}
-              </div>
-            )}
-
-            <button
-              type="button"
-              className="mf-add-conn"
-              onClick={() => {
-                setEditingConn(undefined)
-                setModalMode("add")
-              }}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              Add connection
-            </button>
-          </section>
-
-          <section className="block" aria-label="Reviewer defaults">
-            <div className="block-head">
-              <h3>Reviewer defaults</h3>
-              <span className="spacer" />
-              {saved && <Badge variant="green">Saved</Badge>}
-            </div>
-
-            <FieldRow
-              label="Reviewer model"
-              help="It writes the briefs and answers your questions. Each PR remembers its own model."
-            >
-              {settings ? (
-                <ModelPickerPopover
-                  value={reviewerModel}
-                  connections={connections}
-                  models={models}
-                  placement="bottom"
-                  align="end"
-                  onChange={handleSelectReviewerModel}
-                />
-              ) : (
-                <span className="mf-muted-note">{settingsError ? "Not loaded" : "Loading…"}</span>
-              )}
-            </FieldRow>
-
-            <FieldRow
-              label="Effort level"
-              help="Built from the selected model's own effort levels. Higher effort spends more reasoning tokens."
-            >
-              {selectedModelInfo && selectedModelInfo.efforts.length > 0 && reviewerModel ? (
-                <SegmentedControl
-                  aria-label="Default effort level"
-                  value={resolveEffort(selectedModelInfo, reviewerModel.effort) ?? ""}
-                  options={effortOptions(selectedModelInfo)}
-                  onChange={(effort) => handleSelectReviewerModel(modelRefFor(selectedModelInfo, effort))}
-                />
-              ) : (
-                <span className="mf-muted-note">
-                  {!settings
-                    ? "—"
-                    : !reviewerModel
-                      ? "Choose a model first"
-                      : selectedModelInfo
-                        ? "No effort levels reported by this model"
-                        : "This model is not in the list"}
-                </span>
-              )}
-            </FieldRow>
-
-            <div className="mf-divider" />
-
-            <FieldRow
-              label="Brief the files when a PR is opened"
-              help="Capturing a PR never spends tokens. Re-briefing stays manual."
-            >
-              <Toggle
-                aria-label="Brief the files when a PR is opened"
-                disabled={unknown}
-                checked={prereview?.auto ?? false}
-                onChange={(auto) => updatePrereview({ auto })}
-              />
-            </FieldRow>
-
-            <FieldRow
-              label="Parallel brief calls"
-              help="Files briefed at the same time. Lower if you hit rate limits."
-            >
-              <Stepper
-                aria-label="Parallel brief calls"
-                disabled={unknown}
-                value={prereview?.concurrency ?? 3}
-                formatValue={(v) => (unknown ? "—" : String(v))}
-                min={1}
-                max={8}
-                onChange={(concurrency) => updatePrereview({ concurrency })}
-              />
-            </FieldRow>
-
-            <FieldRow
-              label="Max tokens per brief"
-              help="Includes reasoning tokens. Default 16,000 so reasoning models have room before outputting JSON."
-            >
-              <Stepper
-                aria-label="Max tokens per brief"
-                disabled={unknown}
-                value={prereview?.maxBriefTokens ?? 16000}
-                min={2000}
-                max={128000}
-                step={2000}
-                formatValue={(v) => (unknown ? "—" : v.toLocaleString())}
-                onChange={(maxBriefTokens) => updatePrereview({ maxBriefTokens })}
-              />
-            </FieldRow>
-          </section>
-        </div>
-
-        <div className="settings-right">
-          <section className="block mf-catalogue-block" aria-label="Model catalogue">
-            <div className="block-head">
-              <h3>Model catalogue</h3>
-              <span className="spacer" />
-              {modelsQuery.data && <Badge>{models.length} {models.length === 1 ? "model" : "models"}</Badge>}
-            </div>
-
-            <SearchInput
-              ref={filterRef}
-              value={catalogueFilter}
-              onValueChange={setCatalogueFilter}
-              placeholder="Filter models…"
-              aria-label="Filter models"
-              shortcut="⌘F"
-            />
-
-            {modelsQuery.error && (
-              <ErrorBanner
-                title="Could not load models"
-                message={modelsQuery.error.message}
-                onRetry={() => void modelsQuery.refetch()}
-              />
-            )}
-
-            {modelErrors.length > 0 && (
-              <div className="mf-mp-errors">
-                {modelErrors.map((err) => {
-                  const name = connections.find((c) => c.id === err.connectionId)?.name ?? err.connectionId
-                  return (
-                    <NoticeBanner key={`${err.connectionId}:${err.message}`} variant="warn" title={name}>
-                      {err.message}
-                    </NoticeBanner>
-                  )
-                })}
-              </div>
-            )}
-
-            <div className="mf-catalogue-list">
-              {catalogueGroups.length === 0 ? (
-                <div className="mf-mp-empty">
-                  {!modelsQuery.data
-                    ? modelsQuery.error
-                      ? null
-                      : "Loading models…"
-                    : catalogueFilter.trim()
-                      ? `No models match “${catalogueFilter.trim()}”.`
-                      : connQuery.data && connections.length === 0
-                        ? "Connect a host to load models."
-                        : "No models returned by your hosts."}
-                </div>
-              ) : (
-                catalogueGroups.map((group) => (
-                  <div key={group.connectionId}>
-                    <div className="mf-mp-group-label">{group.connectionName}</div>
-                    {group.models.map((m) => {
-                      const isReviewer = isSameModelRef(reviewerModel, {
-                        connectionId: m.connectionId,
-                        modelId: m.id,
-                      })
-                      const ctx = formatContextWindow(m.contextWindow)
-                      const tools = formatToolsCapability(m.tools)
-
-                      return (
-                        <button
-                          key={`${m.connectionId}:${m.id}`}
-                          type="button"
-                          className={cx("mf-model-row", isReviewer && "is-reviewer")}
-                          disabled={unknown}
-                          onClick={() =>
-                            handleSelectReviewerModel(
-                              modelRefFor(m, resolveEffort(m, isReviewer ? reviewerModel?.effort : undefined)),
-                            )
-                          }
-                        >
-                          <span className="mf-model-row__name">{m.name}</span>
-                          <span className="mf-model-row__id">{m.id}</span>
-                          {isReviewer && <Badge variant="amber">Reviewer</Badge>}
-                          {m.efforts.length > 0 && <Badge variant="blue">Effort</Badge>}
-                          <Badge>{ctx === "Unknown" ? "Context: Unknown" : ctx}</Badge>
-                          <Badge>{tools === "Unknown" ? "Tools: Unknown" : tools}</Badge>
-                        </button>
-                      )
-                    })}
+                    <div className="mf-conn__info">
+                      <div className="mf-conn__name">
+                        <span>{conn.name}</span>
+                        {conn.kind === "cli" && <Badge>Briefs only</Badge>}
+                        {conn.zdrOnly && <Badge variant="blue">Zero retention</Badge>}
+                        {testOk === true && <Badge variant="green">Connected</Badge>}
+                        {testOk === false && <Badge variant="red">Error</Badge>}
+                      </div>
+                      <div className="mf-conn__meta">
+                        {conn.kind === "cli" ? "On this computer" : <code>{conn.baseUrl}</code>}
+                        {" · "}
+                        {modelsQuery.data ? `${count} ${count === 1 ? "model" : "models"}` : "loading models"}
+                        {conn.hasKey || conn.kind === "cli" ? "" : " · no key"}
+                        {inlineTest?.ok && inlineTest.latencyMs !== undefined ? ` · answered in ${inlineTest.latencyMs} ms` : ""}
+                        {testOk === undefined ? " · not tested" : ""}
+                      </div>
+                    </div>
+                    <div className="mf-conn__actions">
+                      <Button
+                        size="sm"
+                        loading={Boolean(inlineTest?.testing)}
+                        onClick={() => void handleTestConnection(conn)}
+                      >
+                        Test
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditingConn(conn)
+                          setModalMode("edit")
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove ${conn.name}`}
+                        onClick={() => setDeletingConn(conn)}
+                      >
+                        Remove
+                      </Button>
+                    </div>
                   </div>
-                ))
-              )}
-            </div>
-          </section>
+                  {testErr && (
+                    <div className="mf-conn__error" role="alert">
+                      {testErr}
+                    </div>
+                  )}
+                  {modelsErr && (
+                    <div className="mf-conn__error" role="alert">
+                      Its models could not be loaded: {modelsErr}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="mf-add-conn"
+          onClick={() => {
+            setEditingConn(undefined)
+            setModalMode("add")
+          }}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Add a host
+        </button>
+      </section>
+
+      <section className="block" aria-label="Reviewer">
+        <div className="block-head">
+          <h3>Reviewer</h3>
+          <span className="spacer" />
+          {saved && <Badge variant="green" className="mf-saved">Saved</Badge>}
         </div>
-      </div>
+
+        <FieldRow
+          label="Reviewer model"
+          help="For new pull requests. Each remembers its own."
+        >
+          {settings ? (
+            <ModelPickerPopover
+              value={reviewerModel}
+              connections={connections}
+              models={models}
+              placement="bottom"
+              align="end"
+              onChange={handleSelectReviewerModel}
+            />
+          ) : (
+            <span className="mf-muted-note">{settingsError ? "Not loaded" : "Loading…"}</span>
+          )}
+        </FieldRow>
+
+        <FieldRow
+          label="Effort"
+          help="More is slower and costs more."
+        >
+          {selectedModelInfo && selectedModelInfo.efforts.length > 0 && reviewerModel ? (
+            <SegmentedControl
+              aria-label="Default effort level"
+              value={resolveEffort(selectedModelInfo, reviewerModel.effort) ?? ""}
+              options={effortOptions(selectedModelInfo)}
+              onChange={(effort) => handleSelectReviewerModel(modelRefFor(selectedModelInfo, effort))}
+            />
+          ) : (
+            <span className="mf-muted-note">
+              {!settings
+                ? "—"
+                : !reviewerModel
+                  ? "Choose a model first"
+                  : selectedModelInfo
+                    ? "This model has no effort levels"
+                    : "This model is not in the list"}
+            </span>
+          )}
+        </FieldRow>
+
+        <div className="mf-divider" />
+
+        <FieldRow
+          label="Brief the files when you open a pull request"
+          help="No tokens are spent before that."
+        >
+          <Toggle
+            aria-label="Brief the files when you open a pull request"
+            disabled={unknown}
+            checked={prereview?.auto ?? false}
+            onChange={(auto) => updatePrereview({ auto })}
+          />
+        </FieldRow>
+
+        <Disclosure summary="Limits">
+          <FieldRow
+            label="Files briefed at the same time"
+            help="Lower it if you hit rate limits."
+          >
+            <Stepper
+              aria-label="Files briefed at the same time"
+              disabled={unknown}
+              value={prereview?.concurrency ?? 3}
+              formatValue={(v) => (unknown ? "—" : String(v))}
+              min={1}
+              max={8}
+              onChange={(concurrency) => updatePrereview({ concurrency })}
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Max tokens per brief"
+            help="Includes reasoning. Too low, and briefs fail."
+          >
+            <Stepper
+              aria-label="Max tokens per brief"
+              disabled={unknown}
+              value={prereview?.maxBriefTokens ?? 16000}
+              min={2000}
+              max={128000}
+              step={2000}
+              formatValue={(v) => (unknown ? "—" : v.toLocaleString())}
+              onChange={(maxBriefTokens) => updatePrereview({ maxBriefTokens })}
+            />
+          </FieldRow>
+        </Disclosure>
+      </section>
 
       <Modal
         open={modalMode !== "closed"}
@@ -511,8 +393,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
           setModalMode("closed")
           setEditingConn(undefined)
         }}
-        title={modalMode === "edit" ? `Edit ${editingConn?.name ?? "connection"}` : "Add model connection"}
-        description="Choose a host, configure its address and key, and test the connection."
+        title={modalMode === "edit" ? `Edit ${editingConn?.name ?? "host"}` : "Add a model host"}
         size="wide"
       >
         <ConnectionForm
@@ -532,8 +413,8 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
       <Modal
         open={deletingConn !== null}
         onClose={() => setDeletingConn(null)}
-        title={`Delete ${deletingConn?.name ?? "connection"}?`}
-        description={`This removes the connection and deletes its API key from ${KEY_STORE}.`}
+        title={`Remove ${deletingConn?.name ?? "host"}?`}
+        description={`This removes the host and deletes its API key from ${KEY_STORE}.`}
         footer={
           <>
             <span className="mf-form-actions__spacer" />
@@ -541,7 +422,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
               Cancel
             </Button>
             <Button variant="danger" loading={deleting} onClick={() => void handleConfirmDelete()}>
-              Delete connection
+              Remove host
             </Button>
           </>
         }
@@ -549,13 +430,12 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
         {deleteError && <ErrorBanner message={deleteError} />}
         {deletingConn && reviewerModel?.connectionId === deletingConn.id ? (
           <NoticeBanner variant="warn">
-            This connection provides your current reviewer model. Deleting it will clear the default
-            reviewer model until you choose another one.
+            Your reviewer model runs on this host. Without it, no briefs or answers are written until you choose another
+            model.
           </NoticeBanner>
         ) : (
           <p className="mf-delete-copy">
-            Existing briefs already saved on disk are kept, but future briefs and chat cannot use this
-            connection.
+            Briefs you already have are kept.
           </p>
         )}
       </Modal>

@@ -17,8 +17,3 @@ button.mf-line-comment__where:hover { color: var(--accent); text-decoration: und
 .mf-line-comment__foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .mf-line-comment__foot .mf-line-comment__hint { margin-right: auto; }
 .mf-line-comment__hint { font-size: var(--fs-small); color: var(--muted); }
-/* The chat pane resets its buttons; these keep their own look. */
-.mfc-pane .mf-line-comment .mf-btn { font-size: var(--fs-ui); }
-.mfc-pane .mf-line-comment .mf-btn--ghost { color: var(--muted); }
-.mfc-pane .mf-line-comment .mf-btn--ghost:hover:not(:disabled) { color: var(--text); }
-.mfc-pane .mf-line-comment .mf-btn--primary { color: var(--accent-ink); font-weight: 600; }

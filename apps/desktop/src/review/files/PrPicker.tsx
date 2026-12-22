@@ -5,13 +5,11 @@ import {
   DiffStats,
   IconButton,
   Input,
-  Kbd,
   NoticeBanner,
   Popover,
-  SessionCountBadge,
   cx,
 } from "../../components"
-
+import { keyLabel } from "../../platform.ts"
 import { WrittenContextNotice } from "./WrittenContextNotice.tsx"
 
 export interface PrPickerProps {
@@ -28,11 +26,6 @@ export interface PrPickerProps {
   addInputRef?: RefObject<HTMLInputElement | null>
   /** Real file/diff counts computed from activeView.files when available. */
   activeCounts?: { files: number; additions: number; deletions: number }
-}
-
-function formatPrTitle(pr: PRSummary): string {
-  const base = `${pr.repo} #${pr.number}`
-  return pr.title ? `${base} · ${pr.title}` : base
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
@@ -90,7 +83,7 @@ export function PrPicker({
       setUrl("")
       onAddOpenChange(false)
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : "Could not add pull request.")
+      setAddError(err instanceof Error ? err.message : "The pull request could not be added. Check the link and try again.")
     } finally {
       setAdding(false)
     }
@@ -142,6 +135,8 @@ export function PrPicker({
   const author = activeView?.details?.author ?? selectedSummary?.author ?? null
 
   const subParts: string[] = []
+  // The title bar names the repository. Without a title the number is on the first line already.
+  if (selectedSummary?.title) subParts.push(`#${selectedSummary.number}`)
   if (isExternal && author) subParts.push(`by @${author}`)
   if (fileCount !== null) subParts.push(`${fileCount} ${fileCount === 1 ? "file" : "files"}`)
   if (additions !== null && deletions !== null) {
@@ -152,6 +147,33 @@ export function PrPicker({
     <div className="left-head">
       <div className="brand-row">
         <span className="name">Pull requests</span>
+        <span className="spacer" />
+        {selectedPrId && (
+          <IconButton
+            aria-label="Refresh"
+            title="Refresh from GitHub"
+            aria-busy={refreshing || undefined}
+            disabled={refreshing}
+            onClick={() => void onRefreshPr()}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6" />
+            </svg>
+          </IconButton>
+        )}
+        <IconButton
+          aria-label="Add PR"
+          title={`Add a pull request (${keyLabel("⌘N")})`}
+          aria-expanded={addOpen}
+          onClick={() => {
+            setAddError(null)
+            onAddOpenChange(!addOpen)
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </IconButton>
       </div>
 
       {prs.length > 0 && (
@@ -179,7 +201,7 @@ export function PrPicker({
               </span>
               <div className="mf-pr-trigger__info">
                 <div className="mf-pr-trigger__title">
-                  {selectedSummary ? formatPrTitle(selectedSummary) : "Select a pull request"}
+                  {selectedSummary ? (selectedSummary.title ?? `${selectedSummary.repo} #${selectedSummary.number}`) : "Select a pull request"}
                 </div>
                 {subParts.length > 0 && <div className="mf-pr-trigger__sub">{subParts.join(" · ")}</div>}
               </div>
@@ -202,7 +224,6 @@ export function PrPicker({
             <>
               <div className="mf-pr-popover__head">
                 <span>Pull requests ({prs.length})</span>
-                <Kbd keys="⌘N" />
               </div>
               <div
                 className="mf-pr-popover__list"
@@ -236,12 +257,12 @@ export function PrPicker({
                             )}
                           </div>
                         </div>
-                        <SessionCountBadge count={pr.sessionCount} />
                       </button>
                       <IconButton
                         size="sm"
                         subtle
                         aria-label={`Remove ${pr.repo} #${pr.number}`}
+                        title="Remove from this list"
                         disabled={removingId === pr.id}
                         onClick={(e) => {
                           e.stopPropagation()
@@ -261,43 +282,6 @@ export function PrPicker({
         </Popover>
       )}
 
-      <div className="btn-row">
-        <Button
-          variant="outline"
-          size="sm"
-          aria-expanded={addOpen}
-          onClick={() => {
-            setAddError(null)
-            onAddOpenChange(!addOpen)
-          }}
-          leftIcon={
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          }
-        >
-          Add PR
-        </Button>
-
-        {selectedPrId && (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              loading={refreshing}
-              onClick={() => void onRefreshPr()}
-              leftIcon={
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6" />
-                </svg>
-              }
-            >
-              Refresh
-            </Button>
-          </>
-        )}
-      </div>
-
       {addOpen && (
         <form className="mf-add-pr-form" onSubmit={(e) => void handleAddSubmit(e)} noValidate>
           <Input
@@ -313,7 +297,6 @@ export function PrPicker({
             onKeyDown={handleUrlKeyDown}
             error={addError ?? undefined}
             disabled={adding}
-            rightSlot={<Kbd keys="⌘N" />}
           />
           <div className="mf-add-pr-form__actions">
             <Button

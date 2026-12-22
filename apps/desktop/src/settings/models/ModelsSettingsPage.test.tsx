@@ -7,6 +7,8 @@ import { ModelsSettingsPage } from "./ModelsSettingsPage.tsx"
 
 afterEach(cleanup)
 
+const hosts = () => document.querySelectorAll(".mf-conn").length
+
 describe("ModelsSettingsPage", () => {
   test("renders live connections, dynamic effort levels, 16k reasoning max tokens, and no Recommended badges", async () => {
     const client = createMockCore({ latencyMs: 0 })
@@ -17,7 +19,7 @@ describe("ModelsSettingsPage", () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText("3 configured")).toBeTruthy()
+      expect(hosts()).toBe(3)
     })
 
     // No recommended badges or Neon AI Gateway placeholder (§7.1)
@@ -33,9 +35,8 @@ describe("ModelsSettingsPage", () => {
     expect(within(effortGroup).getByRole("radio", { name: "Extra high" })).toBeTruthy()
     expect(within(effortGroup).getByRole("radio", { name: "Max" })).toBeTruthy()
 
-    // Unknown context/tools shown as Unknown for Ollama model in catalogue
-    expect(screen.getByText("Context: Unknown")).toBeTruthy()
-    expect(screen.getByText("Tools: Unknown")).toBeTruthy()
+    // The models themselves are in the picker, not listed a second time on the page.
+    expect(screen.queryByText("claude-opus-5-6")).toBeNull()
   })
 
   test("host picker groups visible presets, shows privacy/notes/termsWarning, and gates Qwen Token Plan", async () => {
@@ -48,10 +49,10 @@ describe("ModelsSettingsPage", () => {
       </CoreProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+    await waitFor(() => expect(hosts()).toBe(3))
 
-    await user.click(screen.getByRole("button", { name: /Add connection/i }))
-    const dialog = screen.getByRole("dialog", { name: /Add model connection/i })
+    await user.click(screen.getByRole("button", { name: "Add a host" }))
+    const dialog = screen.getByRole("dialog", { name: "Add a model host" })
 
     // Groups from §4.5 are present, in the order Rey chose
     const labels = [...within(dialog).getByTestId("host-picker").querySelectorAll(".mf-host-group__label")].map((e) => e.textContent)
@@ -79,20 +80,20 @@ describe("ModelsSettingsPage", () => {
 
     // Enter API key without confirming terms -> blocked by confirmation gate
     await user.type(within(dialog).getByLabelText(/^API key$/i), "sk-sp-test-key")
-    await user.click(within(dialog).getByRole("button", { name: /Save connection/i }))
+    await user.click(within(dialog).getByRole("button", { name: /Save host/i }))
     expect(
       within(dialog).getByText(/Confirm that you have read the terms warning before enabling this host/i),
     ).toBeTruthy()
 
     // Check confirmation box -> saving succeeds
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /I have read the terms warning for Qwen Token Plan/i }),
+      within(dialog).getByRole("checkbox", { name: /Connect Qwen Token Plan anyway/i }),
     )
-    await user.click(within(dialog).getByRole("button", { name: /Save connection/i }))
+    await user.click(within(dialog).getByRole("button", { name: /Save host/i }))
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: /Add model connection/i })).toBeNull()
-      expect(screen.getByText("4 configured")).toBeTruthy()
+      expect(screen.queryByRole("dialog", { name: "Add a model host" })).toBeNull()
+      expect(hosts()).toBe(4)
     })
   })
 
@@ -106,17 +107,17 @@ describe("ModelsSettingsPage", () => {
       </CoreProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+    await waitFor(() => expect(hosts()).toBe(3))
 
-    await user.click(screen.getByRole("button", { name: /Add connection/i }))
-    const dialog = screen.getByRole("dialog", { name: /Add model connection/i })
+    await user.click(screen.getByRole("button", { name: "Add a host" }))
+    const dialog = screen.getByRole("dialog", { name: "Add a model host" })
 
     await user.click(within(dialog).getByRole("button", { name: /Other endpoint/i }))
     const urlInput = within(dialog).getByLabelText(/Base URL/i)
 
     // Public plain http is rejected
     await user.type(urlInput, "http://api.public-host.example/v1")
-    await user.click(within(dialog).getByRole("button", { name: /Save connection/i }))
+    await user.click(within(dialog).getByRole("button", { name: /Save host/i }))
     expect(
       within(dialog).getByText(/Plain http is allowed only for this computer and private networks/i),
     ).toBeTruthy()
@@ -124,11 +125,11 @@ describe("ModelsSettingsPage", () => {
     // Private IP plain http is allowed
     await user.clear(urlInput)
     await user.type(urlInput, "http://192.168.1.42:8080/v1")
-    await user.click(within(dialog).getByRole("button", { name: /Save connection/i }))
+    await user.click(within(dialog).getByRole("button", { name: /Save host/i }))
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: /Add model connection/i })).toBeNull()
-      expect(screen.getByText("4 configured")).toBeTruthy()
+      expect(screen.queryByRole("dialog", { name: "Add a model host" })).toBeNull()
+      expect(hosts()).toBe(4)
     })
   })
 
@@ -142,7 +143,7 @@ describe("ModelsSettingsPage", () => {
       </CoreProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+    await waitFor(() => expect(hosts()).toBe(3))
 
     // Edit Claude (first connection, hasKey: true)
     const editButtons = screen.getAllByRole("button", { name: "Edit" })
@@ -182,35 +183,37 @@ describe("ModelsSettingsPage", () => {
       </CoreProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+    await waitFor(() => expect(hosts()).toBe(3))
 
     // Add OpenAI connection in offline scenario -> Test connection puts network error under Base URL
-    await user.click(screen.getByRole("button", { name: /Add connection/i }))
-    const dialog = screen.getByRole("dialog", { name: /Add model connection/i })
+    await user.click(screen.getByRole("button", { name: "Add a host" }))
+    const dialog = screen.getByRole("dialog", { name: "Add a model host" })
     await user.click(within(dialog).getByRole("button", { name: /^OpenAI/i }))
     await user.type(within(dialog).getByLabelText(/^API key$/i), "sk-test-123")
-    await user.click(within(dialog).getByRole("button", { name: /Test connection/i }))
+    await user.click(within(dialog).getByRole("button", { name: "Test" }))
 
     await waitFor(() => {
       const urlInput = within(dialog).getByLabelText(/Base URL/i)
       expect(urlInput.getAttribute("aria-invalid")).toBe("true")
+      // The address waits under "More options", which opens for its error.
+      expect(urlInput.closest("details")!.open).toBe(true)
       expect(within(dialog).getByText(/Can't reach the host/i)).toBeTruthy()
     })
 
     // Cancel cleans up the temp connection created during testing
     await user.click(within(dialog).getByRole("button", { name: /Cancel/i }))
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: /Add model connection/i })).toBeNull()
-      expect(screen.getByText("3 configured")).toBeTruthy()
+      expect(screen.queryByRole("dialog", { name: "Add a model host" })).toBeNull()
+      expect(hosts()).toBe(3)
     })
 
     // Delete connection with confirmation
-    await user.click(screen.getByRole("button", { name: /Delete Ollama/i }))
-    const deleteDialog = screen.getByRole("dialog", { name: /Delete Ollama\?/i })
-    await user.click(within(deleteDialog).getByRole("button", { name: /Delete connection/i }))
+    await user.click(screen.getByRole("button", { name: /Remove Ollama/i }))
+    const deleteDialog = screen.getByRole("dialog", { name: /Remove Ollama\?/i })
+    await user.click(within(deleteDialog).getByRole("button", { name: /Remove host/i }))
 
     await waitFor(() => {
-      expect(screen.getByText("2 configured")).toBeTruthy()
+      expect(hosts()).toBe(2)
     })
   })
 
@@ -237,23 +240,23 @@ describe("ModelsSettingsPage", () => {
       </CoreProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+    await waitFor(() => expect(hosts()).toBe(3))
 
-    await user.click(screen.getByRole("button", { name: /Add connection/i }))
-    const dialog = screen.getByRole("dialog", { name: /Add model connection/i })
+    await user.click(screen.getByRole("button", { name: "Add a host" }))
+    const dialog = screen.getByRole("dialog", { name: "Add a model host" })
     await user.click(within(dialog).getByRole("button", { name: /^OpenAI/i }))
     await user.type(within(dialog).getByLabelText(/^API key$/i), "sk-temp-key")
-    await user.click(within(dialog).getByRole("button", { name: /Test connection/i }))
+    await user.click(within(dialog).getByRole("button", { name: "Test" }))
 
     await waitFor(() => {
-      expect(within(dialog).getByText(/Connection succeeded/i)).toBeTruthy()
+      expect(within(dialog).getByText("It works")).toBeTruthy()
     })
 
     await user.click(within(dialog).getByRole("button", { name: /Cancel/i }))
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: /Add model connection/i })).toBeNull()
-      expect(screen.getByText("3 configured")).toBeTruthy()
+      expect(screen.queryByRole("dialog", { name: "Add a model host" })).toBeNull()
+      expect(hosts()).toBe(3)
     })
 
     // Key must be cleared (setConnectionKey(tempId, null)) strictly before connections.delete(tempId)
@@ -279,7 +282,7 @@ describe("ModelsSettingsPage", () => {
       </CoreProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText("3 configured")).toBeTruthy())
+    await waitFor(() => expect(hosts()).toBe(3))
 
     const editButtons = screen.getAllByRole("button", { name: "Edit" })
     await user.click(editButtons[0]!)
@@ -289,10 +292,10 @@ describe("ModelsSettingsPage", () => {
     await user.clear(urlInput)
     await user.type(urlInput, "https://proxy.example.com/anthropic")
     await user.type(within(dialog).getByLabelText(/^API key$/i), "sk-ant-edited-test")
-    await user.click(within(dialog).getByRole("button", { name: /Test connection/i }))
+    await user.click(within(dialog).getByRole("button", { name: "Test" }))
 
     await waitFor(() => {
-      expect(within(dialog).getByText(/Connection succeeded/i)).toBeTruthy()
+      expect(within(dialog).getByText("It works")).toBeTruthy()
     })
 
     await user.click(within(dialog).getByRole("button", { name: /Cancel/i }))

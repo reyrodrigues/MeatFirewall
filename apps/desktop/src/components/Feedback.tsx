@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 import { cx } from "./cx"
-import { Badge } from "./Badge"
 import { Button, IconButton } from "./Button"
 
 export interface EmptyStateProps {
@@ -29,6 +28,7 @@ export function EmptyState({ icon, title, description, actions, className }: Emp
 export interface ErrorBannerProps {
   title?: ReactNode
   message: ReactNode
+  /** For tests and bug reports. The message says it in words. */
   code?: string
   onRetry?: () => void
   retryLabel?: string
@@ -48,7 +48,7 @@ export function ErrorBanner({
   className,
 }: ErrorBannerProps) {
   return (
-    <div role="alert" className={cx("mf-banner", "mf-banner--error", className)}>
+    <div role="alert" className={cx("mf-banner", "mf-banner--error", className)} data-code={code}>
       <span className="mf-banner__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="12" cy="12" r="9" />
@@ -58,14 +58,6 @@ export function ErrorBanner({
       <div className="mf-banner__body">
         {title && <span className="mf-banner__title">{title}</span>}
         <span>{message}</span>
-        {code && (
-          <>
-            {" "}
-            <Badge variant="red" className="mono">
-              {code}
-            </Badge>
-          </>
-        )}
       </div>
       {(onRetry || action || onDismiss) && (
         <div className="mf-banner__actions">

@@ -510,12 +510,11 @@ test("settings: the real screens, one ⌘, and nothing that pretends to work", a
   const settings = page.getByRole("dialog", { name: "Settings" })
   await expect(settings.getByRole("navigation", { name: "Settings sections" })).toBeVisible()
   for (const [section, gone] of [
-    ["GitHub & Account", /Sign in with GitHub|Enable MeatFirewall Cloud sync/],
+    ["GitHub", /Sign in with GitHub|Enable MeatFirewall Cloud sync/],
     ["Data & Privacy", /Export…|Import…|Delete cloud data…/],
     ["General", /Check now|Launch at login|Show menu bar icon/],
   ] as const) {
     await settings.getByRole("button", { name: section }).click()
-    await expect(settings.locator(".app-settings__bar")).toContainText("not available")
     await expect(settings.locator(".settings-main .block").first()).toBeVisible()
     await expect(settings.getByRole("button", { name: gone })).toHaveCount(0)
     await expect(settings.getByRole("switch", { name: gone })).toHaveCount(0)
@@ -543,14 +542,14 @@ test("a new user is taken from the empty window through GitHub, then the model",
   await middle.getByRole("button", { name: "Connect GitHub or GitLab" }).click()
   await expect(setup).toContainText("Step 1 of 2")
   await expect(setup.getByRole("region", { name: "GitHub" })).toContainText("gh auth login")
-  await expect(setup.getByRole("region", { name: "GitLab" })).toContainText("Not available yet")
+  await expect(setup).toContainText("GitLab is not available yet")
   await setup.getByRole("button", { name: "Check again" }).click()
   await expect(setup).toContainText("Signed in as @sam")
   await setup.getByRole("button", { name: "Continue" }).click()
 
   // 2. The model, on a host that is connected first.
   await expect(setup).toContainText("Step 2 of 2")
-  await setup.getByRole("button", { name: /^Claude/ }).click()
+  await setup.getByRole("button", { name: /^Claude(?! Code)/ }).click()
   await setup.getByLabel("API key", { exact: true }).fill("test-key")
   await setup.getByRole("button", { name: "Save and continue" }).click()
   await setup.getByRole("radio", { name: /Claude Opus 5\.6/ }).click()

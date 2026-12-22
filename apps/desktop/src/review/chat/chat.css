@@ -1,6 +1,7 @@
 /* Ported from docs/design/styles.css (.chat, .msg, .composer). Prefixed mfc- until WP 0C's components exist. */
 .mfc-pane { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--panel); color: var(--text); font-size: var(--fs-body); line-height: 1.45; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
-.mfc-pane button { font: inherit; color: inherit; cursor: pointer; }
+/* The shared buttons keep their own look: resetting them made primary labels unreadable. */
+.mfc-pane button:where(:not(.mf-btn, .mf-icon-btn)) { font: inherit; color: inherit; cursor: pointer; }
 .mfc-pane button:disabled { cursor: default; }
 .mfc-pane :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mfc-list-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }

@@ -4,7 +4,6 @@ import {
   Chip,
   DiffStats,
   Pill,
-  SessionCountBadge,
   type ChipDotColor,
 } from "../../components"
 
@@ -74,7 +73,7 @@ export const FileHeader = memo(function FileHeader({
 
       <div className="touched">
         {/* The sessions arrive a moment after the file; their number is known before. */}
-        {sessions.length > 0 ? <span>Edited by</span> : file.sessionCount === 0 ? <SessionCountBadge count={0} /> : null}
+        {sessions.length > 0 && <span>Edited by</span>}
         <div className="chips">
           {sessions.length > 0 ? (
             sessions.map((s) => (

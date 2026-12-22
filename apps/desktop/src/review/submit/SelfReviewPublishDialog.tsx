@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { toAppError, type ContextPreview, type Output } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
-import { Button, Checkbox, ErrorBanner, Modal, NoticeBanner, isSafeHttpsUrl } from "../../components"
+import { Button, Checkbox, ErrorBanner, Modal, NoticeBanner, flareLogo, isSafeHttpsUrl } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
 import { ConflictNotice } from "./ConflictNotice"
 import { submitDrafts } from "./drafts"
@@ -138,6 +138,7 @@ export function SelfReviewPublishDialog({
   const finish = (result: Output<"submit.context">) => {
     noteRef.current?.clear()
     draftStore.remove(draftKey)
+    flareLogo()
     onPublished?.(result)
     onClose()
   }
@@ -276,13 +277,12 @@ export function SelfReviewPublishDialog({
       title={partial ? "Uploaded, but not finished" : "Upload context for your colleagues"}
       description={
         partial
-          ? "Your comment is on GitHub, but a later step failed. Retry that step below; nothing is posted twice."
-          : `${preview?.updatesExisting ? "This updates your earlier comment on the pull request" : "This posts one comment on the pull request, already resolved"}. Colleagues who open it in MeatFirewall start from what you know. It approves nothing.`
+          ? "A later step failed. Retrying posts nothing twice."
+          : `${preview?.updatesExisting ? "This updates your earlier comment on the pull request" : "This posts one comment on the pull request, already resolved"}. Anyone who can see the pull request can read the prompts and code in it.`
       }
       footer={
         partial ? (
           <div className="mf-submit-foot">
-            <span className="mf-submit-foot__note">The GitHub comment is already published.</span>
             <span className="mf-submit-foot__spacer" />
             <Button
               variant="primary"
@@ -307,7 +307,6 @@ export function SelfReviewPublishDialog({
               Cancel
             </Button>
             <span className="mf-submit-foot__spacer" />
-            <span className="mf-submit-foot__note">Nothing is sent until you press upload</span>
             <Button
               variant="primary"
               size="lg"
@@ -390,22 +389,29 @@ export function SelfReviewPublishDialog({
                     ))}
                   </section>
                 )}
+                <div className="mf-note-box">
+                  <div className="mf-note-box__label">A note to go on top (optional)</div>
+                  <TextField
+                    ref={noteRef}
+                    draftKey={draftKey}
+                    store={draftStore}
+                    className="mf-note-box__field"
+                    placeholder="What should your colleagues know first?"
+                    aria-label="Context publish summary"
+                    disabled={busy}
+                    rows={2}
+                    maxHeight={120}
+                    onValueChange={state.setText}
+                  />
+                </div>
+
                 <dl className="mf-contents" aria-label="What goes with it">
                   <div><dt>Agent sessions</dt><dd>{count(preview.counts.sessions, "session")} with {count(preview.counts.prompts, "prompt")}</dd></div>
                   <div><dt>Briefs</dt><dd>{count(preview.counts.briefs, "file")}</dd></div>
                   <div><dt>Edits</dt><dd>{count(preview.counts.edits, "edit")}, each with its reason</dd></div>
                   <div><dt>Your decisions</dt><dd>{count(preview.counts.verdicts, "file")}</dd></div>
-                  <div><dt>Your questions</dt><dd>{preview.counts.qa === 0 ? "None" : `${preview.counts.qa}, with the answers`}</dd></div>
+                  {preview.counts.qa > 0 && <div><dt>Your questions</dt><dd>{preview.counts.qa}, with the answers</dd></div>}
                 </dl>
-
-                <PreviewDisclosure
-                  label={`The exact comment, ${formatCharSize(preview.chars)}`}
-                  outOfDate={state.outOfDate}
-                  expanded={state.previewExpanded}
-                  onToggle={() => state.setPreviewExpanded((v) => !v)}
-                  body={preview.body}
-                  testId="context-preview-body"
-                />
 
                 {preview.dropped.length > 0 && (
                   <NoticeBanner variant="warn" title="Left out to fit GitHub's comment limit">
@@ -433,7 +439,7 @@ export function SelfReviewPublishDialog({
                       checked={storeInCloud && cloudAvailable}
                       disabled={busy || !cloudAvailable}
                       label="Also store full context in MeatFirewall Cloud"
-                      description="Keeps the untrimmed snapshot and adds a short token link to the comment. Anyone holding the link can read that context, which matches who can already read the PR comment."
+                      description="Adds a link to the untrimmed context. Anyone with the link can read it."
                       onChange={setStoreInCloud}
                     />
                     {!cloudAvailable && (
@@ -458,31 +464,14 @@ export function SelfReviewPublishDialog({
                   </div>
                 )}
 
-                <div className="mf-note-box">
-                  <div className="mf-note-box__label">A note to go on top (optional)</div>
-                  <TextField
-                    ref={noteRef}
-                    draftKey={draftKey}
-                    store={draftStore}
-                    className="mf-note-box__field"
-                    placeholder="What should your colleagues know first?"
-                    aria-label="Context publish summary"
-                    disabled={busy}
-                    rows={2}
-                    maxHeight={120}
-                    onValueChange={state.setText}
-                  />
-                </div>
-
-                <div className="mf-privacy-foot">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <rect x="4" y="10" width="16" height="10" rx="2" />
-                    <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-                  </svg>
-                  <span>
-                    It contains prompts and code from your agent sessions. Anyone who can see this PR can read it.
-                  </span>
-                </div>
+                <PreviewDisclosure
+                  label={`The exact comment, ${formatCharSize(preview.chars)}`}
+                  outOfDate={state.outOfDate}
+                  expanded={state.previewExpanded}
+                  onToggle={() => state.setPreviewExpanded((v) => !v)}
+                  body={preview.body}
+                  testId="context-preview-body"
+                />
               </>
             )}
           </>

@@ -67,7 +67,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
       const res = hostActions?.onClearCaches ? await hostActions.onClearCaches() : await client.call("data.clearCaches", {})
       await usageQuery.refetch()
       const freed = res && typeof res.freedBytes === "number" ? ` (${formatBytes(res.freedBytes)} freed)` : ""
-      return `Local GitHub and touch caches cleared${freed}.`
+      return `Caches cleared${freed}.`
     })
 
   const handleExport = () => run("export", async () => (await exportData!(), "Local review data exported."))
@@ -110,7 +110,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
     <section className="settings-section" aria-label="Data and Privacy settings">
       <div className="page-head">
         <h1>Data &amp; Privacy</h1>
-        <p>{cloud ? `Where your data is kept, and what stays on your ${COMPUTER} and what syncs.` : `Where your data is kept on this ${COMPUTER}.`}</p>
+        <p>{cloud ? `Where your data is kept, and what stays on your ${COMPUTER} and what syncs.` : `Your data is kept on this ${COMPUTER}, and API keys only in ${KEY_STORE}. Nothing is sent to a MeatFirewall service.`}</p>
       </div>
 
       {actionError && (
@@ -130,7 +130,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
 
       <div className="block">
         <div className="block-head">
-          <h3>Local data folder</h3>
+          <h3>Data folder</h3>
           {storage && <Badge>{formatBytes(storage.totalBytes)} total</Badge>}
           <span className="spacer" />
           {hostActions?.onOpenDataFolder && (
@@ -145,30 +145,29 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
         </div>
 
         <div className="disclosure">
-          <span>Data home</span>
           <code>{homePath}</code>
         </div>
 
         {storage ? (
           <div>
             <div className="kv">
-              <b>SQLite database (app.db)</b>
+              <b>Database</b>
               <span className="spacer" />
               <span className="v">{formatBytes(storage.appDbBytes)}</span>
             </div>
             <div className="kv">
-              <b>of which caches</b>
+              <b>Caches, inside the database</b>
               <span className="spacer" />
               <span className="v">{formatBytes(storage.cacheBytes)}</span>
             </div>
             <div className="kv">
-              <b>Rotating logs</b>
+              <b>Logs, with secrets removed</b>
               <span className="spacer" />
               <span className="v">{formatBytes(storage.logsBytes)}</span>
             </div>
-            {storage.legacyBytes !== undefined && (
+            {storage.legacyBytes !== undefined && storage.legacyBytes > 0 && (
               <div className="kv">
-                <b>Legacy plugin folders (read-only)</b>
+                <b>Folders of the old plugin, read but never changed</b>
                 <span className="spacer" />
                 <span className="v">{formatBytes(storage.legacyBytes)}</span>
               </div>
@@ -180,15 +179,11 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
           <p className="mf-field-row__help">Measuring…</p>
         )}
 
-        <p className="mf-field-row__help">
-          Folders from the old plugin (<code>prs/</code>, <code>sessions/</code>, <code>cache/</code>, <code>touches/</code>) are read and never modified.
-        </p>
-
         <div className="settings-divider" />
 
         <FieldRow
-          label="Clear local caches"
-          help="Removes cached GitHub responses, model lists and file-touch indexes. Your verdicts, briefs, and chat history are kept."
+          label="Clear caches"
+          help="Verdicts, briefs and chats are kept."
         >
           <Button variant="secondary" size="sm" loading={busyAction === "cache"} onClick={() => void handleClearCaches()}>
             Clear caches
@@ -198,7 +193,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
         {(exportData || importData) && (
           <FieldRow
             label="Back up review data"
-            help="PR reviews, verdicts and settings. API keys are never exported."
+            help="Reviews, verdicts and settings. Never API keys."
           >
             <div className="settings-item-card__actions">
               {exportData && (
@@ -216,6 +211,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
         )}
       </div>
 
+      {cloud && (
       <div className="block">
         <div className="block-head">
           <h3>What is stored where</h3>
@@ -232,7 +228,6 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
             </ul>
           </div>
 
-          {cloud && (
           <div className="settings-storage-col">
             <h4>Synced to Cloud (optional)</h4>
             <ul>
@@ -242,7 +237,6 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
               <li>Published full-context snapshots (when requested)</li>
             </ul>
           </div>
-          )}
 
           <div className="settings-storage-col">
             <h4>Never synced</h4>
@@ -255,6 +249,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
           </div>
         </div>
       </div>
+      )}
 
       {deleteCloud && (
       <div className="block settings-danger-block">

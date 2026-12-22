@@ -123,7 +123,7 @@ describe("DiffPane", () => {
     })
   })
 
-  it("renders ◆0 in amber when a file has no captured sessions", async () => {
+  it("says so when a file has no captured sessions", async () => {
     const client = createMockCore({ latencyMs: 0 })
     const { file, brief } = await loadFileAndBrief(client, "gui/state.ts")
 
@@ -134,8 +134,6 @@ describe("DiffPane", () => {
     )
 
     const header = screen.getByTestId("diff-file-header")
-    const dia = within(header).getByText("◆0")
-    expect(dia.getAttribute("data-amber")).toBe("true")
     expect(within(header).getByText("No agent session was recorded for this file")).toBeTruthy()
   })
 
@@ -176,7 +174,7 @@ describe("DiffPane", () => {
 
     // Marking chunk 3 reviewed collapses chunk 3 and advances to chunk 4.
     const markBtn = within(screen.getByTestId("chunk-body-3")).getByRole("button", {
-      name: /Mark reviewed & next/i,
+      name: "Mark reviewed, go to next",
     })
     await user.click(markBtn)
 
@@ -234,7 +232,7 @@ describe("DiffPane", () => {
 
     const binaryState = await screen.findByTestId("diff-binary-state")
     expect(within(binaryState).getByText(/Binary file/)).toBeTruthy()
-    expect(within(binaryState).getByText(/still record a verdict/i)).toBeTruthy()
+    expect(within(binaryState).getByText(/then decide here/i)).toBeTruthy()
     const link = within(binaryState).getByRole("link", { name: /View file on GitHub/i })
     expect(link.getAttribute("href")).toBe(
       "https://github.com/acme/meatfirewall/blob/abcdef1234567890/docs/media/review.png",
@@ -284,7 +282,7 @@ describe("DiffPane", () => {
     const errState = await screen.findByTestId("diff-error-state")
     expect(within(errState).getByText("Could not load diff")).toBeTruthy()
     expect(within(errState).getByText("Could not reach GitHub for this diff.")).toBeTruthy()
-    expect(within(errState).getByText("network")).toBeTruthy()
+    expect(errState.querySelector("[data-code=network]")).toBeTruthy()
 
     shouldFail = false
     await user.click(within(errState).getByRole("button", { name: /Retry/i }))

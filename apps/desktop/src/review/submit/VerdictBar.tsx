@@ -39,7 +39,7 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
     } else if (readiness.changesCount > 0) {
       statusText = `${readiness.changesCount} change ${readiness.changesCount === 1 ? "request" : "requests"} ready`
     } else {
-      statusText = "All approved, ready to submit"
+      statusText = "All approved"
     }
   } else if (readiness.stale.length > 0) {
     statusText = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} to ${isSelfReview ? "check" : "review"} again`
@@ -51,7 +51,8 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
 
   return (
     <div className={cx("mf-submit-bar", className)}>
-      <span className="mf-submit-bar__status">{statusText}</span>
+      {/* What is left is counted above the buttons already. */}
+      <span className="mf-submit-bar__status">{readiness.ready || readiness.stale.length > 0 || readiness.undecided.length === 0 ? statusText : null}</span>
       <Button
         variant="primary"
         size="sm"
@@ -261,7 +262,7 @@ export const VerdictBar = memo(function VerdictBar({
             {isSelfReview ? "Checked" : "Reviewed"} {readiness.decided.length} of {readiness.required.length}
           </span>
           {readiness.ready && readiness.required.length > 0 ? (
-            <span className="mf-verdicts__done">Well done.</span>
+            <span className="mf-verdicts__done">{!isSelfReview && readiness.changesCount > 0 ? "Send it back." : "Well done."}</span>
           ) : displayNext && (
             <span className="mf-verdicts__next">
               Next: <span className="mono">{displayNext}</span>
@@ -273,8 +274,7 @@ export const VerdictBar = memo(function VerdictBar({
 
       {stale && (
         <NoticeBanner variant="warn" title="Changed since you decided">
-          This file&apos;s diff changed after you{" "}
-          {currentVerdict?.verdict === "changes" ? words.didFlag : words.didApprove}. {isSelfReview ? "Check it again." : "Read it again and decide."}
+          You {currentVerdict?.verdict === "changes" ? words.didFlag : words.didApprove} on an older diff.
         </NoticeBanner>
       )}
 
@@ -389,12 +389,6 @@ export const VerdictBar = memo(function VerdictBar({
             </div>
           )}
         </>
-      )}
-
-      {file.lowTouch && (
-        <div className="mf-verdicts__file-row">
-          <span>No review needed{file.lowTouchReason ? `: ${file.lowTouchReason}` : ""}</span>
-        </div>
       )}
 
       {/* Under the buttons: they can take another line, and the wall must not move as a brick lands. */}

@@ -22,15 +22,15 @@ describe("7. agents", () => {
     renderWith(core.client, <AgentsSettings />)
     await screen.findByText("OpenCode")
     expect(card("opencode").queryByRole("button", { name: "Remove" })).toBeNull()
-    expect(card("opencode").getByText(/Remove cannot delete the old hook/)).toBeTruthy()
-    await user.click(card("opencode").getByRole("button", { name: "Upgrade hook" }))
+    expect(card("opencode").getByText("Old plugin's hook")).toBeTruthy()
+    await user.click(card("opencode").getByRole("button", { name: "Replace…" }))
     const dialog = within(screen.getByRole("dialog"))
     expect(dialog.getByText(/model option/)).toBeTruthy()
     expect(dialog.getByText(/a backup of each changed file/)).toBeTruthy()
     expect(core.calls.some((c) => c[0] === "agents.install")).toBe(false)
     await user.click(dialog.getByRole("button", { name: "Cancel" }))
     expect(core.calls.some((c) => c[0] === "agents.install")).toBe(false)
-    await user.click(card("claude-code").getByRole("button", { name: "Upgrade hook" }))
+    await user.click(card("claude-code").getByRole("button", { name: "Replace…" }))
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace old hook" }))
     await waitFor(() => expect(core.calls.filter((c) => c[0] === "agents.install").map((c) => c[1].agent)).toEqual(["claude-code"]))
   })
@@ -38,15 +38,14 @@ describe("7. agents", () => {
   test("test capture says it only proves our own script works", async () => {
     const core = createTestCore()
     renderWith(core.client, <AgentsSettings />)
-    await userEvent.setup().click(screen.getByRole("button", { name: "Test capture" }))
+    await userEvent.setup().click(screen.getByRole("button", { name: "Test the hook script" }))
     await screen.findByText(/does not show that any agent/)
   })
 
   test("does not claim there are no failed events when that is unknown", async () => {
     renderWith(createTestCore().client, <AgentsSettings />)
     await screen.findByText("OpenCode")
-    expect(screen.queryByText(/No failed capture events/)).toBeNull()
-    expect(screen.queryByText("0 failed")).toBeNull()
+    expect(screen.queryByText(/could not be read/)).toBeNull()
   })
 
   test("refetches the status when a capture arrives", async () => {

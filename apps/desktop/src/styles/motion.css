@@ -1,6 +1,6 @@
 /*
- * Motion. One authored moment: a decided file lays a brick, and the last one makes the logo's
- * fire flare. Everything else only says where something came from, in under a quarter second.
+ * Motion. One authored moment: what a person finishes lays a brick, and finishing it all (the last
+ * file, a sent review, the setup) makes the logo's fire flare. Everything else only says where something came from, in under a quarter second.
  */
 :root {
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -21,11 +21,17 @@
 }
 .mf-wall-bar { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .mf-wall-bar span { display: block; height: 100%; background: #d8564a; transform-origin: left; transition: transform 280ms var(--ease-out); }
-.mf-verdicts__done { color: var(--text-2); }
+.mf-verdicts__done { color: var(--text-2); white-space: nowrap; }
 
 /* ---------- the fire ---------- */
 .logo { overflow: visible; }
 .logo__fire { transform-origin: 12px 14px; }
+/* Poke the fire and it answers, once. */
+.brand:hover .logo__fire:not([data-flare]) { animation: logo-poke 520ms var(--ease-out); }
+@keyframes logo-poke {
+  35% { transform: scale(1.04, 1.14) skewX(-3deg); }
+  65% { transform: scale(0.99, 1.04) skewX(2deg); }
+}
 .logo__fire[data-flare] { animation: logo-flare 760ms var(--ease-out); }
 @keyframes logo-flare {
   0% { transform: none; filter: none; }
@@ -43,6 +49,9 @@
 .mf-popover--top { transform-origin: bottom; }
 .app-toast { animation: mf-rise 200ms var(--ease-out); }
 .app-spoken { animation: mf-drop 180ms var(--ease-out); }
+.mf-saved { animation: mf-brick-lay 280ms var(--ease-out); }
+/* Embers under the briefs being written: still burning, still working. */
+@keyframes mfb-embers { 50% { filter: brightness(1.25); } }
 @keyframes mf-fade { from { opacity: 0; } }
 @keyframes mf-rise { from { opacity: 0; translate: 0 8px; } }
 @keyframes mf-drop { from { opacity: 0; translate: 0 -10px; } }
@@ -54,6 +63,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mf-brick[data-fresh],
+  .mf-saved,
   .mf-modal-backdrop > .mf-card,
   .mf-popover,
   .app-toast,
@@ -61,5 +71,9 @@
   .logo__fire[data-flare] { animation: logo-glow 900ms ease-out; }
   .app-spoken__time { animation-timing-function: steps(10); }
   .mf-wall-bar span { transition: none; }
+  .mfb-progress-fill { animation: none; transition: none; }
+  .mf-switch::after { transition: background-color 140ms ease; }
+  .mf-switch:active:not(:disabled)::after { scale: none; }
+  .brand:hover .logo__fire:not([data-flare]) { animation: logo-glow 520ms ease-out; }
 }
 @keyframes logo-glow { 30% { filter: brightness(1.4); } }

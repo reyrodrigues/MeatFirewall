@@ -80,7 +80,7 @@ function renderLeftPane(client: CoreClient, props: Partial<LeftPaneProps> = {}) 
 }
 
 describe("LeftPane (WP 2A)", () => {
-  it("renders files ordered by reviewOrder (least severe first, low-touch last), real counts, ◆N amber, Severity 3 Moderate, autopilot pointer, and stale verdict", async () => {
+  it("renders files ordered by reviewOrder (least severe first, low-touch last), real counts, the file without a session, Severity 3 Moderate, autopilot pointer, and stale verdict", async () => {
     const mock = createMockCore({ latencyMs: 0 })
     renderLeftPane(mock)
 
@@ -117,13 +117,12 @@ describe("LeftPane (WP 2A)", () => {
     expect(prereviewRow.getAttribute("data-stale-verdict")).toBe("true")
     expect(within(prereviewRow).getByText("Changed since you decided")).toBeTruthy()
 
-    // ◆0 is ALWAYS amber (§7.1) on gui/state.ts
+    // The one file nobody recorded a session for says so
     const stateRow = options.find((el) => el.getAttribute("data-file-path") === "gui/state.ts")!
-    const zeroBadge = within(stateRow).getByText("◆0")
-    expect(zeroBadge.getAttribute("data-amber")).toBe("true")
+    expect(within(stateRow).getByText("No agent session")).toBeTruthy()
 
     // A file with recorded sessions says so in its header, not in every row.
-    expect(within(reviewerRow).queryByText(/◆/)).toBeNull()
+    expect(within(reviewerRow).queryByText(/session/)).toBeNull()
 
     // Large file chunk progress indicator on src/chunks.ts
     const chunksRow = options.find((el) => el.getAttribute("data-file-path") === "src/chunks.ts")!
@@ -208,11 +207,6 @@ describe("LeftPane (WP 2A)", () => {
     expect(within(dialog).getByText("Session-aware PR review")).toBeTruthy()
     expect(within(dialog).getByText("Handle retries")).toBeTruthy()
 
-    // Session counts inside PR picker are always amber
-    const badges = dialog.querySelectorAll(".mf-session-count")
-    expect(badges.length).toBe(2)
-    for (const b of badges) expect(b.getAttribute("data-amber")).toBe("true")
-
     // Switch to third-party PR (acme-worker-412 by @dana)
     await user.click(within(dialog).getByRole("option", { name: /Handle retries/i }))
 
@@ -234,13 +228,15 @@ describe("LeftPane (WP 2A)", () => {
     await user.type(urlInput, "https://github.com/acme/demo/pull/42")
     await user.click(screen.getByRole("button", { name: "Add" }))
 
-    await screen.findByText(/demo #42/i)
+    const trigger = screen.getByRole("button", { name: "Select pull request" })
+    await waitFor(() => expect(trigger.textContent).toContain("#42"))
 
     // Remove the newly added PR
     await user.click(screen.getByRole("button", { name: "Select pull request" }))
     await user.click(screen.getByRole("button", { name: "Remove demo #42" }))
     await waitFor(() => {
-      expect(screen.queryByText(/demo #42/i)).toBeNull()
+      expect(screen.queryByRole("button", { name: "Remove demo #42" })).toBeNull()
+      expect(screen.getByRole("button", { name: "Select pull request" }).textContent).not.toContain("#42")
     })
   })
 
@@ -277,7 +273,7 @@ describe("LeftPane (WP 2A)", () => {
     const mock = createMockCore({ scenario: "offline", latencyMs: 0 })
     renderLeftPane(mock)
 
-    await screen.findByText("Offline · Cached data")
+    await screen.findByText("Offline")
     expect(screen.getByText("src/reviewer.ts")).toBeTruthy()
   })
 
@@ -287,15 +283,20 @@ describe("LeftPane (WP 2A)", () => {
     renderLeftPane(mock, { onOpenSettings })
 
     await screen.findByText("GitHub CLI is signed out")
-    expect(screen.getByText("gh_unauthenticated")).toBeTruthy()
+    expect(screen.getByText("gh auth login")).toBeTruthy()
+    // The code is for bug reports, not for reading.
+    expect(document.querySelector("[data-code=gh_unauthenticated], [data-state=gh_unauthenticated]")).toBeTruthy()
+    expect(screen.queryByText("gh_unauthenticated")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /Settings$/ }))
+    expect(onOpenSettings).toHaveBeenCalledWith("account")
   })
 
   it("renders gh missing state when ghMissing is true (§7.2)", async () => {
     const mock = createMockCore({ scenario: "error", ghMissing: true, latencyMs: 0 })
     renderLeftPane(mock)
 
-    await screen.findByText("GitHub CLI (gh) not found")
-    expect(screen.getByText("tool_missing")).toBeTruthy()
+    await screen.findByText("GitHub CLI not found")
+    expect(screen.getByText(/set its path in Settings/)).toBeTruthy()
   })
 
   it("renders Core stopped state with Restart and Open logs actions (§4.1, §7.2)", async () => {
@@ -310,7 +311,7 @@ describe("LeftPane (WP 2A)", () => {
       />,
     )
 
-    expect(screen.getByText("MeatFirewall core stopped")).toBeTruthy()
+    expect(screen.getByText("The review engine stopped")).toBeTruthy()
     expect(screen.getByText("Process exited with code 137")).toBeTruthy()
 
     await user.click(screen.getByRole("button", { name: "Restart" }))

@@ -12,9 +12,9 @@ export interface HeadMovedNoticeProps {
  */
 export function HeadMovedNotice({ changedFiles, newHeadSha, unknownFiles = false }: HeadMovedNoticeProps) {
   return (
-    <NoticeBanner variant="warn" title="New commits were pushed — nothing was published.">
+    <NoticeBanner variant="warn" title="Nothing was published: new commits arrived">
       <div>
-        The PR head moved{newHeadSha ? ` to ${newHeadSha.slice(0, 7)}` : ""}. MeatFirewall refreshed the PR so you can review what changed before publishing.
+        The pull request is now {newHeadSha ? <>at <code className="mono">{newHeadSha.slice(0, 7)}</code></> : "at a newer commit"}. Read what changed, then publish.
       </div>
       {unknownFiles && <div style={{ marginTop: 6 }}>MeatFirewall can't tell which files changed: check them all.</div>}
       {changedFiles.length > 0 && (

@@ -70,9 +70,9 @@ export function ModelStep({ onBack, onNext }: ModelStepProps) {
 
   return (
     <OnboardingCard
-      stepLabel="Step 2 of 2"
+      step={2}
       title="Choose the reviewer model"
-      description="It writes a brief of every file and answers your questions. You can change it at any time."
+      description="It writes the briefs and answers your questions. Change it any time."
       footer={
         <>
           <Button variant="ghost" onClick={onBack}>
@@ -118,7 +118,7 @@ export function ModelStep({ onBack, onNext }: ModelStepProps) {
         errors={errors}
         loading={loading}
         searchPlaceholder="Search models or hosts…"
-        emptyMessage="No models were returned by your connected host. Go back to check the connection or add manual model IDs."
+        emptyMessage="Your host listed no models. Go back to check it, or to type in model IDs."
       />
     </OnboardingCard>
   )

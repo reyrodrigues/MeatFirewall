@@ -113,7 +113,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
       />,
     )
 
-    expect(screen.getByText("Generating brief…")).toBeTruthy()
+    expect(screen.getByText("Writing briefs…")).toBeTruthy()
     expect(screen.getByText("4 / 12")).toBeTruthy()
     const bar = screen.getByRole("progressbar", { name: "Brief generation progress" })
     expect(bar.getAttribute("aria-valuenow")).toBe("4")

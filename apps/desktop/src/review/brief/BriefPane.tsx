@@ -40,6 +40,8 @@ export interface BriefPaneProps {
   activeStepIndex?: number
   /** Called when the user clicks a walkthrough step. */
   onSelectStep?: (stepIndex: number, step: BriefStep) => void
+  /** No reviewer model is chosen, so generating starts with choosing one. */
+  noModel?: boolean
   /** True until the PR's briefs have been read for the first time. */
   loading?: boolean
   /** Called after the person confirms "Re-brief all" (`briefs.start({ prId, force: true })`). */
@@ -77,6 +79,7 @@ export const BriefPane = memo(function BriefPane({
   onRebrief,
   onRetry,
   onGenerate,
+  noModel = false,
   loading = false,
   onOpenExternalUrl,
   className,
@@ -107,69 +110,17 @@ export const BriefPane = memo(function BriefPane({
 
   return (
     <section className={cx("mfb-pane", className)} aria-label={heading}>
-      <div className="mfb-head">
-        <div className="mfb-head__row">
-          <div className="mfb-head__pills">
-            {brief && !brief.error && (
-              <>
-                <SeverityPill severity={clampSeverity(brief.severity)} />
-                <StatusPill status={brief.intent} label={withoutContext ? DESCRIBED[brief.intent] : undefined} />
-                {brief.origin === "imported" && (
-                  <Badge variant="blue" title={brief.importedFrom ?? "Reused from the author's review context"}>
-                    {remoteContext ? `From @${remoteContext.author}` : "From the author"}
-                  </Badge>
-                )}
-              </>
-            )}
-          </div>
-          {onRebrief && (
-            <Button
-              ref={rebriefRef}
-              variant="ghost"
-              size="sm"
-              loading={briefsStatus === "running"}
-              disabled={isRunning}
-              onClick={() => setConfirming(true)}
-              aria-expanded={confirming}
-              title="Brief every file in this PR again"
-              aria-label="Re-brief every file"
-            >
-              Re-brief all
-            </Button>
+      {brief && !brief.error && (
+        <div className="mfb-head">
+          <SeverityPill severity={clampSeverity(brief.severity)} />
+          <StatusPill status={brief.intent} label={withoutContext ? DESCRIBED[brief.intent] : undefined} />
+          {brief.origin === "imported" && (
+            <Badge variant="blue" title={brief.importedFrom ?? "Reused from the author's review context"}>
+              {remoteContext ? `From @${remoteContext.author}` : "From the author"}
+            </Badge>
           )}
         </div>
-
-        {confirming && onRebrief && (
-          <div
-            className="mfb-confirm"
-            role="group"
-            aria-label="Confirm re-brief"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setConfirming(false)
-            }}
-          >
-            <p>
-              Re-brief all {progress && progress.total > 0 ? `${progress.total} files` : "files"}? Your model reads each one
-              again, which you pay for. New briefs replace any that came from the author.
-            </p>
-            <div className="mfb-confirm__actions">
-              <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  setConfirming(false)
-                  onRebrief()
-                }}
-              >
-                Re-brief all files
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Error state (§7.2) */}
       {errorMessage ? (
@@ -189,7 +140,7 @@ export const BriefPane = memo(function BriefPane({
         /* Loading / pending brief state */
         <div className="mfb-loading" role="status" aria-live="polite">
           <div className="mfb-loading__row">
-            <span>{isChunk ? `Briefing chunk ${effectiveChunkIndex + 1}…` : "Generating brief…"}</span>
+            <span>{isChunk ? `Writing the brief of chunk ${effectiveChunkIndex + 1}…` : "Writing briefs…"}</span>
             {progress && progress.total > 0 && !isChunk && (
               <span className="mfb-loading__count">
                 {progress.done} / {progress.total}
@@ -220,11 +171,11 @@ export const BriefPane = memo(function BriefPane({
         <div className="mfb-body">
           <EmptyState
             title="No brief yet"
-            description="A brief says why this file changed and what to check."
+            description={noModel ? "Briefs and chat need a model. You can review without one." : "A brief says why this file changed and what to check."}
             actions={
               generate ? (
                 <Button variant="primary" size="sm" onClick={generate}>
-                  Generate brief
+                  {noModel ? "Choose a model" : "Generate brief"}
                 </Button>
               ) : undefined
             }
@@ -300,7 +251,57 @@ export const BriefPane = memo(function BriefPane({
             />
           )}
 
-          {brief.model && <p className="mfb-by">Written by {brief.model}</p>}
+          {(brief.model || onRebrief) && (
+            <div className="mfb-foot">
+              {brief.model && <p className="mfb-by">Written by {brief.model}</p>}
+              {onRebrief && (
+                <Button
+                  ref={rebriefRef}
+                  variant="ghost"
+                  size="sm"
+                  loading={briefsStatus === "running"}
+                  disabled={isRunning}
+                  onClick={() => setConfirming(true)}
+                  aria-expanded={confirming}
+                  title="Brief every file in this PR again"
+                  aria-label="Re-brief every file"
+                >
+                  Re-brief all
+                </Button>
+              )}
+            </div>
+          )}
+
+          {confirming && onRebrief && (
+            <div
+              className="mfb-confirm"
+              role="group"
+              aria-label="Confirm re-brief"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setConfirming(false)
+              }}
+            >
+              <p>
+                Re-brief all {progress && progress.total > 0 ? `${progress.total} files` : "files"}? You pay for each one again, and briefs
+                from the author are replaced.
+              </p>
+              <div className="mfb-confirm__actions">
+                <Button ref={cancelRef} variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setConfirming(false)
+                    onRebrief()
+                  }}
+                >
+                  Re-brief all files
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>

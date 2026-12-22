@@ -32,14 +32,14 @@ export function CodeHostStep({ onNext }: { onNext: () => void }) {
 
   return (
     <OnboardingCard
-      stepLabel="Step 1 of 2"
+      step={1}
       title="Connect GitHub or GitLab"
-      description="MeatFirewall reads pull requests and sends your reviews with the sign-in you already have on this computer. It never asks for a token."
+      description="Uses the sign-in already on this computer. Never asks for a token."
       footer={
         <>
           {!connected && (
             <Button variant="ghost" onClick={onNext}>
-              Do this later
+              Skip this step
             </Button>
           )}
           <span className="mf-onboarding-foot__spacer" />
@@ -66,30 +66,23 @@ export function CodeHostStep({ onNext }: { onNext: () => void }) {
           </span>
         </div>
         {error && <ErrorBanner title="Could not check GitHub" message={error.message} />}
-        {connected && <p>You are ready to review pull requests.</p>}
         {state === "missing" && (
           <>
-            <p>Install the GitHub CLI, then sign in. Run these in a terminal, one after the other:</p>
+            <p>Run these in a terminal, one after the other:</p>
             <Command>{isWindows ? "winget install --id GitHub.cli" : "brew install gh"}</Command>
             <Command>gh auth login</Command>
           </>
         )}
         {state === "signed-out" && (
           <>
-            <p>Run this in a terminal and follow its questions:</p>
+            <p>Run this in a terminal:</p>
             <Command>gh auth login</Command>
           </>
         )}
-        {(state === "missing" || state === "signed-out") && <p>Then come back here. MeatFirewall looks again by itself.</p>}
+        {(state === "missing" || state === "signed-out") && <p>This page notices when you are done.</p>}
       </section>
 
-      <section className="mf-setup-host" aria-label="GitLab" data-off="">
-        <div className="mf-setup-host__head">
-          <h2>GitLab</h2>
-          <Badge>Not available yet</Badge>
-        </div>
-        <p>MeatFirewall cannot read merge requests from GitLab yet.</p>
-      </section>
+      <p className="mf-setup-later">GitLab is not available yet.</p>
     </OnboardingCard>
   )
 }

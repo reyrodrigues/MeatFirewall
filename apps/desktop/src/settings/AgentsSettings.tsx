@@ -4,23 +4,15 @@ import { useCore, useEvent, useQuery } from "../bridge/index.tsx"
 import { Badge, Button, ErrorBanner, Modal, NoticeBanner, type BadgeVariant } from "../components/index.ts"
 import type { FailedInboxItem, SettingsHostActions } from "./types.ts"
 import { formatRelativeTime } from "./useSettings.ts"
+import { COMPUTER } from "../platform.ts"
 
 type AgentStatus = Output<"agents.status">["agents"][number]
 type AgentName = AgentStatus["agent"]
 
-const AGENT_META: Record<AgentName, { label: string; description: string }> = {
-  "claude-code": {
-    label: "Claude Code",
-    description: "Installs the POSIX hook script into Claude Code settings to capture session starts and gh pr create.",
-  },
-  opencode: {
-    label: "OpenCode",
-    description: "Installs a dependency-free OpenCode shim that writes PR capture events to the local inbox.",
-  },
-  antigravity: {
-    label: "Antigravity",
-    description: "Installs the capture hook for Antigravity (always exits 0 and prints {} so agent runs are never blocked).",
-  },
+const AGENT_LABEL: Record<AgentName, string> = {
+  "claude-code": "Claude Code",
+  opencode: "OpenCode",
+  antigravity: "Antigravity",
 }
 
 /** What installing over the old plugin's hook takes out, per agent. */
@@ -35,16 +27,16 @@ function legacyRemoval(agent: AgentName): string {
   }
 }
 
-function statusBadge(installed: AgentStatus["installed"]): { label: string; variant: BadgeVariant } {
+function statusBadge({ installed, detected }: AgentStatus): { label: string; variant: BadgeVariant } {
   switch (installed) {
     case "yes":
       return { label: "Installed", variant: "green" }
     case "legacy":
-      return { label: "Legacy hook", variant: "amber" }
+      return { label: "Old plugin's hook", variant: "amber" }
     case "outdated":
-      return { label: "Outdated", variant: "amber" }
+      return { label: "Update available", variant: "amber" }
     case "no":
-      return { label: "Not installed", variant: "neutral" }
+      return { label: detected ? "Not installed" : `Not found on this ${COMPUTER}`, variant: "neutral" }
   }
 }
 
@@ -110,7 +102,7 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
               message:
                 "MeatFirewall's own hook script wrote a test event and the inbox read it. This does not show that any agent has the hook or runs it.",
             }
-          : { ok: false, message: "MeatFirewall's own hook script ran, but the inbox did not read its test event." },
+          : { ok: false, message: `MeatFirewall's own hook script ran, but the inbox did not read its test event. Events that could not be read are kept in ${failedDir}` },
       )
     } catch (err) {
       setActionError(toAppError(err))
@@ -136,12 +128,12 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
     <section className="settings-section" aria-label="Agents settings">
       <div className="page-head">
         <h1>Agents</h1>
-        <p>Manage capture hooks for coding agents. Hooks drop lightweight events into your local inbox without requiring MeatFirewall to be open.</p>
+        <p>Pull requests your agent opens with <code>gh pr create</code> arrive here with the session behind them, even while MeatFirewall is closed.</p>
       </div>
 
       {(actionError || agentsQuery.error) && (
         <ErrorBanner
-          title="Agent hook error"
+          title="Something went wrong with the hooks"
           message={(actionError ?? agentsQuery.error)!.message}
           code={(actionError ?? agentsQuery.error)!.code}
           onRetry={() => void agentsQuery.refetch()}
@@ -150,18 +142,16 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
 
       <div className="block">
         <div className="block-head">
-          <h3>Agent capture hooks</h3>
-          {agentsQuery.data && (
-            <span className="sub">{agents.filter((a) => a.installed === "yes").length} of {agents.length} active</span>
-          )}
+          <h3>Hooks</h3>
           <span className="spacer" />
           <Button
             variant="secondary"
             size="sm"
+            aria-label="Test the hook script"
             loading={testing}
             onClick={() => void handleTestCapture()}
           >
-            Test capture
+            Test
           </Button>
         </div>
 
@@ -176,16 +166,15 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
 
         {lastCapture && (
           <NoticeBanner variant="info" onDismiss={() => setLastCapture(null)}>
-            Live capture received from <b>{lastCapture.agent}</b>: {lastCapture.title ?? lastCapture.prId}
+            Just arrived from <b>{AGENT_LABEL[lastCapture.agent as AgentName] ?? lastCapture.agent}</b>: {lastCapture.title ?? lastCapture.prId}
           </NoticeBanner>
         )}
 
         {agentsQuery.loading && agents.length === 0 ? (
-          <div className="disclosure">Checking installed agent hooks…</div>
+          <div className="disclosure">Checking the hooks…</div>
         ) : (
           agents.map((agent) => {
-            const meta = AGENT_META[agent.agent]
-            const badge = statusBadge(agent.installed)
+            const badge = statusBadge(agent)
             const isBusy = busyAgent === agent.agent
             const isInstalled = agent.installed === "yes"
             const needsUpgrade = agent.installed === "legacy" || agent.installed === "outdated"
@@ -195,21 +184,15 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
                 <div className="settings-item-card__head">
                   <div className="settings-item-card__info">
                     <div className="settings-item-card__title">
-                      <span>{meta.label}</span>
+                      <span>{AGENT_LABEL[agent.agent]}</span>
                       <Badge variant={badge.variant}>{badge.label}</Badge>
-                      <Badge variant={agent.detected ? "blue" : "neutral"}>
-                        {agent.detected ? "Detected" : "Not detected"}
-                      </Badge>
                     </div>
-                    <div className="settings-item-card__meta">
-                      <span>Last event: {formatRelativeTime(agent.lastEventAt)}</span>
-                      {agent.configPath && (
-                        <>
-                          <span>·</span>
-                          <code>{agent.configPath}</code>
-                        </>
-                      )}
-                    </div>
+                    {(agent.lastEventAt || (agent.installed !== "no" && agent.configPath)) && (
+                      <div className="settings-item-card__meta">
+                        {agent.lastEventAt && <span>Last heard from {formatRelativeTime(agent.lastEventAt)}</span>}
+                        {agent.installed !== "no" && agent.configPath && <code>{agent.configPath}</code>}
+                      </div>
+                    )}
                   </div>
                   <div className="settings-item-card__actions">
                     {needsUpgrade ? (
@@ -221,16 +204,16 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
                           agent.installed === "legacy" ? setReplacing(agent.agent) : void handleInstall(agent.agent)
                         }
                       >
-                        Upgrade hook
+                        {agent.installed === "legacy" ? "Replace…" : "Update"}
                       </Button>
                     ) : !isInstalled ? (
                       <Button
-                        variant="primary"
+                        variant={agent.detected ? "primary" : "secondary"}
                         size="sm"
                         loading={isBusy}
                         onClick={() => void handleInstall(agent.agent)}
                       >
-                        Install hook
+                        Install
                       </Button>
                     ) : null}
                     {agent.installed !== "no" && agent.installed !== "legacy" && (
@@ -245,13 +228,6 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
                     )}
                   </div>
                 </div>
-                <div className="mf-field-row__help">{meta.description}</div>
-                {agent.installed === "legacy" && (
-                  <div className="mf-field-row__help">
-                    This is the hook of the old MeatFirewall plugin. Remove cannot delete the old hook; Upgrade hook replaces it,
-                    after asking.
-                  </div>
-                )}
                 {agent.error && (
                   <ErrorBanner message={agent.error} />
                 )}
@@ -261,27 +237,15 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
         )}
       </div>
 
-      <div className="block">
-        <div className="block-head">
-          <h3>Failed inbox items</h3>
-          {visibleFailed && <span className="sub">{visibleFailed.length} failed</span>}
-        </div>
-
-        <div className="disclosure">
-          <span>Failed capture events are quarantined in</span>
-          <code>{failedDir}</code>
-        </div>
-
-        {!visibleFailed ? (
+      {visibleFailed && visibleFailed.length > 0 && (
+        <div className="block">
+          <div className="block-head">
+            <h3>Events that could not be read ({visibleFailed.length})</h3>
+          </div>
           <p className="mf-field-row__help">
-            This screen cannot list the folder. Open it to check for events that could not be read.
+            They are kept in <code>{failedDir}</code>
           </p>
-        ) : visibleFailed.length === 0 ? (
-          <p className="mf-field-row__help">
-            No failed capture events in the inbox. Malformed or unreadable hook payloads will appear here for inspection.
-          </p>
-        ) : (
-          <ul className="settings-failed-list" aria-label="Failed inbox items">
+          <ul className="settings-failed-list" aria-label="Events that could not be read">
             {visibleFailed.map((item) => (
               <li key={item.id} className="settings-failed-item">
                 <div className="settings-failed-item__body">
@@ -318,13 +282,13 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+      )}
 
       <Modal
         open={replacing !== null}
         onClose={() => setReplacing(null)}
-        title={replacing ? `Replace the old ${AGENT_META[replacing].label} hook?` : ""}
+        title={replacing ? `Replace the old ${AGENT_LABEL[replacing]} hook?` : ""}
         footer={
           <>
             <Button variant="ghost" onClick={() => setReplacing(null)}>

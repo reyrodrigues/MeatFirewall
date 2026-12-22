@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { DataPrivacySettings } from "./DataPrivacySettings.tsx"
@@ -50,18 +50,16 @@ describe("6. a failed save", () => {
     expect(screen.getByText("30s")).toBeTruthy()
   })
 
-  test("Reset onboarding does not claim success", async () => {
+  test("Run setup again does not open the setup when it could not be saved", async () => {
     const user = userEvent.setup()
     const core = createTestCore()
     await core.mock.call("settings.update", { patch: { onboarded: true } })
     const onResetOnboarding = vi.fn()
     renderWith(core.client, <GeneralSettings hostActions={{ onResetOnboarding }} />)
-    await user.click(await screen.findByRole("button", { name: "Reset onboarding…" }))
+    const again = await screen.findByRole("button", { name: "Run setup again" })
     core.over["settings.update"] = fail("disk full")
-    await user.click(screen.getByRole("button", { name: "Confirm reset" }))
-    const dialog = within(screen.getByRole("dialog"))
-    await dialog.findByText("disk full")
-    expect(screen.queryByText(/Onboarding reset\./)).toBeNull()
+    await user.click(again)
+    await screen.findByText("disk full")
     expect(onResetOnboarding).not.toHaveBeenCalled()
   })
 

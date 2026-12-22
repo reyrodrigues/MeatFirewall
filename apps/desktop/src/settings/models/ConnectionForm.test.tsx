@@ -10,21 +10,22 @@ afterEach(() => {
   localStorage.clear()
 })
 
+const hosts = (n: number) => waitFor(() => expect(document.querySelectorAll(".mf-conn").length).toBe(n))
 const count = async (core: ReturnType<typeof createTestCore>) => (await core.mock.call("connections.list", {})).connections.length
 
 async function openForm(core: ReturnType<typeof createTestCore>, host: RegExp) {
   const user = userEvent.setup()
   const view = renderWith(core.client, <ModelsSettingsPage />)
-  await screen.findByText("3 configured")
-  await user.click(screen.getByRole("button", { name: /Add connection/i }))
-  const dialog = screen.getByRole("dialog", { name: /Add model connection/i })
+  await hosts(3)
+  await user.click(screen.getByRole("button", { name: "Add a host" }))
+  const dialog = screen.getByRole("dialog", { name: "Add a model host" })
   await user.click(within(dialog).getByRole("button", { name: host }))
   const q = within(dialog)
   return {
     user, view, dialog, q,
     key: () => q.getByLabelText(/^API key/) as HTMLInputElement,
-    save: () => q.getByRole("button", { name: /Save connection/i }) as HTMLButtonElement,
-    test: () => q.getByRole("button", { name: /Test connection/i }) as HTMLButtonElement,
+    save: () => q.getByRole("button", { name: /Save host/i }) as HTMLButtonElement,
+    test: () => q.getByRole("button", { name: "Test" }) as HTMLButtonElement,
     cancel: () => q.getByRole("button", { name: "Cancel" }),
   }
 }
@@ -82,7 +83,7 @@ describe("2. the connection made for Test", () => {
     await f.user.click(f.test())
     expect(f.save().disabled).toBe(true)
     gate.release()
-    await f.q.findByText("Connection succeeded")
+    await f.q.findByText("It works")
     expect(f.save().disabled).toBe(false)
   })
 
@@ -137,13 +138,13 @@ describe("2. the connection made for Test", () => {
     const f = await openForm(core, /^OpenAI/)
     await f.user.type(f.key(), "sk-one")
     await f.user.click(f.test())
-    await f.q.findByText("Connection succeeded")
+    await f.q.findByText("It works")
     await f.user.click(f.save())
-    await screen.findByText("4 configured")
+    await hosts(4)
     expect(JSON.stringify({ ...localStorage })).not.toContain("conn-")
     cleanup()
     renderWith(core.client, <ModelsSettingsPage />)
-    await screen.findByText("4 configured")
+    await hosts(4)
   })
 })
 
@@ -160,10 +161,10 @@ describe("4. changing the API format", () => {
   test("needs the key again and resets the test result", async () => {
     const core = createTestCore()
     const { user } = await edit(core)
-    await user.click(screen.getByRole("button", { name: /Test connection/ }))
-    await screen.findByText("Connection succeeded")
+    await user.click(screen.getByRole("button", { name: "Test" }))
+    await screen.findByText("It works")
     await user.click(screen.getByRole("radio", { name: "Anthropic" }))
-    expect(screen.queryByText("Connection succeeded")).toBeNull()
+    expect(screen.queryByText("It works")).toBeNull()
     expect(screen.getByText("Changing the API format requires entering the API key again.")).toBeTruthy()
     await user.click(screen.getByRole("button", { name: "Save changes" }))
     expect(core.calls.some((c) => c[0] === "connections.save")).toBe(false)
@@ -172,9 +173,29 @@ describe("4. changing the API format", () => {
   test("says that Test uses the saved settings when other fields are unsaved", async () => {
     const core = createTestCore()
     const { user } = await edit(core)
-    expect(screen.queryByText(/Test uses the saved settings/)).toBeNull()
-    await user.click(screen.getByRole("button", { name: "Increase Max parallel calls" }))
-    expect(screen.getByText(/Test uses the saved settings/)).toBeTruthy()
+    expect(screen.queryByText(/Save your changes to test them/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Increase Calls at the same time" }))
+    expect(screen.getByText(/Save your changes to test them/)).toBeTruthy()
+  })
+})
+
+describe("what few people change", () => {
+  test("waits under More options for a host we know, and is open for one we do not", async () => {
+    const core = createTestCore()
+    const f = await openForm(core, /^OpenAI/)
+    expect(f.q.getByLabelText(/Base URL/).closest("details")!.open).toBe(false)
+    expect(f.key().closest("details")).toBeNull()
+    await f.user.click(f.q.getByRole("button", { name: /Choose another host/ }))
+    await f.user.click(f.q.getByRole("button", { name: /Other endpoint/ }))
+    expect(f.q.getByLabelText(/Base URL/).closest("details")).toBeNull()
+  })
+
+  test("a host saved without a limit does not count as changed", async () => {
+    const core = createTestCore()
+    const { connection } = await core.mock.call("connections.save", { name: "Mine", kind: "openai-compatible", presetId: "custom", baseUrl: "https://llm.example/v1", maxParallel: 3 })
+    const { maxParallel: _, ...existing } = connection
+    renderWith(core.client, <ConnectionForm existing={existing as typeof connection} onSaved={() => {}} />)
+    expect(screen.queryByText(/Save your changes to test them/)).toBeNull()
   })
 })
 
@@ -188,9 +209,9 @@ describe("8. a host with a terms warning under Other endpoint", () => {
     expect(f.q.getByText(/forbids custom application backends/)).toBeTruthy()
     await f.user.click(f.save())
     expect(core.calls.some((c) => c[0] === "connections.save")).toBe(false)
-    await f.user.click(f.q.getByRole("checkbox", { name: /terms warning for Qwen Token Plan/ }))
+    await f.user.click(f.q.getByRole("checkbox", { name: /Connect Qwen Token Plan anyway/ }))
     await f.user.click(f.save())
-    await screen.findByText("4 configured")
+    await hosts(4)
   })
 
   test("tells a plan from the ordinary host on the same domain", async () => {
@@ -213,7 +234,7 @@ describe("a coding agent on this computer", () => {
     expect(f.q.queryByLabelText(/^API key/)).toBeNull()
     await f.user.click(f.save())
     expect(core.calls.some((c) => c[0] === "connections.save")).toBe(false)
-    await f.user.click(f.q.getByRole("checkbox", { name: /terms warning for Claude Code/ }))
+    await f.user.click(f.q.getByRole("checkbox", { name: /Connect Claude Code anyway/ }))
     await f.user.click(f.save())
     await waitFor(async () => expect(await count(core)).toBe(4))
     expect((await core.mock.call("connections.list", {})).connections.at(-1)).toMatchObject({ kind: "cli", presetId: "claude-code", baseUrl: "", hasKey: false })

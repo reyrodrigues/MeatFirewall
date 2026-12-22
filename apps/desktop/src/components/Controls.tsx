@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react"
+import { useEffect, useId, useRef, type ReactNode } from "react"
 import { cx } from "./cx"
 
 export interface CheckboxProps {
@@ -199,6 +199,33 @@ export function Stepper({
         +
       </button>
     </div>
+  )
+}
+
+export interface DisclosureProps {
+  summary: ReactNode
+  /** Opens it, for example when something in it needs attention. The person can still close it. */
+  open?: boolean
+  children: ReactNode
+  className?: string
+}
+
+/** What few people change, one click away. */
+export function Disclosure({ summary, open = false, children, className }: DisclosureProps) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (open && ref.current) ref.current.open = true
+  }, [open])
+  return (
+    <details ref={ref} className={cx("mf-more", className)}>
+      <summary className="mf-more__summary">
+        <svg className="mf-more__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+        {summary}
+      </summary>
+      <div className="mf-more__body">{children}</div>
+    </details>
   )
 }
 

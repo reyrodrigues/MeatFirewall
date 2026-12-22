@@ -25,7 +25,7 @@ export interface SearchPaletteProps {
   onOpenHit(hit: SearchHit): void
 }
 
-const SETTINGS: [string, string][] = [["models", "Models"], ["review", "Review"], ["agents", "Agents"], ["account", "GitHub & Account"], ["privacy", "Data & Privacy"], ["general", "General"]]
+const SETTINGS: [string, string][] = [["models", "Models"], ["review", "Review"], ["agents", "Agents"], ["account", "GitHub"], ["privacy", "Data & Privacy"], ["general", "General"]]
 const DELAY_MS = 120
 /** Longer: each of these goes to GitHub. */
 const GITHUB_DELAY_MS = 350

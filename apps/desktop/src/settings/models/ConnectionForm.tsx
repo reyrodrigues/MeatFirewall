@@ -15,6 +15,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  Disclosure,
   ErrorBanner,
   FieldRow,
   Input,
@@ -26,7 +27,6 @@ import {
 } from "../../components/index.ts"
 import { TextField, type TextFieldHandle } from "../../review/chat/TextField.tsx"
 import {
-  PROVIDER_GROUP_LABELS,
   classifyTestErrorField,
   groupedPresets,
   parseManualModels,
@@ -34,7 +34,7 @@ import {
   validateConnectionForm,
 } from "./connectionValidation.ts"
 import { adoptConnection, rememberTempConnection, removeTempConnection } from "./tempConnections.ts"
-import { isWindows, KEY_STORE } from "../../platform.ts"
+import { KEY_STORE } from "../../platform.ts"
 import "./models-settings.css"
 
 /** Storing the key failed: shown under the key, whatever the error code. */
@@ -176,7 +176,7 @@ export function ConnectionForm({
                   <div className="mf-host-card__top">
                     <span className="mf-host-card__name">{preset.name}</span>
                     {preset.termsWarning && <Badge variant="amber">Terms</Badge>}
-                    {!preset.keyRequired && <Badge>No key</Badge>}
+                    {!preset.keyRequired && !preset.cli && <Badge>No key</Badge>}
                   </div>
                   <div className="mf-host-card__privacy">{preset.privacy}</div>
                 </button>
@@ -217,7 +217,7 @@ export function ConnectionForm({
     existing !== undefined &&
     testsSaved &&
     (name.trim() !== existing.name ||
-      maxParallel !== existing.maxParallel ||
+      maxParallel !== (existing.maxParallel ?? initialPreset?.defaultParallel ?? 3) ||
       (Boolean(selectedPreset.zdrBody) && zdrOnly !== (existing.zdrOnly ?? false)) ||
       (showManualModels && parseManualModels(manualModelsText).join("\n") !== (existing.manualModels ?? []).join("\n")))
 
@@ -287,7 +287,7 @@ export function ConnectionForm({
         setTestState({
           status: "error",
           field: classifyTestErrorField(res.error?.code),
-          message: res.error?.message ?? "Connection test failed.",
+          message: res.error?.message ?? "The host did not say why.",
         })
       }
     } catch (err) {
@@ -337,23 +337,68 @@ export function ConnectionForm({
     (testState.status === "error" && testState.field === "apiKey" ? testState.message : undefined) ??
     (moved && !apiKey.trim() ? validation.errors.apiKey : undefined)
 
+  /** The address of a host we know needs no attention, so it waits under "More options". */
+  const fixedAddress = selectedPreset.id !== "custom" && selectedPreset.baseUrl !== ""
+  /** Without IDs typed in, such a host has no models at all. */
+  const manualFirst = selectedPreset.modelListing === "manual"
+  const optionsNeedAttention = Boolean(
+    (submitted && validation.errors.name) || (fixedAddress && baseUrlFieldError) || (existing && !presetFor(existing)),
+  )
+
+  const addressField = (
+    <Input
+      label="Base URL"
+      value={baseUrl}
+      onChange={(e) => {
+        setBaseUrl(e.target.value)
+        resetTest()
+      }}
+      placeholder="https://api.example.com/v1"
+      error={baseUrlFieldError}
+      help="https://, or http:// for this computer and private networks."
+    />
+  )
+
+  const manualField = showManualModels && (
+    <div className="mf-field">
+      <label htmlFor="mf-manual-models" className="mf-field__label">
+        Model IDs {selectedPreset.modelListing === "manual" ? "" : "(optional)"}
+      </label>
+      <TextField
+        ref={manualModelsRef}
+        id="mf-manual-models"
+        draftKey={`conn-manual-models-${existing?.id ?? selectedPreset.id}`}
+        initialValue={manualModelsText}
+        className="mf-textarea"
+        rows={3}
+        placeholder="model-id"
+        onValueChange={(text) => {
+          if (text === manualModelsText) return
+          setManualModelsText(text)
+          resetTest()
+        }}
+      />
+      <span className="mf-field__help">
+        One per line, for models the host does not list.
+      </span>
+    </div>
+  )
+
   return (
     <div className="mf-conn-form" data-testid="connection-form">
-      <div className="mf-conn-form__header">
-        <div className="mf-conn-form__title-row">
+      {/* When editing, the dialog's title already names the host. */}
+      {!existing && (
+        <div className="mf-conn-form__header">
           <strong>{selectedPreset.name}</strong>
-          <Badge>{PROVIDER_GROUP_LABELS[selectedPreset.group]}</Badge>
-        </div>
-        {!existing && (
           <Button size="sm" variant="ghost" onClick={handleBackToPicker}>
             ← Choose another host
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {warned && (
         <div className="mf-terms-box">
-          <NoticeBanner variant="warn" title="Terms warning">
+          <NoticeBanner variant="warn" title="Check the terms">
             {warned.termsWarning}
           </NoticeBanner>
           <Checkbox
@@ -363,7 +408,7 @@ export function ConnectionForm({
               setAcceptedTerms(checked ? warned.id : null)
               if (checked) setSaveError(null)
             }}
-            label={`I have read the terms warning for ${warned.name} and want to connect it anyway`}
+            label={`Connect ${warned.name} anyway`}
           />
           {submitted && validation.errors.terms && (
             <span className="mf-field__error" role="alert">
@@ -390,14 +435,11 @@ export function ConnectionForm({
         )}
       </div>
 
-      <Input
-        label="Connection name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder={selectedPreset.name}
-        error={submitted ? validation.errors.name : undefined}
-        help={selectedPreset.cli ? undefined : "You can connect the same host more than once with different keys."}
-      />
+      {selectedPreset.cli && (
+        <p className="mf-muted-note">
+          Runs <code>{selectedPreset.cli}</code> with the sign-in it already has. No key needed.
+        </p>
+      )}
 
       {selectedPreset.regions && selectedPreset.regions.length > 0 && (
         <Select
@@ -414,22 +456,29 @@ export function ConnectionForm({
         />
       )}
 
-      {selectedPreset.id === "custom" && (
-        <FieldRow label="API format" help="Choose Anthropic Messages or OpenAI-compatible chat completions.">
-          <SegmentedControl
-            aria-label="API format"
-            value={kind}
-            options={[
-              { value: "openai-compatible", label: "OpenAI-compatible" },
-              { value: "anthropic", label: "Anthropic" },
-            ]}
-            onChange={(next) => {
-              setKind(next)
-              setKeyError(null)
-              resetTest()
-            }}
-          />
-        </FieldRow>
+      {/* For a host whose address is not known, the address comes first. */}
+      {fixedAddress || selectedPreset.cli ? null : (
+        <>
+          {selectedPreset.id === "custom" && (
+            <FieldRow label="API format" help="The API this host speaks.">
+              <SegmentedControl
+                aria-label="API format"
+                value={kind}
+                options={[
+                  { value: "openai-compatible", label: "OpenAI-compatible" },
+                  { value: "anthropic", label: "Anthropic" },
+                ]}
+                onChange={(next) => {
+                  setKind(next)
+                  setKeyError(null)
+                  resetTest()
+                }}
+              />
+            </FieldRow>
+          )}
+
+          {addressField}
+        </>
       )}
 
       {templateFields.length > 0 &&
@@ -449,45 +498,28 @@ export function ConnectionForm({
           />
         ))}
 
-      {selectedPreset.cli && (
-        <NoticeBanner variant="info" title={`Runs ${selectedPreset.name} on this computer`}>
-          There is no key to enter: {selectedPreset.name} uses its own sign-in, which MeatFirewall never sees. Set the path of <code>{selectedPreset.cli}</code> in
-          Settings, under General, if it is not found.
-        </NoticeBanner>
+      {!selectedPreset.cli && (
+        <Input
+          label={selectedPreset.keyRequired ? "API key" : "API key (optional)"}
+          type="password"
+          autoComplete="off"
+          value={apiKey}
+          onChange={(e) => {
+            setApiKey(e.target.value)
+            setKeyError(null)
+            resetTest()
+          }}
+          placeholder={
+            existing?.hasKey && !moved
+              ? "Saved. Paste a new key to replace it."
+              : selectedPreset.keyRequired
+                ? "Paste API key"
+                : "Optional"
+          }
+          error={apiKeyFieldError}
+          help={`Kept in ${KEY_STORE} and sent only to this host.`}
+        />
       )}
-
-      {!selectedPreset.cli && <Input
-        label="Base URL"
-        value={baseUrl}
-        onChange={(e) => {
-          setBaseUrl(e.target.value)
-          resetTest()
-        }}
-        placeholder="https://api.example.com/v1"
-        error={baseUrlFieldError}
-        help="Use https:// for remote hosts. Plain http:// is allowed only for this computer and private networks."
-      />}
-
-      {!selectedPreset.cli && <Input
-        label={selectedPreset.keyRequired ? "API key" : "API key (optional)"}
-        type="password"
-        autoComplete="off"
-        value={apiKey}
-        onChange={(e) => {
-          setApiKey(e.target.value)
-          setKeyError(null)
-          resetTest()
-        }}
-        placeholder={
-          existing?.hasKey && !moved
-            ? `Saved in ${isWindows ? "protected storage" : "macOS Keychain"} — enter a new key to replace`
-            : selectedPreset.keyRequired
-              ? "Paste API key"
-              : "Optional"
-        }
-        error={apiKeyFieldError}
-        help={`Stored in ${KEY_STORE}. Sent only to this connection's address and never readable by the UI.`}
-      />}
 
       {selectedPreset.keyUrl && isSafeHttpsUrl(selectedPreset.keyUrl) && (
         <div className="mf-key-link-row">
@@ -497,7 +529,7 @@ export function ConnectionForm({
             rel="noopener noreferrer"
             className="mf-ext-link"
           >
-            Create or view API key on {selectedPreset.name} ↗
+            Get a key from {selectedPreset.name} ↗
           </a>
         </div>
       )}
@@ -510,63 +542,55 @@ export function ConnectionForm({
             resetTest()
           }}
           label="Zero data retention only"
-          description="Route requests only to zero-data-retention endpoints and refuse providers that collect data."
+          description="Uses only providers that keep none of what you send."
         />
       )}
 
-      {showManualModels && (
-        <div className="mf-field">
-          <label htmlFor="mf-manual-models" className="mf-field__label">
-            Model IDs {selectedPreset.modelListing === "manual" ? "" : "(optional)"}
-          </label>
-          <TextField
-            ref={manualModelsRef}
-            id="mf-manual-models"
-            draftKey={`conn-manual-models-${existing?.id ?? selectedPreset.id}`}
-            initialValue={manualModelsText}
-            className="mf-textarea"
-            rows={3}
-            placeholder="One model or deployment ID per line"
-            onValueChange={(text) => {
-              if (text === manualModelsText) return
-              setManualModelsText(text)
-              resetTest()
-            }}
+      {manualFirst && manualField}
+
+      <Disclosure summary="More options" open={optionsNeedAttention}>
+        <Input
+          label="Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={selectedPreset.name}
+          error={submitted ? validation.errors.name : undefined}
+        />
+
+        {fixedAddress && addressField}
+
+        <FieldRow
+          label="Calls at the same time"
+          help={`Lower it if you hit rate limits. Default ${selectedPreset.defaultParallel}.`}
+        >
+          <Stepper
+            aria-label="Calls at the same time"
+            value={maxParallel}
+            min={1}
+            max={8}
+            onChange={setMaxParallel}
           />
-          <span className="mf-field__help">
-            Enter model IDs separated by new lines or commas if this host does not list models automatically.
-          </span>
-        </div>
-      )}
+        </FieldRow>
 
-      <FieldRow
-        label="Max parallel calls"
-        help={`Concurrent requests allowed for this connection (default ${selectedPreset.defaultParallel}).`}
-      >
-        <Stepper
-          aria-label="Max parallel calls"
-          value={maxParallel}
-          min={1}
-          max={8}
-          onChange={setMaxParallel}
-        />
-      </FieldRow>
+        {/* Models to type in, where the host can list them itself. */}
+        {!manualFirst && manualField}
+      </Disclosure>
 
       {testState.status === "ok" && (
-        <NoticeBanner variant="good" title="Connection succeeded">
-          {testState.latencyMs !== undefined ? `${testState.latencyMs} ms` : "Reachable"}
-          {testState.model ? ` · tested ${testState.model}` : ""}
+        <NoticeBanner variant="good" title="It works">
+          {testState.latencyMs !== undefined ? `Answered in ${testState.latencyMs} ms` : "It answered"}
+          {testState.model ? ` with ${testState.model}` : ""}
         </NoticeBanner>
       )}
 
       {testState.status === "error" && testState.field === "general" && testState.message && (
-        <ErrorBanner title="Connection test failed" message={testState.message} />
+        <ErrorBanner title="The test failed" message={testState.message} />
       )}
 
-      {saveError && <ErrorBanner title="Could not save connection" message={saveError} />}
+      {saveError && <ErrorBanner title="Could not save the host" message={saveError} />}
 
       {unsavedElsewhere && (
-        <span className="mf-muted-note">Test uses the saved settings. Save your changes to test them.</span>
+        <span className="mf-muted-note">Save your changes to test them.</span>
       )}
 
       <div className="mf-form-actions">
@@ -576,7 +600,7 @@ export function ConnectionForm({
           loading={testing}
           onClick={() => void handleTest()}
         >
-          Test connection
+          Test
         </Button>
         <span className="mf-form-actions__spacer" />
         {showCancel && onCancel && (
@@ -585,7 +609,7 @@ export function ConnectionForm({
           </Button>
         )}
         <Button variant="primary" disabled={testing} loading={saving} onClick={() => void handleSave()}>
-          {submitLabel ?? (existing ? "Save changes" : "Save connection")}
+          {submitLabel ?? (existing ? "Save changes" : "Save host")}
         </Button>
       </div>
     </div>

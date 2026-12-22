@@ -59,8 +59,8 @@ describe("ModelPickerPopover", () => {
 
     // Ollama model has null contextWindow and null tools -> shown as Unknown (§4.5)
     expect(screen.getByText("Qwen3 Coder 32B")).toBeTruthy()
-    expect(screen.getByText("Context: Unknown")).toBeTruthy()
-    expect(screen.getByText("Tools: Unknown")).toBeTruthy()
+    expect(screen.getByText("Context unknown")).toBeTruthy()
+    expect(screen.getByText("Tools unknown")).toBeTruthy()
 
     // Select Claude Opus 5.6 (5 effort levels: low, medium, high, xhigh, max)
     const opusRadio = screen.getByRole("radio", { name: /Claude Opus 5\.6/i })

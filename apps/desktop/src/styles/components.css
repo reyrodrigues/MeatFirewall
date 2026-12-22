@@ -549,8 +549,10 @@
   height: 13px;
   border-radius: 50%;
   background: #8a867e;
-  transition: transform 140ms ease, background-color 140ms ease;
+  transition: transform 200ms var(--ease-out), scale 120ms ease, background-color 140ms ease;
 }
+/* Meat gives a little when it is pressed. */
+.mf-switch:active:not(:disabled)::after { scale: 1.16 0.84; }
 .mf-switch.is-on {
   background: var(--accent);
   border-color: var(--accent);
@@ -855,6 +857,27 @@
 }
 .mf-banner--error .mf-banner__icon { color: var(--red); }
 .mf-banner--error .mf-banner__title { color: #fbe3e0; }
+
+/* ---------- Disclosure ---------- */
+.mf-more__summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 24px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  font-weight: 550;
+  cursor: pointer;
+  list-style: none;
+}
+.mf-more__summary::-webkit-details-marker { display: none; }
+.mf-more__summary:hover { color: var(--text); }
+.mf-more__summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mf-more__chev { width: 12px; height: 12px; flex: none; color: var(--faint); transition: transform 140ms ease; }
+.mf-more[open] .mf-more__chev { transform: rotate(90deg); }
+.mf-more__body { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; }
 
 /* ---------- Navigation: Tabs & SidebarNav ---------- */
 .mf-tabs {

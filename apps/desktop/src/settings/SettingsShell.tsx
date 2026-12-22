@@ -52,7 +52,7 @@ const NAV_ITEMS: ReadonlyArray<NavEntry> = [
   },
   {
     id: "account",
-    label: "GitHub & Account",
+    label: "GitHub",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <circle cx="6" cy="5" r="2" />
@@ -176,7 +176,6 @@ export function SettingsShell({
     <div className={cx("settings-shell", className)}>
       <div className="settings-layout">
         <nav className="mf-sidebar-nav" aria-label="Settings sections">
-          <div className="mf-sidebar-nav__title">MeatFirewall</div>
           {NAV_ITEMS.map((item, idx) => {
             const active = item.id === activeSection
             return (
@@ -192,7 +191,7 @@ export function SettingsShell({
                 onKeyDown={(e) => handleNavKeyDown(e, idx)}
               >
                 {item.icon}
-                <span style={{ flex: 1 }}>{item.label}</span>
+                <span style={{ flex: 1 }}>{item.id === "account" && (capabilities?.cloudAccount || capabilities?.cloudSync) ? "GitHub & Account" : item.label}</span>
               </button>
             )
           })}

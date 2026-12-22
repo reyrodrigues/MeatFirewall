@@ -1,7 +1,7 @@
 import type { PRView } from "@meatfirewall/shared"
 import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 import { useEvent } from "../bridge/index.tsx"
-import { Button, IconButton, Logo, Pill } from "../components/index.ts"
+import { Button, IconButton, Logo, Pill, useFlares } from "../components/index.ts"
 import { computeSubmitReadiness } from "../review/submit/index.ts"
 import { keyLabel } from "../platform.ts"
 import type { Updates } from "./updates.ts"
@@ -21,7 +21,7 @@ function useFinished(view: PRView | undefined): number {
 }
 
 export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, updates }: { view: PRView | undefined; reconnecting: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void; updates: Updates }) {
-  const flare = useFinished(view)
+  const flare = useFinished(view) + useFlares()
   return (
     <header className="titlebar">
       <div className="brand">
@@ -38,7 +38,7 @@ export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSe
             size="sm"
             className="app-update"
             loading={updates.installing}
-            title={updates.error ?? `Version ${updates.ready} is downloaded. MeatFirewall closes and opens again; your reviews stay as they are.`}
+            title={updates.error ?? `Version ${updates.ready} is ready. Your reviews stay as they are.`}
             onClick={() => void updates.install()}
           >
             {updates.error ? "Update failed. Try again" : "Restart to update"}

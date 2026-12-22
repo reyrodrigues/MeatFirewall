@@ -135,7 +135,7 @@ export function ModelPickerPopover({
                   onManageConnections()
                 }}
               >
-                Manage connections…
+                Manage hosts…
               </Button>
             ) : (
               <span>{models.length} {models.length === 1 ? "model" : "models"}</span>

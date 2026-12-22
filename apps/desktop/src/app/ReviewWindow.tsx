@@ -92,7 +92,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const hosts = useConnectionsAndModels({ models: false, filterUnsaved: false })
   const host = model ? hosts.connections.find((c) => c.id === model.connectionId) : undefined
   /** Set while the reviewer model is a coding agent on this computer: no chat, and no voice either. */
-  const chatOff = host && !canChat(host) ? `${host.name} only writes briefs. Chat and voice are off. Choose another reviewer model to use them.` : undefined
+  const chatOff = host && !canChat(host) ? `${host.name} only writes briefs, so chat and voice are off.` : undefined
   // Not before it is known which it is: the microphone must not open for a moment first.
   const voiceOff = Boolean(chatOff) || !settings || Boolean(model && !host && hosts.loading)
 
@@ -742,9 +742,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const fromAuthor = (flagged ? 1 : 0) + (view?.remoteContext?.note ? 1 : 0)
   const briefTab = prId && path && (
     <div className="app-brief" key={key}>
-      {settings && !model && (
+      {settings && !model && brief && (
         <NoticeBanner variant="info" title="No reviewer model" action={<Button size="sm" onClick={() => onSetup(2)}>Choose a model</Button>}>
-          Briefs and chat need one.
+          New briefs and chat need one.
         </NoticeBanner>
       )}
       <BriefPane
@@ -763,6 +763,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         onRetry={handleBriefRetry}
         loading={briefsHook.loading && !briefs}
         onGenerate={handleBriefGenerate}
+        noModel={Boolean(settings && !model)}
         onOpenExternalUrl={openExternal}
       />
     </div>

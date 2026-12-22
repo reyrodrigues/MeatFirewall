@@ -1,6 +1,6 @@
 import type { BriefStep, ChunkProgress, DiffChunk } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react"
-import { Button, cx, DiffStats, Pill } from "../../components"
+import { Button, cx, DiffStats } from "../../components"
 import type { DiffComments, DiffMover } from "./cursor"
 import type { LineSelection } from "./selection"
 import { extractChunkRows, type ParsedDiff } from "./parseDiff"
@@ -182,8 +182,6 @@ export function ChunkedDiffView({
                   </svg>
                   Reviewed
                 </span>
-              ) : isCurrent ? (
-                <Pill variant="accent">Reviewing</Pill>
               ) : null}
             </button>
 
@@ -242,7 +240,7 @@ function ChunkBody({
     <div className="mf-chunk-body-inner">
       {hasPairedReplacement && (
         <div className="mf-chunk-paired-bar" data-testid={`chunk-paired-${chunk.index}`}>
-          <span>Paired replacement slice — removed lines shown next to their matching additions</span>
+          <span>Removed lines are shown beside the lines that replace them</span>
         </div>
       )}
       <div className="mf-chunk-diff-host">
@@ -256,16 +254,13 @@ function ChunkBody({
           selection={selection}
         />
       </div>
-      <div className="mf-chunk-actions">
-        <span className="mf-chunk-actions__hint">
-          Lines {chunk.startLine + 1}–{chunk.endLine}
-        </span>
-        {!isReviewed && (
+      {!isReviewed && (
+        <div className="mf-chunk-actions">
           <Button variant="primary" size="sm" onClick={onMarkReviewed}>
-            {hasNext ? "Mark reviewed & next" : "Mark chunk reviewed"}
+            {hasNext ? "Mark reviewed, go to next" : "Mark reviewed"}
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

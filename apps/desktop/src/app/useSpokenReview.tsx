@@ -116,7 +116,7 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
     }
     if (act === "publish") {
       const open = button("open-submit")
-      if (!open) return document.querySelector(".mf-submit-bar__status")?.textContent ?? "There is nothing to publish."
+      if (!open) return document.querySelector<HTMLElement>("[data-voice=open-submit]")?.title || "There is nothing to publish."
       setOpened("submit")
       open.click()
       return ""

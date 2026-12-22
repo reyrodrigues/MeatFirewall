@@ -67,8 +67,6 @@
   .review-left .section-label { white-space: nowrap; }
   .review-left .section-label > .count:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .review-left .mf-verdicts__meta > :first-child { flex: none; }
-  .review-left .btn-row { gap: 2px; }
-  .review-left .btn-row .mf-btn { padding: 0 7px; }
 }
 @media (max-width: 619px) {
   /* The status and the model's name give way; the settings button never does. */

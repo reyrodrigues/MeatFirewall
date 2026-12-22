@@ -1,6 +1,6 @@
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import type { ModelRef } from "@meatfirewall/shared"
-import { Button } from "../components/index.ts"
+import { Brick, Button } from "../components/index.ts"
 import type { OnboardingStep } from "./OnboardingFlow.tsx"
 import { useCodeHost, type CodeHostState } from "./useCodeHost.ts"
 import "./onboarding.css"
@@ -12,10 +12,10 @@ const HOST_TEXT: Record<Exclude<CodeHostState, "connected">, string> = {
   unknown: "The sign-in could not be checked.",
 }
 
-function Step({ n, done, title, text, action }: { n: number; done: boolean; title: string; text: ReactNode; action: ReactNode }) {
+function Step({ n, done, fresh, title, text, action }: { n: number; done: boolean; fresh: boolean; title: string; text: ReactNode; action: ReactNode }) {
   return (
     <li className="mf-setup-step" data-done={done || undefined}>
-      <span className="mf-setup-step__mark" aria-hidden="true">{done ? "✓" : n}</span>
+      <span className="mf-setup-step__mark" aria-hidden="true">{done ? <Brick state="approved" fresh={fresh} /> : n}</span>
       <div className="mf-setup-step__text">
         <h2>{title}{done && <span className="mfc-sr">, done</span>}</h2>
         <p>{text}</p>
@@ -42,6 +42,10 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
   // One thing to do next, and only that one is the filled button.
   const next = state === "checking" || model === undefined ? null : !connected ? 1 : !model ? 2 : 3
 
+  // Only a step finished while someone watches drops its brick, not one that was done on arrival.
+  const atFirst = useRef<{ connected: boolean; model: boolean } | null>(null)
+  if (next !== null) atFirst.current ??= { connected, model: Boolean(model) }
+
   return (
     <div className="mf-setup">
       <h1>{ready ? "Ready for your first pull request" : "Two steps to your first review"}</h1>
@@ -49,6 +53,7 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
         <Step
           n={1}
           done={connected}
+          fresh={atFirst.current?.connected === false}
           title="Connect GitHub or GitLab"
           text={connected ? `Signed in to GitHub as @${login}` : HOST_TEXT[state]}
           action={
@@ -60,6 +65,7 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
         <Step
           n={2}
           done={Boolean(model)}
+          fresh={atFirst.current?.model === false}
           title="Choose the reviewer model"
           text={model ? model.modelId : "It writes a brief of every file and answers your questions."}
           action={

@@ -58,6 +58,13 @@ svg {
   outline-offset: 2px;
 }
 
+::selection {
+  background: rgba(226, 153, 91, 0.32);
+}
+:where(input, textarea, [contenteditable]) {
+  caret-color: var(--accent);
+}
+
 /* Subtle dark scrollbars */
 ::-webkit-scrollbar {
   width: 8px;

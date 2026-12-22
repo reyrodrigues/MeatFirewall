@@ -161,9 +161,9 @@ export function ModelListPicker({
                       <span className="mf-mp-info">
                         <span className="mf-mp-name">
                           <span>{model.name}</span>
-                          {model.efforts.length > 0 && <Badge variant="blue">Effort</Badge>}
-                          <Badge>{contextText === "Unknown" ? "Context: Unknown" : `${contextText} ctx`}</Badge>
-                          <Badge>{toolsText === "Unknown" ? "Tools: Unknown" : toolsText}</Badge>
+                          <Badge>{contextText === "Unknown" ? "Context unknown" : `${contextText} context`}</Badge>
+                          {/* Most models have tools, so only the others say anything. */}
+                          {model.tools !== true && <Badge>{toolsText === "Unknown" ? "Tools unknown" : toolsText}</Badge>}
                         </span>
                         <span className="mf-mp-meta">{model.id}</span>
                       </span>

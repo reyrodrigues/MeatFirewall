@@ -111,7 +111,7 @@
   flex-direction: column;
   gap: 2px;
   max-height: 280px;
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 .mf-pr-item {
@@ -221,6 +221,8 @@
 /* File row button reset & enhancements */
 .mf-file-row {
   position: relative;
+  /* In a short window the list scrolls; its rows never shrink into each other. */
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -518,3 +520,9 @@
   color: var(--muted);
   font-size: var(--fs-small);
 }
+
+/* Too narrow for text and buttons side by side: the buttons go under the text. */
+.mf-left-banner { flex-wrap: wrap; }
+.mf-left-banner .mf-banner__body { flex: 1 0 calc(100% - 22px); max-width: calc(100% - 22px); }
+.mf-left-banner .mf-banner__actions { margin-left: 22px; }
+.mf-left-banner .mf-banner__actions:has(> .mf-btn--ghost:first-child) { margin-left: 14px; }

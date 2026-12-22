@@ -180,7 +180,7 @@ describe("NormalSubmitDialog (WP 2E)", () => {
     const publishBtn = await screen.findByRole("button", { name: /publish approval/i })
     await user.click(publishBtn)
 
-    expect(await screen.findByText(/new commits were pushed — nothing was published/i)).toBeTruthy()
+    expect(await screen.findByText(/nothing was published: new commits arrived/i)).toBeTruthy()
     expect(screen.getAllByText("src/queue.ts").length).toBeGreaterThan(0)
     expect(calls.some((c) => c.method === "prs.refresh")).toBe(true)
     expect(onPublished).not.toHaveBeenCalled()

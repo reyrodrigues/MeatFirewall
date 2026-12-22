@@ -204,7 +204,7 @@ describe("the commit on screen", () => {
     core.base.pushCommit(prId, low.path)
     await open(prId, core, { shownHeadSha: before.details!.headSha, shownFiles: before.files })
 
-    expect(await screen.findByText(/new commits were pushed — nothing was published/i)).toBeTruthy()
+    expect(await screen.findByText(/nothing was published: new commits arrived/i)).toBeTruthy()
     await waitFor(() => expect(screen.getAllByText(low.path).length).toBeGreaterThan(0))
     expect(core.sent("prs.refresh").length).toBeGreaterThan(0)
     expect((await publishButton()).disabled).toBe(true)

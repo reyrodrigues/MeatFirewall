@@ -13,24 +13,19 @@
   padding: 12px var(--gutter);
   border-bottom: 1px solid var(--border);
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
-.mfb-head__row {
+.mfb-foot {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.mfb-head__pills {
-  min-height: 26px;
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.mfb-foot .mf-btn { flex: none; margin-left: auto; }
 
 .mfb-confirm {
   display: flex;
@@ -281,8 +276,9 @@
 .mfb-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
-  transition: width 0.2s ease;
+  background: linear-gradient(90deg, #d8564a, var(--accent) 70%, #ffe08a);
+  transition: width 280ms var(--ease-out);
+  animation: mfb-embers 1.8s ease-in-out infinite;
 }
 
 /* Autopilot floating bar */

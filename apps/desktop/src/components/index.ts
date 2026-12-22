@@ -56,12 +56,14 @@ export {
   RadioGroup,
   Stepper,
   FieldRow,
+  Disclosure,
   type CheckboxProps,
   type ToggleProps,
   type RadioGroupProps,
   type RadioOption,
   type StepperProps,
   type FieldRowProps,
+  type DisclosureProps,
 } from "./Controls"
 export { Modal, Dialog, type ModalProps, type DialogProps } from "./Modal"
 export { Popover, type PopoverProps } from "./Popover"
@@ -84,3 +86,5 @@ export {
 } from "./Navigation"
 export { Tooltip, Kbd, type TooltipProps, type KbdProps } from "./Tooltip"
 export { MarkdownView, isSafeHttpsUrl, type MarkdownViewProps } from "./MarkdownView"
+export { Brick } from "./Brick.tsx"
+export { flareLogo, useFlares } from "./flare.ts"

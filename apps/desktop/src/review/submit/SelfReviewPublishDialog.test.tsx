@@ -83,7 +83,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     }) as HTMLInputElement
     expect(cloudCheckbox.type).toBe("checkbox")
     expect(screen.queryByRole("radio")).toBeNull()
-    expect(screen.getByText(/anyone holding the link can read that context/i)).toBeTruthy()
+    expect(screen.getByText(/anyone with the link can read it/i)).toBeTruthy()
 
     // Signed out offers Sign in button
     const signInBtn = screen.getByRole("button", { name: /^sign in$/i })

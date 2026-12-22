@@ -64,15 +64,15 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
   const isSignedIn = cloudAccount.status === "signed-in"
 
   return (
-    <section className="settings-section" aria-label="GitHub and Account settings">
+    <section className="settings-section" aria-label={cloud ? "GitHub and Account settings" : "GitHub settings"}>
       <div className="page-head">
-        <h1>GitHub &amp; Account</h1>
-        <p>{cloud ? "Check your local GitHub CLI sign-in and manage optional MeatFirewall Cloud." : "Check your local GitHub CLI sign-in."}</p>
+        <h1>{cloud ? "GitHub & Account" : "GitHub"}</h1>
+        <p>Uses the GitHub CLI and your own sign-in. Never asks for a token.</p>
       </div>
 
       {(actionError || tools.recheckError || tools.queryError || settingsError) && (
         <ErrorBanner
-          title="Account status error"
+          title="Could not check GitHub"
           message={(actionError ?? tools.recheckError ?? tools.queryError ?? settingsError)!.message}
           code={(actionError ?? tools.recheckError ?? tools.queryError ?? settingsError)!.code}
           onRetry={() => void (settingsError ? retry() : handleRecheckGh())}
@@ -81,10 +81,10 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
 
       <div className="block">
         <div className="block-head">
-          <h3>GitHub CLI (gh)</h3>
+          <h3>GitHub CLI</h3>
           {ghTool ? (
             ghTool.ok && ghLogin ? (
-              <Badge variant="green">Connected as @{ghLogin}</Badge>
+              <Badge variant="green">Signed in as @{ghLogin}</Badge>
             ) : (
               <Badge variant="red">{ghTool.path ? "Signed out" : "Not found"}</Badge>
             )
@@ -98,35 +98,28 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
             loading={tools.rechecking}
             onClick={() => void handleRecheckGh()}
           >
-            Recheck gh
+            Check again
           </Button>
         </div>
 
-        <div className="kv">
-          <b>User</b>
-          <span className="spacer" />
-          <span className="v">{ghLogin ? `@${ghLogin}` : "Not signed in"}</span>
-        </div>
-        <div className="kv">
-          <b>Resolved path</b>
-          <span className="spacer" />
-          <span className="v">{ghTool?.path ?? "Not found"}</span>
-        </div>
-        <div className="kv">
-          <b>Version</b>
-          <span className="spacer" />
-          <span className="v">{ghTool?.version ?? "—"}</span>
-        </div>
+        {ghTool?.path && (
+          <div className="settings-item-card__meta">
+            <code>{ghTool.path}</code>
+            {ghTool.version && <span>{ghTool.version}</span>}
+          </div>
+        )}
 
         {ghTool && (!ghTool.ok || !ghLogin) && (
-          <NoticeBanner variant="warn" title="GitHub CLI needs attention">
-            {ghTool.detail ?? "Sign in with GitHub CLI to fetch pull requests and submit reviews."} Run <code>gh auth login</code> in your terminal, then click <b>Recheck gh</b>.
+          <NoticeBanner variant="warn" title={ghTool.path ? "Sign in to GitHub" : "GitHub CLI not found"}>
+            {ghTool.path ? (
+              <>Run <code>gh auth login</code> in a terminal, then press <b>Check again</b>.</>
+            ) : (
+              <>Install it, or set its path in General, then press <b>Check again</b>.</>
+            )}
+            {ghTool.detail && <> It reported: {ghTool.detail}</>}
           </NoticeBanner>
         )}
 
-        <p className="mf-field-row__help">
-          All GitHub reads and review submissions always go through your local <code>gh</code> binary. {cloud && " Cloud sign-in is for identity and optional sync only."}
-        </p>
       </div>
 
       {cloud && (
@@ -144,7 +137,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
 
         {!canSignIn ? null : !isSignedIn ? (
           <NoticeBanner variant="info" title="Optional account">
-            MeatFirewall is fully usable signed out and with cloud sync off. Sign in only if you want cross-device sync or hosted full-context links.
+            Only needed to sync between devices or to share full-context links.
           </NoticeBanner>
         ) : (
           <div className="settings-item-card">
@@ -175,7 +168,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
         {canSignIn && !isSignedIn && (
           <FieldRow
             label="Sign in with GitHub"
-            help="Authenticates via Neon Auth in your browser using a temporary loopback listener."
+            help="Opens GitHub in your browser. It is for identity and optional sync only."
           >
             <Button
               variant="primary"

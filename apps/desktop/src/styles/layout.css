@@ -266,16 +266,7 @@
   background: var(--bg-elev);
 }
 .settings-main .page-head h1 { margin: 0 0 3px; font-size: var(--fs-page); font-weight: 650; letter-spacing: -0.02em; }
-.settings-main .page-head p { margin: 0; color: var(--muted); font-size: var(--fs-body); }
-.settings-cols { display: flex; gap: 22px; flex: 1; min-height: 0; }
-.settings-left { flex: 1.15; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-.settings-right { flex: 0.85; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-.settings-cols h4 {
-  margin: 2px 0 0;
-  font-size: var(--fs-small);
-  color: var(--muted);
-  font-weight: 600;
-}
+.settings-main .page-head p { margin: 0; max-width: 72ch; text-wrap: pretty; color: var(--muted); font-size: var(--fs-body); }
 
 .block {
   background: var(--panel);
@@ -304,7 +295,7 @@
 .kv svg { width: 14px; height: 14px; color: var(--green); }
 .kv b { color: var(--text-2); font-weight: 550; }
 .kv .spacer { flex: 1; }
-.kv .v { color: var(--muted); font-family: var(--mono); font-size: var(--fs-small); }
+.kv .v { font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); font-size: var(--fs-small); }
 
 .disclosure {
   display: flex;

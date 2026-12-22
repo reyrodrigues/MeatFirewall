@@ -356,7 +356,7 @@ describe("a coding agent as the reviewer model", () => {
     expect(screen.queryByRole("button", { name: "Hands-free" })).not.toBeNull()
 
     await useClaudeCode(s)
-    await screen.findByText(/Claude Code only writes briefs\. Chat and voice are off/)
+    await screen.findByText(/Claude Code only writes briefs, so chat and voice are off/)
     expect(document.querySelector(".mfc-input")).toBeNull()
     expect(screen.queryByRole("button", { name: "Hands-free" })).toBeNull()
     expect(screen.queryByRole("button", { name: /Dictate/ })).toBeNull()
