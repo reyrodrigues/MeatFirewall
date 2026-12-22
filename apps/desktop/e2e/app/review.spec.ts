@@ -32,16 +32,27 @@ const stored = (page: Page, prId = PR) =>
   }, prId)
 
 /** Approves until the bar stops moving on. */
+/** Returns how often it had to confirm a large file with unread chunks. */
 async function approveTheRest(page: Page) {
+  const anyway = verdicts(page).getByRole("button", { name: /anyway$/ })
+  let confirmed = 0
   for (let i = 0; i < 20; i++) {
     await expect(approve(page)).toBeEnabled()
-    if ((await approve(page).textContent())?.includes("Approved")) return
+    if ((await approve(page).textContent())?.includes("Approved")) break
     const before = await header(page).textContent()
     const next = await verdicts(page).locator(".mf-verdicts__next").count()
+    const decided = async () =>
+      next ? (await header(page).textContent()) !== before : (await verdicts(page).textContent())!.includes("Well done.")
     await approve(page).click()
-    if (next) await expect(header(page)).not.toHaveText(before!)
-    else return
+    await expect.poll(async () => (await anyway.count()) > 0 || (await decided())).toBe(true)
+    if (await anyway.count()) {
+      confirmed++
+      await anyway.click()
+      await expect.poll(decided).toBe(true)
+    }
+    if (!next) break
   }
+  return confirmed
 }
 
 test("open a PR, read the brief, ask, request changes, approve the rest, preview the submission", async ({ page }) => {
@@ -69,7 +80,7 @@ test("open a PR, read the brief, ask, request changes, approve the rest, preview
   await note.press("Enter")
   await expect(header(page)).not.toContainText("src/reviewer.ts")
 
-  await approveTheRest(page)
+  expect(await approveTheRest(page)).toBe(1)
   const result = await stored(page)
   expect(result.find((f) => f.path === "src/reviewer.ts")).toMatchObject({ verdict: "changes", matches: true })
   // Every verdict carries the hash of its own file's diff.
