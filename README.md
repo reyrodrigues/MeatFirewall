@@ -23,12 +23,12 @@ An app for macOS and Windows for reviewing pull requests written by coding agent
 
 ## Download
 
-| Computer | Version 0.1.0 |
+| Computer | Version 0.2.0 |
 |---|---|
-| Mac with Apple silicon, macOS 13 or later | [Disk image](https://github.com/reyrodrigues/MeatFirewall/releases/download/v0.1.0/MeatFirewall_0.1.0_aarch64.dmg) |
-| Windows 10 or 11 (x64) | [Installer](https://github.com/reyrodrigues/MeatFirewall/releases/download/v0.1.0/MeatFirewall_0.1.0_x64-setup.exe) |
+| Mac with Apple silicon, macOS 13 or later | [Disk image](https://github.com/reyrodrigues/MeatFirewall/releases/download/v0.2.0/MeatFirewall_0.2.0_aarch64.dmg) |
+| Windows 10 or 11 (x64) | [Installer](https://github.com/reyrodrigues/MeatFirewall/releases/download/v0.2.0/MeatFirewall_0.2.0_x64-setup.exe) |
 
-The Mac apps are signed and notarized by Apple. The Windows installer has no Microsoft signature, so Windows may warn you when you open it. The app offers new versions itself. All versions are under [Releases](https://github.com/reyrodrigues/MeatFirewall/releases).
+The Mac app is signed and notarized by Apple. The Windows installer has no Microsoft signature, so Windows may warn you when you open it. The app offers new versions itself. All versions are under [Releases](https://github.com/reyrodrigues/MeatFirewall/releases).
 
 You also need the [GitHub CLI](https://cli.github.com), signed in.
 
