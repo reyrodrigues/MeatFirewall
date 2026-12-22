@@ -494,7 +494,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   // ---------------------------------------------------------------- methods
 
   const handlers: Handlers = {
-    "core.hello": () => ({ version: "0.1.0-mock", home: "~/.local/share/meatfirewall" }),
+    "core.hello": () => ({ version: "0.2.0-mock", home: "~/.local/share/meatfirewall" }),
 
     "prs.list": () => ({
       prs: [...prs.values()].filter((pr) => !pr.record.closedAt).map((pr) => ({
