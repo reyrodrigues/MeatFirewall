@@ -1,0 +1,200 @@
+---
+import "../styles/site.css";
+import { SITE, DOCS_LINKS, NAV_LINKS } from "../data/site";
+
+export interface Props {
+  title: string;
+  description: string;
+  currentPath?: string;
+}
+
+const { title, description, currentPath = "/" } = Astro.props;
+const fullTitle = title === SITE.name ? `${SITE.name} — Stop being a meat proxy for your coding agents` : `${title} · ${SITE.name}`;
+const canonicalUrl = new URL(currentPath, SITE.url).toString();
+const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#12100f" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImage} />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="/">
+          <img src="/logo.png" alt="MeatFirewall burning ground-beef wall logo" width="32" height="32" />
+          <span>{SITE.name}</span>
+          <span class="brand-version">v{SITE.version}</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary navigation">
+          {NAV_LINKS.map((item) => (
+            <a
+              class="nav-link"
+              href={item.href}
+              aria-current={!item.external && currentPath === item.href ? "page" : undefined}
+              target={item.external ? "_blank" : undefined}
+              rel={item.external ? "noopener noreferrer" : undefined}
+            >
+              {item.label}
+              {item.external && <span aria-hidden="true">↗</span>}
+            </a>
+          ))}
+        </nav>
+
+        <div class="header-actions">
+          <a
+            class="icon-btn desktop-only"
+            href={SITE.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="MeatFirewall on GitHub"
+            title="GitHub repository"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-sm desktop-only" href="/download/">
+            Download
+          </a>
+          <button
+            type="button"
+            class="menu-toggle"
+            id="mobile-menu-toggle"
+            aria-expanded="false"
+            aria-controls="mobile-drawer"
+          >
+            Menu
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="mobile-drawer" id="mobile-drawer" aria-label="Mobile navigation">
+      {NAV_LINKS.map((item) => (
+        <a
+          class="nav-link"
+          href={item.href}
+          aria-current={!item.external && currentPath === item.href ? "page" : undefined}
+          target={item.external ? "_blank" : undefined}
+          rel={item.external ? "noopener noreferrer" : undefined}
+        >
+          {item.label}
+          {item.external && <span aria-hidden="true">↗</span>}
+        </a>
+      ))}
+      <div class="mobile-drawer-actions">
+        <a class="btn btn-primary" href="/download/">Download MeatFirewall</a>
+        <a class="btn btn-secondary" href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">
+          GitHub Repository ↗
+        </a>
+      </div>
+    </div>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/">
+              <img src="/logo.png" alt="" width="28" height="28" />
+              <span>{SITE.name}</span>
+            </a>
+            <p style="margin-top: 12px; font-size: 14px; max-width: 34ch;">
+              A local-first desktop app for reviewing pull requests written by coding agents.
+              You decide on every file. Nothing reaches GitHub until you say so.
+            </p>
+          </div>
+
+          <div class="footer-col">
+            <h4>Product</h4>
+            <ul class="footer-links">
+              <li><a href="/">Home</a></li>
+              <li><a href="/how-it-works/">How It Works</a></li>
+              <li><a href="/download/">Download</a></li>
+              <li><a href={SITE.latestReleaseUrl} target="_blank" rel="noopener noreferrer">Latest Release ↗</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h4>Manual</h4>
+            <ul class="footer-links">
+              <li><a href={DOCS_LINKS.gettingStarted} target="_blank" rel="noopener noreferrer">Getting Started ↗</a></li>
+              <li><a href={DOCS_LINKS.reviewing} target="_blank" rel="noopener noreferrer">Reviewing PRs ↗</a></li>
+              <li><a href={DOCS_LINKS.voice} target="_blank" rel="noopener noreferrer">Voice Control ↗</a></li>
+              <li><a href={DOCS_LINKS.modelsAndPrivacy} target="_blank" rel="noopener noreferrer">Models &amp; Privacy ↗</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h4>Open Source</h4>
+            <ul class="footer-links">
+              <li><a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a></li>
+              <li><a href={SITE.releasesUrl} target="_blank" rel="noopener noreferrer">All Releases ↗</a></li>
+              <li><a href={DOCS_LINKS.troubleshooting} target="_blank" rel="noopener noreferrer">Troubleshooting ↗</a></li>
+              <li><a href={`${SITE.repoUrl}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">{SITE.license} License ↗</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>{SITE.name} v{SITE.version} · Licensed under {SITE.license}. No account. No telemetry.</span>
+          <span>Manual at <a href={SITE.docsUrl} target="_blank" rel="noopener noreferrer">docs.meatfirewall.com</a></span>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const btn = document.getElementById("mobile-menu-toggle");
+        const drawer = document.getElementById("mobile-drawer");
+        if (!btn || !drawer) return;
+
+        function setOpen(open: boolean) {
+          document.body.classList.toggle("mobile-nav-open", open);
+          btn?.setAttribute("aria-expanded", String(open));
+          if (btn) btn.textContent = open ? "Close" : "Menu";
+        }
+
+        btn.addEventListener("click", () => {
+          setOpen(!document.body.classList.contains("mobile-nav-open"));
+        });
+
+        drawer.querySelectorAll("a").forEach((link) => {
+          link.addEventListener("click", () => setOpen(false));
+        });
+
+        window.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && document.body.classList.contains("mobile-nav-open")) {
+            setOpen(false);
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

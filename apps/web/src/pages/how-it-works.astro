@@ -1,0 +1,347 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import ShortcutLab from "../components/ShortcutLab.astro";
+import { DOCS_LINKS } from "../data/site";
+---
+
+<SiteLayout
+  title="How It Works"
+  description="Deep dive into MeatFirewall's usability superpowers: session attribution, ◆0 ghost detection, severity sorting, large-file chunks, vim shortcuts, on-device voice review, and pre-flight secret redaction."
+  currentPath="/how-it-works/"
+>
+  <section class="section brick-backdrop">
+    <div class="container">
+      <div class="section-header">
+        <p class="eyebrow eyebrow-pill">Usability &amp; Feature Tour</p>
+        <h1>Every piece of MeatFirewall exists to keep a human in charge.</h1>
+        <p class="lead">
+          Fast enough that you actually use it on a 40-file agent PR. Strict enough that no model
+          can sneak an unreviewed approval past you.
+        </p>
+        <div class="btn-row" style="margin-top: 22px;">
+          <a class="btn btn-primary" href="/download/">Download MeatFirewall</a>
+          <a class="btn btn-secondary" href={DOCS_LINKS.reviewing} target="_blank" rel="noopener noreferrer">
+            Full Manual: Reviewing ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Session Attribution & Ghost Detection -->
+  <section class="section section-border">
+    <div class="container">
+      <div class="feature-split">
+        <div>
+          <p class="eyebrow">01 · Session Attribution</p>
+          <h2>Know which prompt wrote which file—and spot <code>◆0</code> ghosts immediately.</h2>
+          <p>
+            When you connect Claude Code, OpenCode, or Antigravity, MeatFirewall installs a small
+            hook that notices <code>gh pr create</code> and reads the agent sessions behind the
+            branch. Each file is matched to the session that edited it, and your chosen model
+            briefs the diff against <em>what you actually asked for</em>.
+          </p>
+          <p>
+            If a file carries the <code>◆0</code> badge, <strong>no captured session claims that edit</strong>.
+            Maybe a tool ran outside the session, maybe you left a half-finished debug tweak, or
+            maybe something touched a file nobody meant to change. Either way, it stands out
+            immediately.
+          </p>
+          <a class="doc-link" href={DOCS_LINKS.reviewing} target="_blank" rel="noopener noreferrer">
+            Read about session attribution in the manual →
+          </a>
+        </div>
+
+        <div class="card ghost-card">
+          <div class="ghost-row">
+            <span class="badge badge-flame">◆2</span>
+            <div>
+              <strong>Attributed to 2 sessions</strong>
+              <p>Brief compares the diff directly against the session prompts and flags contradictions.</p>
+            </div>
+          </div>
+          <div class="ghost-row is-ghost">
+            <span class="badge badge-ghost">◆0</span>
+            <div>
+              <strong>Ghost edit — no session recorded</strong>
+              <p>Nobody logged why this file changed. Review it with extra suspicion.</p>
+            </div>
+          </div>
+          <div class="ghost-row">
+            <span class="badge badge-green">Stale check</span>
+            <div>
+              <strong>Changed since you decided</strong>
+              <p>If someone pushes a new commit to a file you already approved, MeatFirewall clears the verdict and asks again.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Severity Sorting & Large-File Chunks -->
+  <section class="section section-border">
+    <div class="container">
+      <div class="feature-split reverse">
+        <div class="window-frame">
+          <div class="window-bar">
+            <div class="window-dots" aria-hidden="true">
+              <span class="window-dot red"></span>
+              <span class="window-dot amber"></span>
+              <span class="window-dot green"></span>
+            </div>
+            <span>Large-file chunking (1,000+ lines)</span>
+            <span class="badge">]] / [[</span>
+          </div>
+          <img
+            src="/images/chunks.jpg"
+            alt="MeatFirewall splitting a large file with over 1,000 changed lines into reviewable chunks"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+
+        <div>
+          <p class="eyebrow">02 · Triage &amp; Chunking</p>
+          <h2>Severity-sorted queues and sane handling of 1,000+ line monsters.</h2>
+          <p>
+            Files are ordered by severity so your freshest brain cells go to real logic changes.
+            Lockfiles, generated code, and pure file moves are automatically grouped at the bottom
+            and require <strong>no verdict</strong>.
+          </p>
+          <p>
+            When an agent refactors a huge file (over 1,000 changed lines), MeatFirewall breaks it
+            into focused chunks you can step through with <kbd>]]</kbd> and <kbd>[[</kbd>—with an
+            individual brief per chunk instead of one useless wall of text.
+          </p>
+          <a class="doc-link" href={DOCS_LINKS.reviewing} target="_blank" rel="noopener noreferrer">
+            See how file grouping and chunks work →
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Interactive Vim & Keyboard Shortcut Lab -->
+  <section class="section section-border">
+    <div class="container">
+      <div class="section-header">
+        <p class="eyebrow">03 · Keyboard &amp; Vim Lab</p>
+        <h2>Keep your hands on the home row.</h2>
+        <p class="lead">
+          Navigate diffs with vim motions, pin comments with <kbd>a</kbd>, toggle Autopilot with
+          <kbd>p</kbd>, and search every PR you can access with <kbd>⌘K</kbd>. Try the live lab
+          below.
+        </p>
+      </div>
+
+      <ShortcutLab />
+
+      <div style="margin-top: 18px;">
+        <a class="doc-link" href={DOCS_LINKS.keyboardAndSearch} target="_blank" rel="noopener noreferrer">
+          Full keyboard &amp; ⌘K search reference →
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. On-Device Voice Review -->
+  <section class="section section-border">
+    <div class="container">
+      <div class="feature-split">
+        <div>
+          <p class="eyebrow">04 · On-Device Voice Review</p>
+          <h2>Review hands-free—without shipping your voice to the cloud.</h2>
+          <p>
+            On macOS 26+, speech recognition runs <strong>entirely on your Mac</strong>; audio
+            never leaves your computer. Hold <kbd>V</kbd> to talk (commands execute, anything else
+            goes into chat) or enable <strong>Hands-free</strong> while the window is in front.
+          </p>
+          <div class="voice-table">
+            <div class="voice-row">
+              <code>"next" / "skip" / "next chunk"</code>
+              <span>Move through files and chunks</span>
+            </div>
+            <div class="voice-row">
+              <code>"looks good" → "confirm"</code>
+              <span>Approve or mark file looking good</span>
+            </div>
+            <div class="voice-row">
+              <code>"flag", your note, "save"</code>
+              <span>Attach a spoken flag to the file</span>
+            </div>
+            <div class="voice-row">
+              <code>"publish" → "publish" → "confirm"</code>
+              <span>Double-confirmed publish gate</span>
+            </div>
+          </div>
+          <p class="voice-note">
+            Only your voice or your hand can approve, flag, or publish. The model cannot, and
+            neither can text typed in the chat.
+          </p>
+          <a class="doc-link" href={DOCS_LINKS.voice} target="_blank" rel="noopener noreferrer">
+            Read the Voice Control guide →
+          </a>
+        </div>
+
+        <div class="window-frame">
+          <div class="window-bar">
+            <div class="window-dots" aria-hidden="true">
+              <span class="window-dot red"></span>
+              <span class="window-dot amber"></span>
+              <span class="window-dot green"></span>
+            </div>
+            <span>On-device speech · macOS 26+</span>
+            <span class="badge badge-flame">Hold V</span>
+          </div>
+          <img
+            src="/images/voice.jpg"
+            alt="On-device voice review controls in MeatFirewall"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Pre-Flight Secret Redaction & Publish Gate -->
+  <section class="section section-border">
+    <div class="container">
+      <div class="feature-split reverse">
+        <div class="window-frame">
+          <div class="window-bar">
+            <div class="window-dots" aria-hidden="true">
+              <span class="window-dot red"></span>
+              <span class="window-dot amber"></span>
+              <span class="window-dot green"></span>
+            </div>
+            <span>Pre-flight publish &amp; secret redaction</span>
+            <span class="badge badge-green">Redacted by default</span>
+          </div>
+          <img
+            src="/images/upload.jpg"
+            alt="MeatFirewall pre-flight upload dialog showing exact comment text and automatic secret redaction"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+
+        <div>
+          <p class="eyebrow">05 · Publish Gate &amp; Redaction</p>
+          <h2>See every byte before it touches GitHub.</h2>
+          <p>
+            Line comments, flags, and verdicts stay local on your machine until you press
+            <strong>Upload context…</strong> or <strong>Submit review…</strong>.
+          </p>
+          <p>
+            Before anything posts through your <code>gh</code> CLI, MeatFirewall shows the exact
+            text that will be sent and automatically scrubs anything that looks like an API key,
+            token, or secret—unless you explicitly tick it to keep it.
+          </p>
+          <div class="btn-row" style="margin-top: 20px;">
+            <a class="btn btn-primary" href="/download/">Download MeatFirewall</a>
+            <a class="btn btn-ghost" href={DOCS_LINKS.publishing} target="_blank" rel="noopener noreferrer">
+              Publishing &amp; Redaction Docs ↗
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</SiteLayout>
+
+<style>
+  .feature-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: center;
+    gap: clamp(28px, 5vw, 56px);
+  }
+
+  .feature-split.reverse {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  }
+
+  @media (max-width: 860px) {
+    .feature-split,
+    .feature-split.reverse {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .feature-split h2 {
+    margin-bottom: 16px;
+  }
+
+  .doc-link {
+    display: inline-block;
+    margin-top: 8px;
+    font-weight: 700;
+    font-size: 14.5px;
+    color: var(--accent-soft);
+  }
+
+  .ghost-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .ghost-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+  }
+
+  .ghost-row.is-ghost {
+    border-color: rgba(245, 185, 82, 0.4);
+    background: rgba(245, 185, 82, 0.07);
+  }
+
+  .ghost-row strong {
+    display: block;
+    color: var(--ink);
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+
+  .ghost-row p {
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  .voice-table {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 18px 0 14px;
+  }
+
+  .voice-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+
+  .voice-note {
+    font-size: 13.5px;
+    color: var(--ink);
+    background: var(--accent-bg);
+    border: 1px solid rgba(239, 91, 60, 0.28);
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+</style>

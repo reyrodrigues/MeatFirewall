@@ -9,7 +9,8 @@
     "test": "bun run --filter '*' test",
     "check": "bun run check:types && bun run test",
     "ui": "bun run --cwd apps/desktop dev",
-    "docs": "bun run --cwd apps/docs dev"
+    "docs": "bun run --cwd apps/docs dev",
+    "web": "bun run --cwd apps/web dev"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

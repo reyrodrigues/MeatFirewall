@@ -1,0 +1,65 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { DOCS_LINKS } from "../data/site";
+---
+
+<SiteLayout
+  title="404 — Blocked at the MeatFirewall"
+  description="No agent session claims this URL. Return to MeatFirewall."
+  currentPath="/404/"
+>
+  <section class="section brick-backdrop not-found-section">
+    <div class="container">
+      <div class="card card-flame not-found-card">
+        <div class="not-found-badges">
+          <span class="badge badge-flame">HTTP 404</span>
+          <span class="badge badge-ghost">◆0 GHOST ROUTE</span>
+        </div>
+
+        <h1>Blocked at the MeatFirewall.</h1>
+        <p class="lead">
+          <code>◆0</code> No agent session claims this URL. Either a coding agent hallucinated the
+          path, or the page was moved without asking a human first.
+        </p>
+
+        <div class="btn-row">
+          <a class="btn btn-primary" href="/">Back to Home</a>
+          <a class="btn btn-secondary" href="/download/">Download MeatFirewall</a>
+          <a class="btn btn-ghost" href={DOCS_LINKS.overview} target="_blank" rel="noopener noreferrer">
+            Read the Manual ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</SiteLayout>
+
+<style>
+  .not-found-section {
+    min-height: 68vh;
+    display: flex;
+    align-items: center;
+  }
+
+  .not-found-card {
+    max-width: 660px;
+    margin: 0 auto;
+    padding: clamp(28px, 5vw, 48px);
+  }
+
+  .not-found-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .not-found-card h1 {
+    font-size: clamp(30px, 4.5vw, 46px);
+    margin-bottom: 14px;
+  }
+
+  .not-found-card .lead {
+    margin-bottom: 28px;
+  }
+</style>

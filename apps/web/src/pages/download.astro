@@ -1,0 +1,374 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
+---
+
+<SiteLayout
+  title="Download"
+  description="Download MeatFirewall for macOS (Apple Silicon and Intel) and Windows (x64), or build from source. Free and open source under AGPL-3.0."
+  currentPath="/download/"
+>
+  <section class="section brick-backdrop">
+    <div class="container">
+      <div class="section-header">
+        <p class="eyebrow eyebrow-pill">Download · v{SITE.version} · {SITE.license}</p>
+        <h1>Get MeatFirewall on your machine.</h1>
+        <p class="lead">
+          Native desktop builds for macOS and Windows via GitHub Releases—or compile it yourself in
+          two commands. No account, no telemetry, no cloud lock-in.
+        </p>
+      </div>
+
+      <!-- Platform Download Cards -->
+      <div class="grid-3 download-grid">
+        {DOWNLOAD_TARGETS.map((target) => (
+          <div class={`card dl-card ${target.recommended ? "card-flame" : ""}`}>
+            <div class="dl-head">
+              <div>
+                <div class="dl-platform">{target.platform}</div>
+                <h2 class="dl-arch">{target.arch}</h2>
+              </div>
+              {target.recommended && (
+                <span class="badge badge-flame">Recommended</span>
+              )}
+            </div>
+
+            <div class="dl-meta">
+              <span class="badge">{target.requirements}</span>
+              <span class="badge">{target.artifact}</span>
+            </div>
+
+            <p class="dl-note">{target.note}</p>
+
+            <a
+              class={`btn ${target.recommended ? "btn-primary" : "btn-secondary"} dl-btn`}
+              href={target.href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {target.label} ↗
+            </a>
+          </div>
+        ))}
+      </div>
+
+      <div class="dl-sublinks">
+        <a href={SITE.releasesUrl} target="_blank" rel="noopener noreferrer">
+          Browse all GitHub Releases &amp; checksums ↗
+        </a>
+        <span aria-hidden="true">·</span>
+        <a href={DOCS_LINKS.gettingStarted} target="_blank" rel="noopener noreferrer">
+          Getting Started Manual ↗
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- State of Things (v0.1) -->
+  <section class="section-tight section-border">
+    <div class="container">
+      <div class="callout callout-amber state-box">
+        <div class="state-head">
+          <span class="badge badge-amber">Honest Disclosure</span>
+          <h3>State of Things (v{SITE.version})</h3>
+        </div>
+        <p>
+          We'd rather tell you what's rough before you install than waste your afternoon:
+        </p>
+        <ul class="state-list">
+          <li><strong>macOS 13+</strong> is required. On-device <strong>voice review needs macOS 26+</strong> (and has so far been tested mostly with synthetic voices).</li>
+          <li><strong>Windows (x64)</strong> is brand-new and <strong>unsigned</strong>, so SmartScreen will squint suspiciously at you. Agent auto-capture isn't wired up on Windows yet—add PRs by URL or <kbd>⌘K</kbd> (<kbd>Ctrl+K</kbd>).</li>
+          <li><strong>GitHub only</strong> for now. GitLab appears in setup, but doesn't work yet.</li>
+          <li><strong>Linux?</strong> Not yet. Contributions welcome.</li>
+          <li><strong>License:</strong> {SITE.license}. Use it, fork it, inspect every line.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Build from Source -->
+  <section class="section-tight section-border">
+    <div class="container">
+      <div class="build-box card">
+        <div>
+          <p class="eyebrow">Prefer to compile it yourself?</p>
+          <h2>Build from source</h2>
+          <p>
+            Requires <a href="https://bun.sh" target="_blank" rel="noopener noreferrer">Bun</a>,
+            <a href="https://rustup.rs" target="_blank" rel="noopener noreferrer">Rust</a>,
+            Xcode command line tools (or Visual Studio C++ build tools on Windows), and the
+            <a href="https://cli.github.com" target="_blank" rel="noopener noreferrer">GitHub CLI</a>.
+            Self-built apps never check GitHub for updates.
+          </p>
+        </div>
+
+        <div class="code-copy-wrap">
+          <pre><code id="build-cmd">git clone {SITE.repoUrl}.git
+cd MeatFirewall
+bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
+          <button type="button" class="copy-btn" id="copy-build-btn">Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3-step First Launch Checklist -->
+  <section class="section section-border">
+    <div class="container">
+      <div class="first-launch-grid">
+        <div>
+          <p class="eyebrow">First launch checklist</p>
+          <h2>From zero to your first reviewed PR in three steps.</h2>
+
+          <ol class="checklist">
+            <li>
+              <strong>Sign in with the GitHub CLI</strong>
+              <p>
+                Run <code>gh auth login</code>. MeatFirewall reuses your existing <code>gh</code>
+                session and never asks you to paste a personal access token.
+              </p>
+            </li>
+            <li>
+              <strong>Pick a reviewer model host</strong>
+              <p>
+                Choose from 15+ cloud hosts (Claude, OpenAI, Gemini, DeepSeek, Groq, OpenRouter,
+                etc.) or local models via Ollama / LM Studio. Keys stay in your OS Keychain.
+                <a href={DOCS_LINKS.modelsAndPrivacy} target="_blank" rel="noopener noreferrer">
+                  Models &amp; Privacy ↗
+                </a>
+              </p>
+            </li>
+            <li>
+              <strong>Connect your coding agents</strong>
+              <p>
+                In <code>Settings &gt; Agents</code>, enable Claude Code, OpenCode, or Antigravity
+                and restart the agent. New PRs from <code>gh pr create</code> will show up
+                automatically.
+                <a href={DOCS_LINKS.gettingStarted} target="_blank" rel="noopener noreferrer">
+                  Full setup guide ↗
+                </a>
+              </p>
+            </li>
+          </ol>
+        </div>
+
+        <div class="window-frame">
+          <div class="window-bar">
+            <div class="window-dots" aria-hidden="true">
+              <span class="window-dot red"></span>
+              <span class="window-dot amber"></span>
+              <span class="window-dot green"></span>
+            </div>
+            <span>First launch · Step 1 of 2</span>
+            <span class="badge">gh auth login</span>
+          </div>
+          <img
+            src="/images/setup.jpg"
+            alt="MeatFirewall first start screen showing GitHub CLI connection status and setup command"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+</SiteLayout>
+
+<script>
+  (() => {
+    const btn = document.getElementById("copy-build-btn");
+    const code = document.getElementById("build-cmd");
+    if (!btn || !code) return;
+
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        btn.textContent = "Copied";
+        window.setTimeout(() => {
+          btn.textContent = "Copy";
+        }, 1600);
+      } catch {
+        btn.textContent = "Select & copy";
+      }
+    });
+  })();
+</script>
+
+<style>
+  .download-grid {
+    align-items: stretch;
+  }
+
+  .dl-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .dl-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .dl-platform {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-soft);
+    margin-bottom: 4px;
+  }
+
+  .dl-arch {
+    font-size: 22px;
+    margin: 0;
+  }
+
+  .dl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .dl-note {
+    font-size: 14px;
+    margin: 0;
+    flex: 1;
+  }
+
+  .dl-btn {
+    width: 100%;
+    margin-top: 6px;
+  }
+
+  .dl-sublinks {
+    margin-top: 22px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--ink-dim);
+  }
+
+  .state-box {
+    border-radius: var(--radius-lg);
+    padding: 24px 26px;
+  }
+
+  .state-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .state-head h3 {
+    margin: 0;
+  }
+
+  .state-list {
+    margin: 10px 0 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--ink-soft);
+    font-size: 14.5px;
+  }
+
+  .state-list strong {
+    color: var(--ink);
+  }
+
+  .build-box {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: center;
+    gap: 28px;
+  }
+
+  @media (max-width: 860px) {
+    .build-box {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .build-box p:last-child {
+    margin-bottom: 0;
+  }
+
+  .code-copy-wrap {
+    position: relative;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .code-copy-wrap pre {
+    max-width: 100%;
+    padding-right: 76px;
+  }
+
+  .copy-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    appearance: none;
+    background: var(--bg-card);
+    color: var(--ink-soft);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .copy-btn:hover {
+    color: var(--ink);
+    border-color: var(--accent-soft);
+  }
+
+  .first-launch-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: clamp(28px, 5vw, 52px);
+  }
+
+  @media (max-width: 860px) {
+    .first-launch-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .checklist {
+    margin: 22px 0 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .checklist li::marker {
+    color: var(--accent-soft);
+    font-weight: 800;
+  }
+
+  .checklist strong {
+    display: block;
+    color: var(--ink);
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+
+  .checklist p {
+    margin: 0;
+    font-size: 14.5px;
+  }
+</style>

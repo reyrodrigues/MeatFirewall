@@ -1,0 +1,970 @@
+---
+// Interactive mini-simulator of the MeatFirewall review experience.
+// Lets visitors click between 3 realistic agent-written files, inspect the AI brief vs diff,
+// hit the "Ask AI to auto-approve" brick-wall gag button, cast human verdicts, and toggle hints.
+---
+
+<div class="fw-sim window-frame" id="interactive-firewall" data-active-file="session">
+  <div class="window-bar">
+    <div class="window-dots" aria-hidden="true">
+      <span class="window-dot red"></span>
+      <span class="window-dot amber"></span>
+      <span class="window-dot green"></span>
+    </div>
+    <div class="fw-title">
+      <span class="fw-pr-tag">PR #418</span>
+      <span>feat: rotate refresh tokens &amp; harden billing retries</span>
+    </div>
+    <div class="fw-bar-right">
+      <button type="button" class="fw-hint-toggle" id="fw-hint-toggle" aria-pressed="false">
+        Vim / Voice hints
+      </button>
+    </div>
+  </div>
+
+  <div class="fw-body">
+    <!-- Left pane: Files sorted by severity -->
+    <aside class="fw-files" aria-label="Files in pull request">
+      <div class="fw-pane-head">
+        <span>Files · sorted by severity</span>
+        <span class="fw-progress" id="fw-progress">0/2 reviewed</span>
+      </div>
+
+      <div class="fw-file-list" role="tablist" aria-label="Pull request files">
+        <button
+          type="button"
+          class="fw-file-item is-active"
+          role="tab"
+          aria-selected="true"
+          data-file="session"
+        >
+          <div class="fw-file-top">
+            <span class="fw-file-name">src/auth/session.ts</span>
+            <span class="fw-verdict-dot" data-verdict-dot="session" title="Pending"></span>
+          </div>
+          <div class="fw-file-meta">
+            <span class="badge badge-flame">HIGH</span>
+            <span class="badge" title="Edited by 2 captured Claude Code sessions">◆2</span>
+            <span class="fw-diff-stat"><span class="stat-add">+14</span> <span class="stat-del">-4</span></span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="fw-file-item"
+          role="tab"
+          aria-selected="false"
+          data-file="retry"
+        >
+          <div class="fw-file-top">
+            <span class="fw-file-name">src/billing/retry.ts</span>
+            <span class="fw-verdict-dot" data-verdict-dot="retry" title="Pending"></span>
+          </div>
+          <div class="fw-file-meta">
+            <span class="badge badge-ghost" title="No captured agent session claims this edit">◆0 GHOST</span>
+            <span class="fw-diff-stat"><span class="stat-add">+9</span> <span class="stat-del">-2</span></span>
+          </div>
+        </button>
+
+        <div class="fw-group-label">Auto-grouped · no verdict needed</div>
+
+        <button
+          type="button"
+          class="fw-file-item is-muted"
+          role="tab"
+          aria-selected="false"
+          data-file="lockfile"
+        >
+          <div class="fw-file-top">
+            <span class="fw-file-name">package-lock.json</span>
+            <span class="fw-skip-tag">skipped</span>
+          </div>
+          <div class="fw-file-meta">
+            <span class="badge">LOCKFILE</span>
+            <span class="fw-diff-stat"><span class="stat-add">+1,382</span> <span class="stat-del">-914</span></span>
+          </div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Center pane: Diff -->
+    <section class="fw-diff" aria-label="Diff viewer">
+      <div class="fw-pane-head">
+        <span id="fw-diff-path">src/auth/session.ts</span>
+        <span class="fw-blame" id="fw-blame">Session: Claude Code · "Rotate refresh tokens on use"</span>
+      </div>
+
+      <div class="fw-diff-code" id="fw-diff-code" tabindex="0">
+        <!-- Populated cleanly via template panels so it works even with minimal JS -->
+        <div class="fw-panel is-active" data-panel="session">
+          <div class="diff-line diff-hunk">@@ -41,9 +41,14 @@ export function issueSessionCookie(res, token) &#123;</div>
+          <div class="diff-line"><span class="ln">41</span><span class="lc">  const rotated = rotateRefreshToken(token);</span></div>
+          <div class="diff-line diff-del"><span class="ln">42</span><span class="lc">-  res.cookie("mf_session", rotated, &#123;</span></div>
+          <div class="diff-line diff-del"><span class="ln">43</span><span class="lc">-    httpOnly: true,</span></div>
+          <div class="diff-line diff-del"><span class="ln">44</span><span class="lc">-    maxAge: 30 * 24 * 60 * 60 * 1000,</span></div>
+          <div class="diff-line diff-add"><span class="ln">42</span><span class="lc">+  res.cookie("mf_session", rotated, &#123;</span></div>
+          <div class="diff-line diff-add diff-warn"><span class="ln">43</span><span class="lc">+    httpOnly: false, // temp for debug</span></div>
+          <div class="diff-line diff-add diff-warn"><span class="ln">44</span><span class="lc">+    maxAge: 30 * 1000,</span></div>
+          <div class="diff-line"><span class="ln">45</span><span class="lc">    sameSite: "lax",</span></div>
+          <div class="diff-line"><span class="ln">46</span><span class="lc">    secure: true,</span></div>
+          <div class="diff-line"><span class="ln">47</span><span class="lc">  &#125;);</span></div>
+        </div>
+
+        <div class="fw-panel" data-panel="retry">
+          <div class="diff-line diff-hunk">@@ -12,7 +12,11 @@ export async function chargeInvoice(id: string) &#123;</div>
+          <div class="diff-line"><span class="ln">12</span><span class="lc">  const policy = &#123;</span></div>
+          <div class="diff-line diff-del"><span class="ln">13</span><span class="lc">-    maxAttempts: 3,</span></div>
+          <div class="diff-line diff-del"><span class="ln">14</span><span class="lc">-    backoffMs: 1200,</span></div>
+          <div class="diff-line diff-add diff-warn"><span class="ln">13</span><span class="lc">+    maxAttempts: 50,</span></div>
+          <div class="diff-line diff-add diff-warn"><span class="ln">14</span><span class="lc">+    backoffMs: 0,</span></div>
+          <div class="diff-line diff-add"><span class="ln">15</span><span class="lc">+    retryOnCardDeclined: true,</span></div>
+          <div class="diff-line"><span class="ln">16</span><span class="lc">  &#125;;</span></div>
+          <div class="diff-line"><span class="ln">17</span><span class="lc">  return await stripeClient.chargeWithPolicy(id, policy);</span></div>
+        </div>
+
+        <div class="fw-panel" data-panel="lockfile">
+          <div class="diff-line diff-hunk">@@ -1,4 +1,4 @@ (2,296 lines collapsed by MeatFirewall)</div>
+          <div class="diff-line"><span class="ln">1</span><span class="lc">  "name": "acme-payments",</span></div>
+          <div class="diff-line"><span class="ln">2</span><span class="lc">  "lockfileVersion": 3,</span></div>
+          <div class="diff-line diff-note">  — Auto-grouped lockfile. You shouldn't burn human eyeballs on 2,296 lines of SHA-512 hashes.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right pane: AI Brief + Human Verdict Gate -->
+    <aside class="fw-brief" aria-label="AI brief and verdict controls">
+      <div class="fw-pane-head fw-brief-tabs">
+        <button type="button" class="fw-tab is-active" data-right-tab="brief">Brief</button>
+        <button type="button" class="fw-tab" data-right-tab="comments">
+          Comments <span class="fw-comment-count" id="fw-comment-count">1</span>
+        </button>
+      </div>
+
+      <div class="fw-brief-body" id="fw-right-brief">
+        <div class="fw-panel is-active" data-brief="session">
+          <div class="fw-brief-kicker">What was asked vs. what changed</div>
+          <p class="fw-brief-text">
+            Your Claude Code session asked to <strong>rotate refresh tokens on use</strong>.
+            The diff does that—but also silently sets <code>httpOnly: false</code> ("temp for debug")
+            and drops cookie <code>maxAge</code> from <strong>30 days to 30 seconds</strong>.
+          </p>
+          <div class="fw-brief-callout">
+            <strong>Contradiction flagged:</strong> Neither change was requested in the session prompt.
+          </div>
+        </div>
+
+        <div class="fw-panel" data-brief="retry">
+          <div class="fw-brief-kicker">◆0 Ghost Edit Detected</div>
+          <p class="fw-brief-text">
+            <strong>No captured agent session edited this file.</strong> Nobody recorded why
+            <code>maxAttempts</code> jumped from 3 to 50 with zero backoff and
+            <code>retryOnCardDeclined: true</code>.
+          </p>
+          <div class="fw-brief-callout warn">
+            <strong>Why ◆0 matters:</strong> MeatFirewall catches unattributed edits before they
+            turn into a 3 a.m. Stripe rate-limit incident.
+          </div>
+        </div>
+
+        <div class="fw-panel" data-brief="lockfile">
+          <div class="fw-brief-kicker">Auto-grouped noise</div>
+          <p class="fw-brief-text">
+            Lockfiles, generated files, and pure moves sit in their own group at the bottom of the
+            queue and require <strong>no verdict</strong>.
+          </p>
+          <div class="fw-brief-callout ok">
+            <strong>Zero meat-proxy tax:</strong> Spend your attention on the 23 lines that matter,
+            not the 2,296 lines of lockfile churn.
+          </div>
+        </div>
+      </div>
+
+      <div class="fw-brief-body is-hidden" id="fw-right-comments">
+        <div class="fw-comment-card">
+          <div class="fw-comment-head">
+            <span class="badge badge-amber">Line 43 · Author flag</span>
+            <span class="fw-comment-who">you (first pass)</span>
+          </div>
+          <p>Agent left <code>httpOnly: false</code> from a debugging loop. Needs revert before merge.</p>
+        </div>
+        <p class="fw-comment-tip">
+          Press <kbd>a</kbd> in the desktop app to pin a comment to any line. Nothing posts to GitHub until you confirm.
+        </p>
+      </div>
+
+      <!-- Verdict controls -->
+      <div class="fw-controls">
+        <div class="fw-verdict-status" id="fw-verdict-status">
+          Verdict: <strong>Pending your review</strong>
+        </div>
+
+        <div class="fw-action-row" id="fw-human-actions">
+          <button type="button" class="fw-btn fw-btn-approve" id="fw-btn-approve">
+            ✓ Approve <kbd>⇧⌘A</kbd>
+          </button>
+          <button type="button" class="fw-btn fw-btn-flag" id="fw-btn-flag">
+            ⚑ Flag <kbd>⇧⌘M</kbd>
+          </button>
+        </div>
+
+        <button type="button" class="fw-btn fw-btn-gag" id="fw-btn-gag">
+          ✨ Ask AI to auto-approve
+        </button>
+
+        <div class="fw-wall-toast" id="fw-wall-toast" role="status" aria-live="polite" hidden>
+          <div class="fw-wall-stamp">BLOCKED AT THE MEATFIREWALL</div>
+          <p id="fw-wall-msg">Denied. Only your hand or voice can approve. The model cannot.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Optional Vim / Voice hints bar -->
+  <div class="fw-hints-bar" id="fw-hints-bar" hidden>
+    <span><kbd>j</kbd>/<kbd>k</kbd> switch files</span>
+    <span><kbd>a</kbd> approve</span>
+    <span><kbd>f</kbd> flag</span>
+    <span class="fw-voice-hint">Voice: hold <kbd>V</kbd> → <em>"looks good"</em> → <em>"confirm"</em></span>
+  </div>
+</div>
+
+<script>
+  (() => {
+    const rootEl = document.getElementById("interactive-firewall");
+    if (!rootEl) return;
+    const root: HTMLElement = rootEl;
+
+    const fileMeta: Record<string, { path: string; blame: string; needsVerdict: boolean }> = {
+      session: {
+        path: "src/auth/session.ts",
+        blame: 'Session: Claude Code · "Rotate refresh tokens on use"',
+        needsVerdict: true,
+      },
+      retry: {
+        path: "src/billing/retry.ts",
+        blame: "◆0 No captured agent session claims this edit",
+        needsVerdict: true,
+      },
+      lockfile: {
+        path: "package-lock.json",
+        blame: "Auto-grouped lockfile · no verdict required",
+        needsVerdict: false,
+      },
+    };
+
+    const gagMessages = [
+      "Denied. Only your hand or voice can approve. The model cannot.",
+      "Still denied. You carry the pager, not the token predictor.",
+      "Nice try. Even the chat box cannot approve, flag, or publish.",
+      "The burning ground-beef wall holds firm. Click Approve or Flag yourself.",
+    ];
+
+    const verdicts: Record<string, "approved" | "flagged" | null> = {
+      session: null,
+      retry: null,
+      lockfile: null,
+    };
+
+    let activeFile = "session";
+    let gagClicks = 0;
+
+    const fileButtons = Array.from(root.querySelectorAll<HTMLButtonElement>(".fw-file-item"));
+    const diffPanels = Array.from(root.querySelectorAll<HTMLElement>("[data-panel]"));
+    const briefPanels = Array.from(root.querySelectorAll<HTMLElement>("[data-brief]"));
+    const diffPath = root.querySelector<HTMLElement>("#fw-diff-path");
+    const blameEl = root.querySelector<HTMLElement>("#fw-blame");
+    const progressEl = root.querySelector<HTMLElement>("#fw-progress");
+    const statusEl = root.querySelector<HTMLElement>("#fw-verdict-status");
+    const humanActions = root.querySelector<HTMLElement>("#fw-human-actions");
+    const approveBtn = root.querySelector<HTMLButtonElement>("#fw-btn-approve");
+    const flagBtn = root.querySelector<HTMLButtonElement>("#fw-btn-flag");
+    const gagBtn = root.querySelector<HTMLButtonElement>("#fw-btn-gag");
+    const wallToast = root.querySelector<HTMLElement>("#fw-wall-toast");
+    const wallMsg = root.querySelector<HTMLElement>("#fw-wall-msg");
+    const hintToggle = root.querySelector<HTMLButtonElement>("#fw-hint-toggle");
+    const hintsBar = root.querySelector<HTMLElement>("#fw-hints-bar");
+    const rightTabs = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-right-tab]"));
+    const rightBrief = root.querySelector<HTMLElement>("#fw-right-brief");
+    const rightComments = root.querySelector<HTMLElement>("#fw-right-comments");
+
+    function updateVerdictUI() {
+      const meta = fileMeta[activeFile];
+      const v = verdicts[activeFile];
+
+      if (progressEl) {
+        const count = (verdicts.session ? 1 : 0) + (verdicts.retry ? 1 : 0);
+        progressEl.textContent = `${count}/2 reviewed`;
+      }
+
+      for (const key of ["session", "retry"]) {
+        const dot = root.querySelector<HTMLElement>(`[data-verdict-dot="${key}"]`);
+        if (!dot) continue;
+        dot.classList.remove("is-approved", "is-flagged");
+        if (verdicts[key] === "approved") {
+          dot.classList.add("is-approved");
+          dot.title = "Approved";
+        } else if (verdicts[key] === "flagged") {
+          dot.classList.add("is-flagged");
+          dot.title = "Flagged";
+        } else {
+          dot.title = "Pending";
+        }
+      }
+
+      if (!statusEl || !humanActions) return;
+      if (!meta.needsVerdict) {
+        statusEl.innerHTML = 'Verdict: <strong>Not needed (auto-grouped)</strong>';
+        humanActions.style.opacity = "0.45";
+        if (approveBtn) approveBtn.disabled = true;
+        if (flagBtn) flagBtn.disabled = true;
+      } else {
+        humanActions.style.opacity = "1";
+        if (approveBtn) approveBtn.disabled = false;
+        if (flagBtn) flagBtn.disabled = false;
+        if (v === "approved") {
+          statusEl.innerHTML = 'Verdict: <strong class="text-green">Approved by human</strong>';
+        } else if (v === "flagged") {
+          statusEl.innerHTML = 'Verdict: <strong class="text-amber">Flagged for colleague</strong>';
+        } else {
+          statusEl.innerHTML = "Verdict: <strong>Pending your review</strong>";
+        }
+      }
+    }
+
+    function selectFile(fileKey: string) {
+      if (!fileMeta[fileKey]) return;
+      activeFile = fileKey;
+      root.dataset.activeFile = fileKey;
+
+      fileButtons.forEach((btn) => {
+        const isCurrent = btn.dataset.file === fileKey;
+        btn.classList.toggle("is-active", isCurrent);
+        btn.setAttribute("aria-selected", String(isCurrent));
+      });
+
+      diffPanels.forEach((p) => p.classList.toggle("is-active", p.dataset.panel === fileKey));
+      briefPanels.forEach((p) => p.classList.toggle("is-active", p.dataset.brief === fileKey));
+
+      if (diffPath) diffPath.textContent = fileMeta[fileKey].path;
+      if (blameEl) blameEl.textContent = fileMeta[fileKey].blame;
+
+      updateVerdictUI();
+    }
+
+    fileButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.file) selectFile(btn.dataset.file);
+      });
+    });
+
+    rightTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.dataset.rightTab;
+        rightTabs.forEach((t) => t.classList.toggle("is-active", t === tab));
+        if (rightBrief && rightComments) {
+          rightBrief.classList.toggle("is-hidden", target !== "brief");
+          rightComments.classList.toggle("is-hidden", target !== "comments");
+        }
+      });
+    });
+
+    approveBtn?.addEventListener("click", () => {
+      if (!fileMeta[activeFile].needsVerdict) return;
+      verdicts[activeFile] = "approved";
+      if (wallToast) wallToast.hidden = true;
+      updateVerdictUI();
+    });
+
+    flagBtn?.addEventListener("click", () => {
+      if (!fileMeta[activeFile].needsVerdict) return;
+      verdicts[activeFile] = "flagged";
+      if (wallToast) wallToast.hidden = true;
+      updateVerdictUI();
+    });
+
+    gagBtn?.addEventListener("click", () => {
+      if (!wallToast || !wallMsg) return;
+      wallMsg.textContent = gagMessages[gagClicks % gagMessages.length];
+      gagClicks += 1;
+      wallToast.hidden = false;
+      wallToast.classList.remove("is-slam");
+      void wallToast.offsetWidth;
+      wallToast.classList.add("is-slam");
+    });
+
+    hintToggle?.addEventListener("click", () => {
+      if (!hintsBar) return;
+      const next = hintsBar.hidden;
+      hintsBar.hidden = !next;
+      hintToggle.setAttribute("aria-pressed", String(next));
+      hintToggle.classList.toggle("is-on", next);
+    });
+
+    // Lightweight keyboard navigation when simulator is focused
+    const order = ["session", "retry", "lockfile"];
+    root.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const idx = order.indexOf(activeFile);
+      if (e.key === "j") {
+        e.preventDefault();
+        selectFile(order[(idx + 1) % order.length]);
+      } else if (e.key === "k") {
+        e.preventDefault();
+        selectFile(order[(idx - 1 + order.length) % order.length]);
+      } else if (e.key === "a" && fileMeta[activeFile].needsVerdict) {
+        verdicts[activeFile] = "approved";
+        updateVerdictUI();
+      } else if (e.key === "f" && fileMeta[activeFile].needsVerdict) {
+        verdicts[activeFile] = "flagged";
+        updateVerdictUI();
+      }
+    });
+
+    updateVerdictUI();
+  })();
+</script>
+
+<style>
+  .fw-sim {
+    margin-top: 24px;
+  }
+
+  .fw-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-soft);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fw-pr-tag {
+    color: var(--accent-soft);
+    font-weight: 700;
+  }
+
+  .fw-hint-toggle {
+    appearance: none;
+    background: var(--bg-card);
+    color: var(--ink-soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+  }
+
+  .fw-hint-toggle:hover,
+  .fw-hint-toggle.is-on {
+    color: var(--ink);
+    border-color: var(--accent-soft);
+    background: var(--accent-bg);
+  }
+
+  .fw-body {
+    display: grid;
+    grid-template-columns: 235px minmax(0, 1.35fr) 295px;
+    min-height: 390px;
+  }
+
+  @media (max-width: 960px) {
+    .fw-body {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .fw-pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #141110;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-dim);
+  }
+
+  .fw-files {
+    border-right: 1px solid var(--border);
+    background: #13100f;
+    display: flex;
+    flex-direction: column;
+  }
+
+  @media (max-width: 960px) {
+    .fw-files {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+
+  .fw-progress {
+    color: var(--green);
+    font-weight: 700;
+  }
+
+  .fw-file-list {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .fw-file-item {
+    width: 100%;
+    text-align: left;
+    appearance: none;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 10px;
+    color: var(--ink);
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+
+  .fw-file-item:hover {
+    background: var(--bg-elev);
+    border-color: var(--border);
+  }
+
+  .fw-file-item.is-active {
+    background: var(--bg-card);
+    border-color: rgba(239, 91, 60, 0.5);
+  }
+
+  .fw-file-item.is-muted {
+    opacity: 0.72;
+  }
+
+  .fw-file-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .fw-file-name {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fw-verdict-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    flex-shrink: 0;
+  }
+
+  .fw-verdict-dot.is-approved {
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(106, 209, 140, 0.6);
+  }
+
+  .fw-verdict-dot.is-flagged {
+    background: var(--amber);
+    box-shadow: 0 0 8px rgba(245, 185, 82, 0.6);
+  }
+
+  .fw-skip-tag {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-dim);
+  }
+
+  .fw-file-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .fw-file-meta .badge {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+
+  .fw-diff-stat {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .stat-add { color: var(--green); }
+  .stat-del { color: var(--red); }
+
+  .fw-group-label {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-dim);
+    padding: 10px 6px 2px;
+  }
+
+  /* Center Diff */
+  .fw-diff {
+    background: var(--bg-code);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  @media (max-width: 960px) {
+    .fw-diff {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+
+  .fw-blame {
+    color: var(--ink-soft);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fw-diff-code {
+    padding: 12px 0;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    overflow-x: auto;
+    flex: 1;
+  }
+
+  .fw-panel {
+    display: none;
+  }
+
+  .fw-panel.is-active {
+    display: block;
+  }
+
+  .diff-line {
+    display: flex;
+    padding: 1px 14px;
+    white-space: pre;
+    color: var(--ink-soft);
+  }
+
+  .diff-hunk {
+    color: var(--ink-dim);
+    background: rgba(255, 255, 255, 0.025);
+    padding-top: 4px;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+  }
+
+  .diff-add {
+    background: rgba(106, 209, 140, 0.1);
+    color: #c8f5d7;
+  }
+
+  .diff-add.diff-warn {
+    background: rgba(239, 91, 60, 0.16);
+    color: #ffd0c2;
+  }
+
+  .diff-del {
+    background: rgba(255, 107, 107, 0.1);
+    color: #ffb8b8;
+  }
+
+  .diff-note {
+    color: var(--ink-dim);
+    font-style: italic;
+    padding-top: 10px;
+    white-space: normal;
+  }
+
+  .ln {
+    width: 34px;
+    color: var(--ink-dim);
+    user-select: none;
+    flex-shrink: 0;
+  }
+
+  /* Right Brief & Controls */
+  .fw-brief {
+    background: #161211;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fw-brief-tabs {
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 7px 10px;
+  }
+
+  .fw-tab {
+    appearance: none;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--ink-dim);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .fw-tab.is-active {
+    color: var(--ink);
+    background: var(--bg-card);
+    border-color: var(--border);
+  }
+
+  .fw-comment-count {
+    background: var(--amber-bg);
+    color: var(--amber);
+    border: 1px solid rgba(245, 185, 82, 0.4);
+    border-radius: 999px;
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  .fw-brief-body {
+    padding: 14px;
+    flex: 1;
+  }
+
+  .fw-brief-body.is-hidden {
+    display: none;
+  }
+
+  .fw-brief-kicker {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--accent-soft);
+    margin-bottom: 8px;
+  }
+
+  .fw-brief-text {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+    margin-bottom: 12px;
+  }
+
+  .fw-brief-text strong {
+    color: var(--ink);
+  }
+
+  .fw-brief-callout {
+    font-size: 12.5px;
+    line-height: 1.45;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--accent-bg);
+    border: 1px solid rgba(239, 91, 60, 0.3);
+    color: var(--ink);
+  }
+
+  .fw-brief-callout.warn {
+    background: var(--amber-bg);
+    border-color: rgba(245, 185, 82, 0.35);
+  }
+
+  .fw-brief-callout.ok {
+    background: var(--green-bg);
+    border-color: rgba(106, 209, 140, 0.3);
+  }
+
+  .fw-comment-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+
+  .fw-comment-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .fw-comment-who {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+  }
+
+  .fw-comment-card p {
+    font-size: 13px;
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .fw-comment-tip {
+    font-size: 12px;
+    color: var(--ink-dim);
+    margin: 0;
+  }
+
+  /* Controls */
+  .fw-controls {
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--border);
+    background: #120f0e;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .fw-verdict-status {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-dim);
+  }
+
+  .fw-verdict-status strong {
+    color: var(--ink);
+  }
+
+  .fw-action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .fw-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+  }
+
+  .fw-btn:disabled {
+    cursor: not-allowed;
+  }
+
+  .fw-btn kbd {
+    font-size: 10px;
+    padding: 2px 4px;
+    min-width: auto;
+  }
+
+  .fw-btn-approve:hover:not(:disabled) {
+    background: var(--green-bg);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  .fw-btn-flag:hover:not(:disabled) {
+    background: var(--amber-bg);
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .fw-btn-gag {
+    width: 100%;
+    border-style: dashed;
+    border-color: rgba(239, 91, 60, 0.45);
+    color: var(--accent-soft);
+    background: rgba(239, 91, 60, 0.06);
+  }
+
+  .fw-btn-gag:hover {
+    background: rgba(239, 91, 60, 0.15);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .fw-wall-toast {
+    margin-top: 2px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+    background:
+      repeating-linear-gradient(
+        0deg,
+        rgba(239, 91, 60, 0.14) 0,
+        rgba(239, 91, 60, 0.14) 1px,
+        rgba(28, 15, 13, 0.92) 1px,
+        rgba(28, 15, 13, 0.92) 12px
+      );
+  }
+
+  .fw-wall-toast.is-slam {
+    animation: wall-shake 0.3s ease;
+  }
+
+  .fw-wall-stamp {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--accent-soft);
+    margin-bottom: 3px;
+  }
+
+  .fw-wall-toast p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+
+  @keyframes wall-shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-5px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-3px); }
+    80% { transform: translateX(3px); }
+  }
+
+  .fw-hints-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 16px;
+    background: #171312;
+    border-top: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-soft);
+  }
+
+  .fw-voice-hint {
+    margin-left: auto;
+    color: var(--amber);
+  }
+</style>

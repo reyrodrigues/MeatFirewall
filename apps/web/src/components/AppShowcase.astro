@@ -1,0 +1,336 @@
+---
+interface ShowcaseSlide {
+  id: string;
+  label: string;
+  badge: string;
+  src: string;
+  alt: string;
+  caption: string;
+}
+
+const slides: ShowcaseSlide[] = [
+  {
+    id: "review",
+    label: "Review window",
+    badge: "3-pane flow",
+    src: "/images/review.jpg",
+    alt: "The MeatFirewall review window: files sorted by severity on the left, the diff in the middle, and the AI brief and comments on the right",
+    caption: "Files sorted by severity on the left, diff in the middle, model brief and line comments on the right.",
+  },
+  {
+    id: "colleague",
+    label: "Colleague PR",
+    badge: "Shared context",
+    src: "/images/colleague.jpg",
+    alt: "Reviewing a colleague's PR in MeatFirewall with inherited briefs, author flags, and line comments",
+    caption: "Paste any GitHub PR URL. Inherit the author's briefs, flags, and agent sessions—or let your model reconstruct them.",
+  },
+  {
+    id: "voice",
+    label: "Voice control",
+    badge: "On-device",
+    src: "/images/voice.jpg",
+    alt: "On-device voice review in MeatFirewall with spoken commands and confirmation prompts",
+    caption: "Hold V or turn on Hands-free. Speech is recognised on your Mac; audio never leaves your machine.",
+  },
+  {
+    id: "upload",
+    label: "Publish & redact",
+    badge: "Pre-flight gate",
+    src: "/images/upload.jpg",
+    alt: "The Upload context and Submit review dialog showing exact text and automatic secret redaction",
+    caption: "Preview the exact comment before it touches GitHub. Anything shaped like a key or token is redacted by default.",
+  },
+  {
+    id: "search",
+    label: "⌘K Search",
+    badge: "Instant jump",
+    src: "/images/search.jpg",
+    alt: "The Command-K command palette searching files, code, briefs, comments, actions, and GitHub PRs",
+    caption: "Press ⌘K to search files, code, briefs, comments, settings, and every PR you can access on GitHub.",
+  },
+];
+---
+
+<div class="showcase" id="app-showcase">
+  <div class="showcase-tabs" role="tablist" aria-label="MeatFirewall app screenshots">
+    {slides.map((slide, idx) => (
+      <button
+        type="button"
+        role="tab"
+        class={`showcase-tab ${idx === 0 ? "is-active" : ""}`}
+        aria-selected={idx === 0 ? "true" : "false"}
+        data-slide={slide.id}
+      >
+        <span class="showcase-tab-label">{slide.label}</span>
+        <span class="showcase-tab-badge">{slide.badge}</span>
+      </button>
+    ))}
+  </div>
+
+  <div class="window-frame showcase-stage">
+    <div class="window-bar">
+      <div class="window-dots" aria-hidden="true">
+        <span class="window-dot red"></span>
+        <span class="window-dot amber"></span>
+        <span class="window-dot green"></span>
+      </div>
+      <span id="showcase-caption-bar">{slides[0].label} — click image to zoom</span>
+      <button type="button" class="showcase-zoom-btn" id="showcase-zoom-btn">
+        Expand ⤢
+      </button>
+    </div>
+
+    <div class="showcase-viewport">
+      {slides.map((slide, idx) => (
+        <figure
+          class={`showcase-figure ${idx === 0 ? "is-active" : ""}`}
+          data-figure={slide.id}
+        >
+          <button
+            type="button"
+            class="showcase-img-btn"
+            data-lightbox-src={slide.src}
+            data-lightbox-alt={slide.alt}
+            data-lightbox-caption={slide.caption}
+            aria-label={`Zoom screenshot: ${slide.label}`}
+          >
+            <img
+              src={slide.src}
+              alt={slide.alt}
+              loading={idx === 0 ? "eager" : "lazy"}
+              decoding="async"
+            />
+          </button>
+          <figcaption>{slide.caption}</figcaption>
+        </figure>
+      ))}
+    </div>
+  </div>
+
+  <dialog class="lightbox-dialog" id="showcase-lightbox" aria-label="Expanded screenshot">
+    <div class="lightbox-inner">
+      <div class="lightbox-head">
+        <span id="lightbox-caption"></span>
+        <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">
+          Close <kbd>Esc</kbd>
+        </button>
+      </div>
+      <img id="lightbox-img" src="" alt="" />
+    </div>
+  </dialog>
+</div>
+
+<script>
+  (() => {
+    const root = document.getElementById("app-showcase");
+    if (!root) return;
+
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>(".showcase-tab"));
+    const figures = Array.from(root.querySelectorAll<HTMLElement>(".showcase-figure"));
+    const captionBar = root.querySelector<HTMLElement>("#showcase-caption-bar");
+    const zoomBtn = root.querySelector<HTMLButtonElement>("#showcase-zoom-btn");
+    const dialog = root.querySelector<HTMLDialogElement>("#showcase-lightbox");
+    const lbImg = root.querySelector<HTMLImageElement>("#lightbox-img");
+    const lbCaption = root.querySelector<HTMLElement>("#lightbox-caption");
+    const lbClose = root.querySelector<HTMLButtonElement>("#lightbox-close");
+
+    function openLightbox(src: string, alt: string, caption: string) {
+      if (!dialog || !lbImg || !lbCaption) return;
+      lbImg.src = src;
+      lbImg.alt = alt;
+      lbCaption.textContent = caption;
+      dialog.showModal();
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const id = tab.dataset.slide;
+        if (!id) return;
+        tabs.forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("is-active", active);
+          t.setAttribute("aria-selected", String(active));
+        });
+        figures.forEach((f) => f.classList.toggle("is-active", f.dataset.figure === id));
+        const label = tab.querySelector(".showcase-tab-label")?.textContent ?? "";
+        if (captionBar) captionBar.textContent = `${label} — click image to zoom`;
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>(".showcase-img-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openLightbox(
+          btn.dataset.lightboxSrc ?? "",
+          btn.dataset.lightboxAlt ?? "",
+          btn.dataset.lightboxCaption ?? ""
+        );
+      });
+    });
+
+    zoomBtn?.addEventListener("click", () => {
+      const activeBtn = root.querySelector<HTMLButtonElement>(".showcase-figure.is-active .showcase-img-btn");
+      if (activeBtn) activeBtn.click();
+    });
+
+    lbClose?.addEventListener("click", () => dialog?.close());
+    dialog?.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+  })();
+</script>
+
+<style>
+  .showcase-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .showcase-tab {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--ink-soft);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+  }
+
+  .showcase-tab:hover {
+    color: var(--ink);
+    border-color: var(--border-strong);
+  }
+
+  .showcase-tab.is-active {
+    background: var(--bg-card);
+    border-color: var(--accent);
+    color: var(--ink);
+    box-shadow: 0 0 0 1px rgba(239, 91, 60, 0.25);
+  }
+
+  .showcase-tab-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-dim);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+
+  .showcase-tab.is-active .showcase-tab-badge {
+    color: var(--accent-soft);
+    border-color: rgba(239, 91, 60, 0.35);
+    background: var(--accent-bg);
+  }
+
+  .showcase-zoom-btn {
+    appearance: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--ink-soft);
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .showcase-zoom-btn:hover {
+    color: var(--ink);
+    border-color: var(--accent-soft);
+  }
+
+  .showcase-figure {
+    display: none;
+    margin: 0;
+  }
+
+  .showcase-figure.is-active {
+    display: block;
+  }
+
+  .showcase-img-btn {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: #090808;
+    cursor: zoom-in;
+  }
+
+  .showcase-img-btn img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .showcase-figure figcaption {
+    padding: 14px 18px;
+    font-size: 14px;
+    color: var(--ink-soft);
+    background: #151211;
+    border-top: 1px solid var(--border);
+  }
+
+  .lightbox-dialog {
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: #12100f;
+    color: var(--ink);
+    max-width: min(94vw, 1280px);
+    width: 100%;
+    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.8);
+  }
+
+  .lightbox-dialog::backdrop {
+    background: rgba(8, 7, 6, 0.84);
+    backdrop-filter: blur(6px);
+  }
+
+  .lightbox-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+
+  .lightbox-close {
+    appearance: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .lightbox-inner img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+</style>
