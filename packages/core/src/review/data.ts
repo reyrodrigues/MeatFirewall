@@ -2,7 +2,7 @@
 import { AppError, type FileSessionLink, type PRDetails, type PRFile, type PRRecord } from "@meatfirewall/shared"
 import type { PRCommit, SessionTranscript } from "../ports.ts"
 import type { ReviewDeps } from "./types.ts"
-import { lacksContext, readWritten, renderWritten } from "./written.ts"
+import { lacksContext, readWritten, renderWritten, writtenKey } from "./written.ts"
 
 export interface PRData {
   details?: PRDetails
@@ -54,7 +54,7 @@ export interface History {
 }
 
 /** Missing history is not a failure: a third-party reviewer only has what the author published. */
-export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[]): Promise<History> {
+export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[], details?: PRDetails): Promise<History> {
   const [transcripts, map] = await Promise.all([
     deps.sessions.transcripts(pr).catch((): SessionTranscript[] => []),
     deps.sessions.fileMap(pr, files).catch(() => undefined),
@@ -71,7 +71,8 @@ export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[
   const digest = (transcripts.length ? deps.diff.buildDigest(transcripts, hits) : "") || deps.remoteContext.digest(pr.id) || ""
   const alone = transcripts.length === 0 && !digest && lacksContext(deps.store, pr)
   const commits = alone ? await Promise.resolve().then(() => deps.github.commits(pr)).catch(() => []) : undefined
-  const written = alone ? readWritten(deps.store, pr.id)?.context : undefined
+  const expectedKey = details ? writtenKey({ details, files, diffs: {} }) : undefined
+  const written = alone ? readWritten(deps.store, pr.id, expectedKey)?.context : undefined
   if (written) {
     const told = renderWritten(written)
     return { origin: "written", purposes: written.files, links: map?.byFile ?? {}, asks: told, digest: told, commits, sessionIds: [] }

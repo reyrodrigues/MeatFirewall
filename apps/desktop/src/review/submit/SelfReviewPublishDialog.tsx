@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { toAppError, type ContextPreview, type Output } from "@meatfirewall/shared"
+import { openExternal } from "../../app/external.ts"
 import { useCore } from "../../bridge"
 import { Button, ErrorBanner, Modal, NoticeBanner, flareLogo, isSafeHttpsUrl } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
+import { CommentsSection } from "./CommentsSection"
 import { ConflictNotice } from "./ConflictNotice"
 import { submitDrafts } from "./drafts"
 import { HeadMovedNotice } from "./HeadMovedNotice"
@@ -31,6 +33,11 @@ export interface SelfReviewPublishDialogProps {
 }
 
 interface PartialFailureState {
+  /** What was agreed to. Only exactly this is ever sent again. */
+  shown: ContextPreview
+  headSha: string
+  posted: number
+  commentsError: string | null
   note?: string
   keep: string[]
   commentUrl: string
@@ -39,6 +46,10 @@ interface PartialFailureState {
   resolved: boolean
   minimizeError: string | null
 }
+
+const resultOf = (p: PartialFailureState): Output<"submit.context"> => ({
+  url: p.commentUrl, resolved: p.resolved, updated: p.updated, chars: p.chars, posted: p.posted, ...(p.commentsError ? { commentsError: p.commentsError } : {}),
+})
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
@@ -63,6 +74,7 @@ export function SelfReviewPublishDialog({
   const draftKey = `context-note:${prId}`
   const [publishing, setPublishing] = useState(false)
   const [retryingMinimize, setRetryingMinimize] = useState(false)
+  const [retryingComments, setRetryingComments] = useState(false)
   const [partial, setPartial] = useState<PartialFailureState | null>(null)
   const busyRef = useRef(false)
   const { headMoved, expected, report } = useHeadGuard(core, prId, open, shownHeadSha, shownFiles)
@@ -88,6 +100,7 @@ export function SelfReviewPublishDialog({
   })
 
   const preview = state.shown?.data ?? null
+  const placed = preview?.comments.filter((c) => c.placed).length ?? 0
 
   useEffect(() => {
     if (open && expectedHeadSha !== expected(expectedHeadSha)) void report(expectedHeadSha)
@@ -126,9 +139,13 @@ export function SelfReviewPublishDialog({
         }),
       )
 
-      if (!result.resolved) {
+      if (!result.resolved || result.commentsError) {
         setPartial({
           ...sent,
+          shown: currentPreview,
+          headSha,
+          posted: result.posted,
+          commentsError: result.commentsError ?? null,
           commentUrl: result.url,
           updated: result.updated,
           chars: result.chars,
@@ -166,9 +183,7 @@ export function SelfReviewPublishDialog({
         minimizeError: res.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on GitHub.",
       }
       setPartial(next)
-      if (next.resolved) {
-        finish({ url: next.commentUrl, resolved: true, updated: next.updated, chars: next.chars })
-      }
+      if (next.resolved && !next.commentsError) finish(resultOf(next))
     } catch (err) {
       setPartial((prev) => (prev ? { ...prev, minimizeError: toAppError(err).message } : prev))
     } finally {
@@ -176,7 +191,31 @@ export function SelfReviewPublishDialog({
     }
   }
 
-  const busy = publishing || retryingMinimize
+  /** Uploads again, which leaves the same context as it is and posts only the comments that are missing. */
+  const handleRetryComments = async () => {
+    if (!partial) return
+    setRetryingComments(true)
+    try {
+      const input = { prId, note: partial.note, keepSecrets: partial.keep }
+      const now = await core.call("submit.contextPreview", input)
+      if (now.body !== partial.shown.body || JSON.stringify(now.comments) !== JSON.stringify(partial.shown.comments)) {
+        return setPartial({ ...partial, commentsError: "Something changed since you agreed to this. Close this and upload again to see it first." })
+      }
+      const result = await publishOnce(core, () => core.call("submit.context", { ...input, expectedHeadSha: partial.headSha, previewHash: now.previewHash }))
+      const next: PartialFailureState = {
+        ...partial, resolved: result.resolved, posted: result.posted, commentsError: result.commentsError ?? null,
+        minimizeError: result.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on GitHub.",
+      }
+      setPartial(next)
+      if (next.resolved && !next.commentsError) finish(resultOf(next))
+    } catch (err) {
+      setPartial((prev) => (prev ? { ...prev, commentsError: toAppError(err).message } : prev))
+    } finally {
+      setRetryingComments(false)
+    }
+  }
+
+  const busy = publishing || retryingMinimize || retryingComments
   const close = () => {
     if (!busyRef.current) onClose()
   }
@@ -193,7 +232,7 @@ export function SelfReviewPublishDialog({
       description={
         partial
           ? "A later step failed. Retrying posts nothing twice."
-          : `${preview?.updatesExisting ? "This updates your earlier comment on the pull request" : "This posts one comment on the pull request, already resolved"}. Anyone who can see the pull request can read the prompts and code in it.`
+          : `${preview?.updatesExisting ? "This updates your earlier comment on the pull request" : "This posts one comment on the pull request, already resolved"}${placed ? `, and ${count(placed, "comment")} on ${placed === 1 ? "its line" : "their lines"}` : ""}. Anyone who can see the pull request can read the prompts and code in it.`
       }
       footer={
         partial ? (
@@ -204,12 +243,7 @@ export function SelfReviewPublishDialog({
               size="lg"
               disabled={busy}
               onClick={() => {
-                onPublished?.({
-                  url: partial.commentUrl,
-                  resolved: partial.resolved,
-                  updated: partial.updated,
-                  chars: partial.chars,
-                })
+                onPublished?.(resultOf(partial))
                 onClose()
               }}
             >
@@ -246,7 +280,16 @@ export function SelfReviewPublishDialog({
               {isSafeHttpsUrl(partial.commentUrl) ? (
                 <>
                   Your comment is live at{" "}
-                  <a className="mf-link mono" href={partial.commentUrl} target="_blank" rel="noreferrer">
+                  <a
+                    className="mf-link mono"
+                    href={partial.commentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      openExternal(partial.commentUrl)
+                    }}
+                  >
                     {partial.commentUrl}
                   </a>
                   .
@@ -255,6 +298,15 @@ export function SelfReviewPublishDialog({
                 "Your comment was posted to GitHub."
               )}
             </NoticeBanner>
+
+            {partial.commentsError && (
+              <ErrorBanner
+                title="Your comments are not on their lines"
+                message={`${partial.commentsError} Your colleagues still get them with the context.`}
+                retryLabel={retryingComments ? "Retrying…" : "Retry posting comments"}
+                onRetry={!busy ? () => void handleRetryComments() : undefined}
+              />
+            )}
 
             {!partial.resolved && (
               <ErrorBanner
@@ -296,6 +348,7 @@ export function SelfReviewPublishDialog({
                     ))}
                   </section>
                 )}
+                <CommentsSection comments={preview.comments} elsewhere="Goes with the context only, not on the line." />
                 <div className="mf-note-box">
                   <div className="mf-note-box__label">A note to go on top (optional)</div>
                   <TextField

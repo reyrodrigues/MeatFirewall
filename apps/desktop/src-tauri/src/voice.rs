@@ -88,8 +88,16 @@ impl WordsWriter {
     }
 }
 
+const MAX_WORDS: usize = 500;
+const MAX_WORD_LEN: usize = 120;
+
+fn bound_words(words: &[String]) -> Vec<String> {
+    words.iter().take(MAX_WORDS).map(|w| w.chars().take(MAX_WORD_LEN).collect()).collect()
+}
+
 fn encode_words(words: &[String]) -> Vec<u8> {
-    let mut line = serde_json::to_vec(&json!({ "words": words })).unwrap_or_default();
+    let bounded = bound_words(words);
+    let mut line = serde_json::to_vec(&json!({ "words": bounded })).unwrap_or_default();
     line.push(b'\n');
     line
 }
@@ -100,6 +108,8 @@ struct Running {
     turn: u64,
     /// Lines from an earlier helper are dropped.
     generation: u64,
+    /// Bumped on page reload / app exit so queued `voice_start` closures cannot reopen the mic.
+    close_epoch: u64,
     child: Option<Child>,
     words: Option<Arc<WordsWriter>>,
 }
@@ -116,20 +126,24 @@ impl Voice {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    pub fn close_epoch(&self) -> u64 {
+        self.lock().close_epoch
+    }
+
     /// `ask` may show the microphone prompt, so it is only for something the person clicked.
-    pub fn start(&self, turn: u64, ask: bool, device: Option<&str>, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
+    pub fn start(&self, turn: u64, epoch: u64, ask: bool, device: Option<&str>, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
         let program = program().ok_or_else(|| AppError::new("internal", "No speech helper"))?;
         let mut command = Command::new(program);
         // An id is never an option for the helper: "--ask" would show the prompt.
         if let Some(device) = device.filter(|d| !d.starts_with('-')) {
             command.args(["--device", device]);
         }
-        self.start_program(turn, command, ask, words, emit)
+        self.start_program(turn, epoch, command, ask, words, emit)
     }
 
-    fn start_program(&self, turn: u64, mut command: Command, ask: bool, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
+    fn start_program(&self, turn: u64, epoch: u64, mut command: Command, ask: bool, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
         let mut running = self.lock();
-        if turn <= running.turn {
+        if running.close_epoch != epoch || turn <= running.turn {
             return Ok(());
         }
         running.turn = turn;
@@ -224,7 +238,9 @@ impl Voice {
 
     /// The window is gone or loading again, or the app is quitting.
     pub fn close(&self) {
-        end(&mut self.lock());
+        let mut running = self.lock();
+        running.close_epoch += 1;
+        end(&mut running);
     }
 }
 
@@ -248,8 +264,9 @@ mod tests {
         let (tx, rx) = channel();
         let mut command = Command::new("/bin/sh");
         command.args(["-c", script, "sh"]);
+        let epoch = voice.close_epoch();
         voice
-            .start_program(turn, command, true, &["AuthGuard".into()], move |e| drop(tx.send(e)))
+            .start_program(turn, epoch, command, true, &["AuthGuard".into()], move |e| drop(tx.send(e)))
             .unwrap();
         rx
     }
@@ -333,5 +350,18 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1), "words() blocked");
         voice.stop(2);
         assert!(started.elapsed() < Duration::from_secs(2), "stop() blocked");
+    }
+
+    #[test]
+    fn queued_start_from_before_close_never_opens_microphone() {
+        let voice = Voice::default();
+        let stale_epoch = voice.close_epoch();
+        voice.close();
+        let (tx, rx) = channel();
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "exec sleep 30", "sh"]);
+        voice.start_program(99, stale_epoch, command, false, &[], move |e| drop(tx.send(e))).unwrap();
+        assert!(voice.lock().child.is_none());
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
     }
 }

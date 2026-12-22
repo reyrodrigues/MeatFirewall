@@ -5,9 +5,9 @@ const SECRET_DIRS = /(^|\/)(\.ssh|\.aws|\.gnupg|\.azure|\.kube|\.docker)(\/|$)/i
 const SECRET_NAMES: RegExp[] = [
   /^\.env/i,
   /\.env$/i,
-  /\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|asc|gpg|mobileprovision|tfvars|tfstate)(\.backup)?$/i,
+  /\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|asc|gpg|mobileprovision|tfvars|tfstate)(\.json|\.backup)?$/i,
   /^id_(rsa|dsa|ecdsa|ed25519)/i,
-  /^\.(npmrc|netrc|pypirc|htpasswd|git-credentials|pgpass)$/i,
+  /^\.?(npmrc|netrc|pypirc|htpasswd|git-credentials|pgpass)$/i,
   // Data files only: `credentials.ts` is source code and stays readable.
   /^\.?(credentials|secrets?)([_-][\w-]+|\.[\w-]+(?=\.))*(\.(json|ya?ml|toml|ini|env|properties|xml|txt|enc))?$/i,
   /^(service[-_]?account|client[-_]secret)[\w.-]*\.json$/i,

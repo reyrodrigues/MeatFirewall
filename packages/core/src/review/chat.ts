@@ -12,11 +12,15 @@ import { diffOf, fileHistory, loadHistory, loadPR, requirePR, type History, type
 import { awaitSessions, bounded, callModel, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { resolveModel, type Model } from "./models.ts"
 import { MOVE_TOOL, moveLabel, parseMove, withoutMoveLabel } from "./move.ts"
-import { CHARS_PER_TOKEN, CHAT_SYSTEM, cut, fileList, askedHeading, commitsBlock, HISTORY_BUDGET, prHeader, renderBrief } from "./prompts.ts"
+import { CHARS_PER_TOKEN, CHAT_SYSTEM, cut, fileList, askedHeading, commitsBlock, HISTORY_BUDGET, MAX_TOOL_CALLS, prHeader, renderBrief } from "./prompts.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
 
-export const MAX_TOOL_CALLS = 12
+/** From here on every result says how many calls are left. */
+const FEW_CALLS = 8
+const MAX_LENGTH_RETRIES = 3
+/** Reasoning past this is not kept. */
+const MAX_REASONING = 200_000
 /** Characters a tool result is never cut below. */
 const MIN_RESULT = 500
 const CUT = "\n[... cut to fit the model's context ...]"
@@ -282,7 +286,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     const systemSize = (s: LlmRequest["system"]) => s.reduce((n, p) => n + p.text.length, 0)
 
     // Once per answer: reading the sessions is the slow part.
-    const authoring = await loadHistory(deps, pr, data.files)
+    const authoring = await loadHistory(deps, pr, data.files, data.details)
     const system = (): LlmRequest["system"] => {
       let parts = systemParts(pr, data, authoring, user.path, user.chunkIndex, 1)
       const room = budget * 0.7
@@ -297,7 +301,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
 
     const missing = { tools: model.info?.tools === false, effort: false, commit: model.info?.tools !== false && !headSha }
     let calls = 0
-    let retriedForLength = false
+    let lengthRetries = 0
     let unsaved = 0
     const append = (delta: string) => {
       if (turn.finished) return
@@ -310,31 +314,47 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
       }
     }
 
+    // Not saved on the way: it is long, and goes to the disk with the text.
+    let thinkingSince: number | undefined
+    const think = (delta: string) => {
+      const reasoning = turn.answer.reasoning ?? ""
+      if (turn.finished || reasoning.length >= MAX_REASONING) return
+      thinkingSince ??= deps.clock.now()
+      const reasoningMs = Math.max(0, deps.clock.now() - thinkingSince)
+      turn.answer = { ...turn.answer, reasoning: reasoning + delta, reasoningMs }
+      deps.events.emit("chat.reasoning", { prId: user.prId, path: user.path, messageId: turn.answer.id, delta, reasoningMs })
+    }
+
     // Each round with tool calls spends at least one of the turn's calls; the two
     // spare rounds let the model answer after being told the limit is reached.
     for (let round = 0; round < MAX_TOOL_CALLS + 2; round++) {
       const messages = fitMessages(history, current, budget - systemSize(parts) - toolsSize)
       let emitted = false
       let separator = turn.answer.text ? "\n\n" : ""
+      let thoughtSeparator = turn.answer.reasoning ? "\n\n" : ""
       let reply: Reply
       try {
-        const request: LlmRequest = { modelId: model.ref.modelId, effort: model.ref.effort, ...assemble(parts, messages), tools: tools.length ? tools : undefined, maxTokens }
+        const request: LlmRequest = { modelId: model.ref.modelId, effort: model.ref.effort, ...assemble(parts, messages), tools: tools.length ? tools : undefined, maxTokens, showReasoning: true }
         const onText = (delta: string) => {
           if (!delta) return
           emitted = true
           append(separator + delta)
           separator = ""
         }
+        const onReasoning = (delta: string) => {
+          think(thoughtSeparator + delta)
+          thoughtSeparator = ""
+        }
         reply = await withBackoff(
-          () => deps.llm.limit(model.ref.connectionId, () => callModel(model.client, request, { signal, idleMs, quietMs: deps.quietTimeoutMs, onText }), signal),
+          () => deps.llm.limit(model.ref.connectionId, () => callModel(model.client, request, { signal, idleMs, quietMs: deps.quietTimeoutMs, onText, onReasoning }), signal),
           signal,
           sleep,
           () => !emitted,
         )
       } catch (err) {
         const e = toAppError(err)
-        if (e.code !== "llm_context_too_long" || emitted || retriedForLength) throw e
-        retriedForLength = true
+        if (e.code !== "llm_context_too_long" || emitted || lengthRetries >= MAX_LENGTH_RETRIES) throw e
+        lengthRetries++
         budget = Math.floor(Math.min(budget, systemSize(parts) + toolsSize + messages.reduce((n, m) => n + messageSize(m), 0)) / 2)
         parts = system()
         round--
@@ -371,9 +391,11 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
         const result = move ? { content: move, isError: true } : !repo
           ? { content: "No tools are available.", isError: true }
           : calls > MAX_TOOL_CALLS
-            ? { content: "The tool limit for this answer is reached. Answer with what you have.", isError: true }
+            ? { content: "The tool limit for this answer is reached. Answer now with what you have.", isError: true }
             : await runTool(repo, call.name, call.input, signal)
-        results.push({ type: "tool_result", id: call.id, content: wrap("tool result", shorten(result.content, perResult)), isError: result.isError })
+        const left = MAX_TOOL_CALLS - calls
+        const few = left > 0 && left <= FEW_CALLS ? `\n[${left} more file reads or searches for this answer]` : ""
+        results.push({ type: "tool_result", id: call.id, content: wrap("tool result", shorten(result.content, perResult)) + few, isError: result.isError })
       }
       current.push(reply.assistant, { role: "user", content: results })
     }

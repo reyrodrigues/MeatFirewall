@@ -1,13 +1,17 @@
 /**
  * Detection and visible marking for bidirectional control and invisible Unicode characters
- * (Trojan Source, CVE-2021-42574, and homoglyph/zero-width identifier spoofing).
+ * (Trojan Source, CVE-2021-42574, Unicode tag prompt-smuggling, and zero-width spoofing).
  */
 
 /** Bidirectional controls (LRE/RLE/PDF/LRO/RLO, LRI/RLI/FSI/PDI, LRM/RLM, ALM). */
 const BIDI_RE = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
 
-/** Bidi controls plus zero-width and invisible format characters (ZWSP/ZWNJ/ZWJ, BOM, soft hyphen, word joiner). */
-export const HIDDEN_UNICODE_RE = /[\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g
+/**
+ * Bidi controls plus zero-width, invisible operators, fillers, variation selectors, and Unicode tag
+ * characters (U+E0000–U+E007F).
+ */
+export const HIDDEN_UNICODE_RE =
+  /[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFE00-\uFE0F\uFEFF\u{E0000}-\u{E007F}]/gu
 
 export function unicodeMarker(ch: string): string {
   const hex = ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")

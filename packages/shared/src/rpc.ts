@@ -3,7 +3,7 @@
  * sidecar's stdin/stdout, relayed by Rust. Change this file only in its own commit.
  */
 import { z } from "zod"
-import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, lineComment, modelRef, reviewMove, prDetails, prRecord, reviewEvent, verdict, writtenContext } from "./domain.ts"
+import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, hostThread, lineComment, modelRef, reviewMove, prDetails, prRecord, reviewEvent, verdict, writtenContext } from "./domain.ts"
 import { errorCode } from "./errors.ts"
 import { connection, modelInfo } from "./llm.ts"
 import { settings } from "./settings.ts"
@@ -74,6 +74,7 @@ export const briefsState = z.object({
 export type BriefsState = z.infer<typeof briefsState>
 
 export const secretFinding = z.object({ id: z.string(), kind: z.string(), where: z.string(), preview: z.string() })
+const plannedComment = lineComment.pick({ id: true, path: true, side: true, line: true, body: true }).extend({ placed: z.boolean() })
 export const submitPlan = z.object({
   /** CONTEXT: the author's first pass, uploaded as a context comment for their colleagues. */
   event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]),
@@ -85,7 +86,7 @@ export const submitPlan = z.object({
   /** What looks like a secret in the body. Replaced there unless its id is in keepSecrets. */
   secrets: z.array(secretFinding),
   /** Comments on lines that go with it. The ones that are not `placed` on their line are part of the body. */
-  comments: z.array(lineComment.pick({ id: true, path: true, side: true, line: true, body: true }).extend({ placed: z.boolean() })),
+  comments: z.array(plannedComment),
   /** Files the app could not show and that have no verdict. Say so before publishing. */
   unseen: z.array(z.string()),
 })
@@ -95,7 +96,9 @@ export const contextPreview = z.object({
   body: z.string(), chars: z.number(), limit: z.number(), dropped: z.array(z.string()),
   counts: z.object({ sessions: z.number(), prompts: z.number(), briefs: z.number(), edits: z.number(), verdicts: z.number(), qa: z.number() }),
   secrets: z.array(secretFinding), updatesExisting: z.boolean(),
-  /** Identifies the exact body. submit.context sends it back. */
+  /** The author's comments not posted yet. The `placed` ones go on their lines too, as one review. The body holds all of them. */
+  comments: z.array(plannedComment),
+  /** Identifies the exact body and comments. submit.context sends it back. */
   previewHash: z.string(),
 })
 export type ContextPreview = z.infer<typeof contextPreview>
@@ -176,6 +179,8 @@ export const methods = {
   "verdicts.set": m(prPath.extend({ diffHash: z.string().optional(), verdict: z.enum(["approved", "changes", "none"]), note: z.string().optional() }), z.object({ verdict: verdict.nullable() })),
   /** The person's own comments on lines. Nothing leaves this computer before submit.review or submit.context. */
   "comments.list": m(pr, z.object({ comments: z.array(lineComment) })),
+  /** What is on the pull request already, from GitHub or GitLab. `stale`: it could not be reached, so this may be old. */
+  "comments.imported": m(pr, z.object({ threads: z.array(hostThread), stale: z.boolean() })),
   /** With an id: rewords that comment. */
   "comments.save": m(prPath.extend({ id: z.string().optional(), side: lineComment.shape.side, line: lineComment.shape.line, quote: z.string().max(10_000), body: z.string().max(20_000) }), z.object({ comment: lineComment })),
   "comments.delete": m(pr.extend({ id: z.string() }), ok),
@@ -188,7 +193,9 @@ export const methods = {
   "submit.contextPreview": m(pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), contextPreview),
   "submit.context": m(
     pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string(), previewHash: z.string() }),
-    z.object({ url: z.string(), resolved: z.boolean(), updated: z.boolean(), chars: z.number() }),
+    z.object({ url: z.string(), resolved: z.boolean(), updated: z.boolean(), chars: z.number(),
+      /** How many comments are now on their lines, and why the others are not. Asking again never posts one twice. */
+      posted: z.number(), commentsError: z.string().optional() }),
   ),
   /** Only minimises the context comment already posted. not_found when there is none. */
   "submit.resolveContext": m(pr, z.object({ url: z.string(), resolved: z.boolean() })),
@@ -221,7 +228,10 @@ export const hostMethods = {
    * `replay` marks a key re-sent from the Keychain at startup, as opposed to one just entered. The core
    * answers `refused` when its connection is gone or has had its key cleared; the host then deletes it.
    */
-  "host.setSecret": m(z.object({ connectionId: z.string(), secret: z.string().nullable(), replay: z.boolean().optional() }), ok.extend({ refused: z.boolean().optional() })),
+  "host.setSecret": m(
+    z.object({ connectionId: z.string(), secret: z.string().nullable(), replay: z.boolean().optional(), boundUrl: z.string().optional() }),
+    ok.extend({ refused: z.boolean().optional(), boundUrl: z.string().optional() }),
+  ),
   "host.shutdown": m(z.object({}), ok),
 } as const
 
@@ -231,6 +241,8 @@ export const events = {
   "briefs.progress": pr.extend({ status: briefsState.shape.status, done: z.number(), total: z.number() }),
   "brief.updated": pr.extend({ brief }),
   "chat.delta": prPath.extend({ messageId: z.string(), delta: z.string() }),
+  /** `reasoningMs` is how long the model has been thinking by now. */
+  "chat.reasoning": prPath.extend({ messageId: z.string(), delta: z.string(), reasoningMs: z.number() }),
   "chat.updated": pr.extend({ message: chatMessage }),
   /** The model was asked to move the review. `path` and `chunkIndex` say where the question was asked. */
   "review.move": prPath.extend({ chunkIndex: z.number().int().optional(), move: reviewMove }),

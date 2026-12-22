@@ -114,6 +114,14 @@ pub trait Host: Send + Sync + 'static {
     fn log(&self, line: &str);
     /// Saved connection keys as (connectionId, secret), re-sent on every core start.
     fn secrets(&self) -> Result<Vec<(String, String)>, AppError>;
+    /// Optional normalized URL bound to a saved secret inside the OS vault.
+    fn secret_url(&self, _connection_id: &str) -> Option<String> {
+        None
+    }
+    /// Persists the normalized URL bound to a saved secret inside the OS vault.
+    fn bind_secret_url(&self, _connection_id: &str, _url: &str) -> Result<(), AppError> {
+        Ok(())
+    }
     /// Deletes a saved key the core refused: its connection is gone or has moved.
     fn forget_secret(&self, _connection_id: &str) -> Result<(), AppError> {
         Ok(())
@@ -414,11 +422,18 @@ impl Supervisor {
             }
             inner.generation
         };
-        match self.send_secret(generation, connection_id, secret, false) {
+        match self.send_secret(generation, connection_id, secret, false, None) {
             // It crashed meanwhile; the restart will resend from the Keychain.
             Err(_) if lock(&self.0.inner).generation != generation => Ok(()),
             result => {
                 lock(&self.0.unsent).remove(connection_id);
+                if let Ok((_, Some(bound_url))) = &result {
+                    if secret.is_some() {
+                        if let Err(e) = self.0.host.bind_secret_url(connection_id, bound_url) {
+                            self.0.host.log(&format!("could not bind a saved key to its address: {e}"));
+                        }
+                    }
+                }
                 if let Err(e) = &result {
                     // No answer says nothing about the key; an error from the core refuses it.
                     if e.code != "timeout" {
@@ -467,23 +482,28 @@ impl Supervisor {
         self.fail_pending(|_| true, "The app is quitting");
     }
 
-    /// Returns true when the core refused a replayed key.
+    /// Returns `(refused, bound_url)` from the core's `host.setSecret` response.
     fn send_secret(
         &self,
         generation: u64,
         connection_id: &str,
         secret: Option<&str>,
         replay: bool,
-    ) -> Result<bool, AppError> {
+        bound_url: Option<&str>,
+    ) -> Result<(bool, Option<String>), AppError> {
         let mut params = json!({ "connectionId": connection_id, "secret": secret });
         if replay {
             params["replay"] = json!(true);
         }
+        if let Some(url) = bound_url {
+            params["boundUrl"] = json!(url);
+        }
         self.request(generation, "host.setSecret", params, self.0.config.hello_timeout)
             .map(|raw| {
-                serde_json::from_str::<Value>(raw.get())
-                    .ok()
-                    .is_some_and(|v| v["refused"] == true)
+                let v = serde_json::from_str::<Value>(raw.get()).ok();
+                let refused = v.as_ref().is_some_and(|v| v["refused"] == true);
+                let bound = v.as_ref().and_then(|v| v["boundUrl"].as_str()).map(str::to_string);
+                (refused, bound)
             })
             // The core's own message could echo the key.
             .map_err(|e| AppError::new(&e.code, "The core could not accept the key"))
@@ -623,12 +643,21 @@ impl Supervisor {
                 for (id, secret) in secrets {
                     lock(&self.0.known_secrets).insert(secret.clone());
                     let replay = !lock(&self.0.unsent).contains(&id);
-                    match self.send_secret(generation, &id, Some(&secret), replay) {
-                        Ok(refused) => {
+                    let bound_url = self.0.host.secret_url(&id);
+                    match self.send_secret(generation, &id, Some(&secret), replay, bound_url.as_deref()) {
+                        Ok((refused, returned_url)) => {
                             lock(&self.0.unsent).remove(&id);
                             if refused && replay {
                                 if let Err(e) = self.0.host.forget_secret(&id) {
                                     self.0.host.log(&format!("could not delete an outdated key: {e}"));
+                                }
+                            } else if !refused {
+                                if let Some(url) = returned_url {
+                                    if bound_url.as_deref() != Some(url.as_str()) {
+                                        if let Err(e) = self.0.host.bind_secret_url(&id, &url) {
+                                            self.0.host.log(&format!("could not bind a saved key to its address: {e}"));
+                                        }
+                                    }
                                 }
                             }
                         }

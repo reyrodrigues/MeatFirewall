@@ -4,6 +4,34 @@
 use std::collections::BTreeMap;
 
 use mf_supervisor::AppError;
+use serde::{Deserialize, Serialize};
+
+/// Backward-compatible Keychain/DPAPI entry: legacy plain string or secret bound to a normalized URL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum StoredKey {
+    Legacy(String),
+    Bound {
+        secret: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+    },
+}
+
+impl StoredKey {
+    fn secret(&self) -> &str {
+        match self {
+            StoredKey::Legacy(s) => s,
+            StoredKey::Bound { secret, .. } => secret,
+        }
+    }
+    fn url(&self) -> Option<&str> {
+        match self {
+            StoredKey::Legacy(_) => None,
+            StoredKey::Bound { url, .. } => url.as_deref(),
+        }
+    }
+}
 
 pub struct KeyStore {
     vault: vault::Vault,
@@ -14,7 +42,7 @@ impl KeyStore {
         KeyStore { vault: vault::Vault::new(service.into()) }
     }
 
-    pub fn all(&self) -> Result<BTreeMap<String, String>, AppError> {
+    fn read_entries(&self) -> Result<BTreeMap<String, StoredKey>, AppError> {
         match self.vault.read()? {
             Some(bytes) => serde_json::from_slice(&bytes)
                 .map_err(|_| AppError::new("internal", format!("{}: the saved keys are unreadable", vault::NAME))),
@@ -22,18 +50,52 @@ impl KeyStore {
         }
     }
 
-    /// Not safe to call concurrently; the supervisor's secrets lock serialises it.
-    pub fn set(&self, connection_id: &str, key: Option<&str>) -> Result<(), AppError> {
-        let mut keys = self.all()?;
-        match key {
-            Some(key) => keys.insert(connection_id.to_string(), key.to_string()),
-            None => keys.remove(connection_id),
-        };
-        if keys.is_empty() {
+    fn write_entries(&self, entries: &BTreeMap<String, StoredKey>) -> Result<(), AppError> {
+        if entries.is_empty() {
             return self.vault.delete();
         }
-        let bytes = serde_json::to_vec(&keys).map_err(|e| AppError::new("internal", e.to_string()))?;
+        let bytes = serde_json::to_vec(entries).map_err(|e| AppError::new("internal", e.to_string()))?;
         self.vault.write(&bytes)
+    }
+
+    pub fn all(&self) -> Result<BTreeMap<String, String>, AppError> {
+        Ok(self.read_entries()?.into_iter().map(|(k, v)| (k, v.secret().to_string())).collect())
+    }
+
+    pub fn url(&self, connection_id: &str) -> Option<String> {
+        self.read_entries().ok()?.get(connection_id)?.url().map(str::to_string)
+    }
+
+    /// Not safe to call concurrently; the supervisor's secrets lock serialises it.
+    pub fn set(&self, connection_id: &str, key: Option<&str>) -> Result<(), AppError> {
+        let mut entries = self.read_entries()?;
+        match key {
+            Some(key) => {
+                let prev_url = entries.get(connection_id).and_then(|e| e.url()).map(str::to_string);
+                entries.insert(
+                    connection_id.to_string(),
+                    StoredKey::Bound { secret: key.to_string(), url: prev_url },
+                );
+            }
+            None => {
+                entries.remove(connection_id);
+            }
+        }
+        self.write_entries(&entries)
+    }
+
+    /// Binds an already-stored secret to the normalized connection URL inside the OS vault.
+    pub fn bind_url(&self, connection_id: &str, url: &str) -> Result<(), AppError> {
+        let mut entries = self.read_entries()?;
+        if let Some(entry) = entries.get_mut(connection_id) {
+            if entry.url() == Some(url) {
+                return Ok(());
+            }
+            let secret = entry.secret().to_string();
+            *entry = StoredKey::Bound { secret, url: Some(url.to_string()) };
+            self.write_entries(&entries)?;
+        }
+        Ok(())
     }
 }
 
@@ -198,6 +260,21 @@ pub fn validate(connection_id: &str, key: Option<String>) -> Result<Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stored_key_round_trips_legacy_and_bound_entries() {
+        let legacy: BTreeMap<String, StoredKey> = serde_json::from_str(r#"{"c1":"sk-legacy"}"#).unwrap();
+        assert_eq!(legacy["c1"].secret(), "sk-legacy");
+        assert_eq!(legacy["c1"].url(), None);
+
+        let mut map = legacy;
+        map.insert("c2".into(), StoredKey::Bound { secret: "sk-bound".into(), url: Some("https://api.example.com/v1".into()) });
+        let json = serde_json::to_string(&map).unwrap();
+        let parsed: BTreeMap<String, StoredKey> = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed["c1"].secret(), "sk-legacy");
+        assert_eq!(parsed["c2"].secret(), "sk-bound");
+        assert_eq!(parsed["c2"].url(), Some("https://api.example.com/v1"));
+    }
 
     #[test]
     fn validates_ids_and_keys_without_echoing_them() {

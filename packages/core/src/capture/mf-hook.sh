@@ -40,7 +40,10 @@ mf_main() {
 
   dir=${0%/*}
   if [ -n "${MEATFIREWALL_HOME:-}" ]; then
-    home=$MEATFIREWALL_HOME
+    case "$MEATFIREWALL_HOME" in
+      /*) home=$MEATFIREWALL_HOME ;;
+      *) return ;;
+    esac
   elif [ "${dir##*/}" = bin ]; then
     home=${dir%/*}
   elif [ -n "${HOME:-}" ]; then
@@ -71,7 +74,8 @@ mf_main() {
   branch=
   head=
   if [ $kind = p ] && [ -n "$cwd" ] && [ -d "$cwd" ]; then
-    git=$(command -v git)
+    # Only search trusted system/package-manager paths so a repo-local ./git in PATH is never executed.
+    git=$(PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" command -v git)
     # Without the developer tools, /usr/bin/git opens an install dialog.
     if [ "$git" = /usr/bin/git ] && [ -x /usr/bin/xcode-select ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
       git=

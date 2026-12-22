@@ -61,6 +61,15 @@ impl Host for Bridge {
     fn secrets(&self) -> Result<Vec<(String, String)>, AppError> {
         Ok(self.keys.all()?.into_iter().collect())
     }
+    fn secret_url(&self, connection_id: &str) -> Option<String> {
+        self.keys.url(connection_id)
+    }
+    fn bind_secret_url(&self, connection_id: &str, url: &str) -> Result<(), AppError> {
+        if std::env::var_os("MEATFIREWALL_HOME").is_some_and(|v| PathBuf::from(&v).is_absolute()) {
+            return Ok(());
+        }
+        self.keys.bind_url(connection_id, url)
+    }
     fn forget_secret(&self, connection_id: &str) -> Result<(), AppError> {
         // The Keychain item is shared by every data folder. A core with a folder of its own has never
         // heard of the real connections, and must not delete their keys.
@@ -123,8 +132,9 @@ fn set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), AppError> {
 #[tauri::command]
 async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, turn: u64, ask: bool, device: Option<String>, words: Vec<String>) -> Result<(), AppError> {
     let voice = voice.inner().clone();
+    let epoch = voice.close_epoch();
     blocking(move || {
-        voice.start(turn, ask, device.as_deref(), &words, move |event| {
+        voice.start(turn, epoch, ask, device.as_deref(), &words, move |event| {
             let _ = app.emit_to("main", voice::EVENT, event);
         })
     })

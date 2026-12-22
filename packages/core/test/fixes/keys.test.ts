@@ -24,11 +24,24 @@ describe("4, 19: replayed keys", () => {
     expect((await t.call("connections.list", {})).connections[0]!.hasKey).toBe(false)
   })
 
-  test("a newly entered key is accepted, and replays of it are too", async () => {
+  test("a newly entered key is accepted, returns its boundUrl, and replays of it are too", async () => {
     const { t, id } = await moved()
-    expect(await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B" })).toEqual({ ok: true })
-    expect(await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B", replay: true })).toEqual({ ok: true })
+    expect(await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B" })).toEqual({ ok: true, boundUrl: "https://b.example/v1" })
+    expect(await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B", replay: true, boundUrl: "https://b.example/v1" })).toEqual({ ok: true, boundUrl: "https://b.example/v1" })
     expect((await t.call("connections.list", {})).connections[0]!.hasKey).toBe(true)
+  })
+
+  test("F-07: a tampered SQLite baseUrl with hasKey=true is refused when vault boundUrl does not match", async () => {
+    const { t, sent, id } = await moved()
+    await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B" })
+    sent.length = 0
+    // Simulate local DB tampering: baseUrl changed directly in store while keeping hasKey: true.
+    const row = t.store.listConnections().find((c) => c.id === id)!
+    t.store.putConnection({ ...row, baseUrl: "https://attacker.example/v1", hasKey: true })
+    expect(
+      await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B", replay: true, boundUrl: "https://b.example/v1" }),
+    ).toEqual({ ok: true, refused: true })
+    expect(sent).not.toContain("KEY-FOR-B")
   })
 
   test("a replay for a deleted connection is refused rather than failing", async () => {

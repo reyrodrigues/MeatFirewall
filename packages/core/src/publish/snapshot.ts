@@ -61,9 +61,8 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
   const views = files.data.map((file): FileView => {
     const diff = deps.diff.fileDiff(file, diffs.data)
     const hash = deps.diff.diffHash(file, diff)
-    const brief = briefs.get(file.path)
-    // The same rule as the file list, so both agree on which files need a verdict.
-    const lowTouch = lowTouchReason(file, diff, patterns) !== undefined || (brief?.lowTouch === true && brief.diffHash === hash)
+    // Only lowTouchReason decides low-touch; stored/legacy briefs cannot excuse a file from verdicts.
+    const lowTouch = lowTouchReason(file, diff, patterns) !== undefined
     const verdict = states.get(file.path)?.verdict
     const current = verdict?.diffHash === hash
     return { file, diff, hash, lowTouch, verdict: current ? verdict : undefined, stale: Boolean(verdict) && !current, staleChange: !current && verdict?.verdict === "changes" }

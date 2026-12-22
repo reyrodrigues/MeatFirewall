@@ -20,9 +20,11 @@ const saved = z.object({ key: z.string(), context: writtenContext })
 export const writtenKey = (data: PRData): string =>
   createHash("sha1").update(JSON.stringify([data.details?.headSha, data.details?.title, data.details?.body])).digest("hex")
 
-export function readWritten(store: Pick<Store, "getCache">, prId: string): z.infer<typeof saved> | undefined {
+export function readWritten(store: Pick<Store, "getCache">, prId: string, expectedKey?: string): z.infer<typeof saved> | undefined {
   const row = saved.safeParse(store.getCache(prId, WRITTEN_CONTEXT)?.data)
-  return row.success ? row.data : undefined
+  if (!row.success) return undefined
+  if (expectedKey !== undefined && row.data.key !== expectedKey) return undefined
+  return row.data
 }
 export const saveWritten = (store: Pick<Store, "putCache">, prId: string, key: string, context: WrittenContext): void =>
   store.putCache(prId, WRITTEN_CONTEXT, { key, context })

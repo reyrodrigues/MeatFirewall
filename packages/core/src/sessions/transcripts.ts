@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import type { PRRecord, TranscriptMessage } from "@meatfirewall/shared"
 import type { SessionTranscript } from "../ports.ts"
 import { mapConcurrent } from "../server/async.ts"
-import { safeTranscriptPath } from "./paths.ts"
+import { readTranscriptFile, safeTranscriptPath } from "./paths.ts"
 
 /**
  * Normalize a Claude Code JSONL transcript. Entries look like:
@@ -11,12 +10,8 @@ import { safeTranscriptPath } from "./paths.ts"
  * Tool results arrive as user entries with tool_result parts; those are skipped.
  */
 export async function normalizeClaudeTranscript(transcriptPath: string): Promise<TranscriptMessage[]> {
-  let raw: string
-  try {
-    raw = await readFile(transcriptPath, "utf8")
-  } catch {
-    return []
-  }
+  const raw = await readTranscriptFile(transcriptPath)
+  if (raw === undefined) return []
   const out: TranscriptMessage[] = []
   const pendingTools = new Set<string>()
   const seenUserParents = new Set<string>()
@@ -70,14 +65,15 @@ export async function normalizeClaudeTranscript(transcriptPath: string): Promise
         onlyToolResults = false
       } else if (p.type === "tool_result") {
         hasToolResult = true
-        if (typeof p.tool_use_id === "string") pendingTools.delete(p.tool_use_id)
+        if (typeof p.tool_use_id === "string" && pendingTools.has(p.tool_use_id)) pendingTools.delete(p.tool_use_id)
       } else {
         onlyToolResults = false
       }
     }
     if (type === "user" && onlyToolResults) continue
     if (type === "user" && texts.length > 0) {
-      if (!hasToolResult && pendingTools.size > 0) continue
+      // Reject user text injected while tools remain open or piggybacked onto a tool_result entry.
+      if (pendingTools.size > 0 || hasToolResult) continue
       if (parentUuid && seenUserParents.has(parentUuid)) continue
       if (parentUuid) seenUserParents.add(parentUuid)
     }

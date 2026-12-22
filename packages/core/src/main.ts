@@ -1,6 +1,6 @@
 /** The sidecar process. stdout carries protocol only, so it is claimed before anything can print. */
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import pkg from "../package.json" with { type: "json" }
 import { composeCore } from "./compose.ts"
 import { degradedDispatcher } from "./server/degraded.ts"
@@ -16,7 +16,8 @@ process.on("unhandledRejection", (err) => logger.error("unhandled rejection", er
 
 const events = new CoreEventBus(logger)
 const defaultHome = join(homedir(), ".local/share/meatfirewall")
-const home = process.env.MEATFIREWALL_HOME || defaultHome
+const envHome = process.env.MEATFIREWALL_HOME
+const home = envHome && isAbsolute(envHome) ? envHome : defaultHome
 // A core that cannot start still answers, so the app can say why instead of restarting it for ever.
 const started = await composeCore({
   home,

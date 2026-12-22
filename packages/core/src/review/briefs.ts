@@ -370,7 +370,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     if (!run.force && noContextFor.get(pr.id) === key) return false
     if (run.force ? run.wroteContext === key : readWritten(deps.store, pr.id)?.key === key) return false
     // Sessions may be found under another name than the record's.
-    const history = existingHistory ?? (await loadHistory(deps, pr, data.files))
+    const history = existingHistory ?? (await loadHistory(deps, pr, data.files, data.details))
     if (history.origin === "recorded") return false
     const signal = run.controller.signal
     try {
@@ -466,11 +466,11 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     }
     model ??= resolveModel(deps, record, run.override)
     const chosen = model
-    let history = await loadHistory(deps, record, data.files)
+    let history = await loadHistory(deps, record, data.files, data.details)
     // Reading the whole pull request can take minutes. The briefs have the commit messages already,
     // so they do not wait; those that start later also get what was worked out.
     const context = writeContext(run, record, data, chosen, history).then(async (wrote) => {
-      if (wrote && live(run)) history = await loadHistory(deps, record, data.files)
+      if (wrote && live(run)) history = await loadHistory(deps, record, data.files, data.details)
     })
     const parallel = Math.max(1, Math.min(deps.store.getSettings().prereview.concurrency, chosen.client.connection.maxParallel ?? 8))
     let next = 0
@@ -639,7 +639,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   async function generateChunk(at: Located, chunk: DiffChunk, key: string, signal: AbortSignal): Promise<Brief> {
     const { pr, data, file, diff } = at
     const model = resolveModel(deps, pr)
-    const history = await loadHistory(deps, pr, data.files)
+    const history = await loadHistory(deps, pr, data.files, data.details)
     const label = `chunk ${chunk.index + 1}/${at.chunks.length}`
     const c = context(pr, data, file, history, { label, lines: deps.diff.changedLines(deps.diff.chunkText(diff, at.preambleEnd, chunk)) })
     const scope = diffScope(diff, chunk)

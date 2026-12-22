@@ -2,15 +2,17 @@
 // reach the model only inside blocks whose marker carries a keyed hash of the
 // content, so the content cannot write its own closing marker.
 import { createHmac, randomBytes } from "node:crypto"
+import { markHiddenUnicode } from "@meatfirewall/shared"
 
 export type Wrap = (kind: string, text: string) => string
 
 export function createWrapper(secret: Buffer | string = randomBytes(32)): Wrap {
   return (kind, text) => {
+    const marked = markHiddenUnicode(text)
     // Same content, same marker: the prefix stays cacheable.
-    const id = createHmac("sha256", secret).update(kind).update("\0").update(text).digest("hex").slice(0, 16)
+    const id = createHmac("sha256", secret).update(kind).update("\0").update(marked).digest("hex").slice(0, 16)
     const safeKind = kind.replace(/[^\w -]/g, "")
-    const body = text.replace(/<(\/?)untrusted/gi, "<$1\u200buntrusted")
+    const body = marked.replace(/<(\/?)untrusted/gi, "<$1\u200buntrusted")
     return `<untrusted-${id} kind="${safeKind}">\n${body}\n</untrusted-${id}>`
   }
 }

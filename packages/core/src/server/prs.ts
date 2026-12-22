@@ -9,7 +9,7 @@ import { errorInfo, safeError } from "./errors.ts"
 import type { Fetched } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
-import { lacksContext, readWritten } from "../review/written.ts"
+import { lacksContext, readWritten, writtenKey } from "../review/written.ts"
 
 type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set" | "search.pr">
 
@@ -146,11 +146,7 @@ export function createPrHandlers(deps: ServerDeps): {
       const hash = diffTools.diffHash(f, text)
       if (!unverifiable) listed.set(fileKey(prId, f.path), hash)
       const state = states.get(f.path)
-      const brief = briefByPath.get(f.path)
-      const ruled = lowTouchReason(f, text, patterns)
-      // A brief cannot excuse a file with nothing to show: only the rules can prove that harmless.
-      const briefed = text && brief?.lowTouch && brief.diffHash === hash ? (brief.lowTouchReason ?? "Low-touch change.") : undefined
-      const reason = ruled ?? briefed
+      const reason = lowTouchReason(f, text, patterns)
       const chunks = chunksOf(f, text)
       return {
         path: f.path,
@@ -159,7 +155,7 @@ export function createPrHandlers(deps: ServerDeps): {
         additions: f.additions,
         deletions: f.deletions,
         hasDiff: Boolean(text),
-        sessionCount: map?.byFile[f.path]?.length ?? 0,
+        sessionCount: map && Object.hasOwn(map.byFile, f.path) ? map.byFile[f.path]!.length : 0,
         large: isLargeFile(f),
         pureRename: isPureRename(f, text),
         lowTouch: reason !== undefined,
@@ -222,7 +218,9 @@ export function createPrHandlers(deps: ServerDeps): {
       })),
       viewer: login ? { login, isAuthor: info.ok && info.data.author.toLowerCase() === login.toLowerCase() } : null,
       remoteContext,
-      writtenContext: lacksContext(store, record) ? (readWritten(store, prId)?.context ?? null) : null,
+      writtenContext: lacksContext(store, record)
+        ? (readWritten(store, prId, info.ok ? writtenKey({ details: info.data, files: fileList, diffs: diffText }) : undefined)?.context ?? null)
+        : null,
       stale,
       error,
     }
@@ -337,7 +335,9 @@ export function createPrHandlers(deps: ServerDeps): {
     },
 
     "prs.refresh": async ({ prId }) => {
-      const result = await view(prId, true)
+      // The comments on the pull request too: whoever listens to pr.updated reads them from the cache.
+      const pr = store.getPR(prId)
+      const [result] = await Promise.all([view(prId, true), pr && deps.github.threads(pr, { force: true }).catch(() => undefined)])
       discover(prId, true)
       events.emit("pr.updated", { prId })
       events.emit("prs.changed", {})

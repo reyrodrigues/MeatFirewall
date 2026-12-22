@@ -3,10 +3,29 @@
  * symlinks. Inbox events and stored sessions are untrusted input.
  */
 import { lstatSync, realpathSync } from "node:fs"
+import { readFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import type { AgentKind } from "@meatfirewall/shared"
 import { ANTIGRAVITY_APP_DIRS } from "./antigravity.ts"
+
+/** Safe alphabet for session/conversation IDs used in file paths and CLI args. */
+export const SAFE_SESSION_ID = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$/
+export const isSafeSessionId = (id: string | undefined): id is string => typeof id === "string" && SAFE_SESSION_ID.test(id)
+
+/** Hard cap on a single transcript file read into memory. */
+export const MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
+
+/** Reads a regular transcript file only if it is within MAX_TRANSCRIPT_BYTES. */
+export async function readTranscriptFile(file: string): Promise<string | undefined> {
+  try {
+    const s = await stat(file)
+    if (!s.isFile() || s.size > MAX_TRANSCRIPT_BYTES) return undefined
+    return await readFile(file, "utf8")
+  } catch {
+    return undefined
+  }
+}
 
 /** Resolves links in the longest existing prefix of `p`, rejecting dangling symlinks. */
 function realExisting(p: string): string | undefined {
@@ -41,7 +60,9 @@ export function transcriptRoots(agent: AgentKind, homeDir = homedir()): string[]
 /**
  * Returns `candidate` (resolved when `mustExist` is true) only if it lies strictly
  * inside one of the agent's transcript folders after symlink resolution.
- * When `sessionId` is given for `claude-code`, also requires `<root>/<project>/<sessionId>.jsonl`.
+ * When `sessionId` is given:
+ * - `claude-code`: requires `<root>/<project>/<sessionId>.jsonl`.
+ * - `antigravity`: requires `<root>/<sessionId>/.system_generated/logs/transcript.jsonl`.
  */
 export function safeTranscriptPath(
   agent: AgentKind,
@@ -50,6 +71,7 @@ export function safeTranscriptPath(
   opts: { mustExist?: boolean; sessionId?: string } = {},
 ): string | undefined {
   if (!candidate || candidate.length > 4096 || candidate.includes("\0") || !path.isAbsolute(candidate)) return undefined
+  if (opts.sessionId !== undefined && !isSafeSessionId(opts.sessionId)) return undefined
   const roots = transcriptRoots(agent, homeDir)
   if (roots.length === 0) return undefined
 
@@ -80,9 +102,11 @@ export function safeTranscriptPath(
     }
     if (!realRoot || !isInside(target, realRoot)) continue
     if (agent === "claude-code" && opts.sessionId) {
-      // Must be `<realRoot>/<projectDir>/<sessionId>.jsonl`.
       if (path.basename(target) !== `${opts.sessionId}.jsonl`) return undefined
       if (path.dirname(path.dirname(target)) !== realRoot) return undefined
+    } else if (agent === "antigravity" && opts.sessionId) {
+      const expected = path.join(realRoot, opts.sessionId, ".system_generated", "logs", "transcript.jsonl")
+      if (target !== expected) return undefined
     }
     return opts.mustExist ? target : candidate
   }

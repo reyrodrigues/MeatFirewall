@@ -1,5 +1,6 @@
 import { Component, memo, useMemo, type ReactNode } from "react"
 import Markdown, { type Components } from "react-markdown"
+import { markHiddenUnicode } from "@meatfirewall/shared"
 import { findFileRefs, isSafeHttpsUrl, parseFileRef, type FileRef } from "../review/chat/fileRefs.ts"
 import { cx } from "./cx"
 
@@ -153,9 +154,11 @@ export const MarkdownView = memo(function MarkdownView({
     [onOpenExternalUrl, onOpenFile],
   )
 
+  const visible = useMemo(() => markHiddenUnicode(content), [content])
+
   return (
     <div className={cx("mf-markdown", className)}>
-      <MarkdownFallback content={content}>
+      <MarkdownFallback content={visible}>
         <Markdown
           skipHtml
           disallowedElements={DISALLOWED_ELEMENTS}
@@ -163,7 +166,7 @@ export const MarkdownView = memo(function MarkdownView({
           urlTransform={urlTransform}
           components={components}
         >
-          {content}
+          {visible}
         </Markdown>
       </MarkdownFallback>
     </div>

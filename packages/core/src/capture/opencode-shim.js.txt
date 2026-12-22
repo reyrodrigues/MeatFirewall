@@ -8,8 +8,13 @@ import { randomBytes } from "node:crypto"
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
-const HOME = process.env.MEATFIREWALL_HOME || __MF_HOME__
+const envHome = process.env.MEATFIREWALL_HOME
+const HOME = envHome && path.isAbsolute(envHome) ? envHome : __MF_HOME__
 const MENTIONS = /gh\s+pr\s+create/
+const SAFE_PATH = (process.env.PATH ?? "/usr/bin:/bin")
+  .split(path.delimiter)
+  .filter((d) => path.isAbsolute(d))
+  .join(path.delimiter) || "/usr/bin:/bin"
 
 const tail = (s, n) => (s.length > n ? s.slice(-n) : s)
 
@@ -30,7 +35,7 @@ function bounded(work, ms) {
 const git = (cwd, args) =>
   new Promise((resolve) => {
     try {
-      execFile("git", ["-C", cwd, ...args], { timeout: 1000 }, (err, stdout) => resolve(err ? "" : stdout.trim()))
+      execFile("git", ["-C", cwd, ...args], { timeout: 1000, env: { ...process.env, PATH: SAFE_PATH } }, (err, stdout) => resolve(err ? "" : stdout.trim()))
     } catch {
       resolve("")
     }

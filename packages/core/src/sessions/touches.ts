@@ -1,10 +1,10 @@
-import { readFile, readdir, stat } from "node:fs/promises"
+import { readdir, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import type { FileSessionLink, FileTouch, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
 import type { FileMap, Store, ToolRunner } from "../ports.ts"
 import { redactText } from "../publish/secrets.ts"
-import { safeTranscriptPath } from "./paths.ts"
+import { readTranscriptFile, safeTranscriptPath } from "./paths.ts"
 import { mutatingSegments } from "./shell.ts"
 
 /**
@@ -201,14 +201,12 @@ export function touchesFromTool(
  * as an error are dropped (the file was not changed).
  */
 export async function extractClaudeFile(file: string, subagent?: string, onRead?: (raw: string) => void): Promise<FileTouch[]> {
-  let raw: string
-  try {
-    raw = await readFile(file, "utf8")
-  } catch {
-    return []
-  }
+  const raw = await readTranscriptFile(file)
+  if (raw === undefined) return []
   onRead?.(raw)
   const pending = new Map<string, FileTouch[]>()
+  const pendingTools = new Set<string>()
+  const seenUserParents = new Set<string>()
   const order: FileTouch[][] = []
   const failed = new Set<string>()
   const prompt = cachedClip(PROMPT_MAX)
@@ -231,10 +229,14 @@ export async function extractClaudeFile(file: string, subagent?: string, onRead?
     const timestamp = parsedTs !== undefined && !Number.isNaN(parsedTs) ? parsedTs : undefined
     const sidechain = subagent ?? (rec.isSidechain ? "sidechain" : undefined)
     const entryCwd = typeof rec.cwd === "string" ? rec.cwd : undefined
+    const parentUuid = typeof rec.parentUuid === "string" && rec.parentUuid ? rec.parentUuid : undefined
 
     if (rec.type === "user") {
       if (rec.isMeta) continue
       if (typeof content === "string") {
+        if (pendingTools.size > 0) continue
+        if (parentUuid && seenUserParents.has(parentUuid)) continue
+        if (parentUuid) seenUserParents.add(parentUuid)
         const text = stripReminders(content)
         if (text) {
           prompt.set(text)
@@ -244,17 +246,25 @@ export async function extractClaudeFile(file: string, subagent?: string, onRead?
       }
       if (!Array.isArray(content)) continue
       const texts: string[] = []
+      let hasToolResult = false
       for (const rawPart of content) {
         if (!rawPart || typeof rawPart !== "object") continue
         const part = rawPart as Record<string, unknown>
-        if (part.type === "tool_result" && part.is_error && typeof part.tool_use_id === "string") {
-          failed.add(part.tool_use_id)
+        if (part.type === "tool_result") {
+          hasToolResult = true
+          if (typeof part.tool_use_id === "string") {
+            if (pendingTools.has(part.tool_use_id)) pendingTools.delete(part.tool_use_id)
+            if (part.is_error) failed.add(part.tool_use_id)
+          }
         } else if (part.type === "text" && typeof part.text === "string") {
           const t = stripReminders(part.text)
           if (t) texts.push(t)
         }
       }
       if (texts.length) {
+        if (pendingTools.size > 0 || hasToolResult) continue
+        if (parentUuid && seenUserParents.has(parentUuid)) continue
+        if (parentUuid) seenUserParents.add(parentUuid)
         prompt.set(texts.join("\n\n"))
         rationale.set(undefined)
       }
@@ -268,6 +278,7 @@ export async function extractClaudeFile(file: string, subagent?: string, onRead?
       if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
         rationale.set(part.text)
       } else if (part.type === "tool_use") {
+        if (typeof part.id === "string" && part.id) pendingTools.add(part.id)
         const found = touchesFromTool(String(part.name ?? ""), part.input, {
           timestamp,
           cwd: entryCwd,
@@ -289,12 +300,14 @@ export async function extractClaudeFile(file: string, subagent?: string, onRead?
   return order.filter((t) => !failedTouches.has(t)).flat()
 }
 
+const MAX_SUBAGENTS = 50
+
 /** Main transcript plus `<transcript>/subagents/agent-*.jsonl`. */
 async function claudeFiles(transcriptPath: string, homeDir: string): Promise<{ file: string; subagent?: string }[]> {
   const out: { file: string; subagent?: string }[] = [{ file: transcriptPath }]
   const dir = path.join(transcriptPath.replace(/\.jsonl$/, ""), "subagents")
   try {
-    for (const name of await readdir(dir)) {
+    for (const name of (await readdir(dir)).slice(0, MAX_SUBAGENTS)) {
       const m = name.match(/^agent-(.+)\.jsonl$/)
       if (!m || !m[1]) continue
       const safe = safeTranscriptPath("claude-code", path.join(dir, name), homeDir, { mustExist: true })

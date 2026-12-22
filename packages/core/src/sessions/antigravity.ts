@@ -5,7 +5,7 @@ import { homedir } from "node:os"
 import path from "node:path"
 import type { FileTouch, SessionRef, TranscriptMessage } from "@meatfirewall/shared"
 import { CACHE_VERSION, PROMPT_MAX, RATIONALE_MAX, cachedClip, touchesFromTool, type TouchStore } from "./touches.ts"
-import { safeTranscriptPath } from "./paths.ts"
+import { isSafeSessionId, readTranscriptFile, safeTranscriptPath } from "./paths.ts"
 import { toolSummary } from "./transcripts.ts"
 
 /**
@@ -54,26 +54,23 @@ function decodeArgs(args: Record<string, unknown> | undefined): Record<string, u
   return out
 }
 
-/** Transcript for a conversation id: an explicit path inside brain/ that exists, else the brain/ layout. */
+/** Transcript for a conversation id: bound strictly to `<brain>/<conversationId>/.system_generated/logs/transcript.jsonl`. */
 export function antigravityTranscript(conversationId: string, explicit?: string, homeDir = homedir()): string | undefined {
-  const safe = safeTranscriptPath("antigravity", explicit, homeDir, { mustExist: true })
+  if (!isSafeSessionId(conversationId)) return undefined
+  const safe = safeTranscriptPath("antigravity", explicit, homeDir, { mustExist: true, sessionId: conversationId })
   if (safe) return safe
   const gemini = path.join(homeDir, ".gemini")
   for (const dir of ANTIGRAVITY_APP_DIRS) {
     const file = path.join(gemini, dir, "brain", conversationId, ".system_generated", "logs", "transcript.jsonl")
-    const resolved = safeTranscriptPath("antigravity", file, homeDir, { mustExist: true })
+    const resolved = safeTranscriptPath("antigravity", file, homeDir, { mustExist: true, sessionId: conversationId })
     if (resolved) return resolved
   }
   return undefined
 }
 
 async function readEntries(file: string, onRead?: (raw: string) => void): Promise<Entry[]> {
-  let raw: string
-  try {
-    raw = await readFile(file, "utf8")
-  } catch {
-    return []
-  }
+  const raw = await readTranscriptFile(file)
+  if (raw === undefined) return []
   onRead?.(raw)
   const out: Entry[] = []
   for (const line of raw.split("\n")) {

@@ -37,6 +37,12 @@ const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "git", "opencode", 
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 const GH_TOKEN_ENVS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]
 const GLAB_TOKEN_ENVS = ["GITLAB_TOKEN", "GL_TOKEN"]
+const GIT_EXEC_ENVS = [
+  "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
+  "GIT_EXTERNAL_DIFF", "GIT_SSH_COMMAND", "GIT_SSH", "GIT_ASKPASS", "SSH_ASKPASS",
+]
+const AGENT_TOOLS = new Set<Tool>(["claude", "agy", "codex", "opencode"])
+const ALLOWED_AGENT_ENV = /^(?:USER|LOGNAME|SHELL|LANG|LC_[A-Z0-9_]+|TERM|TMPDIR|TEMP|TMP|XDG_[A-Z0-9_]+|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|(?:HTTP|HTTPS|NO)_PROXY|(?:http|https|no)_proxy|SYSTEMROOT|COMSPEC|APPDATA|LOCALAPPDATA|USERPROFILE|PATHEXT|CLAUDE_CONFIG_DIR|CODEX_HOME|OPENCODE_CONFIG_DIR|GEMINI_CONFIG_DIR)$/i
 
 const windows = process.platform === "win32"
 
@@ -235,8 +241,11 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     // The coding agents may need node and friends from the person's own setup.
     const shell = ["opencode", "agy", "claude", "codex"].includes(tool) ? await loginShellDirs() : []
     const dirs = [dirname(path), ...(git ? [dirname(git)] : []), ...splitPath(env.PATH), ...shell, ...wellKnown, ...(windows ? [] : SYSTEM_DIRS)]
+    const base = AGENT_TOOLS.has(tool)
+      ? Object.fromEntries(Object.entries(withoutPath(env)).filter(([k]) => ALLOWED_AGENT_ENV.test(k)))
+      : withoutPath(env)
     const child: Record<string, string | undefined> = {
-      ...withoutPath(env),
+      ...base,
       HOME: home,
       PATH: [...new Set(dirs)].join(delimiter),
       GH_PAGER: "cat",
@@ -250,9 +259,9 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
       GIT_TERMINAL_PROMPT: "0",
     }
     // Debug output can contain tokens; the others redirect gh, glab or git somewhere else.
-    for (const key of ["GH_DEBUG", "DEBUG", "GH_HOST", "GH_REPO", "GH_FORCE_TTY", "GLAB_DEBUG", "GLAB_DEBUG_HTTP", "GITLAB_HOST", "GITLAB_URI", "GL_HOST", "GITLAB_REPO", "GITLAB_GROUP", "CLICOLOR_FORCE", "GIT_DIR", "GIT_WORK_TREE", "GIT_TRACE", "GIT_TRACE_CURL"]) delete child[key]
-    if (tool !== "gh" && tool !== "git") for (const key of GH_TOKEN_ENVS) delete child[key]
-    if (tool !== "glab" && tool !== "git") for (const key of GLAB_TOKEN_ENVS) delete child[key]
+    for (const key of ["GH_DEBUG", "DEBUG", "GH_HOST", "GH_REPO", "GH_FORCE_TTY", "GLAB_DEBUG", "GLAB_DEBUG_HTTP", "GITLAB_HOST", "GITLAB_URI", "GL_HOST", "GITLAB_REPO", "GITLAB_GROUP", "CLICOLOR_FORCE", "GIT_DIR", "GIT_WORK_TREE", "GIT_TRACE", "GIT_TRACE_CURL", ...GIT_EXEC_ENVS]) delete child[key]
+    if (tool !== "gh") for (const key of GH_TOKEN_ENVS) delete child[key]
+    if (tool !== "glab") for (const key of GLAB_TOKEN_ENVS) delete child[key]
     return child
   }
 

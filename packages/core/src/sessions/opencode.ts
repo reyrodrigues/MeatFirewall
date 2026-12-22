@@ -1,5 +1,6 @@
 import type { FileTouch, SessionRef } from "@meatfirewall/shared"
 import type { Logger, ToolRunner } from "../ports.ts"
+import { isSafeSessionId } from "./paths.ts"
 import { CACHE_VERSION, PROMPT_MAX, RATIONALE_MAX, cachedClip, touchesFromTool, type TouchStore } from "./touches.ts"
 
 /**
@@ -86,7 +87,7 @@ export function parseOpencodeList(raw: string): OpencodeListEntry[] {
   for (const item of parsed) {
     if (!item || typeof item !== "object") continue
     const rec = item as Record<string, unknown>
-    if (typeof rec.id !== "string" || !rec.id) continue
+    if (typeof rec.id !== "string" || !isSafeSessionId(rec.id)) continue
     const time = rec.time && typeof rec.time === "object" ? (rec.time as Record<string, unknown>) : undefined
     const updated = typeof rec.updated === "number" ? rec.updated : typeof time?.updated === "number" ? time.updated : undefined
     const created = typeof rec.created === "number" ? rec.created : typeof time?.created === "number" ? time.created : undefined
@@ -108,6 +109,7 @@ export async function exportOpencodeSession(
   sessionId: string,
   logger?: Logger,
 ): Promise<OpencodeExport | undefined> {
+  if (!isSafeSessionId(sessionId)) return undefined
   try {
     const { stdout } = await tools.run("opencode", ["session", "export", "--standalone", sessionId], {
       timeoutMs: 30_000,

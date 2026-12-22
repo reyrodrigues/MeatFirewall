@@ -170,9 +170,19 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
   }
 
   const hostHandlers: Pick<HostHandlers, "host.setSecret"> = {
-    "host.setSecret": ({ connectionId, secret, replay }) => {
-      // A saved key only goes to the address it was entered for. Moving a connection clears `hasKey`.
-      if (replay && !find(connectionId)?.hasKey) {
+    "host.setSecret": ({ connectionId, secret, replay, boundUrl }) => {
+      const found = find(connectionId)
+      const normal = (u: string) => {
+        try {
+          return u ? new URL(u).href.replace(/\/+$/, "") : ""
+        } catch {
+          return u
+        }
+      }
+      const currentUrl = found ? normal(found.baseUrl) : ""
+      // A saved key only goes to the address it was entered for. Moving a connection clears `hasKey`,
+      // and tampering SQLite's baseUrl breaks the vault-stored `boundUrl` match.
+      if (replay && (!found?.hasKey || (boundUrl && normal(boundUrl) !== currentUrl))) {
         llm.setSecret(connectionId, null)
         return { ok: true, refused: true }
       }
@@ -181,7 +191,7 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
       store.putConnection({ ...c, hasKey: secret !== null })
       invalidate(connectionId)
       events.emit("models.changed", {})
-      return { ok: true }
+      return { ok: true, ...(secret !== null && currentUrl ? { boundUrl: currentUrl } : {}) }
     },
   }
 

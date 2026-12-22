@@ -10,6 +10,7 @@ import {
   resolveBaseUrl,
   type ProviderPreset,
 } from "@meatfirewall/shared/catalogue"
+import { openExternal } from "../../app/external.ts"
 import { useCore } from "../../bridge/index.tsx"
 import {
   Badge,
@@ -528,6 +529,10 @@ export function ConnectionForm({
             target="_blank"
             rel="noopener noreferrer"
             className="mf-ext-link"
+            onClick={(e) => {
+              e.preventDefault()
+              openExternal(selectedPreset.keyUrl!)
+            }}
           >
             Get a key from {selectedPreset.name} ↗
           </a>

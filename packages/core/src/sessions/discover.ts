@@ -8,7 +8,7 @@ import type { Clock, Logger, Store, ToolRunner } from "../ports.ts"
 import { mapConcurrent } from "../server/async.ts"
 import { ANTIGRAVITY_APP_DIRS, antigravityTouches, antigravityTranscript } from "./antigravity.ts"
 import { exportOpencodeSession, listOpencodeSessions, opencodeTouchesCached } from "./opencode.ts"
-import { safeTranscriptPath } from "./paths.ts"
+import { readTranscriptFile, safeTranscriptPath } from "./paths.ts"
 import { claudeTouches, gitRoot, mapTouchesToFiles, sessionKeyOf } from "./touches.ts"
 
 /**
@@ -149,7 +149,13 @@ function recentAntigravity(cutoff: number, homeDir: string): { id: string; dirs:
         if (!Array.isArray(uris)) continue
         const dirs = uris
           .filter((u): u is string => typeof u === "string" && u.startsWith("file://"))
-          .map((u) => decodeURIComponent(u.slice("file://".length)))
+          .flatMap((u) => {
+            try {
+              return [decodeURIComponent(u.slice("file://".length))]
+            } catch {
+              return []
+            }
+          })
         if (dirs.length) out.push({ id: row.id, dirs })
       }
     } catch {
@@ -169,12 +175,8 @@ async function fileMentions(file: string | undefined, needles: RegExp[], preload
   if (needles.length === 0) return []
   if (preloaded !== undefined) return needles.map((n) => n.test(preloaded))
   if (!file) return []
-  try {
-    const text = await readFile(file, "utf8")
-    return needles.map((n) => n.test(text))
-  } catch {
-    return []
-  }
+  const text = await readTranscriptFile(file)
+  return text === undefined ? [] : needles.map((n) => n.test(text))
 }
 
 /** The branch `origin/HEAD` points to in the checkout, when git knows it. */

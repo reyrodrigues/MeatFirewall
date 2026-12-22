@@ -3,6 +3,7 @@
  * so the marker, fence, encoding, field names and severity words must not change.
  */
 import { gzipSync } from "node:zlib"
+import { HIDDEN_UNICODE_RE } from "@meatfirewall/shared"
 
 export const MARKER = "<!-- meatfirewall:context v1 -->"
 export const FENCE = "meatfirewall-context"
@@ -62,8 +63,9 @@ export const clip = (s: string | null | undefined, n: number): string => {
   return `${t.slice(0, n - 1).replace(/[\ud800-\udbff]$/, "")}…`
 }
 
-/** Control characters and direction overrides can make text read differently from what it is. */
-export const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+/** Control characters, direction overrides, and invisible Unicode can make text read differently from what it is. */
+export const clean = (s: string): string =>
+  s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(HIDDEN_UNICODE_RE, "")
 
 /** Untrusted text placed in the readable part: no HTML, no markup, no mentions, one line. */
 export const escapeInline = (s: string): string =>
