@@ -3,13 +3,78 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use mf_supervisor::AppError;
 use serde_json::{json, Value};
 
 pub const EVENT: &str = "voice://event";
+
+struct WordsSlot {
+    pending: Option<Vec<u8>>,
+    closed: bool,
+}
+
+/// Coalesces vocabulary updates onto a dedicated writer thread so `voice_words` never blocks
+/// the main thread or voice mutex if the helper is not reading stdin yet (e.g. while preparing).
+struct WordsWriter {
+    slot: Mutex<WordsSlot>,
+    ready: Condvar,
+}
+
+impl WordsWriter {
+    fn start(mut stdin: ChildStdin, initial: &[String]) -> Arc<Self> {
+        let writer = Arc::new(Self {
+            slot: Mutex::new(WordsSlot {
+                pending: Some(encode_words(initial)),
+                closed: false,
+            }),
+            ready: Condvar::new(),
+        });
+        let thread_writer = writer.clone();
+        std::thread::spawn(move || {
+            loop {
+                let next = {
+                    let mut slot = thread_writer.slot.lock().unwrap_or_else(|e| e.into_inner());
+                    while slot.pending.is_none() && !slot.closed {
+                        slot = thread_writer.ready.wait(slot).unwrap_or_else(|e| e.into_inner());
+                    }
+                    if slot.closed {
+                        break;
+                    }
+                    slot.pending.take()
+                };
+                let Some(line) = next else { continue };
+                if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
+                    break;
+                }
+            }
+        });
+        writer
+    }
+
+    fn send(&self, words: &[String]) {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if !slot.closed {
+            slot.pending = Some(encode_words(words));
+            self.ready.notify_one();
+        }
+    }
+
+    fn close(&self) {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        slot.pending = None;
+        slot.closed = true;
+        self.ready.notify_one();
+    }
+}
+
+fn encode_words(words: &[String]) -> Vec<u8> {
+    let mut line = serde_json::to_vec(&json!({ "words": words })).unwrap_or_default();
+    line.push(b'\n');
+    line
+}
 
 #[derive(Default)]
 struct Running {
@@ -18,6 +83,7 @@ struct Running {
     /// Lines from an earlier helper are dropped.
     generation: u64,
     child: Option<Child>,
+    words: Option<Arc<WordsWriter>>,
 }
 
 #[derive(Clone, Default)]
@@ -59,13 +125,12 @@ impl Voice {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| AppError::new("internal", format!("The speech helper did not start: {e}")))?;
-        if let Some(stdin) = child.stdin.as_mut() {
-            // It exits when this pipe closes, so it cannot outlive the app.
-            write_words(stdin, words);
-        }
+        // The writer thread owns stdin until end(); closing it lets the helper see EOF if the app exits.
+        let writer = child.stdin.take().map(|stdin| WordsWriter::start(stdin, words));
         let stdout = child.stdout.take();
         let generation = running.generation;
         running.child = Some(child);
+        running.words = writer;
         drop(running);
 
         let voice = self.clone();
@@ -111,11 +176,11 @@ impl Voice {
         Ok(found["devices"].take())
     }
 
-    /// Updates vocabulary hints on the running helper's stdin without respawning it.
+    /// Updates vocabulary hints on the running helper without respawning or blocking on stdin.
     pub fn words(&self, words: &[String]) {
-        let mut running = self.lock();
-        if let Some(stdin) = running.child.as_mut().and_then(|c| c.stdin.as_mut()) {
-            write_words(stdin, words);
+        let running = self.lock();
+        if let Some(writer) = running.words.as_ref() {
+            writer.send(words);
         }
     }
 
@@ -134,13 +199,11 @@ impl Voice {
     }
 }
 
-fn write_words(stdin: &mut ChildStdin, words: &[String]) {
-    let _ = writeln!(stdin, "{}", json!({ "words": words }));
-    let _ = stdin.flush();
-}
-
 fn end(running: &mut Running) {
     running.generation += 1;
+    if let Some(writer) = running.words.take() {
+        writer.close();
+    }
     if let Some(mut child) = running.child.take() {
         let _ = child.kill();
         let _ = child.wait();
@@ -216,5 +279,20 @@ mod tests {
         let second = rx.recv_timeout(SOON).unwrap();
         assert_eq!(second["got"]["words"], json!(["FileList", "DiffPane"]));
         voice.stop(2);
+    }
+
+    #[test]
+    fn words_never_blocks_when_helper_is_not_reading_stdin() {
+        let voice = Voice::default();
+        let _rx = start(&voice, 1, "exec sleep 30");
+        let big: Vec<String> = (0..250).map(|i| format!("LongSymbolNameNumber{i:04}")).collect();
+        let started = Instant::now();
+        // Exceeds the 64 KB pipe buffer many times over if written synchronously.
+        for _ in 0..30 {
+            voice.words(&big);
+        }
+        assert!(started.elapsed() < Duration::from_secs(1), "words() blocked");
+        voice.stop(2);
+        assert!(started.elapsed() < Duration::from_secs(2), "stop() blocked");
     }
 }

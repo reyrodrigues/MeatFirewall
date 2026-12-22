@@ -2,9 +2,15 @@
 /// common key shapes catch ones the core may read from somewhere else.
 pub fn redact<'a, S: AsRef<str> + 'a>(line: &str, secrets: impl IntoIterator<Item = &'a S>) -> String {
     let mut out = line.to_string();
-    for s in secrets {
-        let s = s.as_ref();
-        if s.len() >= 4 && out.contains(s) {
+    // Replace longest secrets first so a shorter substring cannot leave part of a longer secret behind.
+    let mut ordered: Vec<&str> = secrets
+        .into_iter()
+        .map(AsRef::as_ref)
+        .filter(|s| s.len() >= 4)
+        .collect();
+    ordered.sort_unstable_by(|a, b| b.len().cmp(&a.len()));
+    for s in ordered {
+        if out.contains(s) {
             out = out.replace(s, "[redacted]");
         }
     }
@@ -44,7 +50,10 @@ mod tests {
 
     #[test]
     fn redacts_known_and_shaped_secrets_but_not_ordinary_words() {
-        let known = HashSet::from(["opaque-value-1234".to_string()]);
+        let known = HashSet::from([
+            "opaque-value-1234".to_string(),
+            "opaque".to_string(),
+        ]);
         let empty: &[&str] = &[];
         assert_eq!(redact("key=opaque-value-1234!", &known), "key=[redacted]!");
         assert_eq!(

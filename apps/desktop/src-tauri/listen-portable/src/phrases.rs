@@ -17,6 +17,7 @@ const PAUSE: usize = 15;
 const LONGEST: usize = 30 * PER_SECOND;
 const SO_FAR_EVERY: usize = 15;
 /// Sliding window for `SoFar` partials: 3 s, keeping partial decode O(1) while `Said` covers the full phrase.
+/// During long dictations (>3 s), live captions show only the last ~3 s and may start mid-word.
 const SO_FAR_WINDOW: usize = 3 * PER_SECOND;
 
 struct Ear {
