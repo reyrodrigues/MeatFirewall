@@ -3,7 +3,7 @@
  * sidecar's stdin/stdout, relayed by Rust. Change this file only in its own commit.
  */
 import { z } from "zod"
-import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, modelRef, reviewMove, prDetails, prRecord, reviewEvent, verdict } from "./domain.ts"
+import { agentKind, brief, chatMessage, chunkProgress, diffChunk, fileSessionLink, modelRef, reviewMove, prDetails, prRecord, reviewEvent, verdict, writtenContext } from "./domain.ts"
 import { errorCode } from "./errors.ts"
 import { connection, modelInfo } from "./llm.ts"
 import { settings } from "./settings.ts"
@@ -45,6 +45,8 @@ export const prView = z.object({
   sessions: z.array(z.object({ agent: agentKind, sessionId: z.string(), touchedFiles: z.number(), evidence: z.array(z.string()), firstAsk: z.string().nullable() })),
   viewer: z.object({ login: z.string(), isAuthor: z.boolean() }).nullable(),
   remoteContext: remoteContextInfo.nullable(),
+  /** Worked out by the model. Only while there is neither a session nor the author's own context. */
+  writtenContext: writtenContext.nullable().optional(),
   /** Data came from the cache because GitHub could not be reached. */
   stale: z.boolean(),
   error: z.object({ code: errorCode, message: z.string() }).nullable(),

@@ -154,6 +154,24 @@ export const diffChunk = z.object({
 })
 export type DiffChunk = z.infer<typeof diffChunk>
 
+/** What a model worked out about a pull request that came without context. Nobody's own words. */
+export const writtenContext = z.object({
+  summary: z.string(),
+  /** `stated`: the author says so, in the place named by `from`. Otherwise it was inferred from there. */
+  goals: z.array(z.object({ text: z.string(), stated: z.boolean(), from: z.string() })),
+  /** In the diff, but in neither title, description nor commits. */
+  unannounced: z.array(z.string()),
+  /** What the commits or description claim and the diff does not show. */
+  unsupported: z.array(z.string()),
+  questions: z.array(z.string()),
+  /** Path → what its change is for. */
+  files: z.record(z.string(), z.string()),
+  commits: z.number(),
+  model: z.string(),
+  createdAt: z.number(),
+})
+export type WrittenContext = z.infer<typeof writtenContext>
+
 export const intentMatch = z.enum(["matches", "partial", "diverges", "unexplained"])
 export type IntentMatch = z.infer<typeof intentMatch>
 
