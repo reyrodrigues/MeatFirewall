@@ -1,3 +1,5 @@
+<p align="center"><img src="apps/desktop/src-tauri/icons/icon.png" width="160" alt="The MeatFirewall logo: a burning wall built of ground beef"></p>
+
 # MeatFirewall
 
 A macOS app for reviewing pull requests written by coding agents. It reads the sessions that produced a PR, works out which session made each edit, and has a model of your choice brief every file against what was actually asked. You decide on each file. Nothing reaches GitHub until you say so.
