@@ -1,0 +1,102 @@
+---
+import ManualLayout from "../layouts/ManualLayout.astro"
+import Screenshot from "../components/Screenshot.astro"
+---
+
+<ManualLayout
+  title="Installation & Setup"
+  description="System requirements, building MeatFirewall from source, connecting GitHub, picking a reviewer model, and installing agent hooks."
+  section="Start"
+>
+  <h1>Installation &amp; Setup</h1>
+  <p class="lead">
+    MeatFirewall runs locally on your machine using your existing GitHub CLI sign-in and your own model API key
+    or local model server.
+  </p>
+
+  <h2>Requirements</h2>
+  <div class="card-grid">
+    <div class="card">
+      <h3>macOS</h3>
+      <ul>
+        <li>macOS 13 or later (macOS 26+ for on-device voice review)</li>
+        <li><a href="https://bun.sh">Bun</a> and <a href="https://rustup.rs">Rust</a></li>
+        <li>Xcode with Command Line Tools</li>
+        <li><a href="https://cli.github.com">GitHub CLI (<code>gh</code>)</a> signed in via <code>gh auth login</code></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Windows (x64)</h3>
+      <ul>
+        <li>Windows 10 or 11 (x64)</li>
+        <li>Bun and Rust with Visual Studio C++ build tools</li>
+        <li>Git and the GitHub CLI (<code>gh</code>)</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Build and run from source</h2>
+  <p>There are no signed pre-built downloads yet. Clone the repository and install dependencies:</p>
+  <pre><code>bun install</code></pre>
+
+  <p>Run the desktop app in development mode:</p>
+  <pre><code>bun run --cwd apps/desktop tauri dev</code></pre>
+
+  <p>Or build a release bundle (outputs a macOS <code>.app</code> under <code>bundle/macos</code> or a Windows NSIS installer under <code>bundle/nsis</code>):</p>
+  <pre><code>bun run --cwd apps/desktop tauri build</code></pre>
+
+  <h2>First start: two steps</h2>
+  <p>
+    When you open MeatFirewall with no pull requests yet, the empty window shows two setup steps and tracks
+    which ones remain.
+  </p>
+
+  <Screenshot
+    src="/images/setup.jpg"
+    alt="Step 1 of 2: GitHub is signed out, showing the gh auth login command and GitLab marked as unavailable"
+    caption="Step 1 of 2: MeatFirewall checks your GitHub CLI sign-in automatically when you return to the window."
+  />
+
+  <h3>1. Connect GitHub</h3>
+  <p>
+    MeatFirewall uses the authentication of your local <code>gh</code> CLI and never asks you to paste a GitHub token.
+    If <code>gh</code> is missing or signed out, run <code>gh auth login</code> in your terminal and switch back to the
+    window &mdash; MeatFirewall re-checks automatically. If <code>gh</code> is installed in a non-standard location,
+    you can set its path under <strong>Settings &gt; GitHub &amp; Account</strong>.
+  </p>
+
+  <h3>2. Choose a reviewer model</h3>
+  <p>
+    Connect a model host and pick the model that will write file briefs and answer questions. You can also
+    continue without a model if you only want diff review without briefs.
+  </p>
+
+  <Screenshot
+    src="/images/hosts.jpg"
+    alt="List of supported model hosts: Frontier providers, coding plans, OpenRouter, DeepInfra, and local hosts"
+    caption="Choose from Frontier providers, coding plans, aggregators, or local servers like Ollama and LM Studio."
+  />
+
+  <Screenshot
+    src="/images/models.jpg"
+    alt="Settings > Models showing three connected hosts and default reviewer model configuration"
+    caption="Keep multiple hosts connected side by side and choose one default reviewer model, effort level, and concurrency."
+  />
+
+  <h2>Connect your coding agents</h2>
+  <p>
+    Open <strong>Settings &gt; Agents</strong> (<kbd>&#8984;,</kbd> on macOS, <kbd>Ctrl+,</kbd> on Windows) to connect
+    <strong>Claude Code</strong>, <strong>OpenCode</strong>, or <strong>Antigravity</strong>.
+  </p>
+  <ul>
+    <li>Connecting an agent installs a lightweight hook that watches for <code>gh pr create</code>.</li>
+    <li>Restart the agent after installing the hook so it picks up the new configuration.</li>
+    <li>When the agent opens a pull request, MeatFirewall captures the PR and its authoring sessions automatically.</li>
+    <li>You can also add any GitHub pull request manually at any time with <kbd>&#8984;N</kbd> (<kbd>Ctrl+N</kbd>).</li>
+  </ul>
+
+  <div class="callout warn">
+    <strong>Windows note:</strong> Automatic agent hooks do not report PRs on Windows yet. Add pull requests by
+    pasting their GitHub URL with <kbd>Ctrl+N</kbd>.
+  </div>
+</ManualLayout>

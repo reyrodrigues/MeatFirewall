@@ -1,0 +1,78 @@
+---
+import ManualLayout from "../layouts/ManualLayout.astro"
+import Screenshot from "../components/Screenshot.astro"
+---
+
+<ManualLayout
+  title="Reviewing Pull Requests"
+  description="How MeatFirewall orders files, attributes edits to agent sessions, generates briefs, runs autopilot, chunks large files, and handles PRs without context."
+  section="Workflow"
+>
+  <h1>Reviewing Pull Requests</h1>
+  <p class="lead">
+    Every review happens in a three-pane window: the file list on the left, the unified diff in the center,
+    and the Brief / Comments panel on the right.
+  </p>
+
+  <Screenshot
+    src="/images/review.jpg"
+    alt="The review window with file list, diff, and brief showing severity, concerns, and walkthrough steps"
+    caption="Files ordered from least to most severe, with the focused file's diff and brief side by side."
+  />
+
+  <h2>File list &amp; severity order</h2>
+  <ul>
+    <li><strong>Severity ordering:</strong> Files are ranked from trivial to critical and ordered from least to most severe so you build context before reaching the riskiest changes.</li>
+    <li><strong>Low-touch files:</strong> Lockfiles, generated files, and pure renames/moves are grouped separately and require no verdict.</li>
+    <li><strong>Session badge (<code>&#9670;N</code>):</strong> Shows how many captured agent sessions edited the file. A file marked <code>&#9670;0</code> in amber had no captured session edit &mdash; an unexplained change worth checking carefully.</li>
+    <li><strong>Stale verdicts:</strong> If someone pushes new commits to a file after you decided on it, MeatFirewall flags the verdict as stale and asks you to review the updated diff.</li>
+  </ul>
+
+  <h2>File briefs</h2>
+  <p>
+    Capturing a pull request spends nothing. Opening a pull request sends each changed file to your chosen reviewer
+    model (which you can disable in <strong>Settings &gt; Models</strong> if you prefer to trigger briefs manually).
+    Files whose diffs have not changed keep their cached brief.
+  </p>
+  <p>Each brief summarizes:</p>
+  <ul>
+    <li><strong>What &amp; why it changed</strong> in terms of what the agent was asked to do, naming the authoring session.</li>
+    <li><strong>Intent check:</strong> whether the diff matches what was asked (as asked, partly, not as asked, or unexplained).</li>
+    <li><strong>Concerns &amp; walkthrough steps:</strong> specific risks to verify, followed by clickable steps that scroll the diff directly to the relevant lines.</li>
+  </ul>
+
+  <h2>PRs without agent context</h2>
+  <p>
+    If you paste the URL of a pull request that has no uploaded MeatFirewall context, your model reads the PR
+    description, commit messages, and diff to infer the PR's goals &mdash; and explicitly calls out claims the diff
+    contradicts or changes nobody mentioned. It is clearly marked as the model's inference, not the author's words.
+  </p>
+
+  <Screenshot
+    src="/images/no-context.jpg"
+    alt="Dialog titled What this pull request is for, showing inferred goals, contradictions, and unmentioned changes"
+    caption="When no author sessions are attached, MeatFirewall reconstructs intent from commits and diffs and highlights contradictions."
+  />
+
+  <h2>Autopilot</h2>
+  <p>
+    Press <kbd>p</kbd> (or click the Play button) to start <strong>Autopilot</strong>. Autopilot walks through each
+    file step by step, scrolling the diff to each step of the brief and pausing longer on larger changes.
+    Typing, searching, or opening a picker pauses Autopilot immediately so nothing ever moves while you are reading
+    or typing.
+  </p>
+
+  <h2>Large files &amp; chunks</h2>
+  <p>
+    Files with more than 1,000 changed lines are automatically split into reviewable chunks. Removed lines stay
+    paired next to the lines that replaced them, and each chunk gets its own brief and progress indicator.
+    Move between chunks with <kbd>]]</kbd> and <kbd>[[</kbd>, and MeatFirewall remembers your exact file and chunk
+    when you close and reopen the window.
+  </p>
+
+  <Screenshot
+    src="/images/chunks.jpg"
+    alt="A large file with 1,096 changed lines split into eight chunks with the fourth chunk open"
+    caption="A 1,096-line diff split into eight chunks, each briefed independently."
+  />
+</ManualLayout>

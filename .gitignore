@@ -5,6 +5,7 @@ node_modules/
 .claude/worktrees/
 .worktrees/
 dist/
+.astro/
 target/
 .env
 .env.*

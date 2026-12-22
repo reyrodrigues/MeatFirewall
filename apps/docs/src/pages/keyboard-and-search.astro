@@ -1,0 +1,90 @@
+---
+import ManualLayout from "../layouts/ManualLayout.astro"
+import Screenshot from "../components/Screenshot.astro"
+---
+
+<ManualLayout
+  title="Keyboard, Vim & Search"
+  description="Global shortcuts, Vim-style diff navigation, and universal search with Cmd+K in MeatFirewall."
+  section="Controls"
+>
+  <h1>Keyboard, Vim &amp; Search</h1>
+  <p class="lead">
+    Every action in MeatFirewall is reachable from the keyboard. On Windows, press <kbd>Ctrl</kbd> where you see
+    <kbd>&#8984;</kbd> and <kbd>Shift</kbd> where you see <kbd>&#8679;</kbd>.
+  </p>
+
+  <h2>Universal search (<kbd>&#8984;K</kbd>)</h2>
+  <p>
+    Press <kbd>&#8984;K</kbd> (or <kbd>/</kbd> in Vim mode) to search everything in one list: files, code lines in
+    the diff, briefs, comments, pull requests, actions, and settings. Selecting a result jumps directly to that
+    line, message, or setting.
+  </p>
+  <p>
+    Search runs entirely locally at zero model cost. Approving is intentionally omitted from search actions so a
+    stray <kbd>Enter</kbd> never approves a file by accident.
+  </p>
+
+  <Screenshot
+    src="/images/search.jpg"
+    alt="Universal search palette showing matches across settings, actions, diffs, briefs, and chat"
+    caption="Cmd+K searches files, diffs, briefs, comments, pull requests, actions, and settings instantaneously."
+  />
+
+  <h2>Global shortcuts</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Shortcut</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><kbd>&#8984;K</kbd></td><td>Search files, code, briefs, comments, PRs, actions, and settings</td></tr>
+        <tr><td><kbd>&#8984;F</kbd></td><td>Filter the file list</td></tr>
+        <tr><td><kbd>&#8984;N</kbd></td><td>Add a pull request by URL</td></tr>
+        <tr><td><kbd>&#8679;&#8984;A</kbd></td><td>Approve this file (colleague) or mark Looks good (author)</td></tr>
+        <tr><td><kbd>&#8679;&#8984;M</kbd></td><td>Request changes (colleague) or Flag with note (author)</td></tr>
+        <tr><td><kbd>&#8984;,</kbd></td><td>Open Settings</td></tr>
+        <tr><td><kbd>&#8984;+</kbd> <kbd>&#8984;&minus;</kbd> <kbd>&#8984;0</kbd></td><td>Zoom in, zoom out, reset zoom (up to 250%)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Vim navigation keys</h2>
+  <p>
+    Whenever your cursor is not inside a text field, Vim keys work throughout the review window. None of the Vim
+    keys approves, flags, or sends anything. You can turn Vim keys off in <strong>Settings &gt; General</strong>.
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Keys</th>
+          <th>Movement / Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><kbd>j</kbd> <kbd>k</kbd>, <kbd>5j</kbd></td><td>Move cursor down, up; move five lines down</td></tr>
+        <tr><td><kbd>&#8963;d</kbd> <kbd>&#8963;u</kbd></td><td>Scroll half a screen down, up</td></tr>
+        <tr><td><kbd>]c</kbd> <kbd>[c</kbd></td><td>Jump to next, previous change hunk</td></tr>
+        <tr><td><kbd>gg</kbd> <kbd>G</kbd>, <kbd>42G</kbd></td><td>First line, last line, or line 42</td></tr>
+        <tr><td><kbd>h</kbd> <kbd>l</kbd></td><td>Scroll diff horizontally</td></tr>
+        <tr><td><kbd>a</kbd></td><td>Add a comment on the current line</td></tr>
+        <tr><td><kbd>]a</kbd> <kbd>[a</kbd></td><td>Jump to next, previous line comment</td></tr>
+        <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>Next file to review, previous file</td></tr>
+        <tr><td><kbd>]]</kbd> <kbd>[[</kbd></td><td>Next chunk, previous chunk (large files)</td></tr>
+        <tr><td><kbd>n</kbd> <kbd>N</kbd></td><td>Next step, previous step of the brief</td></tr>
+        <tr><td><kbd>p</kbd></td><td>Start or pause Autopilot</td></tr>
+        <tr><td><kbd>b</kbd> <kbd>c</kbd></td><td>Switch to Brief tab, Comments tab</td></tr>
+        <tr><td><kbd>i</kbd>, <kbd>Esc</kbd></td><td>Focus the chat input; leave the input field</td></tr>
+        <tr><td><kbd>v</kbd> (held)</td><td>Hold to talk; release when finished</td></tr>
+        <tr><td><kbd>Enter</kbd> (right after <kbd>v</kbd>)</td><td>Send what you just dictated</td></tr>
+        <tr><td><kbd>/</kbd></td><td>Open search</td></tr>
+        <tr><td><kbd>?</kbd></td><td>Show the full shortcut cheat sheet</td></tr>
+      </tbody>
+    </table>
+  </div>
+</ManualLayout>

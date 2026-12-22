@@ -1,0 +1,62 @@
+---
+import ManualLayout from "../layouts/ManualLayout.astro"
+import Screenshot from "../components/Screenshot.astro"
+---
+
+<ManualLayout
+  title="Uploading & Publishing"
+  description="How authors upload review context, how colleagues submit reviews to GitHub, secret scanning, and stale verdict protection."
+  section="Workflow"
+>
+  <h1>Uploading &amp; Publishing</h1>
+  <p class="lead">
+    Every decision, draft note, and line comment stays on your machine until you explicitly review the payload
+    and press Upload or Submit.
+  </p>
+
+  <h2>Author self-review: Upload context</h2>
+  <p>
+    On your own pull requests, you decide each file as <strong>Looks good</strong> (<kbd>&#8679;&#8984;A</kbd>) or
+    <strong>Flag</strong> (<kbd>&#8679;&#8984;M</kbd>) with a note explaining what colleagues should check.
+  </p>
+  <p>
+    When you press <strong>Upload context&hellip;</strong>, MeatFirewall opens a preview dialog showing the exact
+    comment it will post to GitHub:
+  </p>
+  <ul>
+    <li>One single comment on the PR, marked as already resolved so it stays out of the way of human discussion.</li>
+    <li>Includes your captured agent sessions, file briefs, your Q&amp;A, line comments, and flagged files.</li>
+    <li>If a huge PR exceeds GitHub's 64&nbsp;KB comment limit, MeatFirewall trims lower-priority details first and tells you exactly what was left out.</li>
+  </ul>
+
+  <Screenshot
+    src="/images/upload.jpg"
+    alt="The Upload context dialog showing flagged files, included data, secret scan results, and preview"
+    caption="The author's Upload context dialog shows every flagged file, what is included, and the secret scan before anything is sent."
+  />
+
+  <h2>Colleague review: Submit review</h2>
+  <p>
+    When reviewing a teammate's PR, MeatFirewall automatically detects and imports their uploaded context comment.
+    Their flags and notes appear beside the same briefs in the Comments tab.
+  </p>
+
+  <Screenshot
+    src="/images/colleague.jpg"
+    alt="Colleague's window displaying the author's flag and note in the Comments tab"
+    caption="Teammates see the author's flags and notes alongside the briefs and can approve or request changes file by file."
+  />
+
+  <p>
+    Give each file <strong>Approve</strong> (<kbd>&#8679;&#8984;A</kbd>) or <strong>Request changes</strong>
+    (<kbd>&#8679;&#8984;M</kbd>), add any line comments, and press <strong>Submit review&hellip;</strong> to preview
+    the exact GitHub review and inline comments before posting.
+  </p>
+
+  <h2>Built-in safeguards</h2>
+  <ul>
+    <li><strong>Secret &amp; path redaction:</strong> Before uploading, MeatFirewall scans for anything that looks like an API key, token, secret, local filesystem path, or account name and replaces it automatically unless you explicitly tick it to keep.</li>
+    <li><strong>Stale verdict protection:</strong> If a new commit is pushed to the PR after you decided on a file, MeatFirewall blocks publishing until you review the changed file so unseen code is never approved.</li>
+    <li><strong>Idempotent publishing:</strong> Double-clicking or retrying after a dropped connection will not post duplicate comments or reviews.</li>
+  </ul>
+</ManualLayout>

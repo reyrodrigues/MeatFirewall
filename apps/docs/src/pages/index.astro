@@ -1,0 +1,85 @@
+---
+import ManualLayout from "../layouts/ManualLayout.astro"
+import Screenshot from "../components/Screenshot.astro"
+---
+
+<ManualLayout
+  title="Overview"
+  description="User manual for MeatFirewall, a macOS and Windows desktop app for reviewing pull requests written by coding agents."
+  section="Start"
+>
+  <h1>MeatFirewall Manual</h1>
+  <p class="lead">
+    MeatFirewall is a desktop app for macOS and Windows for reviewing pull requests written by coding agents.
+    It reads the sessions that produced a PR, maps each edit back to the session that made it, and has a model
+    of your choice brief every file against what was actually asked.
+  </p>
+
+  <div class="callout">
+    <strong>You decide on every file.</strong> Nothing reaches GitHub until you press Upload or Submit.
+    The model can explain code and move between files, but it can never approve, flag, or publish.
+  </div>
+
+  <Screenshot
+    src="/images/review.jpg"
+    alt="The MeatFirewall review window: file list on the left, unified diff in the middle, and file brief with concerns and steps on the right"
+    caption="The main review window: files sorted from least to most severe on the left, diff in the middle, and the file brief on the right. Click any screenshot in this manual to open it full-size."
+    eager={true}
+  />
+
+  <h2>Two roles, one set of facts</h2>
+  <p>
+    Whoever ran the coding agent knows why changes were made. MeatFirewall lets the author pass that context
+    to teammates so reviewers start with the same briefs, flags, and session history.
+  </p>
+
+  <div class="card-grid">
+    <div class="card">
+      <h3>You wrote the PR (your agent did)</h3>
+      <p>A first pass, not an approval.</p>
+      <ol>
+        <li>Open the PR. It appears automatically after <code>gh pr create</code>.</li>
+        <li>Go through the files. Mark each <strong>Looks good</strong>, or <strong>Flag</strong> with a note for colleagues.</li>
+        <li>Press <strong>Upload context&hellip;</strong> to post one already-resolved comment carrying your agent sessions, briefs, questions, and flags.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h3>You review a colleague's PR</h3>
+      <p>The real review, with a head start.</p>
+      <ol>
+        <li>Add the PR by its GitHub URL. MeatFirewall loads the author's context comment automatically.</li>
+        <li>Inspect the briefs, author flags, and diffs. Give each file <strong>Approve</strong> or <strong>Request changes</strong>, and press <kbd>a</kbd> to comment on specific lines.</li>
+        <li>Press <strong>Submit review&hellip;</strong>, inspect the exact payload, and publish to GitHub.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>Explore the manual</h2>
+  <div class="card-grid">
+    <a class="card card-link" href="/getting-started/">
+      <div class="card-title">Installation &amp; Setup</div>
+      <p>Requirements, building the app, connecting GitHub, choosing a model, and wiring up coding agents.</p>
+    </a>
+    <a class="card card-link" href="/reviewing/">
+      <div class="card-title">Reviewing Pull Requests</div>
+      <p>Severity ordering, session attribution, briefs, autopilot, large-file chunks, and PRs with no context.</p>
+    </a>
+    <a class="card card-link" href="/comments-and-chat/">
+      <div class="card-title">Line Comments &amp; Chat</div>
+      <p>Pinning comments to diff lines, asking the reviewer model questions, and navigating by chat.</p>
+    </a>
+    <a class="card card-link" href="/publishing/">
+      <div class="card-title">Uploading &amp; Publishing</div>
+      <p>Author context uploads, colleague review submission, secret scanning, and stale verdict checks.</p>
+    </a>
+    <a class="card card-link" href="/keyboard-and-search/">
+      <div class="card-title">Keyboard, Vim &amp; Search</div>
+      <p>Every shortcut, vim navigation key, and universal search with &#8984;K.</p>
+    </a>
+    <a class="card card-link" href="/voice/">
+      <div class="card-title">Voice Review</div>
+      <p>On-device speech recognition, Hands-free mode, Hold V to talk, and spoken confirmations.</p>
+    </a>
+  </div>
+</ManualLayout>

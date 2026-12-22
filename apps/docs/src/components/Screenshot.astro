@@ -1,0 +1,24 @@
+---
+interface Props {
+  src: string
+  alt: string
+  caption?: string
+  eager?: boolean
+}
+
+const { src, alt, caption, eager = false } = Astro.props
+---
+
+<figure class="screenshot">
+  <a href={src} target="_blank" rel="noopener noreferrer" title="Open full-size screenshot">
+    <img
+      src={src}
+      alt={alt}
+      width="2040"
+      height="1275"
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+    />
+  </a>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

@@ -1,0 +1,78 @@
+---
+import ManualLayout from "../layouts/ManualLayout.astro"
+import Screenshot from "../components/Screenshot.astro"
+---
+
+<ManualLayout
+  title="Models, Hosts & Privacy"
+  description="Supported model hosts, coding plans, local servers, credential storage, spending controls, and what leaves your computer."
+  section="Reference"
+>
+  <h1>Models, Hosts &amp; Privacy</h1>
+  <p class="lead">
+    Bring your own API key, coding plan, or local model server. MeatFirewall has no account requirement and
+    collects zero telemetry.
+  </p>
+
+  <h2>Supported hosts</h2>
+  <ul>
+    <li><strong>Cloud APIs:</strong> Claude (Anthropic), OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek, and Moonshot.</li>
+    <li><strong>Coding plans:</strong> Qwen Token Plan, Kimi Coding Plan, Mistral Vibe, and Z.ai Coding Plan. Where a plan's terms of service may not allow third-party apps (such as Qwen and Z.ai), MeatFirewall displays a warning before connecting.</li>
+    <li><strong>Local &amp; custom hosts:</strong> Ollama, LM Studio, or any OpenAI-compatible HTTP endpoint. Local hosts require no API key.</li>
+  </ul>
+
+  <Screenshot
+    src="/images/hosts.jpg"
+    alt="Model host picker grouped into Frontier, Coding plans, OpenRouter, DeepInfra, and local hosts"
+    caption="Hosts are grouped clearly, with a Terms notice on coding plans that carry usage restrictions."
+  />
+
+  <Screenshot
+    src="/images/models.jpg"
+    alt="Settings > Models showing connected hosts, default reviewer model, effort, and concurrency settings"
+    caption="Configure your default reviewer model, reasoning effort, parallel file limit, token budget, and auto-brief toggle."
+  />
+
+  <h2>Spending &amp; credential storage</h2>
+  <ul>
+    <li><strong>Key storage:</strong> API keys are stored in the macOS Keychain, or on Windows in a file encrypted to your Windows user account (DPAPI). Keys are never written to the SQLite database, log files, or webview state.</li>
+    <li><strong>Spending controls:</strong> Under <strong>Settings &gt; Models</strong>, you control reasoning effort, how many files are briefed in parallel, max tokens per brief, and whether briefs start automatically when opening a PR.</li>
+    <li><strong>Zero-cost mode:</strong> You can review diffs without configuring a model at all; briefs are simply skipped.</li>
+  </ul>
+
+  <h2>What leaves your computer</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Destination</th>
+          <th>What is sent</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Your chosen model host</strong></td>
+          <td>Diffs, read-only repo snippets the model looks up, and the agent session history of the files under review.</td>
+        </tr>
+        <tr>
+          <td><strong>GitHub</strong></td>
+          <td>PR reads via your local <code>gh</code> CLI, plus whatever review or context comment you explicitly preview and publish (with secret and path redaction applied).</td>
+        </tr>
+        <tr>
+          <td><strong>GitHub Releases (updates)</strong></td>
+          <td>Signed release builds check <code>latest.json</code> every six hours. Turn this off in <strong>Settings &gt; General</strong>. Self-built apps do not check for updates.</td>
+        </tr>
+        <tr>
+          <td><strong>MeatFirewall / us</strong></td>
+          <td>Nothing. No account, no analytics, no telemetry.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Local data location</h2>
+  <p>
+    Reviews, cached diffs, and briefs are stored in <code>~/.local/share/meatfirewall</code>. Set the
+    <code>MEATFIREWALL_HOME</code> environment variable to use a different directory.
+  </p>
+</ManualLayout>

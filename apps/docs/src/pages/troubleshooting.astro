@@ -1,0 +1,75 @@
+---
+import ManualLayout from "../layouts/ManualLayout.astro"
+---
+
+<ManualLayout
+  title="Troubleshooting & Status"
+  description="Common error messages, fixes, how updates work, and current v0.1 limitations."
+  section="Reference"
+>
+  <h1>Troubleshooting &amp; Status</h1>
+  <p class="lead">
+    Quick fixes for common issues and a plain summary of what is proven and what is still in progress in v0.1.
+  </p>
+
+  <h2>When something is wrong</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>What you see</th>
+          <th>What to do</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>&ldquo;GitHub CLI is signed out&rdquo;</strong></td>
+          <td>Run <code>gh auth login</code> in your terminal, then press <strong>Refresh</strong> (or switch back to the window).</td>
+        </tr>
+        <tr>
+          <td><strong>&ldquo;GitHub CLI (gh) not found&rdquo;</strong></td>
+          <td>Install <code>gh</code> from <a href="https://cli.github.com">cli.github.com</a>, or set its full binary path in <strong>Settings &gt; GitHub &amp; Account</strong>.</td>
+        </tr>
+        <tr>
+          <td><strong>A PR did not appear automatically</strong></td>
+          <td>Check <strong>Settings &gt; Agents</strong> to confirm the hook is installed and restart the agent, or add the PR by URL with <kbd>&#8984;N</kbd> (<kbd>Ctrl+N</kbd>).</td>
+        </tr>
+        <tr>
+          <td><strong>No briefs shown</strong></td>
+          <td>Press <strong>Choose a model</strong> above the brief panel, then press <strong>Generate</strong>.</td>
+        </tr>
+        <tr>
+          <td><strong>&ldquo;Changed since you decided&rdquo;</strong></td>
+          <td>New commits were pushed to that file after your verdict. Review the updated diff and decide again.</td>
+        </tr>
+        <tr>
+          <td><strong>Windows SmartScreen warning</strong></td>
+          <td>The v0.1 Windows installer is not signed with a Microsoft code-signing certificate yet. Choose <strong>More info &gt; Run anyway</strong> to install.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>How updates work</h2>
+  <ul>
+    <li>Signed release builds check <code>latest.json</code> on GitHub Releases ten seconds after launch and every six hours thereafter. You can disable automatic checks or trigger <strong>Check now</strong> in <strong>Settings &gt; General</strong>.</li>
+    <li>When a newer version is verified against the updater signature, <strong>Restart to update</strong> appears in the title bar. Nothing installs until you click it.</li>
+    <li>Apps you build yourself from source do not check for updates.</li>
+  </ul>
+
+  <h2>Current status (v0.1)</h2>
+  <ul>
+    <li><strong>GitHub only:</strong> GitLab appears in setup as unavailable and is not supported yet.</li>
+    <li><strong>Publishing:</strong> Tested thoroughly against a local stand-in for GitHub; real-PR publishing is still early.</li>
+    <li><strong>Voice:</strong> Tested with synthetic macOS voices; real microphone testing in the packaged app is still limited.</li>
+    <li><strong>Windows:</strong> Runs on Windows 10/11 (x64), but automatic agent PR capture is not wired up on Windows yet (add PRs by URL) and the installer is unsigned.</li>
+    <li><strong>Linux:</strong> Not supported yet.</li>
+    <li><strong>Cloud sync:</strong> Planned. Today, the resolved context comment on the GitHub PR shares briefs, sessions, and flags with teammates.</li>
+  </ul>
+
+  <h2>Licence</h2>
+  <p>
+    MeatFirewall is licensed under <strong>AGPL-3.0</strong>. You may use, modify, and share it; if you distribute
+    a modified version or run one over a network for others, you must provide its source under the same licence.
+  </p>
+</ManualLayout>

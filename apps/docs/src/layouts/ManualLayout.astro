@@ -1,0 +1,103 @@
+---
+import "../styles/manual.css"
+import { getPrevNext, NAV, normalizePath } from "../data/nav.ts"
+
+interface Props {
+  title: string
+  description: string
+  section?: string
+}
+
+const { title, description, section } = Astro.props
+const currentPath = normalizePath(Astro.url.pathname)
+const { prev, next } = getPrevNext(currentPath)
+
+const sections = Array.from(new Set(NAV.map((item) => item.section)))
+const fullTitle = title === "Overview" ? "MeatFirewall Manual" : `${title} — MeatFirewall Manual`
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="/images/social-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">
+        <img src="/images/logo.png" alt="MeatFirewall logo" width="28" height="28" />
+        <span>MeatFirewall</span>
+        <span class="brand-tag">Manual v0.1</span>
+      </a>
+      <div class="header-right">
+        <button class="menu-btn" type="button" id="menu-toggle" aria-expanded="false" aria-controls="manual-nav">
+          Menu
+        </button>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar" id="manual-nav" aria-label="Manual navigation">
+        {
+          sections.map((sec) => (
+            <div class="nav-group">
+              <div class="nav-group-label">{sec}</div>
+              <ul class="nav-list">
+                {NAV.filter((item) => item.section === sec).map((item) => (
+                  <li>
+                    <a
+                      class="nav-link"
+                      href={item.href}
+                      aria-current={item.href === currentPath ? "page" : undefined}
+                    >
+                      {item.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </aside>
+
+      <main class="content">
+        {section && <p class="eyebrow">{section}</p>}
+        <slot />
+
+        {(prev || next) && (
+          <nav class="pager" aria-label="Page navigation">
+            {prev && (
+              <a class="prev" href={prev.href}>
+                <span class="pager-label">Previous</span>
+                <span class="pager-title">&larr; {prev.title}</span>
+              </a>
+            )}
+            {next && (
+              <a class="next" href={next.href}>
+                <span class="pager-label">Next</span>
+                <span class="pager-title">{next.title} &rarr;</span>
+              </a>
+            )}
+          </nav>
+        )}
+      </main>
+    </div>
+
+    <script>
+      const btn = document.getElementById("menu-toggle")
+      if (btn) {
+        btn.addEventListener("click", () => {
+          const open = document.body.classList.toggle("nav-open")
+          btn.setAttribute("aria-expanded", String(open))
+        })
+      }
+    </script>
+  </body>
+</html>
