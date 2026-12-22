@@ -1,0 +1,351 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`transcripts and touches Claude Code transcript + subagent + failed edit dropped 1`] = `
+[
+  {
+    "role": "user",
+    "text": "<system-reminder>ignore this</system-reminder>Update auth token refresh in src/auth.ts and rename src/old.ts to src/new.ts for https://github.com/acme/widget/pull/42",
+    "timestamp": 1797760800000,
+  },
+  {
+    "role": "assistant",
+    "text": "I will update the refresh timeout in src/auth.ts.",
+    "timestamp": 1797760805000,
+    "tools": [
+      "Edit(/repo/src/auth.ts)",
+      "Edit(/repo/src/auth.ts)",
+    ],
+  },
+  {
+    "role": "assistant",
+    "text": "Renaming old file and running a read-only check.",
+    "timestamp": 1797760860000,
+    "tools": [
+      "Bash(sed -n 1,5p src/untouched.ts && git mv src/old.ts src/new.ts)",
+      "Bash(ls -la src/)",
+    ],
+  },
+  {
+    "role": "assistant",
+    "text": "Writing config helper with MultiEdit.",
+    "timestamp": 1797760980000,
+    "tools": [
+      "MultiEdit(/repo/src/config.ts)",
+    ],
+  },
+]
+`;
+
+exports[`transcripts and touches Claude Code transcript + subagent + failed edit dropped 2`] = `
+[
+  {
+    "change": 
+"- const TIMEOUT = 1000
++ const TIMEOUT = 5000"
+,
+    "cwd": "/repo",
+    "op": "edit",
+    "path": "/repo/src/auth.ts",
+    "prompt": "Update auth token refresh in src/auth.ts and rename src/old.ts to src/new.ts for https://github.com/acme/widget/pull/42",
+    "rationale": "I will update the refresh timeout in src/auth.ts.",
+    "subagent": undefined,
+    "timestamp": 1797760805000,
+    "tool": "Edit",
+  },
+  {
+    "change": undefined,
+    "command": "git mv src/old.ts src/new.ts",
+    "cwd": "/repo",
+    "op": "shell",
+    "path": "",
+    "prompt": "Update auth token refresh in src/auth.ts and rename src/old.ts to src/new.ts for https://github.com/acme/widget/pull/42",
+    "rationale": "Renaming old file and running a read-only check.",
+    "subagent": undefined,
+    "targets": [
+      "mv",
+      "src/old.ts",
+      "src/new.ts",
+    ],
+    "timestamp": 1797760860000,
+    "tool": "Bash",
+  },
+  {
+    "change": 
+"(wrote 3 lines)
+import { expect, test } from 'bun:test'
+test('refresh', () => expect(true).toBe(true))"
+,
+    "cwd": "/repo",
+    "op": "write",
+    "path": "/repo/src/auth.test.ts",
+    "prompt": "Write unit tests for auth refresh in src/auth.test.ts",
+    "rationale": "Creating the auth test file.",
+    "subagent": "worker1",
+    "timestamp": 1797760895000,
+    "tool": "Write",
+  },
+  {
+    "change": 
+"- port: 3000
++ port: 8080
+…
+- host: 'a'
++ host: 'b'"
+,
+    "cwd": "/repo",
+    "op": "edit",
+    "path": "/repo/src/config.ts",
+    "prompt": "Update auth token refresh in src/auth.ts and rename src/old.ts to src/new.ts for https://github.com/acme/widget/pull/42",
+    "rationale": "Writing config helper with MultiEdit.",
+    "subagent": undefined,
+    "timestamp": 1797760980000,
+    "tool": "MultiEdit",
+  },
+]
+`;
+
+exports[`transcripts and touches OpenCode messages and touches drop failed edits 1`] = `
+[
+  {
+    "role": "user",
+    "text": "Add a token bucket rate limiter in src/rate.ts",
+    "timestamp": 1766228400000,
+  },
+  {
+    "role": "assistant",
+    "text": "Creating src/rate.ts with a simple token bucket.",
+    "timestamp": 1766228410000,
+    "tools": [
+      "write",
+      "edit",
+    ],
+  },
+  {
+    "role": "assistant",
+    "text": "Applying patch to update token capacity.",
+    "timestamp": 1766228600000,
+    "tools": [
+      "apply_patch",
+    ],
+  },
+]
+`;
+
+exports[`transcripts and touches OpenCode messages and touches drop failed edits 2`] = `
+[
+  {
+    "change": 
+"(wrote 4 lines)
+export class Bucket {
+  tokens = 10
+}"
+,
+    "op": "write",
+    "path": "/repo/src/rate.ts",
+    "prompt": "Add a token bucket rate limiter in src/rate.ts",
+    "rationale": "Creating src/rate.ts with a simple token bucket.",
+    "subagent": undefined,
+    "timestamp": 1766228412000,
+    "tool": "write",
+  },
+  {
+    "change": 
+"*** Begin Patch
+*** Update File: /repo/src/rate.ts
+@@
+-  tokens = 10
++  tokens = 25
+*** End Patch"
+,
+    "op": "edit",
+    "path": "/repo/src/rate.ts",
+    "prompt": "Add a token bucket rate limiter in src/rate.ts",
+    "rationale": "Applying patch to update token capacity.",
+    "subagent": undefined,
+    "timestamp": 1766228605000,
+    "tool": "apply_patch",
+  },
+]
+`;
+
+exports[`transcripts and touches Antigravity transcript, decodeArg, subagents via bun:sqlite WAL DB, and failed edits dropped 1`] = `"hello"`;
+
+exports[`transcripts and touches Antigravity transcript, decodeArg, subagents via bun:sqlite WAL DB, and failed edits dropped 2`] = `
+{
+  "a": 1,
+}
+`;
+
+exports[`transcripts and touches Antigravity transcript, decodeArg, subagents via bun:sqlite WAL DB, and failed edits dropped 3`] = `true`;
+
+exports[`transcripts and touches Antigravity transcript, decodeArg, subagents via bun:sqlite WAL DB, and failed edits dropped 4`] = `false`;
+
+exports[`transcripts and touches Antigravity transcript, decodeArg, subagents via bun:sqlite WAL DB, and failed edits dropped 5`] = `
+{
+  "messages": [
+    {
+      "role": "user",
+      "text": "Fix the retry loop in src/retry.ts for https://github.com/acme/widget/pull/42",
+      "timestamp": 1797764400000,
+    },
+    {
+      "role": "assistant",
+      "text": "Updating retry backoff in src/retry.ts.",
+      "timestamp": 1797764410000,
+      "tools": [
+        "edit_file(/repo/src/retry.ts)",
+        "edit_file(/repo/src/retry.ts)",
+      ],
+    },
+    {
+      "role": "assistant",
+      "text": "(used tools: run_command(cd /repo && biome format --write src/retry.ts))",
+      "timestamp": 1797764460000,
+      "tools": [
+        "run_command(cd /repo && biome format --write src/retry.ts)",
+      ],
+    },
+  ],
+  "touches": [
+    {
+      "change": 
+"- const retries = 1
++ const retries = 3"
+,
+      "op": "edit",
+      "path": "/repo/src/retry.ts",
+      "prompt": "Fix the retry loop in src/retry.ts for https://github.com/acme/widget/pull/42",
+      "rationale": "Updating retry backoff in src/retry.ts.",
+      "subagent": undefined,
+      "timestamp": 1797764410000,
+      "tool": "edit_file",
+    },
+    {
+      "change": undefined,
+      "command": "biome format --write src/retry.ts",
+      "op": "shell",
+      "path": "",
+      "prompt": "Fix the retry loop in src/retry.ts for https://github.com/acme/widget/pull/42",
+      "rationale": "Formatting with biome.",
+      "subagent": undefined,
+      "targets": [
+        "/repo/format",
+        "/repo/src/retry.ts",
+      ],
+      "timestamp": 1797764460000,
+      "tool": "run_command",
+    },
+  ],
+}
+`;
+
+exports[`transcripts and touches shell edits: inline python/node scripts, cd chains, redirects, formatters, non-mutating ignored 1`] = `
+[
+  {
+    "change": "open('src/gen.ts', 'w').write('x')",
+    "command": "python3 -c "open('src/gen.ts', 'w').write('x')"",
+    "op": "shell",
+    "path": "",
+    "targets": [
+      "packages/a/src/gen.ts",
+    ],
+    "timestamp": 100,
+    "tool": "Bash",
+  },
+]
+`;
+
+exports[`transcripts and touches shell edits: inline python/node scripts, cd chains, redirects, formatters, non-mutating ignored 2`] = `
+[
+  {
+    "change": undefined,
+    "command": "echo "hi" > src/out.txt",
+    "op": "shell",
+    "path": "",
+    "targets": [
+      "src/out.txt",
+    ],
+    "timestamp": 100,
+    "tool": "Bash",
+  },
+]
+`;
+
+exports[`transcripts and touches shell edits: inline python/node scripts, cd chains, redirects, formatters, non-mutating ignored 3`] = `[]`;
+
+exports[`transcripts and touches shell edits: inline python/node scripts, cd chains, redirects, formatters, non-mutating ignored 4`] = `
+[
+  {
+    "change": undefined,
+    "command": "sed -i '' 's/a/b/g' src/sed-target.ts",
+    "op": "shell",
+    "path": "",
+    "targets": [
+      "s/a/b/g",
+      "src/sed-target.ts",
+    ],
+    "timestamp": 100,
+    "tool": "Bash",
+  },
+]
+`;
+
+exports[`transcripts and touches shell edits: inline python/node scripts, cd chains, redirects, formatters, non-mutating ignored 5`] = `"Edit(src/a.ts)"`;
+
+exports[`transcripts and touches buildDigest and renderFileHistory keep their wording 1`] = `
+"### Session claude-session (claude-code, cwd /repo, edited 2 PR files)
+
+**user**: <system-reminder>ignore this</system-reminder>Update auth token refresh in src/auth.ts and rename src/old.ts to src/new.ts for https://github.com/acme/widget/pull/42
+
+**assistant**: I will update the refresh timeout in src/auth.ts.
+[tools: Edit(/repo/src/auth.ts); Edit(/repo/src/auth.ts)]
+
+**assistant**: Renaming old file and running a read-only check.
+[tools: Bash(sed -n 1,5p src/untouched.ts && git mv src/old.ts src/new.ts); Bash(ls -la src/)]
+
+**assistant**: Writing config helper with MultiEdit.
+[tools: MultiEdit(/repo/src/config.ts)]"
+`;
+
+exports[`transcripts and touches buildDigest and renderFileHistory keep their wording 2`] = `
+"### Other sessions from the same project (no edits to PR files; may contain planning or discussion)
+- claude-code claude-session: "<system-reminder>ignore this</system-reminder>Update auth token refresh in src/auth.ts and rename src/old.ts to src/new.ts for https://github.com/acme/widget/pull/42""
+`;
+
+exports[`transcripts and touches buildDigest and renderFileHistory keep their wording 3`] = `"No captured authoring session edited src/auth.ts. Its changes are unexplained by the history: they may come from a human, a tool run, a merge, or an uncaptured session. Call this out when reviewing it."`;
+
+exports[`transcripts and touches buildDigest and renderFileHistory keep their wording 4`] = `
+"Sessions that modified src/auth.ts (oldest first):
+
+### claude-code session claude-session — 1 edit to this file
+
+- 2025-12-20T11:00:05.000Z · Edit
+  User instruction in effect:
+  > Update timeout
+  Agent said just before:
+  > Bumping timeout to 5000ms
+  Change:
+  \`\`\`
+  - const TIMEOUT = 1000
+  + const TIMEOUT = 5000
+  \`\`\`"
+`;
+
+exports[`transcripts and touches buildDigest and renderFileHistory keep their wording 5`] = `
+"Edits to src/auth.ts whose snippets match chunk 1/2:
+
+### claude-code session claude-session — 1 edit to this file
+
+- 2025-12-20T11:00:05.000Z · Edit
+  User instruction in effect:
+  > Update timeout
+  Agent said just before:
+  > Bumping timeout to 5000ms
+  Change:
+  \`\`\`
+  - const TIMEOUT = 1000
+  + const TIMEOUT = 5000
+  \`\`\`"
+`;
+
+exports[`transcripts and touches buildDigest and renderFileHistory keep their wording 6`] = `"f66b05de75b45add76e731b772f2d177856525ce4a2110e4c07e6e325eb793bf"`;

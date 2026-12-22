@@ -1,0 +1,12 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`githubSlug reads https, ssh and git@ addresses, and only GitHub ones 1`] = `
+{
+  "": null,
+  "git@github.com:Acme/Widget.git": "acme/widget",
+  "https://github.com/Acme/Widget.git": "acme/widget",
+  "https://github.com/Acme/Widget/": "acme/widget",
+  "https://gitlab.com/acme/widget.git": null,
+  "ssh://git@github.com/Acme/Widget": "acme/widget",
+}
+`;

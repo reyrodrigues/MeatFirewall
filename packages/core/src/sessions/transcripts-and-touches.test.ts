@@ -6,27 +6,6 @@ import path from "node:path"
 import type { FileSessionLink, FileTouch, PRFile, PRRecord, SessionRef, TranscriptMessage } from "@meatfirewall/shared"
 import type { SessionTranscript, ToolRunner } from "../ports.ts"
 
-const SRC_DIR = path.resolve(import.meta.dir, "../../../../src")
-const legacyAg = (await import(path.join(SRC_DIR, "antigravity.ts"))) as {
-  decodeArg(value: unknown): unknown
-  parseAntigravityTranscript(file: string, subagent?: string, parentId?: string): Promise<{ messages: TranscriptMessage[]; touches: FileTouch[] }>
-}
-const legacyTouches = (await import(path.join(SRC_DIR, "touches.ts"))) as {
-  touchesFromTool(name: string, input: unknown, base: Omit<FileTouch, "path" | "op" | "tool">): FileTouch[]
-  claudeTouches(ref: SessionRef): Promise<FileTouch[]>
-  opencodeTouches(messages: readonly unknown[], subagent?: string): FileTouch[]
-  renderFileHistory(
-    filePath: string,
-    links: FileSessionLink[],
-    scope?: { label: string; lines: { added: Set<string>; removed: Set<string> } },
-  ): string
-}
-const legacyTranscripts = (await import(path.join(SRC_DIR, "transcripts.ts"))) as {
-  normalizeClaudeTranscript(transcriptPath: string): Promise<TranscriptMessage[]>
-  normalizeOpencodeMessages(messages: readonly unknown[]): TranscriptMessage[]
-  toolSummary(name: string, input: unknown): string
-  buildDigest(transcripts: SessionTranscript[], sessionHits?: Record<string, number>): string
-}
 import {
   antigravityChildren,
   antigravityMessages,
@@ -91,7 +70,6 @@ function makeGitToolRunner(roots: Record<string, string>): ToolRunner {
 beforeAll(() => {
   tempRoot = mkdtempSync(path.join(tmpdir(), "mf-1c-tt-"))
   prevMfHome = process.env.MEATFIREWALL_HOME
-  // Ensure legacy src/ modules NEVER touch ~/.local/share/meatfirewall or ~/.meatfirewall.
   process.env.MEATFIREWALL_HOME = path.join(tempRoot, "mf-home")
 })
 
@@ -101,7 +79,7 @@ afterAll(() => {
   if (tempRoot) rmSync(tempRoot, { recursive: true, force: true })
 })
 
-describe("transcripts and touches parity with legacy src/", () => {
+describe("transcripts and touches", () => {
   test("Claude Code transcript + subagent + failed edit dropped", async () => {
     const claudePath = path.join(FIXTURES_DIR, "claude-session.jsonl")
     const ref: SessionRef = {
@@ -112,16 +90,14 @@ describe("transcripts and touches parity with legacy src/", () => {
       recordedAt: 1766228400000,
     }
 
-    const legacyMsgs = await legacyTranscripts.normalizeClaudeTranscript(claudePath)
     const modernMsgs = await normalizeClaudeTranscript(claudePath)
-    expect(modernMsgs).toEqual(legacyMsgs)
+    expect(modernMsgs).toMatchSnapshot()
     // Sidechain entry must be omitted from main transcript messages
     expect(modernMsgs.some((m) => m.text.includes("Sidechain note"))).toBe(false)
 
     const store = makeTouchStore()
-    const legacyT = await legacyTouches.claudeTouches(ref)
     const modernT = await claudeTouches(ref, store)
-    expect(modernT).toEqual(legacyT)
+    expect(modernT).toMatchSnapshot()
     expect(store.puts).toBe(1)
 
     // Failed edits (tu-fail and sub-fail) must be dropped
@@ -143,21 +119,19 @@ describe("transcripts and touches parity with legacy src/", () => {
     expect(store.puts).toBe(1)
   })
 
-  test("OpenCode messages and touches match legacy src/ and drop failed edits", () => {
+  test("OpenCode messages and touches drop failed edits", () => {
     const raw = readFileSync(path.join(FIXTURES_DIR, "opencode-export.json"), "utf8")
     const parsed = parseOpencodeExport(raw)
     expect(parsed).toBeDefined()
     expect(parsed!.info?.id).toBe("ses_fixture_001")
     expect(parsed!.info?.time?.updated).toBe(1766229000000)
 
-    const legacyMsgs = legacyTranscripts.normalizeOpencodeMessages(parsed!.messages)
     const modernMsgs = normalizeOpencodeMessages(parsed!.messages)
-    expect(modernMsgs).toEqual(legacyMsgs)
+    expect(modernMsgs).toMatchSnapshot()
     expect(modernMsgs).toHaveLength(3)
 
-    const legacyT = legacyTouches.opencodeTouches(parsed!.messages)
     const modernT = opencodeTouches(parsed!.messages)
-    expect(modernT).toEqual(legacyT)
+    expect(modernT).toMatchSnapshot()
     // Error edit dropped; write + apply_patch kept
     expect(modernT).toHaveLength(2)
     expect(modernT[0]?.op).toBe("write")
@@ -165,15 +139,14 @@ describe("transcripts and touches parity with legacy src/", () => {
   })
 
   test("Antigravity transcript, decodeArg, subagents via bun:sqlite WAL DB, and failed edits dropped", async () => {
-    expect(decodeArg('"hello"')).toBe(legacyAg.decodeArg('"hello"'))
-    expect(decodeArg('{"a":1}')).toEqual(legacyAg.decodeArg('{"a":1}'))
-    expect(decodeArg("true")).toBe(legacyAg.decodeArg("true"))
-    expect(decodeArg("false")).toBe(legacyAg.decodeArg("false"))
+    expect(decodeArg('"hello"')).toMatchSnapshot()
+    expect(decodeArg('{"a":1}')).toMatchSnapshot()
+    expect(decodeArg("true")).toMatchSnapshot()
+    expect(decodeArg("false")).toMatchSnapshot()
 
     const mainFile = path.join(FIXTURES_DIR, "antigravity-main.jsonl")
-    const legacyParsed = await legacyAg.parseAntigravityTranscript(mainFile)
     const modernParsed = await parseAntigravityTranscript(mainFile)
-    expect(modernParsed).toEqual(legacyParsed)
+    expect(modernParsed).toMatchSnapshot()
     // Failed edit_file dropped; edit_file + biome shell kept
     expect(modernParsed.touches).toHaveLength(2)
     expect(modernParsed.touches[0]?.tool).toBe("edit_file")
@@ -243,12 +216,11 @@ describe("transcripts and touches parity with legacy src/", () => {
       `sed -i '' 's/a/b/g' src/sed-target.ts`,
     ]
     for (const command of commands) {
-      const legacy = legacyTouches.touchesFromTool("Bash", { command }, { timestamp: 100 })
       const modern = touchesFromTool("Bash", { command }, { timestamp: 100 })
-      expect(modern).toEqual(legacy)
+      expect(modern).toMatchSnapshot()
     }
     expect(touchesFromTool("Bash", { command: "git status && grep foo src/bar.ts" }, {})).toEqual([])
-    expect(toolSummary("Edit", { file_path: "src/a.ts" })).toBe(legacyTranscripts.toolSummary("Edit", { file_path: "src/a.ts" }))
+    expect(toolSummary("Edit", { file_path: "src/a.ts" })).toMatchSnapshot()
   })
 
   test("mapTouchesToFiles handles renames, worktrees, deleted worktrees, and shell folder moves", async () => {
@@ -291,7 +263,7 @@ describe("transcripts and touches parity with legacy src/", () => {
     expect(map.byFile["src/sub/deep.ts"]?.[0]?.shellMentions).toBe(1)
   })
 
-  test("buildDigest and renderFileHistory match legacy src/ output", async () => {
+  test("buildDigest and renderFileHistory keep their wording", async () => {
     const claudePath = path.join(FIXTURES_DIR, "claude-session.jsonl")
     const ref: SessionRef = {
       agent: "claude-code",
@@ -303,10 +275,8 @@ describe("transcripts and touches parity with legacy src/", () => {
     const msgs = await normalizeClaudeTranscript(claudePath)
     const transcripts = [{ ref, messages: msgs }]
     const hits = { "claude-code:claude-session": 2 }
-    expect(buildDigest(transcripts, hits)).toBe(legacyTranscripts.buildDigest(transcripts, hits))
-    expect(buildDigest(transcripts, { "claude-code:claude-session": 0 })).toBe(
-      legacyTranscripts.buildDigest(transcripts, { "claude-code:claude-session": 0 }),
-    )
+    expect(buildDigest(transcripts, hits)).toMatchSnapshot()
+    expect(buildDigest(transcripts, { "claude-code:claude-session": 0 })).toMatchSnapshot()
 
     const links = [
       {
@@ -329,22 +299,18 @@ describe("transcripts and touches parity with legacy src/", () => {
         ],
       },
     ]
-    expect(renderFileHistory("src/auth.ts", [])).toBe(legacyTouches.renderFileHistory("src/auth.ts", []))
-    expect(renderFileHistory("src/auth.ts", links)).toBe(legacyTouches.renderFileHistory("src/auth.ts", links))
+    expect(renderFileHistory("src/auth.ts", [])).toMatchSnapshot()
+    expect(renderFileHistory("src/auth.ts", links)).toMatchSnapshot()
 
     const chunkDiffText = "@@ -1 +1 @@\n-const TIMEOUT = 1000\n+const TIMEOUT = 5000"
     const modernScoped = renderFileHistory("src/auth.ts", links, {
       label: "chunk 1/2",
       lines: changedLines(chunkDiffText),
     })
-    const legacyScoped = legacyTouches.renderFileHistory("src/auth.ts", links, {
-      label: "chunk 1/2",
-      lines: { added: new Set(["const TIMEOUT = 5000"]), removed: new Set(["const TIMEOUT = 1000"]) },
-    })
-    expect(modernScoped).toBe(legacyScoped)
+    expect(modernScoped).toMatchSnapshot()
     expect(modernScoped).toContain("whose snippets match chunk 1/2")
 
-    // Large multi-block history exceeding the 40 KB budget: O(T) newest-first trimming must match legacy byte-for-byte.
+    // Large multi-block history exceeding the 40 KB budget: O(T) newest-first trimming keeps the same text.
     const makeTouches = (prefix: string, n: number): FileTouch[] =>
       Array.from({ length: n }, (_, i) => ({
         path: "/repo/src/auth.ts",
@@ -361,7 +327,7 @@ describe("transcripts and touches parity with legacy src/", () => {
     ]
     const trimmed = renderFileHistory("src/auth.ts", bigLinks)
     expect(trimmed.length).toBeLessThanOrEqual(40_000)
-    expect(trimmed).toBe(legacyTouches.renderFileHistory("src/auth.ts", bigLinks))
+    expect(new Bun.CryptoHasher("sha256").update(trimmed).digest("hex")).toMatchSnapshot()
   })
 
   test("createSessions.transcripts and fileMap integrate all three agents", async () => {

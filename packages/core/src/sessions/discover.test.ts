@@ -7,11 +7,6 @@ import type { FileTouch, PRDetails, PRFile, PRRecord, SessionRef } from "@meatfi
 import type { ToolRunner } from "../ports.ts"
 import { createSessions, githubSlug, WINDOW_MS } from "./index.ts"
 
-const SRC_DIR = path.resolve(import.meta.dir, "../../../../src")
-const { githubSlug: legacyGithubSlug } = (await import(path.join(SRC_DIR, "discover.ts"))) as {
-  githubSlug(remote: string): string | undefined
-}
-
 let tempRoot = ""
 let repoDir = ""
 let worktreeDir = ""
@@ -48,8 +43,8 @@ afterAll(() => {
   if (tempRoot) rmSync(tempRoot, { recursive: true, force: true })
 })
 
-describe("githubSlug parity", () => {
-  test("matches src/discover.ts across https, ssh, git@, and non-github URLs", () => {
+describe("githubSlug", () => {
+  test("reads https, ssh and git@ addresses, and only GitHub ones", () => {
     const remotes = [
       "https://github.com/Acme/Widget.git",
       "https://github.com/Acme/Widget/",
@@ -58,9 +53,7 @@ describe("githubSlug parity", () => {
       "https://gitlab.com/acme/widget.git",
       "",
     ]
-    for (const r of remotes) {
-      expect(githubSlug(r)).toBe(legacyGithubSlug(r))
-    }
+    expect(Object.fromEntries(remotes.map((r) => [r, githubSlug(r) ?? null]))).toMatchSnapshot()
   })
 })
 
