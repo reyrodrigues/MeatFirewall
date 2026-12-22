@@ -159,3 +159,7 @@ cd apps/desktop && bunx playwright test e2e/app
 ```
 
 The first version was a plugin for OpenCode Desktop. It still lives in `src`, `gui` and `scripts`, and has [its own readme](docs/opencode-plugin.md).
+
+## Licence
+
+[AGPL-3.0](LICENSE). You may use, change and share it. If you distribute a changed version, or let people use one over a network, you must give them its source under the same licence.

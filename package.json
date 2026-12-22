@@ -1,5 +1,6 @@
 {
   "name": "meatfirewall",
+  "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "description": "PR review harness for OpenCode Desktop: hooks capture agent sessions when a PR opens, and a reviewer LLM explains every diff with the authoring conversation as context.",
   "type": "module",
