@@ -90,7 +90,7 @@ test("an approved self-review previews the context it would publish", async ({ p
   await page.goto("/?mock=self&latency=0")
   await page.getByRole("button", { name: "Upload context…" }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("checkbox", { name: /MeatFirewall Cloud/ })).toHaveCount(0)
+  await expect(dialog.getByRole("checkbox", { name: /cloud/i })).toHaveCount(0)
   await expect(dialog.getByRole("button", { name: "Sign in" })).toHaveCount(0)
   await dialog.getByRole("button", { name: "Preview" }).click()
   await expect(dialog).toContainText(/MeatFirewall|context/i)
@@ -564,8 +564,8 @@ test("settings: the real screens, one ⌘, and nothing that pretends to work", a
   const settings = page.getByRole("dialog", { name: "Settings" })
   await expect(settings.getByRole("navigation", { name: "Settings sections" })).toBeVisible()
   for (const [section, gone] of [
-    ["GitHub", /Sign in with GitHub|Enable MeatFirewall Cloud sync/],
-    ["Data & Privacy", /Export…|Import…|Delete cloud data…/],
+    ["GitHub", /Sign in|sync/i],
+    ["Data & Privacy", /Export…|Import…|Delete/],
     ["General", /Check now|Launch at login|Show menu bar icon/],
   ] as const) {
     await settings.getByRole("button", { name: section }).click()

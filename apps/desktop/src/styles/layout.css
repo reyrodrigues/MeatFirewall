@@ -310,13 +310,3 @@
 }
 .disclosure code { font-family: var(--mono); font-size: var(--fs-small); color: var(--text-2); }
 .disclosure .spacer { flex: 1; }
-
-.privacy-foot {
-  display: flex;
-  gap: 7px;
-  align-items: flex-start;
-  font-size: var(--fs-small);
-  color: var(--faint);
-  line-height: 1.45;
-}
-.privacy-foot svg { width: 12px; height: 12px; margin-top: 1px; }

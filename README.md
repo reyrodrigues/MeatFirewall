@@ -146,7 +146,7 @@ Reviews live in `~/.local/share/meatfirewall`. Set `MEATFIREWALL_HOME` to use an
 
 ## State of things
 
-Version 0.1, GitHub only. The review, briefs, comments and search work with sample data and have run against a real PR for reading. Publishing is tested against a stand-in for GitHub and has not yet posted to a real PR. The microphone has only been tested with synthetic voices, never with a person in the packaged app. On Windows, agents cannot report their pull requests yet, so add them by URL. Nobody has used the app there yet, and its installer carries no Microsoft signature, so Windows warns before running it. The app does not run on Linux. Cloud sync is planned.
+Version 0.1, GitHub only. The review, briefs, comments and search work with sample data and have run against a real PR for reading. Publishing is tested against a stand-in for GitHub and has not yet posted to a real PR. The microphone has only been tested with synthetic voices, never with a person in the packaged app. On Windows, agents cannot report their pull requests yet, so add them by URL. Nobody has used the app there yet, and its installer carries no Microsoft signature, so Windows warns before running it. The app does not run on Linux. There is no MeatFirewall account or server: colleagues share through the pull request.
 
 ## Working on it
 

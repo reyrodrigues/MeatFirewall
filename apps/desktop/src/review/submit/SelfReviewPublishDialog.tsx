@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { toAppError, type ContextPreview, type Output } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
-import { Button, Checkbox, ErrorBanner, Modal, NoticeBanner, flareLogo, isSafeHttpsUrl } from "../../components"
+import { Button, ErrorBanner, Modal, NoticeBanner, flareLogo, isSafeHttpsUrl } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
 import { ConflictNotice } from "./ConflictNotice"
 import { submitDrafts } from "./drafts"
@@ -12,13 +12,6 @@ import { formatCharSize } from "./readiness"
 import { PreviewDisclosure, UnseenFilesNotice, useSubmitPreview } from "./useSubmitPreview"
 import "./submit.css"
 
-export interface CloudUploadInput {
-  prId: string
-  commentUrl: string
-  note?: string
-  keepSecrets: string[]
-}
-
 export interface SelfReviewPublishDialogProps {
   open: boolean
   prId: string
@@ -28,16 +21,6 @@ export interface SelfReviewPublishDialogProps {
   flags?: ReadonlyArray<{ path: string; note: string }>
   /** Optional list of unseen files (no diff shown) from `submit.plan`. */
   unseenFiles?: ReadonlyArray<string>
-  /** Whether the user is signed in to MeatFirewall Cloud (defaults to false). */
-  cloudSignedIn?: boolean
-  /** Called when the user clicks "Sign in" in the MeatFirewall Cloud option. */
-  onCloudSignIn?: () => void | Promise<void>
-  /**
-   * Optional cloud upload handler (wired by WP 6B / integrator).
-   * If this rejects after `submit.context` succeeds, the dialog enters partial-failure recovery
-   * and offers to retry ONLY the cloud upload.
-   */
-  onCloudUpload?: (input: CloudUploadInput) => Promise<void>
   onClose: () => void
   onPublished?: (result: Output<"submit.context">) => void
   draftStore?: DraftStore
@@ -55,9 +38,6 @@ interface PartialFailureState {
   chars: number
   resolved: boolean
   minimizeError: string | null
-  cloudRequested: boolean
-  cloudDone: boolean
-  cloudError: string | null
 }
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
@@ -72,9 +52,6 @@ export function SelfReviewPublishDialog({
   expectedHeadSha,
   flags = [],
   unseenFiles = [],
-  cloudSignedIn = false,
-  onCloudSignIn,
-  onCloudUpload,
   onClose,
   onPublished,
   draftStore = submitDrafts,
@@ -86,9 +63,6 @@ export function SelfReviewPublishDialog({
   const draftKey = `context-note:${prId}`
   const [publishing, setPublishing] = useState(false)
   const [retryingMinimize, setRetryingMinimize] = useState(false)
-  const [retryingCloud, setRetryingCloud] = useState(false)
-  const [signingIn, setSigningIn] = useState(false)
-  const [storeInCloud, setStoreInCloud] = useState(false)
   const [partial, setPartial] = useState<PartialFailureState | null>(null)
   const busyRef = useRef(false)
   const { headMoved, expected, report } = useHeadGuard(core, prId, open, shownHeadSha, shownFiles)
@@ -109,7 +83,6 @@ export function SelfReviewPublishDialog({
       }),
     describeChanges: describePreviewChanges,
     onReset: () => {
-      setStoreInCloud(false)
       setPartial(null)
     },
   })
@@ -119,21 +92,6 @@ export function SelfReviewPublishDialog({
   useEffect(() => {
     if (open && expectedHeadSha !== expected(expectedHeadSha)) void report(expectedHeadSha)
   }, [open, expectedHeadSha, expected, report])
-
-  const cloudAvailable = cloudSignedIn && Boolean(onCloudUpload)
-
-  const handleSignIn = async () => {
-    if (!onCloudSignIn) return
-    setSigningIn(true)
-    state.setError(null)
-    try {
-      await onCloudSignIn()
-    } catch (err) {
-      state.setError(toAppError(err).message)
-    } finally {
-      setSigningIn(false)
-    }
-  }
 
   const finish = (result: Output<"submit.context">) => {
     noteRef.current?.clear()
@@ -168,20 +126,7 @@ export function SelfReviewPublishDialog({
         }),
       )
 
-      const wantsCloud = storeInCloud && cloudAvailable
-      let cloudError: string | null = null
-      let cloudDone = !wantsCloud
-
-      if (wantsCloud && onCloudUpload) {
-        try {
-          await onCloudUpload({ prId, commentUrl: result.url, note: sent.note, keepSecrets: sent.keep })
-          cloudDone = true
-        } catch (err) {
-          cloudError = toAppError(err).message
-        }
-      }
-
-      if (!result.resolved || cloudError) {
+      if (!result.resolved) {
         setPartial({
           ...sent,
           commentUrl: result.url,
@@ -189,9 +134,6 @@ export function SelfReviewPublishDialog({
           chars: result.chars,
           resolved: result.resolved,
           minimizeError: result.resolved ? null : "GitHub posted the comment, but minimizing (resolving) it failed.",
-          cloudRequested: wantsCloud,
-          cloudDone,
-          cloudError,
         })
         return
       }
@@ -224,7 +166,7 @@ export function SelfReviewPublishDialog({
         minimizeError: res.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on GitHub.",
       }
       setPartial(next)
-      if (next.resolved && next.cloudDone) {
+      if (next.resolved) {
         finish({ url: next.commentUrl, resolved: true, updated: next.updated, chars: next.chars })
       }
     } catch (err) {
@@ -234,34 +176,7 @@ export function SelfReviewPublishDialog({
     }
   }
 
-  /** Retries ONLY the cloud upload without touching GitHub again. */
-  const handleRetryCloud = async () => {
-    if (!partial || !onCloudUpload) return
-    setRetryingCloud(true)
-    try {
-      await onCloudUpload({
-        prId,
-        commentUrl: partial.commentUrl,
-        note: partial.note,
-        keepSecrets: partial.keep,
-      })
-      const next: PartialFailureState = {
-        ...partial,
-        cloudDone: true,
-        cloudError: null,
-      }
-      setPartial(next)
-      if (next.resolved && next.cloudDone) {
-        finish({ url: next.commentUrl, resolved: next.resolved, updated: next.updated, chars: next.chars })
-      }
-    } catch (err) {
-      setPartial((prev) => (prev ? { ...prev, cloudError: toAppError(err).message } : prev))
-    } finally {
-      setRetryingCloud(false)
-    }
-  }
-
-  const busy = publishing || retryingMinimize || retryingCloud
+  const busy = publishing || retryingMinimize
   const close = () => {
     if (!busyRef.current) onClose()
   }
@@ -350,14 +265,6 @@ export function SelfReviewPublishDialog({
               />
             )}
 
-            {partial.cloudRequested && !partial.cloudDone && (
-              <ErrorBanner
-                title="MeatFirewall Cloud upload failed"
-                message={partial.cloudError ?? "Could not store full context in MeatFirewall Cloud."}
-                retryLabel={retryingCloud ? "Retrying…" : "Retry cloud upload"}
-                onRetry={!busy ? () => void handleRetryCloud() : undefined}
-              />
-            )}
           </div>
         ) : (
           <>
@@ -431,38 +338,6 @@ export function SelfReviewPublishDialog({
                   onToggleKeep={state.handleToggleKeepSecret}
                   disabled={busy || state.loading}
                 />
-
-                {(onCloudSignIn || onCloudUpload) && (
-                  <div className="mf-cloud-option">
-                    <Checkbox
-                      card
-                      checked={storeInCloud && cloudAvailable}
-                      disabled={busy || !cloudAvailable}
-                      label="Also store full context in MeatFirewall Cloud"
-                      description="Adds a link to the untrimmed context. Anyone with the link can read it."
-                      onChange={setStoreInCloud}
-                    />
-                    {!cloudAvailable && (
-                      <div className="mf-cloud-signin" data-testid="cloud-signin-prompt">
-                        <span>
-                          {!cloudSignedIn
-                            ? "Sign in to MeatFirewall Cloud to use this."
-                            : "Cloud storage isn't available in this version yet."}
-                        </span>
-                        {!cloudSignedIn && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={signingIn || !onCloudSignIn}
-                            onClick={() => void handleSignIn()}
-                          >
-                            {signingIn ? "Signing in…" : "Sign in"}
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 <PreviewDisclosure
                   label={`The exact comment, ${formatCharSize(preview.chars)}`}

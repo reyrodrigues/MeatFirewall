@@ -32,7 +32,6 @@ export const settings = z.object({
   toolPaths: z.object({ gh: z.string().optional(), glab: z.string().optional(), git: z.string().optional(), opencode: z.string().optional(), agy: z.string().optional(), claude: z.string().optional(), codex: z.string().optional() }).prefault({}),
   general: z.object({ launchAtLogin: z.boolean().default(false), menuBar: z.boolean().default(true), autoUpdate: z.boolean().default(true) }).prefault({}),
   onboarded: z.boolean().default(false),
-  cloud: z.object({ enabled: z.boolean().default(false) }).prefault({}),
 })
 export type Settings = z.infer<typeof settings>
 export const defaultSettings = (): Settings => settings.parse({})

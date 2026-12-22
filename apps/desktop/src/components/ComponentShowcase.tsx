@@ -48,7 +48,7 @@ export function ComponentShowcase() {
   const [apiKey, setApiKey] = useState("")
   const [summary, setSummary] = useState("All non-low-touch files approved; 3 pure-move files skipped.")
   const [host, setHost] = useState("anthropic")
-  const [cloudBackup, setCloudBackup] = useState(false)
+  const [keepNote, setKeepNote] = useState(false)
   const [autoBrief, setAutoBrief] = useState(true)
   const [publishMode, setPublishMode] = useState("comment")
   const [parallelCalls, setParallelCalls] = useState(3)
@@ -239,10 +239,10 @@ export function ComponentShowcase() {
             />
             <Checkbox
               card
-              checked={cloudBackup}
-              onChange={setCloudBackup}
-              label="Also store full context in MeatFirewall Cloud"
-              description="Keeps the untrimmed snapshot and adds a token link."
+              checked={keepNote}
+              onChange={setKeepNote}
+              label="Keep my note for next time"
+              description="Fills it in on the next upload."
             />
           </div>
         </div>

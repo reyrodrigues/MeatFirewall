@@ -240,6 +240,18 @@ describe("records", () => {
     store.close()
   })
 
+  test("a setting that no longer exists is ignored, and the rest is kept", () => {
+    const home = tempHome()
+    let store = open(home)
+    const saved = store.updateSettings({ onboarded: true })
+    store.close()
+    raw(home, `INSERT INTO settings (key, value) VALUES ('cloud', '{"enabled":true}')`)
+    store = open(home)
+    expect(store.getSettings()).toEqual(saved)
+    expect(store.badRows()).toEqual([])
+    store.close()
+  })
+
   test("messages left running by an earlier run are stopped, live ones are not", () => {
     const home = tempHome()
     const first = open(home)

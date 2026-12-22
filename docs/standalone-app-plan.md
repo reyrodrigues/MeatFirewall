@@ -6,7 +6,7 @@ Implementation: Gemini Neon + Claude agents (§9)
 Designs: [docs/design](design/), dark theme only
 Previous version: [standalone-app-plan.v0.md](standalone-app-plan.v0.md)
 
-"Neon" means two different things in this project. This document always writes **Gemini Neon** for the model that helps build the app, and **Neon Postgres / Neon Auth** for the database company's products.
+"Neon" means two different things in this project. This document always writes **Gemini Neon** for the model that helps build the app. The database company's products are no longer used (D15).
 
 ---
 
@@ -54,7 +54,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 | 3B | Remaining settings, menu, tray UI | apps/desktop/src/settings (except models) | Gemini Neon | merged | gemini-3B | wp/3B | 2026-12-21 22:16 | Opus-reviewed with 3A; all findings fixed |
 | 4A | Hook script, inbox, OpenCode shim, installers | packages/core/src/capture, packages/capture | Claude | merged | claude-4A | worktree-agent-af2b43bc2ec35c188 | 2026-12-21 22:16 | Reviewed by Opus and Gemini; fixed; no real agent has fired a hook |
 | 5A | Submit reviews, context comment, secret scan, import | packages/core/src/publish | Claude | merged | claude-5A | worktree-agent-a032d472bdaa18a68 | 2026-12-21 22:16 | Reviewed; publishes only what was on screen; no real GitHub write tried |
-| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | merged | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:52 | 120 tests pass on main after two Opus reviews; never run on Neon or Cloudflare |
+| 6A | Worker, schema, sign-in and consent pages, API, isolation tests | cloud | Claude | removed | claude-6A | worktree-agent-aa059cde827c20c60 | 2026-12-21 21:52 | 120 tests pass on main after two Opus reviews; never run on Neon or Cloudflare. Removed on 2026-12-22 (D15) |
 | INT | Compose the core and the app shell; merge branches | packages/core/src/main.ts, apps/desktop/src/App.tsx | Claude (coordinator) | merged | claude-coordinator | main | 2026-12-21 22:16 | Real window and real core tested from first run to publish preview; packaged app not yet checked |
 <!-- board:end -->
 
@@ -141,6 +141,7 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 04:21 · **ALL** · gemini-coord: wp/perf-core (a204967, .worktrees/perf-core) reviewed & approved, ready for merge: cached validated ReviewContext & SQLite settings (data_version guarded), opencode touch-cache check before --standalone export, bounded concurrency, single-pass secret Redactor, cached RepoTools/visible + single-path ls-tree + narrowed git grep, O(T) renderFileHistory, searchPR outer break + lazy chunkDiff, WAL synchronous=NORMAL + batched listPRs, consolidated tools.status/PR URL/checkBaseUrl/host-client/shell helpers. 579/579 core tests + shared/core/desktop typecheck green. Note: 4 optional Store methods added in ports.ts.
 - 2026-12-22 04:27 · **ALL** · gemini-coord: Merged all 3 perf/simplification branches cleanly into main (preserving Windows 8bcc6c7 and Hold-V-to-talk f709ca4): wp/perf-core (584/584 core), wp/perf-ui (442/442 desktop), wp/perf-rust-cloud (123/123 cloud, 47/47 Rust). Removed all 3 worktrees; main typecheck and desktop build green.
 - 2026-12-22 04:31 · **ALL** · gemini-coord: Post-merge verification on main (0060b97) ALL CLEAR: 1,196/1,196 tests pass across all 4 workspaces (core 584, desktop 442, cloud 123, Rust 47), check:types + build green. Gemini Carbon integration audit found 0 blockers, 0 important; 2 minor notes (supervisor.rs:718 skip redundant kill_group after watch() sets exit; ordering.ts:61 vs server/order.ts:13 failed-brief rank 2.5 vs 3).
+- 2026-12-22 14:30 · **ALL** · coordinator: Rey dropped the cloud (D15). `cloud/`, `settings.cloud` and every cloud control in Settings and the upload dialog are gone. Sharing is GitHub or GitLab only. Please do not bring sign-in or sync back; run `bun install` after you update.
 <!-- log:end -->
 
 ---
@@ -166,7 +167,7 @@ It replaces the OpenCode Desktop plugin, because text fields inside plugin windo
 3. A fresh install can go from first launch to a finished review without editing a config file.
 4. Data in `~/.local/share/meatfirewall/` is imported without loss, and the old files are not modified.
 5. Reviewing a PR needs no OpenCode process, unless that PR has OpenCode sessions to read.
-6. The app is fully usable signed out and with cloud sync off.
+6. The app needs no MeatFirewall account or server. All sharing goes through the pull request on GitHub or GitLab (D15).
 
 ### Not in v1
 
@@ -180,9 +181,9 @@ GitLab (the setup already names it; whether to build it is asked in §11) and lo
 |---|---|---|
 | D1 | Tauri 2 shell, React UI, Bun-compiled TypeScript core as a sidecar | Original plan |
 | D2 | Multiple LLM hosts, from a catalogue of presets. No AI gateway of our own, and no preferred host | Rey |
-| D3 | Neon is used for Neon Auth and Neon Postgres only | Rey |
-| D4 | Accounts, sync and full-context links all ship in v1 | Rey |
-| D5 | The API in front of Postgres is a Cloudflare Worker | Follows from D3; confirm in §11 |
+| D3 | ~~Neon is used for Neon Auth and Neon Postgres only~~ Replaced by D15 | Rey |
+| D4 | ~~Accounts, sync and full-context links all ship in v1~~ Replaced by D15 | Rey |
+| D5 | ~~The API in front of Postgres is a Cloudflare Worker~~ Replaced by D15 | Followed from D3 |
 | D6 | Walkthrough steps are written by the model and point at diff rows. Hunks are the fallback | Rey |
 | D7 | Large files get one file brief up front, then a brief per chunk on demand with the next one prefetched | Rey |
 | D8 | Undesigned screens are composed from `docs/design/styles.css` and reviewed as screenshots at each gate | Rey |
@@ -192,6 +193,7 @@ GitLab (the setup already names it; whether to build it is asked in §11) and lo
 | D12 | Voice: a microphone button dictates into the chat, and spoken commands work without pressing it (§4.10) | Rey |
 | D13 | Speech is recognised on the Mac with Apple's speech model. No audio or text of it goes to any host, the core, a file or a log. Needs macOS 26; on older versions the buttons are disabled | Follows from listening all the time |
 | D14 | Voice on Windows and Linux: a helper of its own with sherpa-onnx and a 28 MB English model, also entirely on the computer (§4.11). The app itself also runs on Windows since 2026-12-22 | Rey |
+| D15 | No cloud of our own: no account, sync, hosted links, Neon or Cloudflare Worker API. All sharing and collaboration happens on GitHub or GitLab. Replaces D3, D4 and D5 | Rey, 2026-12-22 |
 
 ---
 
@@ -204,7 +206,6 @@ These were checked against the repository, this Mac and vendor documentation on 
 | Transcript modules move "mostly unchanged" | OpenCode sessions are read through the plugin runtime (`ctx.session.*`) in `filemap.ts` and `discover.ts`. That runtime will not exist | Read them with `opencode session export <id>`. Tested through the existing parsers: identical file edits for all 4 sessions unchanged since the plugin cached them (one had 86 edits; the other three had none) |
 | The reviewer has no tools, so it is read-only by construction | Today's reviewer can use read, grep and glob on the repo; only edit and shell are denied | Dropping them would be a regression. Add read-only repo tools (§4.7) |
 | Playwright on the built Tauri app | Playwright cannot attach to Tauri's macOS webview, and `tauri-driver` has no macOS support | Playwright WebKit against the UI with a mock core, plus a native smoke suite using WebdriverIO's embedded Tauri provider (§8) |
-| Sign-in returns through `meatfirewall://` | Neon Auth's OAuth server rejects custom schemes. It allows loopback redirects for desktop clients with PKCE | Sign in through a temporary loopback listener (§4.9) |
 | 4k max tokens per brief | On current Claude models thinking counts towards `max_tokens`, so 4k can run out before any JSON appears | Default 16k, labelled as including reasoning, with truncation handled explicitly |
 | Effort is low, medium or high | Levels differ by model; current Claude models have five | The effort control is built from each model's own levels |
 | `gh` is simply available | Apps opened from Finder do not get the shell's PATH. With that PATH, `gh`, `node` and `opencode` were all missing here | Resolve tool paths explicitly (§4.3) |
@@ -222,15 +223,15 @@ These were checked against the repository, this Mac and vendor documentation on 
 
 ```
 MeatFirewall.app
-  Rust shell       windows, menu, tray, updater, keychain, sign-in listener, sidecar supervisor
+  Rust shell       windows, menu, tray, updater, keychain, sidecar supervisor
      │  Tauri commands and events
   React UI         review, settings, onboarding. No business logic
      │  JSON-RPC (newline-delimited, stdin/stdout, relayed by Rust)
-  meatfirewall-core   Bun binary: SQLite, gh, transcripts, briefs, chat, LLM hosts, sync client
+  meatfirewall-core   Bun binary: SQLite, gh, transcripts, briefs, chat, LLM hosts
      │                    │                        │                         │
-  ~/.local/share/     gh, git, opencode      LLM hosts (§4.5)      MeatFirewall Cloud (optional)
-  meatfirewall/       (resolved paths)                             Worker → Neon Postgres
-  inbox/ ← hooks                                                   Neon Auth
+  ~/.local/share/     gh, git, opencode      LLM hosts (§4.5)
+  meatfirewall/       (resolved paths)
+  inbox/ ← hooks
 ```
 
 ### 4.1 Sidecar
@@ -248,8 +249,7 @@ apps/desktop/src/          React UI: review/, settings/, onboarding/, components
 apps/desktop/e2e/          WebKit UI tests and the native smoke suite
 packages/shared/           Types, zod RPC contract, provider catalogue, error codes
 packages/core/src/         github, transcripts, touches, discover, chunks, context,
-                           prereview, reviewer, llm/, store/, capture/, repo/, sync/, server
-cloud/                     Cloudflare Worker, migrations, sign-in and consent pages, neon.ts
+                           prereview, reviewer, llm/, store/, capture/, repo/, server
 fixtures/                  Synthetic transcripts, diffs, provider streams. Never real sessions
 src/ gui/ scripts/         The current plugin. Untouched until cutover
 ```
@@ -283,7 +283,6 @@ The core looks for `gh`, `git`, `opencode` and `agy` in this order: the user's o
 | `chat_messages` | `id` | PR, path, chunk, role, text, model, status, times |
 | `connections`, `models` | `id` | LLM hosts and cached model lists |
 | `settings` | `key` | JSON values |
-| `sync_queue` | `id` | Pending cloud writes |
 
 **Import rules.** Runs once and is safe to repeat. It counts records in and out and reports any mismatch. The old reviewer chat lives in an OpenCode session, so it is fetched with `opencode session export` where possible and skipped with a notice otherwise. A saved model whose host is not configured becomes "choose a model". Existing briefs keep their diff hash, so they are not paid for again.
 
@@ -401,7 +400,7 @@ Today every request starts a `gh` process. On one public PR, seven tries each, a
 | C. Own OAuth app, device flow | in the app, no `gh`, no client secret | `repo`: full read and write, there is no read-only scope for private repos | org owners may have to approve the app |
 | D. Own GitHub App, device flow | in the app, no `gh`, no client secret, also not for refreshing | only what we ask for; tokens last 8 hours, refresh tokens 6 months | the app must be installed on each account or organisation |
 
-**Recommended: B now, D with the cloud sign-in (6B), and keep `gh` as the way in for people who have it.** B also gives real status codes and rate-limit headers instead of parsed text, and conditional requests: a signed-in 304 does not count against the 5,000 an hour. C asks for more than the app needs.
+**Recommended: B now, D later if at all, and keep `gh` as the way in for people who have it.** B also gives real status codes and rate-limit headers instead of parsed text, and conditional requests: a signed-in 304 does not count against the 5,000 an hour. C asks for more than the app needs.
 
 Rules for B: the token stays in the core's memory, is never logged or sent to the webview, goes only to `https://api.github.com`, redirects elsewhere are not followed with it, and it is asked for again after a 401. Writes keep their single attempt. `capture/resolve.ts` uses `gh pr view` to find a branch's PR; its replacement is `GET /repos/{owner}/{repo}/pulls?head=`.
 
@@ -411,44 +410,11 @@ Not settled: whether a GitHub App user token may call `minimizeComment`. Try it 
 
 Diffs, PR descriptions, transcripts and imported context may be hostile. All of it is passed to the model as delimited data. Markdown is sanitised, remote images are blocked, links open in the default browser after an `https` check, and the webview has a strict CSP. Imported payloads are capped at 5 MB after decompression and validated before use.
 
-### 4.9 MeatFirewall Cloud
+### 4.9 Sharing
 
-Optional, and off until the person signs in and turns it on. Hono on a Cloudflare Worker, Neon Postgres through Hyperdrive with query caching off, migrations in the repo, tests on PGlite.
+There is no MeatFirewall account, server or sync (D15). The pull request is where people share: the context comment, line comments and reviews are posted on it, and a colleague's app reads them from there. Who may read them is whoever may read the pull request. A context too big for one comment is trimmed, and the dialog says what was left out (§5.5).
 
-**Sign-in**
-
-1. The app starts a listener on `127.0.0.1` and opens the browser. Neon Auth is the OAuth server; the app is a public client using PKCE and `state`.
-2. The Worker hosts the sign-in and consent pages. The person signs in with GitHub, using our own GitHub OAuth app.
-3. The browser returns to the loopback address. The app exchanges the code, stores tokens in the Keychain and closes the listener. Timeout: 5 minutes.
-
-Redirect addresses must match exactly, so register three fixed ports and use the first free one. Avoid 47823, which the current plugin uses. Neon's OAuth server is in beta, so spike S5 proves this flow, including token refresh, before anything depends on it.
-
-GitHub sign-in is identity only. All GitHub reads and writes still go through `gh`.
-
-**Tables.** Every table has `user_id`, and every query filters on the verified token's subject.
-
-| Table | Holds |
-|---|---|
-| `prs`, `file_states`, `briefs`, `chat_messages` | Synced copies of the local records |
-| `context_snapshots` | Full review context, compressed, 5 MB maximum |
-| `context_links` | SHA-256 of the link token, snapshot, created, revoked |
-
-**API**
-
-| Route | Purpose |
-|---|---|
-| `GET /v1/me`, `DELETE /v1/me` | Account; delete the account and all its data |
-| `POST /v1/sync/push`, `GET /v1/sync/pull?accountId=&cursor=` | Batched changes, resumable |
-| `POST /v1/contexts`, `GET /v1/contexts`, `DELETE /v1/contexts/:id` | Publish, list and revoke full contexts |
-| `GET /v1/contexts/resolve` | Fetch by link token, sent in a header |
-
-- **Exact API:** `cloud/README.md`.
-- **Conflicts:** newest write wins per field (verdict, reviewed, chunk progress, submitted review, context comment) and per brief. Chat is append-only. Autopilot position is not synced. Clocks can be wrong, so the time of an edit is `max(now, newest time seen for that field + 1)`, and unsent edits are kept over pulled values.
-- **What the local store needs for sync (6B):** a time per field, the server's `seq` per record, deletions that are remembered until sent, and the pull cursor.
-- **Limits:** 100 MB and 100,000 records per person; deletion records are kept 180 days; Neon's history window is set to 1 day. Defaults, to be confirmed by Rey.
-- **Never synced:** keys, transcripts, raw diffs, local paths.
-- **Links** use a 256-bit random token stored only as a hash. Anyone holding the link can read that context, which matches who can already read the PR comment it sits in. The dialog says so.
-- **Privacy statement:** data is encrypted in transit and at rest, but the service can technically read it. It is not end-to-end encrypted.
+GitHub works this way today. GitLab will too once its client is connected (§4.7a).
 
 ### 4.10 Voice
 
@@ -545,7 +511,7 @@ Timing is unchanged: 30 s, plus 0.15 s per changed line over 60, up to 5 minutes
 - Stored in `line_comments` (migration 5) with the side, line number and text of the line. When the diff changes, a comment follows its line only if exactly one line still reads the same (`packages/shared/src/lines.ts`). Otherwise it loses its pin and is marked as changed: never put on a guess.
 - **Reviewer:** they go out with the review, in the same request, so either all of it is posted or none. The dialog lists them, they are in the plan's hash, and the secret scan and path scrubbing cover them. Those without a line go into the review text, and so do all of them on GitLab, which takes line comments one request at a time. Posted ones can no longer be changed in the app.
 - **Author:** they travel in the context comment, in the readable part and as `files[path].comments`, which older versions ignore. Uploading again replaces them. The code line is left out for `.env` files.
-- Only the person writes them. The model, the typed chat and voice commands have no way to add or send one. They are not synced through the cloud.
+- Only the person writes them. The model, the typed chat and voice commands have no way to add or send one.
 
 ### 5.4d Blame, and the host's own pages
 The bar under the diff (`apps/desktop/src/review/blame/`) names the commits that last changed the selected lines, latest first; autopilot floats above it. Lines are selected with a click, Shift-click, by dragging over text, or with `V`. `files.blame` reads a whole file once per commit: GitHub over GraphQL, GitLab over REST. Removed lines are numbered as of the merge base, which GitHub has to be asked for (its base commit is the tip of the target branch), under the file's old name.
@@ -571,10 +537,9 @@ The dialog follows design 05 with this wording, plus:
 - **Preview** opens the exact comment text.
 - A **secret scan** covers everything to be published. Matches are listed and redacted by default.
 - If content was trimmed to fit GitHub's limit, it says what was dropped.
-- The Neon option is a **checkbox**, not a second radio button, since it says "also". Label: "Also store full context in MeatFirewall Cloud". Signed out, it offers sign-in.
 - The comment keeps the v1 format so existing comments still import. New-style steps go in an added field that old readers ignore.
 
-If publishing succeeds but a later part fails (minimizing the comment, uploading), the dialog says which part failed and offers to retry only that part.
+If publishing succeeds but a later part fails (minimizing the comment), the dialog says so and offers to retry only that part.
 
 ---
 
@@ -650,8 +615,8 @@ If publishing succeeds but a later part fails (minimizing the comment, uploading
 | Settings → Models: add and edit connection | Host picker by group, form, test result under the relevant field | 3A |
 | Settings → Review | Autopilot timing, extra low-touch patterns, notifications | 3B |
 | Settings → Agents | Per agent: status, install, remove, last event, errors, test capture | 4A |
-| Settings → GitHub & Account | `gh` status and login, sign in, sync toggle | 3B, 6B |
-| Settings → Data & Privacy | Data folder, sizes, clear caches, export and import, what is stored where, delete cloud data | 3B, 6B |
+| Settings → GitHub | `gh` status and login | 3B |
+| Settings → Data & Privacy | Data folder, sizes, clear caches, export and import, what is stored where | 3B |
 | Settings → General | Launch at login, menu bar, updates, tool paths, logs, reset onboarding | 3B |
 | Request changes | Composer with a banner and Cancel | 2E |
 | Submit, normal review | Approve or request changes, with the notes listed | 2E |
@@ -678,8 +643,7 @@ Keys without ⌘ follow vim (`src/app/letterKeys.ts`, Rey 2026-12-22): a line cu
 | LLM adapters | Local fixture server | Streams split at awkward points, errors, truncation, abort, tool calls |
 | UI | Playwright WebKit with a mock core | Every screen and state, typing suite, screenshots compared with the designs |
 | Native | WebdriverIO embedded Tauri provider | Packaged app: launch, typing, core running, relaunch |
-| Rust | `cargo test`, `clippy` | Supervisor, keychain, sign-in listener |
-| Cloud | Vitest with PGlite | API, one user cannot read another's data, link revocation |
+| Rust | `cargo test`, `clippy` | Supervisor, keychain |
 | GitHub writes | Sandbox repo only | Publish, update, resolve, approve |
 
 **Typing suite**, run on every field: type, paste, undo, select all, switch file while typing, type while a response streams, type during autopilot, input-method composition, full screen.
@@ -710,7 +674,6 @@ Keys without ⌘ follow vim (`src/app/letterKeys.ts`, Rey 2026-12-22): a line cu
 | S2 | **Does typing work in the packaged app, including full screen?** | Stop. This is the reason for the project |
 | S3 | Does the native test provider work on macOS? | Small manual script at each gate |
 | S4 | Does `opencode session export` work with OpenCode closed, and after a session is compacted? | The shim saves a copy at capture time |
-| S5 | Does Neon Auth's desktop sign-in work, with refresh? | Worker-hosted sign-in that hands the app a one-time code over loopback |
 
 **Gate 0:** S1 and S2 pass.
 
@@ -770,14 +733,7 @@ Known display flaws from that run: long paths in the file list hide the file nam
 
 ### Phase 6: cloud
 
-6A can start once S5 passes, alongside Phases 2 to 5. 6B comes after Gate 2.
-
-| WP | Work | Needs | Owner |
-|---|---|---|---|
-| 6A | Worker, Neon schema and migrations, sign-in and consent pages, API, isolation tests | S5 | Claude |
-| 6B | App sign-in, sync, context links, account and data deletion | 6A, Gate 2 | Claude |
-
-**Gate 3:** a separate security review of sign-in, data isolation and links. Schema changes are tested on a Neon branch first.
+Dropped on 2026-12-22 (D15). 6A was built, never deployed, and removed; 6B was never started. Gate 3 went with it.
 
 ### Phase 7: release
 
@@ -792,8 +748,7 @@ Known display flaws from that run: long paths in the file list hide the file nam
 
 ```
 0A 0B 0C + spikes ─ Gate 0 ─┬─ 1A 1B 1C 1D ─ 1E ─┐
-                            ├─ 2A to 2E ─────────┴─ Gate 1 ─ 3A 3B 4A 5A ─ Gate 2 ─ 6B ─ Gate 3 ─ 7
-                            └─ 6A (after S5) ───────────────────────────────────────┘
+                            └─ 2A to 2E ─────────┴─ Gate 1 ─ 3A 3B 4A 5A ─ Gate 2 ─ 7
 ```
 
 ---
@@ -803,10 +758,9 @@ Known display flaws from that run: long paths in the file list hide the file nam
 | Risk | Response |
 |---|---|
 | Notarization fails with the Bun sidecar | S1 comes first, with a fallback |
-| Neon's OAuth server is in beta and changes | Isolated behind one module; the app works fully signed out |
 | OpenCode, Antigravity or Claude change their transcript formats | Parsers skip what they do not recognise, and Settings shows the failure |
 | Hosts differ in reasoning settings and streaming | Catalogue plus retry without the rejected setting; fixture streams per adapter |
-| Private code or secrets are published by accident | Secret scan, exact preview, explicit Publish, sync off by default |
+| Private code or secrets are published by accident | Secret scan, exact preview, explicit Publish |
 | Imported or PR content manipulates the reviewer | §4.8, author check, and tools that can only read |
 | Model steps skip part of a diff | Code adds the uncovered hunks as a final step |
 | Agents overwrite each other | Folder ownership, worktrees, contract changes in their own commits |
@@ -829,9 +783,6 @@ Open:
 | A GitHub repo for the code, CI and releases. There is no remote yet | CI |
 | Final bundle identifier. `dev.meatfirewall.app` is a placeholder | 7 |
 | Notarization credentials. A Developer ID certificate is installed | 7 |
-| Confirm D5 (Cloudflare Worker in front of Neon), and a domain for it | 6B |
-| Neon project, Cloudflare account, GitHub OAuth app | 6B |
-| Confirm the cloud may hold readable review data, rather than end-to-end encrypted, and the limits in §4.9 | 6B |
 | Whether MeatFirewall will be open source | 7 |
 
 Settled: the logo (D10) and the first commit.
@@ -847,6 +798,5 @@ Settled: the logo (D10) and the first commit.
 - [ ] Real legacy data imported with matching counts, and the old files are unchanged.
 - [ ] Hooks work with the app closed and with this checkout removed.
 - [ ] Self-review publish and third-party approval pass on the sandbox repo.
-- [ ] Cloud isolation tests and the security review pass; account deletion removes all data.
 - [ ] Signed, notarized build installs on a clean account and updates itself.
 - [ ] Sonnet 5.6 reviews recorded for each package; Opus 5.6 audit signed off.

@@ -90,7 +90,6 @@ export function SettingsShell({
   onSectionChange,
   modelsSlot,
   failedInboxItems,
-  cloudAccount,
   storage,
   hostActions,
   appVersion,
@@ -157,12 +156,11 @@ export function SettingsShell({
       case "agents":
         return <AgentsSettings failedInboxItems={failedInboxItems} hostActions={hostActions} />
       case "account":
-        return <AccountSettings cloudAccount={cloudAccount} hostActions={hostActions} capabilities={capabilities} />
+        return <AccountSettings />
       case "privacy":
         return (
           <DataPrivacySettings
             storage={storage}
-            cloudAccount={cloudAccount}
             hostActions={hostActions}
             capabilities={capabilities}
           />
@@ -191,7 +189,7 @@ export function SettingsShell({
                 onKeyDown={(e) => handleNavKeyDown(e, idx)}
               >
                 {item.icon}
-                <span style={{ flex: 1 }}>{item.id === "account" && (capabilities?.cloudAccount || capabilities?.cloudSync) ? "GitHub & Account" : item.label}</span>
+                <span style={{ flex: 1 }}>{item.label}</span>
               </button>
             )
           })}

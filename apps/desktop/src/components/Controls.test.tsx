@@ -118,7 +118,7 @@ describe("Form inputs & controls", () => {
       const [count, setCount] = useState(2)
       return (
         <>
-          <Checkbox checked={checked} onChange={setChecked} label="Store in Cloud" />
+          <Checkbox checked={checked} onChange={setChecked} label="Keep the note" />
           <Toggle aria-label="Auto brief" checked={on} onChange={setOn} />
           <RadioGroup
             aria-label="Mode"
@@ -135,7 +135,7 @@ describe("Form inputs & controls", () => {
     }
     render(<Harness />)
 
-    const checkbox = screen.getByRole("checkbox", { name: "Store in Cloud" }) as HTMLInputElement
+    const checkbox = screen.getByRole("checkbox", { name: "Keep the note" }) as HTMLInputElement
     await user.click(checkbox)
     expect(checkbox.checked).toBe(true)
 

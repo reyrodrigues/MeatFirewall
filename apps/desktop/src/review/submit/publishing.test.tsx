@@ -218,20 +218,7 @@ describe("the commit on screen", () => {
   })
 })
 
-describe("cloud option and closing", () => {
-  it("cannot be ticked when signed out", async () => {
-    await open(SELF, await kind(SELF, "self"), { cloudSignedIn: false, onCloudUpload: async () => {} })
-    const box = (await screen.findByRole("checkbox", { name: /also store full context/i })) as HTMLInputElement
-    expect(box.disabled).toBe(true)
-    expect(screen.getByTestId("cloud-signin-prompt").textContent).toMatch(/sign in to meatfirewall cloud/i)
-  })
-
-  it("is not offered while nothing can carry it out", async () => {
-    await open(SELF, await kind(SELF, "self"), { cloudSignedIn: true })
-    await ready()
-    expect(screen.queryByRole("checkbox", { name: /also store full context/i })).toBeNull()
-  })
-
+describe("closing", () => {
   it.each(KINDS)("%s review cannot be closed while publishing", async (_n, prId, scenario, method) => {
     const core = await kind(prId, scenario)
     let fail!: (e: unknown) => void

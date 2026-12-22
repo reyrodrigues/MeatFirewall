@@ -31,13 +31,12 @@ function createInterceptingCore(
 }
 
 describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
-  it("shows exact Preview via submit.contextPreview, secret scan (redacted by default), trimmed notice, and cloud checkbox with sign-in", async () => {
+  it("shows exact Preview via submit.contextPreview, secret scan (redacted by default), and trimmed notice", async () => {
     const user = userEvent.setup()
     const base = createMockCore({ scenario: "self", latencyMs: 0 })
     const prId = "acme-meatfirewall-1"
     const view = await base.call("prs.get", { prId })
     const { client, calls } = createInterceptingCore(base)
-    const onCloudSignIn = vi.fn()
 
     render(
       <CoreProvider client={client}>
@@ -45,8 +44,6 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
           open
           prId={prId}
           expectedHeadSha={view.details!.headSha}
-          cloudSignedIn={false}
-          onCloudSignIn={onCloudSignIn}
           onClose={vi.fn()}
         />
       </CoreProvider>,
@@ -76,19 +73,6 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("context-preview-body").textContent).toContain("sk-example-not-a-real-key")
     })
-
-    // Cloud option MUST be a checkbox (not a radio button) and note link readability (§4.9, §5.5)
-    const cloudCheckbox = screen.getByRole("checkbox", {
-      name: /also store full context in meatfirewall cloud/i,
-    }) as HTMLInputElement
-    expect(cloudCheckbox.type).toBe("checkbox")
-    expect(screen.queryByRole("radio")).toBeNull()
-    expect(screen.getByText(/anyone with the link can read it/i)).toBeTruthy()
-
-    // Signed out offers Sign in button
-    const signInBtn = screen.getByRole("button", { name: /^sign in$/i })
-    await user.click(signInBtn)
-    expect(onCloudSignIn).toHaveBeenCalledTimes(1)
 
     // Nothing sent to submit.context yet
     expect(calls.filter((c) => c.method === "submit.context")).toHaveLength(0)
@@ -210,61 +194,6 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     await waitFor(() => {
       expect(onPublished).toHaveBeenCalledWith(expect.objectContaining({ resolved: true }))
     })
-    expect(onClose).toHaveBeenCalled()
-  })
-
-  it("recovers from partial failure when cloud upload fails (retries ONLY cloud upload without re-posting to GitHub)", async () => {
-    const user = userEvent.setup()
-    const base = createMockCore({ scenario: "self", latencyMs: 0 })
-    const prId = "acme-meatfirewall-1"
-    const view = await base.call("prs.get", { prId })
-    const { client, calls } = createInterceptingCore(base)
-
-    let cloudAttempt = 0
-    const onCloudUpload = vi.fn(async () => {
-      cloudAttempt++
-      if (cloudAttempt === 1) {
-        throw new AppError("network", "Cloud upload timed out.")
-      }
-    })
-    const onPublished = vi.fn()
-    const onClose = vi.fn()
-
-    render(
-      <CoreProvider client={client}>
-        <SelfReviewPublishDialog
-          open
-          prId={prId}
-          expectedHeadSha={view.details!.headSha}
-          cloudSignedIn
-          onCloudUpload={onCloudUpload}
-          onClose={onClose}
-          onPublished={onPublished}
-        />
-      </CoreProvider>,
-    )
-
-    await screen.findByText(/upload context for your colleagues/i)
-    await user.click(screen.getByRole("checkbox", { name: /also store full context in meatfirewall cloud/i }))
-    await user.click(screen.getByRole("button", { name: /^upload context$/i }))
-
-    expect(await screen.findByTestId("partial-failure-recovery")).toBeTruthy()
-    expect(screen.getByText(/context comment posted to github/i)).toBeTruthy()
-    expect(screen.getByText(/meatfirewall cloud upload failed/i)).toBeTruthy()
-    expect(screen.getByText(/cloud upload timed out/i)).toBeTruthy()
-
-    const contextCallsBeforeRetry = calls.filter((c) => c.method === "submit.context").length
-    expect(contextCallsBeforeRetry).toBe(1)
-
-    // Retry ONLY cloud upload
-    await user.click(screen.getByRole("button", { name: /retry cloud upload/i }))
-
-    await waitFor(() => {
-      expect(onCloudUpload).toHaveBeenCalledTimes(2)
-      expect(onPublished).toHaveBeenCalledTimes(1)
-    })
-    // GitHub submit.context was NOT called a second time
-    expect(calls.filter((c) => c.method === "submit.context")).toHaveLength(1)
     expect(onClose).toHaveBeenCalled()
   })
 

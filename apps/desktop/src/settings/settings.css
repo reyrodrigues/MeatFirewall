@@ -203,44 +203,6 @@
 }
 
 /* Storage / data matrix */
-.settings-storage-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.settings-storage-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 11px;
-  background: var(--input-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.settings-storage-col h4 {
-  margin: 0;
-  font-size: var(--fs-small);
-  font-weight: 650;
-  color: var(--text);
-}
-
-.settings-storage-col ul {
-  margin: 0;
-  padding-left: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: var(--fs-small);
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.settings-danger-block {
-  border-color: var(--red-border);
-}
-
 @media (max-width: 720px) {
   /* The sections become a row above the page, so the page gets the whole width. */
   .settings-layout { flex-direction: column; }
@@ -248,7 +210,4 @@
   .settings-layout .mf-sidebar-nav__item { flex: none; width: auto; }
   .settings-layout .mf-sidebar-nav__footer { display: none; }
   .settings-main { padding: 16px; }
-  .settings-storage-grid {
-    grid-template-columns: 1fr;
-  }
 }

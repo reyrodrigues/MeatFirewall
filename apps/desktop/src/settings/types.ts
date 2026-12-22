@@ -10,16 +10,6 @@ export interface FailedInboxItem {
   reason: string
 }
 
-export interface CloudAccountState {
-  status: "signed-out" | "signing-in" | "signed-in" | "error"
-  user?: {
-    login: string
-    email?: string
-  }
-  lastSyncAt?: number | null
-  error?: string | null
-}
-
 export interface StorageBreakdown {
   totalBytes: number
   appDbBytes: number
@@ -36,17 +26,13 @@ export interface CoreStatusInfo {
 }
 
 /**
- * Host/cloud actions not yet defined in packages/shared/src/rpc.ts.
+ * Host actions not yet defined in packages/shared/src/rpc.ts.
  * INT wires these to Tauri commands or future RPC methods.
  */
 export interface SettingsHostActions {
-  onSignIn?: () => Promise<void> | void
-  onSignOut?: () => Promise<void> | void
-  onSyncNow?: () => Promise<void> | void
   onClearCaches?: () => Promise<{ freedBytes?: number } | void> | void
   onExportData?: () => Promise<void> | void
   onImportData?: () => Promise<void> | void
-  onDeleteCloudData?: () => Promise<void> | void
   onOpenDataFolder?: (path: string) => Promise<void> | void
   onOpenLogs?: (path: string) => Promise<void> | void
   /** Returns what it found, in a sentence. */
@@ -71,9 +57,6 @@ export interface SettingsCapabilities {
   exportData?: boolean
   /** Needs `hostActions.onImportData`. */
   importData?: boolean
-  /** Sign in and out, and (with `onDeleteCloudData`) deleting the account. */
-  cloudAccount?: boolean
-  cloudSync?: boolean
 }
 
 export interface SettingsShellProps {
@@ -88,8 +71,6 @@ export interface SettingsShellProps {
   modelsSlot?: ReactNode
   /** Optional failed inbox items from <home>/inbox/failed/. */
   failedInboxItems?: ReadonlyArray<FailedInboxItem>
-  /** Optional MeatFirewall Cloud account state. Defaults to signed-out. */
-  cloudAccount?: CloudAccountState
   /** Optional storage sizes breakdown for Data & Privacy. */
   storage?: StorageBreakdown | null
   /** Optional host/Tauri callbacks for actions not yet in rpc.ts. */

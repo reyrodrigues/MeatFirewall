@@ -5,14 +5,11 @@ import { Button, ErrorBanner, Modal } from "../../components"
 import type { DraftStore } from "../chat"
 import { NormalSubmitDialog } from "./NormalSubmitDialog"
 import type { ShownFile } from "./publish"
-import { SelfReviewPublishDialog, type CloudUploadInput } from "./SelfReviewPublishDialog"
+import { SelfReviewPublishDialog } from "./SelfReviewPublishDialog"
 
 export interface SubmitDialogProps {
   open: boolean
   prId: string
-  cloudSignedIn?: boolean
-  onCloudSignIn?: () => void | Promise<void>
-  onCloudUpload?: (input: CloudUploadInput) => Promise<void>
   onClose: () => void
   onReviewPublished?: (result: { event: ReviewEvent; headSha: string }) => void
   onContextPublished?: (result: Output<"submit.context">) => void
@@ -31,9 +28,6 @@ export interface SubmitDialogProps {
 export function SubmitDialog({
   open,
   prId,
-  cloudSignedIn = false,
-  onCloudSignIn,
-  onCloudUpload,
   onClose,
   onReviewPublished,
   onContextPublished,
@@ -117,9 +111,6 @@ export function SubmitDialog({
         expectedHeadSha={plan.headSha}
         flags={plan.changes}
         unseenFiles={plan.unseen}
-        cloudSignedIn={cloudSignedIn}
-        onCloudSignIn={onCloudSignIn}
-        onCloudUpload={onCloudUpload}
         onClose={onClose}
         onPublished={onContextPublished}
         draftStore={draftStore}

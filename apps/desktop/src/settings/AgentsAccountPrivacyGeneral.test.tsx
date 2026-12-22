@@ -78,13 +78,12 @@ describe("AgentsSettings (WP 3B)", () => {
 })
 
 describe("AccountSettings (WP 3B)", () => {
-  test("shows gh status, signed-out state, privacy statement, and persists sync toggle", async () => {
-    const user = userEvent.setup()
+  test("shows gh status, and nothing to sign in to besides it", async () => {
     const client = createMockCore({ latencyMs: 0 })
 
     render(
       <CoreProvider client={client}>
-        <AccountSettings capabilities={{ cloudAccount: true, cloudSync: true }} hostActions={{ onSignIn: () => {} }} />
+        <AccountSettings />
       </CoreProvider>,
     )
 
@@ -94,19 +93,8 @@ describe("AccountSettings (WP 3B)", () => {
       expect(screen.getByText("2.83.0")).toBeTruthy()
     })
 
-    // Signed-out state & privacy statement
-    expect(screen.getByText(/only needed to sync between devices/i)).toBeTruthy()
-    expect(screen.getByText(/not end-to-end encrypted/i)).toBeTruthy()
-
-    // Sync toggle starts off and persists when toggled
-    const syncToggle = screen.getByRole("switch", { name: "Enable MeatFirewall Cloud sync" })
-    expect(syncToggle.getAttribute("aria-checked")).toBe("false")
-    await user.click(syncToggle)
-
-    await waitFor(async () => {
-      const { settings } = await client.call("settings.get", {})
-      expect(settings.cloud.enabled).toBe(true)
-    })
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Check again"])
+    expect(screen.queryByRole("switch")).toBeNull()
   })
 
   test("shows gh auth login help when gh is signed out", async () => {
@@ -126,11 +114,10 @@ describe("AccountSettings (WP 3B)", () => {
 })
 
 describe("DataPrivacySettings (WP 3B)", () => {
-  test("displays data folder, storage breakdown, clears caches, and enforces DELETE confirmation gate", async () => {
+  test("displays data folder, storage breakdown, and clears caches", async () => {
     const user = userEvent.setup()
     const client = createMockCore({ latencyMs: 0 })
     const onClearCaches = vi.fn().mockResolvedValue({ freedBytes: 2_097_152 })
-    const onDeleteCloudData = vi.fn().mockResolvedValue(undefined)
     const storage: StorageBreakdown = {
       totalBytes: 5_242_880,
       appDbBytes: 1_048_576,
@@ -139,14 +126,11 @@ describe("DataPrivacySettings (WP 3B)", () => {
       legacyBytes: 1_572_864,
     }
 
-    await client.call("settings.update", { patch: { cloud: { enabled: true } } })
-
     render(
       <CoreProvider client={client}>
         <DataPrivacySettings
           storage={storage}
-          capabilities={{ cloudAccount: true, cloudSync: true }}
-          hostActions={{ onClearCaches, onDeleteCloudData }}
+          hostActions={{ onClearCaches }}
         />
       </CoreProvider>,
     )
@@ -156,37 +140,11 @@ describe("DataPrivacySettings (WP 3B)", () => {
       expect(screen.getByText("5.00 MB total")).toBeTruthy()
     })
 
-    // Local vs synced vs never synced summary
-    expect(screen.getByText("Stored locally")).toBeTruthy()
-    expect(screen.getByText("Synced to Cloud (optional)")).toBeTruthy()
-    expect(screen.getByText("Never synced")).toBeTruthy()
-    expect(screen.getByText(/LLM API keys/)).toBeTruthy()
-
     // Clear caches
     await user.click(screen.getByRole("button", { name: "Clear caches" }))
     await waitFor(() => {
       expect(onClearCaches).toHaveBeenCalledTimes(1)
       expect(screen.getByText(/2.00 MB freed/)).toBeTruthy()
-    })
-
-    // Delete cloud data confirmation gate
-    await user.click(screen.getByRole("button", { name: "Delete cloud data…" }))
-    const confirmBtn = screen.getByRole("button", { name: "Delete permanently" }) as HTMLButtonElement
-    expect(confirmBtn.disabled).toBe(true)
-
-    const confirmInput = screen.getByLabelText("Type DELETE to confirm cloud deletion")
-    await user.type(confirmInput, "WRONG")
-    expect(confirmBtn.disabled).toBe(true)
-
-    await user.clear(confirmInput)
-    await user.type(confirmInput, "DELETE")
-    await waitFor(() => expect(confirmBtn.disabled).toBe(false))
-
-    await user.click(confirmBtn)
-    await waitFor(async () => {
-      expect(onDeleteCloudData).toHaveBeenCalledTimes(1)
-      const { settings } = await client.call("settings.get", {})
-      expect(settings.cloud.enabled).toBe(false)
     })
   })
 })

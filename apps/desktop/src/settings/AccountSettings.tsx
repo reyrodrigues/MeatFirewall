@@ -1,82 +1,23 @@
-import { useState } from "react"
-import { toAppError, type AppError } from "@meatfirewall/shared"
 import { useToolsStatus } from "../bridge/hooks.ts"
-import { Badge, Button, ErrorBanner, FieldRow, NoticeBanner, Toggle } from "../components/index.ts"
-import type { CloudAccountState, SettingsCapabilities, SettingsHostActions } from "./types.ts"
-import { formatRelativeTime, useSettings } from "./useSettings.ts"
+import { Badge, Button, ErrorBanner, NoticeBanner } from "../components/index.ts"
 
-export interface AccountSettingsProps {
-  cloudAccount?: CloudAccountState
-  hostActions?: SettingsHostActions
-  capabilities?: SettingsCapabilities
-}
-
-const DEFAULT_ACCOUNT: CloudAccountState = { status: "signed-out" }
-
-export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, capabilities = {} }: AccountSettingsProps) {
-  const canSignIn = Boolean(capabilities.cloudAccount && hostActions?.onSignIn)
-  const cloud = canSignIn || Boolean(capabilities.cloudSync)
+export function AccountSettings() {
   const tools = useToolsStatus()
-  const { settings, saving, error: settingsError, update, retry } = useSettings()
-
-  const [actionError, setActionError] = useState<AppError | null>(null)
-  const [busyAuth, setBusyAuth] = useState(false)
 
   const ghTool = tools.data?.tools.find((t) => t.name === "gh")
   const ghLogin = tools.data?.ghLogin ?? null
 
-  const handleRecheckGh = async () => {
-    setActionError(null)
-    await tools.recheck()
-  }
-
-  const handleSignIn = async () => {
-    if (!hostActions?.onSignIn) return
-    setBusyAuth(true)
-    setActionError(null)
-    try {
-      await hostActions.onSignIn()
-    } catch (err) {
-      setActionError(toAppError(err))
-    } finally {
-      setBusyAuth(false)
-    }
-  }
-
-  const handleSignOut = async () => {
-    if (!hostActions?.onSignOut) return
-    setBusyAuth(true)
-    setActionError(null)
-    try {
-      await hostActions.onSignOut()
-    } catch (err) {
-      setActionError(toAppError(err))
-    } finally {
-      setBusyAuth(false)
-    }
-  }
-
-  const handleSyncToggle = (enabled: boolean) => {
-    void update({ cloud: { enabled } })
-  }
-
-  const syncEnabled = settings?.cloud.enabled ?? false
-  const isSignedIn = cloudAccount.status === "signed-in"
+  const error = tools.recheckError ?? tools.queryError
 
   return (
-    <section className="settings-section" aria-label={cloud ? "GitHub and Account settings" : "GitHub settings"}>
+    <section className="settings-section" aria-label="GitHub settings">
       <div className="page-head">
-        <h1>{cloud ? "GitHub & Account" : "GitHub"}</h1>
+        <h1>GitHub</h1>
         <p>Uses the GitHub CLI and your own sign-in. Never asks for a token.</p>
       </div>
 
-      {(actionError || tools.recheckError || tools.queryError || settingsError) && (
-        <ErrorBanner
-          title="Could not check GitHub"
-          message={(actionError ?? tools.recheckError ?? tools.queryError ?? settingsError)!.message}
-          code={(actionError ?? tools.recheckError ?? tools.queryError ?? settingsError)!.code}
-          onRetry={() => void (settingsError ? retry() : handleRecheckGh())}
-        />
+      {error && (
+        <ErrorBanner title="Could not check GitHub" message={error.message} code={error.code} onRetry={() => void tools.recheck()} />
       )}
 
       <div className="block">
@@ -96,7 +37,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
             variant="secondary"
             size="sm"
             loading={tools.rechecking}
-            onClick={() => void handleRecheckGh()}
+            onClick={() => void tools.recheck()}
           >
             Check again
           </Button>
@@ -119,103 +60,7 @@ export function AccountSettings({ cloudAccount = DEFAULT_ACCOUNT, hostActions, c
             {ghTool.detail && <> It reported: {ghTool.detail}</>}
           </NoticeBanner>
         )}
-
       </div>
-
-      {cloud && (
-      <div className="block">
-        <div className="block-head">
-          <h3>MeatFirewall Cloud</h3>
-          {!canSignIn ? null : isSignedIn ? (
-            <Badge variant="green">Signed in</Badge>
-          ) : cloudAccount.status === "signing-in" ? (
-            <Badge variant="amber">Signing in…</Badge>
-          ) : (
-            <Badge>Signed out</Badge>
-          )}
-        </div>
-
-        {!canSignIn ? null : !isSignedIn ? (
-          <NoticeBanner variant="info" title="Optional account">
-            Only needed to sync between devices or to share full-context links.
-          </NoticeBanner>
-        ) : (
-          <div className="settings-item-card">
-            <div className="settings-item-card__head">
-              <div className="settings-item-card__info">
-                <div className="settings-item-card__title">
-                  <span>{cloudAccount.user?.login ?? "Signed-in account"}</span>
-                  {cloudAccount.user?.email && <span className="sub">{cloudAccount.user.email}</span>}
-                </div>
-                <div className="settings-item-card__meta">
-                  <span>Last sync: {formatRelativeTime(cloudAccount.lastSyncAt)}</span>
-                </div>
-              </div>
-              <div className="settings-item-card__actions">
-                {hostActions?.onSyncNow && syncEnabled && (
-                  <Button variant="secondary" size="sm" onClick={() => void hostActions.onSyncNow?.()}>
-                    Sync now
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" loading={busyAuth} onClick={() => void handleSignOut()}>
-                  Sign out
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {canSignIn && !isSignedIn && (
-          <FieldRow
-            label="Sign in with GitHub"
-            help="Opens GitHub in your browser. It is for identity and optional sync only."
-          >
-            <Button
-              variant="primary"
-              size="sm"
-              loading={busyAuth || cloudAccount.status === "signing-in"}
-              onClick={() => void handleSignIn()}
-            >
-              Sign in with GitHub
-            </Button>
-          </FieldRow>
-        )}
-
-        {cloudAccount.status === "error" && cloudAccount.error && (
-          <ErrorBanner title="Sign-in failed" message={cloudAccount.error} />
-        )}
-
-        <div className="settings-divider" />
-
-        {capabilities.cloudSync && (
-        <FieldRow
-          label="Sync review state to MeatFirewall Cloud"
-          help={
-            syncEnabled && !isSignedIn
-              ? "Enabled — sign in above to begin syncing PR metadata, verdicts, briefs, and chat."
-              : "Off by default. Syncs PR metadata, file verdicts, briefs, and reviewer chat."
-          }
-        >
-          <Toggle
-            aria-label="Enable MeatFirewall Cloud sync"
-            checked={syncEnabled}
-            disabled={saving}
-            onChange={handleSyncToggle}
-          />
-        </FieldRow>
-        )}
-
-        <div className="privacy-foot">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            <rect x="4" y="10" width="16" height="10" rx="2" />
-            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-          </svg>
-          <span>
-            Privacy: Synced data is encrypted in transit and at rest, but the MeatFirewall Cloud service can technically read it. It is not end-to-end encrypted. API keys, transcripts, raw diffs, and local paths are never synced.
-          </span>
-        </div>
-      </div>
-      )}
     </section>
   )
 }

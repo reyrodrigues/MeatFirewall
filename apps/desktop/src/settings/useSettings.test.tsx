@@ -62,16 +62,4 @@ describe("6. a failed save", () => {
     await screen.findByText("disk full")
     expect(onResetOnboarding).not.toHaveBeenCalled()
   })
-
-  test("deleting cloud data does not claim sync was turned off", async () => {
-    const user = userEvent.setup()
-    const core = createTestCore()
-    core.over["settings.update"] = fail("disk full")
-    renderWith(core.client, <DataPrivacySettings capabilities={{ cloudAccount: true }} hostActions={{ onDeleteCloudData: async () => {} }} />)
-    await user.click(screen.getByRole("button", { name: "Delete cloud data…" }))
-    await user.type(screen.getByLabelText("Type DELETE to confirm cloud deletion"), "DELETE")
-    await user.click(screen.getByRole("button", { name: "Delete permanently" }))
-    await screen.findByText(/could not be turned off/)
-    expect(screen.queryByText(/sync has been turned off/)).toBeNull()
-  })
 })

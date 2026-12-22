@@ -263,25 +263,6 @@
   margin-top: 4px;
 }
 
-.mf-cloud-option {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.mf-cloud-signin {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  font-size: var(--fs-ui);
-  color: var(--muted);
-}
-
 .mf-note-box {
   border: 1px solid var(--border-strong);
   background: var(--input-bg);

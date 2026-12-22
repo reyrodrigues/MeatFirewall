@@ -36,7 +36,7 @@ It reads the agent's own sessions, works out which session made each edit, and e
 
 - macOS and Windows (x64), dark theme only, GitHub only in v1. Smallest window 960 × 600.
 - Nothing reaches GitHub until the person publishes. The model can move the review but never approve, request changes or submit.
-- Fully usable signed out and with sync off. Team sync and full-context links are planned, not built.
+- There is no MeatFirewall account, server or sync. Colleagues share through the pull request on GitHub (GitLab later).
 - Voice is recognised on the device (macOS 26 or later); audio never leaves it.
 - Terms: brief, severity, step, chunk, session, "touched by", verdict, "Changes", low-touch file, autopilot, review context.
 - Licence: AGPL-3.0.
