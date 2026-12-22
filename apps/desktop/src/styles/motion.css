@@ -1,17 +1,14 @@
 /*
- * Motion. One authored moment: what a person finishes lays a brick, and finishing it all (the last
+ * Motion. One authored moment: a step of the setup lays a brick, and finishing it all (the last
  * file, a sent review, the setup) makes the logo's fire flare. Everything else only says where something came from, in under a quarter second.
  */
 :root {
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* ---------- the wall ---------- */
-.mf-wall { display: flex; flex-wrap: wrap; gap: 2px 1px; }
+/* ---------- the bricks ---------- */
 .mf-brick { width: 18px; height: 10px; flex: none; fill: transparent; stroke: var(--border-strong); stroke-width: 1; }
 .mf-brick[data-state="approved"] { fill: #d8564a; stroke: #ef8a7a; }
-.mf-brick[data-state="changes"] { fill: var(--yellow); stroke: #f0d18a; }
-.mf-brick[data-state="stale"] { stroke: var(--yellow); stroke-dasharray: 2 1.5; }
 .mf-brick[data-fresh] { animation: mf-brick-lay 280ms var(--ease-out); }
 @keyframes mf-brick-lay {
   from { transform: translateY(-12px); opacity: 0; }
@@ -19,9 +16,6 @@
   60% { transform: translateY(0) scale(1.08, 0.82); opacity: 1; }
   to { transform: none; }
 }
-.mf-wall-bar { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
-.mf-wall-bar span { display: block; height: 100%; background: #d8564a; transform-origin: left; transition: transform 280ms var(--ease-out); }
-.mf-verdicts__done { color: var(--text-2); white-space: nowrap; }
 
 /* ---------- the fire ---------- */
 .logo { overflow: visible; }
@@ -70,7 +64,6 @@
   .app-spoken { animation: mf-fade 160ms ease-out; }
   .logo__fire[data-flare] { animation: logo-glow 900ms ease-out; }
   .app-spoken__time { animation-timing-function: steps(10); }
-  .mf-wall-bar span { transition: none; }
   .mfb-progress-fill { animation: none; transition: none; }
   .mf-switch::after { transition: background-color 140ms ease; }
   .mf-switch:active:not(:disabled)::after { scale: none; }

@@ -18,9 +18,9 @@ export function createReviewRuntime(deps: ReviewDeps): ReviewRuntime {
       async stop(input) {
         chat.stop(input)
       },
-      async forget(prId) {
+      async forget(prId, keep) {
         briefs.cancel(prId)
-        chat.forget(prId)
+        chat.forget(prId, keep)
       },
     },
     close() {

@@ -45,6 +45,10 @@ test("every method and event satisfies the contract", async () => {
   expect((await call("prs.find", { query: "audit" })).prs).toMatchObject([{ number: 229, state: "draft" }])
   const added = await call("prs.add", { url: "https://github.com/acme/site/pull/7" })
   await call("prs.get", { prId: added.prId })
+  await call("prs.close", { prId: added.prId })
+  expect((await call("prs.list", {})).prs.some((p) => p.id === added.prId)).toBe(false)
+  await call("prs.add", { url: "https://github.com/acme/site/pull/7" })
+  expect((await call("prs.list", {})).prs.some((p) => p.id === added.prId)).toBe(true)
   await call("prs.remove", { prId: added.prId })
 
   for (const file of view.files) {

@@ -86,6 +86,10 @@ export const prRecord = z.object({
   sessions: z.array(sessionRef),
   reviewModel: modelRef.optional(),
   discoveredAt: z.number().optional(),
+  /** The person is done with it: it is out of the list, and everything about it is kept. */
+  closedAt: z.number().optional(),
+  /** Listed because GitHub says it is theirs, not because anyone added it. */
+  found: z.boolean().optional(),
   /** File the autopilot stopped on. */
   autopilotPath: z.string().optional(),
   contextComment: contextCommentRef.optional(),

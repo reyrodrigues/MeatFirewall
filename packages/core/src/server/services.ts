@@ -12,8 +12,8 @@ export interface ReviewService {
   listMessages(input: Params<"chat.list">): Promise<Result<"chat.list">>
   send(input: Params<"chat.send">): Promise<Result<"chat.send">>
   stop(input: Params<"chat.stop">): Promise<void>
-  /** The PR is being removed: abort its briefs and chat, and write nothing more for it. */
-  forget(prId: string): Promise<void>
+  /** The PR is being removed: abort its briefs and chat, and write nothing more for it. With `keep` it is only closed, and a half-written answer stays. */
+  forget(prId: string, keep?: boolean): Promise<void>
 }
 
 /** WP 5A publish/ */

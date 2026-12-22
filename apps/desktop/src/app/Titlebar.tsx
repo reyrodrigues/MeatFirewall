@@ -62,13 +62,18 @@ export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSe
   )
 })
 
-/** The core's `toast` events. */
-export function Toasts() {
-  const [toast, setToast] = useState<{ title: string; description?: string; kind: string } | null>(null)
+export interface Toast { title: string; description?: string; kind: string; action?: { label: string; run(): void } }
+
+/** The core's `toast` events, and what the window itself has to say. */
+export function Toasts({ notice = null }: { notice?: Toast | null }) {
+  const [toast, setToast] = useState<Toast | null>(null)
   useEvent("toast", setToast)
   useEffect(() => {
+    if (notice) setToast(notice)
+  }, [notice])
+  useEffect(() => {
     if (!toast) return
-    const id = setTimeout(() => setToast(null), 5000)
+    const id = setTimeout(() => setToast(null), toast.action ? 8000 : 5000)
     return () => clearTimeout(id)
   }, [toast])
   return (
@@ -77,6 +82,11 @@ export function Toasts() {
         <div className="app-toast" data-kind={toast.kind}>
           <b>{toast.title}</b>
           {toast.description && <span>{toast.description}</span>}
+          {toast.action && (
+            <Button size="sm" onClick={() => (setToast(null), toast.action!.run())}>
+              {toast.action.label}
+            </Button>
+          )}
         </div>
       )}
     </div>

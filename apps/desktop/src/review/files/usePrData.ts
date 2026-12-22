@@ -15,7 +15,7 @@ export interface UsePrDataResult {
   refetchView: () => Promise<void>
   addPr: (url: string) => Promise<string>
   refreshPr: () => Promise<void>
-  removePr: (id: string) => Promise<string | null>
+  closePr: (id: string) => Promise<string | null>
 }
 
 /**
@@ -81,6 +81,14 @@ export function usePrData(
   }
 
   useEvent("prs.changed", () => (prId ? schedule(prsQuery, viewQuery) : schedule(prsQuery)))
+  // Coming back to the window is when something may be new on GitHub. The core asks it at most every two minutes.
+  const relist = useRef(prsQuery.refetch)
+  relist.current = prsQuery.refetch
+  useEffect(() => {
+    const onFocus = () => void relist.current()
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [])
   useEvent("capture.received", () => schedule(prsQuery))
   useEvent("pr.updated", (e) => {
     if (prId && e.prId === prId) schedule(viewQuery)
@@ -109,9 +117,9 @@ export function usePrData(
     }
   }, [core, prId, viewQuery, prsQuery])
 
-  const removePr = useCallback(
+  const closePr = useCallback(
     async (id: string) => {
-      await core.call("prs.remove", { prId: id })
+      await core.call("prs.close", { prId: id })
       await prsQuery.refetch()
       if (id === prId) {
         const remaining = (prs ?? []).filter((p) => p.id !== id)
@@ -135,6 +143,6 @@ export function usePrData(
     refetchView: viewQuery.refetch,
     addPr,
     refreshPr,
-    removePr,
+    closePr,
   }
 }

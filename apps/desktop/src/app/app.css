@@ -35,6 +35,7 @@
 
 .app-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; pointer-events: none; }
 .app-toast { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text-2); font-size: var(--fs-ui); }
+.app-toast > .mf-btn { align-self: flex-start; margin-top: 6px; pointer-events: auto; }
 
 /* VerdictBar's Approve, Request changes and Clear do not fit 300px on one line. */
 .app-window .mf-verdicts__btns { flex-wrap: wrap; }

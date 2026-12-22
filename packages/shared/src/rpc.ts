@@ -17,6 +17,8 @@ export const prSummary = z.object({
   title: z.string().nullable(), author: z.string().nullable(), agent: agentKind,
   sessionCount: z.number(), files: z.number().nullable(), additions: z.number().nullable(), deletions: z.number().nullable(),
   createdAt: z.number(),
+  /** Open on GitHub, and theirs: they opened it, or were assigned or asked to review it. */
+  role: z.enum(["author", "assigned"]).nullable(),
 })
 export type PRSummary = z.infer<typeof prSummary>
 
@@ -145,6 +147,8 @@ export const methods = {
   /** Searches the repositories the person can use on GitHub. Without a query: the open ones, latest first. */
   "prs.find": m(z.object({ query: z.string().max(200) }), z.object({ prs: z.array(foundPR), more: z.boolean() })),
   "prs.add": m(z.object({ url: z.string() }), pr),
+  /** Takes it out of the list. Nothing changes on GitHub, and `prs.add` brings it back as it was. */
+  "prs.close": m(pr, ok),
   "prs.remove": m(pr, ok),
   "prs.refresh": m(pr, prView),
 

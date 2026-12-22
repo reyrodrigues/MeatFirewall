@@ -518,7 +518,8 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     },
     send,
     stop,
-    forget: (prId: string) => drop(prId, false),
+    /** With `keep`, what was written of an answer stays, as if stopped. */
+    forget: (prId: string, keep = false) => drop(prId, keep),
     close(): void {
       closed = true
       for (const prId of [...threads.keys()]) drop(prId, true)

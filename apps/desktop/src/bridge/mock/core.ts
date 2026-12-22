@@ -497,10 +497,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "core.hello": () => ({ version: "0.1.0-mock", home: "~/.local/share/meatfirewall" }),
 
     "prs.list": () => ({
-      prs: [...prs.values()].map((pr) => ({
+      prs: [...prs.values()].filter((pr) => !pr.record.closedAt).map((pr) => ({
         id: pr.record.id, url: pr.record.url, owner: pr.record.owner, repo: pr.record.repo, number: pr.record.number,
         title: pr.source.title, author: pr.source.author, agent: pr.record.agent, sessionCount: pr.record.sessions.length,
         files: pr.files.size, ...totals(pr), createdAt: pr.record.createdAt,
+        role: pr.source.author === "sam" ? "author" as const : pr.record.number === 412 ? "assigned" as const : null,
       })),
     }),
     "prs.get": ({ prId }) => view(getPR(prId)),
@@ -522,8 +523,18 @@ export function createMockCore(options: MockOptions = {}): MockCore {
         requireGitHub()
         prs.set(id, makePR(addedPR(owner, repo, Number(number)), now()))
         emit("prs.changed", {})
+      } else if (prs.get(id)!.record.closedAt) {
+        delete prs.get(id)!.record.closedAt
+        emit("prs.changed", {})
       }
       return { prId: id }
+    },
+    "prs.close": ({ prId }) => {
+      const pr = getPR(prId)
+      pr.chat.running?.abort()
+      pr.record.closedAt = now()
+      emit("prs.changed", {})
+      return { ok: true }
     },
     "prs.remove": ({ prId }) => {
       getPR(prId).chat.running?.abort()

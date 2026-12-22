@@ -5,7 +5,7 @@
 import type { FoundPR } from "@meatfirewall/shared"
 import { z } from "zod"
 import { parseResponse } from "../hosts/prcache.ts"
-import type { Clock, PRSearch, ToolRunner } from "../ports.ts"
+import type { Clock, MyPR, PRSearch, ToolRunner } from "../ports.ts"
 import { classifyGh } from "./errors.ts"
 import { validRepo } from "./url.ts"
 
@@ -28,6 +28,21 @@ const rawPR = z.object({
 const rawFound = z.object({ data: z.record(z.string(), z.object({ issueCount: z.number(), nodes: z.array(z.union([rawPR, z.object({}).strict(), z.null()])) })) })
 
 const FIELDS = "issueCount nodes { ... on PullRequest { number title url state isDraft updatedAt author { login } repository { name owner { login } } } }"
+
+const rawMine = z.object({ data: z.object({ search: z.object({
+  pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
+  nodes: z.array(z.union([
+    z.object({
+      number: z.number(), title: z.string(), url: z.string(), createdAt: z.string(), additions: z.number(), deletions: z.number(), changedFiles: z.number(),
+      author: z.object({ login: z.string() }).nullish(), repository: z.object({ name: z.string(), owner: z.object({ login: z.string() }) }),
+    }),
+    z.object({}).strict(), z.null(),
+  ])),
+}) }) })
+const MINE = `query($q: String!, $after: String) { search(type: ISSUE, first: 100, query: $q, after: $after) { pageInfo { hasNextPage endCursor }
+  nodes { ... on PullRequest { number title url createdAt additions deletions changedFiles author { login } repository { name owner { login } } } } } }`
+/** Of 100 each. GitHub's search never gives more than 1,000. */
+const MAX_MINE_PAGES = 10
 
 /** Repositories to search, as GitHub's search words. */
 interface Scope { all: string; repos: string[] }
@@ -100,7 +115,34 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
   const base = (s: Scope, rest: string) => [...(s.all ? [`is:pr ${s.all} ${rest}`] : []), `is:pr involves:@me ${rest}`]
   const open = kept(OPEN_TTL_MS, async () => run(base(await scope(), "is:open archived:false sort:updated-desc"), 100))
 
+  async function openOnes(who: string, role: MyPR["role"]): Promise<{ prs: MyPR[]; complete: boolean }> {
+    const prs: MyPR[] = []
+    let after: string | null = null
+    for (let page = 0; page < MAX_MINE_PAGES; page++) {
+      const body: string = JSON.stringify({ query: MINE, variables: { q: `is:pr is:open archived:false ${who} sort:created-desc`, after } })
+      const { data }: z.infer<typeof rawMine> = await gh(["graphql", "--input", "-"], rawMine, body)
+      for (const p of data.search.nodes) {
+        if (!p || !("url" in p) || !validRepo(p.repository.owner.login, p.repository.name)) continue
+        prs.push({
+          url: p.url, owner: p.repository.owner.login, repo: p.repository.name, number: p.number, title: p.title, author: p.author?.login ?? null,
+          files: p.changedFiles, additions: p.additions, deletions: p.deletions, createdAt: Date.parse(p.createdAt), role,
+        })
+      }
+      if (!data.search.pageInfo.hasNextPage) return { prs, complete: true }
+      after = data.search.pageInfo.endCursor
+    }
+    return { prs, complete: false }
+  }
+
   return {
+    async mine() {
+      const lists = await Promise.all([openOnes("author:@me", "author"), openOnes("assignee:@me", "assigned"), openOnes("review-requested:@me", "assigned")])
+      const all = new Map<string, MyPR>()
+      // Their own first: one they opened and are assigned to is theirs.
+      for (const p of lists.flatMap((l) => l.prs)) if (!all.has(p.url)) all.set(p.url, p)
+      return { prs: [...all.values()], complete: lists.every((l) => l.complete) }
+    },
+
     async find(query) {
       const words = query.trim().split(/\s+/).filter(Boolean)
       const list = open()

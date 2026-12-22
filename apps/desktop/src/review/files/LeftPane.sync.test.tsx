@@ -92,8 +92,8 @@ function Harness({
         await prData.refreshPr()
         await briefs.refetch()
       }}
-      onRemovePr={async (id) => {
-        const next = await prData.removePr(id)
+      onClosePr={async (id) => {
+        const next = await prData.closePr(id)
         if (id === prData.prId) setPr(next)
       }}
     />

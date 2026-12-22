@@ -42,7 +42,7 @@ async function approveTheRest(page: Page) {
     const before = await header(page).textContent()
     const next = await verdicts(page).locator(".mf-verdicts__next").count()
     const decided = async () =>
-      next ? (await header(page).textContent()) !== before : (await verdicts(page).textContent())!.includes("Well done.")
+      next ? (await header(page).textContent()) !== before : (await verdicts(page).getByRole("button", { name: /^(Upload context|Submit review)…$/ }).isEnabled())
     await approve(page).click()
     await expect.poll(async () => (await anyway.count()) > 0 || (await decided())).toBe(true)
     if (await anyway.count()) {
@@ -87,7 +87,7 @@ test("open a PR, read the brief, ask, request changes, approve the rest, preview
   expect(result.filter((f) => f.verdict && !f.matches)).toEqual([])
   expect(result.filter((f) => f.verdict === "approved").length).toBeGreaterThan(4)
 
-  await expect(verdicts(page)).toContainText("Well done.")
+  await expect(verdicts(page)).toContainText("1 flagged")
   // It is the person's own PR: what they flagged goes to colleagues with the context.
   await page.getByRole("button", { name: "Upload context…" }).click()
   const dialog = page.getByRole("dialog")
@@ -1067,4 +1067,39 @@ test("a downloaded update waits for the person, and says when it cannot be insta
   await page.getByRole("button", { name: /Back to review/ }).click()
   await update.click()
   await expect(page.getByRole("button", { name: "Update failed. Try again" })).toBeEnabled()
+})
+
+test("closing a PR takes it off the list, and Undo brings it back as it was", async ({ page }) => {
+  await open(page)
+  const trigger = page.getByRole("button", { name: "Select pull request" })
+  const count = async () => /Checked \d+ of \d+/.exec((await verdicts(page).textContent())!)![0]
+  const before = await count()
+  await approve(page).click()
+  await expect.poll(count).not.toBe(before)
+  const after = await count()
+  await trigger.click()
+  const list = page.getByRole("dialog", { name: "Pull requests" })
+  await expect(list).toContainText("Assigned to you")
+  await expect(list).toContainText("Opened by you")
+  await list.getByRole("button", { name: "Close worker #412" }).click()
+  await expect(list.getByRole("option", { name: /^Handle retries/ })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("button", { name: "Close PR", exact: true }).click()
+  // That was the last one.
+  await expect(verdicts(page)).toHaveCount(0)
+  await page.locator(".app-toast").getByRole("button", { name: "Undo" }).click()
+  await expect(page.locator(".titlebar .title")).toContainText("meatfirewall #1")
+  await expect.poll(count).toBe(after)
+})
+
+test("once the context is uploaded, the footer offers to close the PR", async ({ page }) => {
+  await open(page)
+  await approveTheRest(page)
+  await expect(verdicts(page).getByRole("button", { name: "Close PR" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Upload context…" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: /^(Upload|Update) context$/ }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await verdicts(page).getByRole("button", { name: "Close PR" }).click()
+  await expect(page.locator(".titlebar .title")).not.toContainText("meatfirewall #1")
 })

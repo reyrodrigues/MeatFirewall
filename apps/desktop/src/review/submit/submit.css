@@ -164,9 +164,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
 }
+
+.mf-submit-bar__go { flex: 1 0 auto; }
 
 .mf-submit-bar__status {
   font-size: var(--fs-small);
@@ -433,6 +433,3 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-
-/* The wall belongs to the buttons above it, not to the line below. */
-.mf-verdicts__btns + .mf-wall { margin-top: 2px; }

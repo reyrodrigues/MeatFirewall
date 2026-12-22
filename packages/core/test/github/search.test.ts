@@ -58,3 +58,19 @@ test("a failure is said, and not kept", async () => {
   s.rules(OWN, SHARED, { match: "graphql", stdout: answer([pr("acme/api", 1, "Back")], []) })
   expect((await s.search.find("")).prs).toHaveLength(1)
 })
+
+test("mine: every open one they opened, are assigned to or are asked to review, page by page, each once", async () => {
+  const s = setup()
+  const own = (n: number, over = {}) => { const { state: _s, isDraft: _d, updatedAt: _u, ...p } = pr("acme/api", n, `PR ${n}`, over); return { ...p, createdAt: "2026-12-01T00:00:00Z", additions: 1, deletions: 2, changedFiles: 3 } }
+  const page = (nodes: unknown[], next: string | null = null) => JSON.stringify({ data: { search: { pageInfo: { hasNextPage: Boolean(next), endCursor: next }, nodes } } })
+  s.rules(
+    { match: '"after":"c1"', stdout: page([own(2)]) },
+    { match: "author:@me", stdout: page([own(1), {}, null], "c1") },
+    { match: "assignee:@me", stdout: page([own(1), own(3, { author: null })]) },
+    { match: "review-requested:@me", stdout: page([own(3), own(4)]) },
+  )
+  const { prs, complete } = await s.search.mine()
+  expect(prs.map((p) => [p.number, p.role])).toEqual([[1, "author"], [2, "author"], [3, "assigned"], [4, "assigned"]])
+  expect(prs[0]).toMatchObject({ files: 3, additions: 1, deletions: 2, createdAt: Date.parse("2026-12-01T00:00:00Z") })
+  expect(complete).toBe(true)
+})

@@ -116,9 +116,26 @@ export interface Fetched<T> { data: T; stale: boolean; cause?: AppError }
 
 export interface PRCommit { sha: string; message: string }
 
+/** An open pull request that is the person's to deal with. */
+export interface MyPR {
+  url: string
+  owner: string
+  repo: string
+  number: number
+  title: string
+  author: string | null
+  files: number
+  additions: number
+  deletions: number
+  createdAt: number
+  role: "author" | "assigned"
+}
+
 export interface PRSearch {
   /** Pull requests in the repositories the person can use, or that involve them. */
   find(query: string): Promise<{ prs: FoundPR[]; more: boolean }>
+  /** Every open one they opened, are assigned to, or are asked to review. `complete` is false when GitHub held some back. */
+  mine(): Promise<{ prs: MyPR[]; complete: boolean }>
 }
 
 /** A code host. github/ implements it through `gh`, gitlab/ through `glab`. */

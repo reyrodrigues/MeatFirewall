@@ -4,7 +4,6 @@ import { useCore } from "../../bridge"
 import { Button, ErrorBanner, NoticeBanner, cx } from "../../components"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat"
 import { submitDrafts } from "./drafts"
-import { BrickWall } from "./BrickWall"
 import { computeSubmitReadiness, isVerdictStale } from "./readiness"
 import { keyLabel } from "../../platform.ts"
 import "./submit.css"
@@ -14,6 +13,8 @@ export interface SubmitReadinessButtonProps {
   /** The author's first pass: it ends in uploading context, not in a review. */
   isSelfReview?: boolean
   onOpenSubmit: () => void
+  /** Given once the review or the context is on GitHub: there is nothing left but to put the pull request away. */
+  onClosePr?: () => void
   disabled?: boolean
   className?: string
 }
@@ -26,39 +27,43 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
   files,
   isSelfReview = false,
   onOpenSubmit,
+  onClosePr,
   disabled = false,
   className,
 }: SubmitReadinessButtonProps) {
   const readiness = useMemo(() => computeSubmitReadiness(files), [files])
   const canSubmit = !disabled && readiness.ready
 
-  let statusText: string
+  // What is left, or that nothing is, is counted above the buttons already.
+  let statusText: string | null = null
+  let blocked: string | undefined
   if (readiness.ready) {
-    if (isSelfReview) {
-      statusText = `Ready to upload${readiness.changesCount ? `, ${readiness.changesCount} flagged` : ""}`
-    } else if (readiness.changesCount > 0) {
-      statusText = `${readiness.changesCount} change ${readiness.changesCount === 1 ? "request" : "requests"} ready`
-    } else {
-      statusText = "All approved"
+    if (readiness.changesCount > 0) {
+      statusText = isSelfReview ? `${readiness.changesCount} flagged` : `${readiness.changesCount} change ${readiness.changesCount === 1 ? "request" : "requests"}`
     }
   } else if (readiness.stale.length > 0) {
-    statusText = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} to ${isSelfReview ? "check" : "review"} again`
+    statusText = blocked = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} to ${isSelfReview ? "check" : "review"} again`
   } else if (readiness.undecided.length > 0) {
-    statusText = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"}`
+    blocked = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"}`
   } else {
-    statusText = "No files to submit"
+    statusText = blocked = "No files to submit"
   }
 
   return (
     <div className={cx("mf-submit-bar", className)}>
-      {/* What is left is counted above the buttons already. */}
-      <span className="mf-submit-bar__status">{readiness.ready || readiness.stale.length > 0 || readiness.undecided.length === 0 ? statusText : null}</span>
+      {statusText && <span className="mf-submit-bar__status">{statusText}</span>}
+      {onClosePr && (
+        <Button size="sm" disabled={disabled} title="Take it out of your list. Nothing changes on GitHub." onClick={onClosePr}>
+          Close PR
+        </Button>
+      )}
       <Button
+        className="mf-submit-bar__go"
         variant="primary"
         size="sm"
         data-voice="open-submit"
         disabled={!canSubmit}
-        title={canSubmit ? "Open submit preview" : statusText}
+        title={canSubmit ? "Open submit preview" : blocked}
         onClick={onOpenSubmit}
       >
         {isSelfReview ? "Upload context…" : "Submit review…"}
@@ -85,6 +90,7 @@ export interface VerdictBarProps {
   isSelfReview?: boolean
   onVerdictChanged?: (verdict: Verdict | null) => void
   onOpenSubmit?: () => void
+  onClosePr?: () => void
   /** Notifies parent (e.g. autopilot) when the Request changes composer opens or closes. */
   onRequestChangesOpenChange?: (open: boolean) => void
   draftStore?: DraftStore
@@ -107,6 +113,7 @@ export const VerdictBar = memo(function VerdictBar({
   isSelfReview = false,
   onVerdictChanged,
   onOpenSubmit,
+  onClosePr,
   onRequestChangesOpenChange,
   draftStore = submitDrafts,
   noteRef,
@@ -273,9 +280,7 @@ export const VerdictBar = memo(function VerdictBar({
           <span>
             {isSelfReview ? "Checked" : "Reviewed"} {readiness.decided.length} of {readiness.required.length}
           </span>
-          {readiness.ready && readiness.required.length > 0 ? (
-            <span className="mf-verdicts__done">{!isSelfReview && readiness.changesCount > 0 ? "Send it back." : "Well done."}</span>
-          ) : displayNext && (
+          {!readiness.ready && displayNext && (
             <span className="mf-verdicts__next">
               Next: <span className="mono">{displayNext}</span>
             </span>
@@ -422,14 +427,12 @@ export const VerdictBar = memo(function VerdictBar({
         </>
       )}
 
-      {/* Under the buttons: they can take another line, and the wall must not move as a brick lands. */}
-      {readiness && <BrickWall prId={prId} files={readiness.required} />}
-
       {files && onOpenSubmit && (
         <SubmitReadinessButton
           files={files}
           isSelfReview={isSelfReview}
           onOpenSubmit={onOpenSubmit}
+          onClosePr={onClosePr}
           disabled={disabled || busy}
         />
       )}

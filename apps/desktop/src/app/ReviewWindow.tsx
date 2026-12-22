@@ -1,5 +1,5 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
-import { canChat, codeHostOf, pageOf, pathDigest, type Brief, type BriefStep, type ModelRef, type PRView, type ReviewMove, type SearchHit, type Settings } from "@meatfirewall/shared"
+import { canChat, codeHostOf, pageOf, pathDigest, toAppError, type Brief, type BriefStep, type ModelRef, type PRView, type ReviewMove, type SearchHit, type Settings } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { useConnectionsAndModels } from "../bridge/hooks.ts"
@@ -22,7 +22,7 @@ import { destination, nextUndecided, nextUnwalked, parseCommand, type Place } fr
 import { fileKey, initialReviewState, reviewReducer, shownFor } from "./reviewState.ts"
 import { isTextEntry } from "./textEntry.ts"
 import { SearchPalette, type SearchAction } from "./SearchPalette.tsx"
-import { Titlebar, Toasts } from "./Titlebar.tsx"
+import { Titlebar, Toasts, type Toast } from "./Titlebar.tsx"
 import type { Updates } from "./updates.ts"
 import { isSend, parseSpoken, spokenNames } from "../voice/spoken.ts"
 import { usePushToTalk } from "../voice/pushToTalk.ts"
@@ -273,12 +273,23 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     await briefsHook.refetch()
   }, [prData.refreshPr, briefsHook.refetch])
 
-  const handleRemovePr = useCallback(
+  const [toast, setToast] = useState<Toast | null>(null)
+  const handleClosePr = useCallback(
     async (id: string) => {
-      const next = await prData.removePr(id)
-      if (id === prId) selectPr(next)
+      const pr = prData.prs?.find((p) => p.id === id)
+      try {
+        const next = await prData.closePr(id)
+        if (id === prId) selectPr(next)
+      } catch (err) {
+        return setToast({ kind: "error", title: "Could not close it", description: toAppError(err).message })
+      }
+      if (pr) {
+        const undo = () =>
+          void handleAddPr(pr.url).catch((err) => setToast({ kind: "error", title: "Could not bring it back", description: toAppError(err).message }))
+        setToast({ kind: "info", title: `Closed ${pr.repo} #${pr.number}`, description: "Only here. Nothing changed on GitHub.", action: { label: "Undo", run: undo } })
+      }
     },
-    [prData.removePr, prId, selectPr],
+    [prData.closePr, prId, selectPr, prData.prs, handleAddPr],
   )
 
   const onAutopilotFile = autopilot.state.currentPath === path
@@ -876,7 +887,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           refreshing={prData.refreshing}
           onAddPr={handleAddPr}
           onRefreshPr={handleRefreshPr}
-          onRemovePr={handleRemovePr}
+          onClosePr={handleClosePr}
           onRetryList={handleRetryList}
           onRetryView={handleRetryView}
           onOpenSettings={onOpenSettings}
@@ -897,6 +908,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                   submitted.current = { shownHeadSha: headSha, shownFiles: view.files }
                   setSubmitOpen(true)
                 }}
+                onClosePr={view.pr.submittedReview ? () => void handleClosePr(prId) : undefined}
                 onRequestChangesOpenChange={setComposerOpen}
               />
             ) : null
@@ -1034,7 +1046,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       )}
       <Shortcuts chat={!chatOff} open={keysOpen} letters={letters} own={Boolean(view?.viewer?.isAuthor)} onClose={() => setKeysOpen(false)} />
       <SpokenPrompt spoken={spoken} caption={voice.caption} />
-      <Toasts />
+      <Toasts notice={toast} />
     </div>
   )
 }

@@ -41,7 +41,7 @@ export interface LeftPaneProps {
   refreshing?: boolean
   onAddPr: (url: string) => Promise<void>
   onRefreshPr: () => Promise<void>
-  onRemovePr: (prId: string) => Promise<void>
+  onClosePr: (prId: string) => Promise<void>
   onRetryList?: () => void
   onRetryView?: () => void
   onOpenSettings?: (section?: string) => void
@@ -71,7 +71,7 @@ export const LeftPane = memo(function LeftPane({
   refreshing = false,
   onAddPr,
   onRefreshPr,
-  onRemovePr,
+  onClosePr,
   onRetryList,
   onRetryView,
   onOpenSettings,
@@ -138,7 +138,7 @@ export const LeftPane = memo(function LeftPane({
         onSelectPr={onSelectPr}
         onAddPr={onAddPr}
         onRefreshPr={onRefreshPr}
-        onRemovePr={onRemovePr}
+        onClosePr={onClosePr}
         refreshing={refreshing}
         addOpen={addOpen}
         onAddOpenChange={setAddOpen}

@@ -6,7 +6,7 @@ import { chunkKeys } from "./chunkkeys.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers } from "./dispatch.ts"
 import { errorInfo, safeError } from "./errors.ts"
-import type { Fetched } from "../ports.ts"
+import type { Fetched, MyPR } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
 import { lacksContext, readWritten, writtenKey } from "../review/written.ts"
@@ -18,6 +18,11 @@ const UNREACHABLE: ReadonlySet<ErrorCode> = new Set(["offline", "network", "time
 
 type Settled<T> = ({ ok: true } & Fetched<T>) | { ok: false; error: { code: ErrorCode; message: string } }
 
+/** How long the person's open pull requests are taken as known, and how long to wait after GitHub could not say. */
+const MINE_TTL_MS = 2 * 60_000
+const MINE_RETRY_MS = 30_000
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const sessionKey = (s: Pick<SessionRef, "agent" | "sessionId">) => `${s.agent}:${s.sessionId}`
 const fileKey = (prId: string, path: string) => `${prId}\0${path}`
 
@@ -271,9 +276,61 @@ export function createPrHandlers(deps: ServerDeps): {
     return data ?? lastDetails.get(pr.id)
   }
 
+  /** The person's open pull requests as GitHub last listed them, by our id. Undefined until it has. */
+  let mine: { prs: Map<string, MyPR>; complete: boolean } | undefined
+  let mineDue = 0
+  const syncs = singleFlight()
+
+  /** Adds the pull requests that are theirs on GitHub. A closed one stays closed. */
+  function syncMine(force = false): Promise<void> {
+    if (!force && !syncs.has("mine") && clock.now() < mineDue) return Promise.resolve()
+    return syncs.run("mine", async () => {
+      try {
+        const { prs, complete } = await deps.prSearch.mine()
+        const known = store.listPRs()
+        const next = new Map<string, MyPR>()
+        for (const p of prs) {
+          let id = known.find((k) => k.number === p.number && same(k.owner, p.owner) && same(k.repo, p.repo))?.id
+          if (!id) {
+            const parsed = parsePRUrl(p.url)
+            // `a-b/c` and `a/b-c` share an id: never overwrite a different PR.
+            if (!parsed || store.getPR(parsed.id)) continue
+            id = parsed.id
+            store.putPR({ ...parsed, agent: "manual", sessions: [], found: true, createdAt: p.createdAt, updatedAt: clock.now() })
+          }
+          next.set(id, p)
+        }
+        const before = JSON.stringify([...(mine?.prs ?? [])])
+        mine = { prs: next, complete }
+        mineDue = clock.now() + MINE_TTL_MS
+        // Listeners list again, so only news is announced.
+        if (JSON.stringify([...next]) !== before) events.emit("prs.changed", {})
+      } catch (err) {
+        mineDue = clock.now() + MINE_RETRY_MS
+        logger.warn("listing the person's pull requests failed", errorInfo(err))
+      }
+    })
+  }
+
+  /** One nobody added and nobody opened here leaves the list when it is merged, closed or no longer theirs. */
+  const isListed = (pr: PRRecord) =>
+    !pr.closedAt && (!pr.found || Boolean(pr.discoveredAt) || pr.sessions.length > 0 || !mine?.complete || mine.prs.has(pr.id))
+  const listedPRs = () => store.listPRs().filter(isListed).sort((a, b) => b.createdAt - a.createdAt)
+
   async function list(): Promise<PRSummary[]> {
-    const prs = store.listPRs().sort((a, b) => b.createdAt - a.createdAt)
-    const found = await mapConcurrent(prs, 6, listDetails)
+    const sync = syncMine()
+    track(sync)
+    // With something to show, it is shown at once and what is new follows. An empty list waits a moment.
+    if (!listedPRs().length) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([sync, new Promise<void>((resolve) => (timer = setTimeout(resolve, deps.listBudgetMs ?? 3000)))])
+      clearTimeout(timer)
+    }
+    const prs = listedPRs()
+    const found = await mapConcurrent(prs, 6, async (pr) => {
+      const own = mine?.prs.get(pr.id)
+      return own ? { ...own, changedFiles: own.files } : listDetails(pr)
+    })
     return prs.map((pr, i) => ({
       id: pr.id,
       url: pr.url,
@@ -288,6 +345,7 @@ export function createPrHandlers(deps: ServerDeps): {
       additions: found[i]?.additions ?? null,
       deletions: found[i]?.deletions ?? null,
       createdAt: pr.createdAt,
+      role: mine?.prs.get(pr.id)?.role ?? null,
     }))
   }
 
@@ -307,7 +365,6 @@ export function createPrHandlers(deps: ServerDeps): {
     "prs.add": ({ url }) => {
       const parsed = parsePRUrl(url)
       if (!parsed) throw new AppError("invalid_url", "That is not a GitHub pull request URL")
-      const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
       let pr = store.listPRs().find((p) => p.number === parsed.number && same(p.owner, parsed.owner) && same(p.repo, parsed.repo))
       if (!pr) {
         const now = clock.now()
@@ -316,12 +373,23 @@ export function createPrHandlers(deps: ServerDeps): {
         if (store.getPR(pr.id)) throw new AppError("conflict", "Another pull request already uses this name")
         store.putPR(pr)
         events.emit("prs.changed", {})
+      } else if (pr.closedAt || pr.found) {
+        store.updatePR(pr.id, ({ closedAt: _closed, found: _found, ...rest }) => ({ ...rest, updatedAt: clock.now() }))
+        events.emit("prs.changed", {})
       }
       const added = pr
       // So the list shows the title without waiting to be asked twice.
       track(details(added).then((r) => (lastDetails.set(added.id, r.data), events.emit("prs.changed", {}))))
       discover(added.id)
       return { prId: added.id }
+    },
+
+    "prs.close": async ({ prId }) => {
+      requirePR(prId)
+      await optional("stopping reviews", () => deps.reviews.forget(prId, true))
+      store.updatePR(prId, (pr) => ({ ...pr, closedAt: clock.now(), updatedAt: clock.now() }))
+      events.emit("prs.changed", {})
+      return { ok: true }
     },
 
     "prs.remove": async ({ prId }) => {
@@ -337,6 +405,7 @@ export function createPrHandlers(deps: ServerDeps): {
     "prs.refresh": async ({ prId }) => {
       // The comments on the pull request too: whoever listens to pr.updated reads them from the cache.
       const pr = store.getPR(prId)
+      track(syncMine(true))
       const [result] = await Promise.all([view(prId, true), pr && deps.github.threads(pr, { force: true }).catch(() => undefined)])
       discover(prId, true)
       events.emit("pr.updated", { prId })

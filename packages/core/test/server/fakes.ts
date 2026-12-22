@@ -151,7 +151,7 @@ export class FakeGitHub implements GitHub {
   async submitReview() {}
 }
 
-export const fakePRSearch: PRSearch = { find: async () => ({ prs: [], more: false }) }
+export const fakePRSearch: PRSearch = { find: async () => ({ prs: [], more: false }), mine: async () => ({ prs: [], complete: true }) }
 
 /** One chunk per ten diff lines. */
 export const fakeDiffTools: DiffTools = {

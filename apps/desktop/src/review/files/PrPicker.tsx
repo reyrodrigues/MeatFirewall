@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject, useLayoutEffect } from "react"
+import { Fragment, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject, useLayoutEffect } from "react"
 import type { PRSummary, PRView } from "@meatfirewall/shared"
 import {
   Button,
@@ -19,7 +19,7 @@ export interface PrPickerProps {
   onSelectPr: (prId: string) => void
   onAddPr: (url: string) => Promise<void>
   onRefreshPr: () => Promise<void>
-  onRemovePr: (prId: string) => Promise<void>
+  onClosePr: (prId: string) => Promise<void>
   refreshing?: boolean
   addOpen: boolean
   onAddOpenChange: (open: boolean) => void
@@ -42,7 +42,7 @@ export function PrPicker({
   onSelectPr,
   onAddPr,
   onRefreshPr,
-  onRemovePr,
+  onClosePr,
   refreshing = false,
   addOpen,
   onAddOpenChange,
@@ -53,10 +53,14 @@ export function PrPicker({
   const [url, setUrl] = useState("")
   const [addError, setAddError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [removingId, setRemovingId] = useState<string | null>(null)
+  const [closingId, setClosingId] = useState<string | null>(null)
   const localInputRef = useRef<HTMLInputElement | null>(null)
   const inputRef = addInputRef ?? localInputRef
 
+  const grouped = useMemo(() => {
+    const groups = [["Assigned to you", "assigned"], ["Opened by you", "author"], ["Others", null]] as const
+    return groups.flatMap(([heading, role]) => prs.filter((p) => p.role === role).map((pr, i) => ({ pr, heading: i === 0 ? heading : null })))
+  }, [prs])
   const selectedSummary = prs.find((p) => p.id === selectedPrId) ?? null
   const isExternal = Boolean(activeView?.remoteContext || (activeView?.viewer && !activeView.viewer.isAuthor))
 
@@ -98,12 +102,12 @@ export function PrPicker({
     }
   }
 
-  const handleRemove = async (id: string) => {
-    setRemovingId(id)
+  const handleClose = async (id: string) => {
+    setClosingId(id)
     try {
-      await onRemovePr(id)
+      await onClosePr(id)
     } finally {
-      setRemovingId(null)
+      setClosingId(null)
     }
   }
 
@@ -158,6 +162,18 @@ export function PrPicker({
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6" />
+            </svg>
+          </IconButton>
+        )}
+        {selectedSummary && (
+          <IconButton
+            aria-label="Close PR"
+            title="Close this pull request: take it out of your list. Nothing changes on GitHub."
+            disabled={closingId === selectedSummary.id}
+            onClick={() => void handleClose(selectedSummary.id)}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </IconButton>
         )}
@@ -231,10 +247,12 @@ export function PrPicker({
                 aria-label="Pull request list"
                 onKeyDown={(e) => handleListKeyDown(e, close)}
               >
-                {prs.map((pr) => {
+                {grouped.map(({ pr, heading }) => {
                   const isSelected = pr.id === selectedPrId
                   return (
-                    <div key={pr.id} className="mf-pr-item__row">
+                    <Fragment key={pr.id}>
+                    {heading && <div className="mf-pr-popover__group" role="presentation">{heading}</div>}
+                    <div className="mf-pr-item__row">
                       <button
                         type="button"
                         role="option"
@@ -252,6 +270,7 @@ export function PrPicker({
                             <span className="mf-pr-item__repo">
                               {pr.owner}/{pr.repo} #{pr.number}
                             </span>
+                            {pr.role !== "author" && pr.author && <span className="mf-pr-item__author">@{pr.author}</span>}
                             {pr.additions !== null && pr.deletions !== null && (
                               <DiffStats additions={pr.additions} deletions={pr.deletions} />
                             )}
@@ -261,12 +280,12 @@ export function PrPicker({
                       <IconButton
                         size="sm"
                         subtle
-                        aria-label={`Remove ${pr.repo} #${pr.number}`}
-                        title="Remove from this list"
-                        disabled={removingId === pr.id}
+                        aria-label={`Close ${pr.repo} #${pr.number}`}
+                        title="Close: take it out of this list. Nothing changes on GitHub."
+                        disabled={closingId === pr.id}
                         onClick={(e) => {
                           e.stopPropagation()
-                          void handleRemove(pr.id)
+                          void handleClose(pr.id)
                         }}
                       >
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -274,6 +293,7 @@ export function PrPicker({
                         </svg>
                       </IconButton>
                     </div>
+                    </Fragment>
                   )
                 })}
               </div>

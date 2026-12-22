@@ -60,8 +60,8 @@ function ConnectedLeftPane(props: Partial<LeftPaneProps>) {
         await prData.refreshPr()
         await briefs.refetch()
       }}
-      onRemovePr={async (id) => {
-        const next = await prData.removePr(id)
+      onClosePr={async (id) => {
+        const next = await prData.closePr(id)
         if (id === prData.prId) setSelectedPr(next)
       }}
       onRetryList={() => void prData.refetchList()}
@@ -231,11 +231,11 @@ describe("LeftPane (WP 2A)", () => {
     const trigger = screen.getByRole("button", { name: "Select pull request" })
     await waitFor(() => expect(trigger.textContent).toContain("#42"))
 
-    // Remove the newly added PR
+    // Close the newly added PR
     await user.click(screen.getByRole("button", { name: "Select pull request" }))
-    await user.click(screen.getByRole("button", { name: "Remove demo #42" }))
+    await user.click(screen.getByRole("button", { name: "Close demo #42" }))
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "Remove demo #42" })).toBeNull()
+      expect(screen.queryByRole("button", { name: "Close demo #42" })).toBeNull()
       expect(screen.getByRole("button", { name: "Select pull request" }).textContent).not.toContain("#42")
     })
   })

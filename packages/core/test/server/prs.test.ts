@@ -394,3 +394,63 @@ describe("awaiting discovery", () => {
     await t.awaitDiscovery("o-r-1")
   })
 })
+
+describe("the person's own list", () => {
+  const theirs = (number: number, role: "author" | "assigned" = "author") => ({
+    url: `https://github.com/o/r/pull/${number}`, owner: "o", repo: "r", number, title: `PR ${number}`, author: "rey", files: 1, additions: 2, deletions: 3, createdAt: number, role,
+  })
+  function own(...first: ReturnType<typeof theirs>[]) {
+    const t = setup()
+    const host = { prs: first, complete: true, fail: false, asked: 0 }
+    t.deps.prSearch.mine = async () => {
+      host.asked++
+      if (host.fail) throw new AppError("offline", "Offline")
+      return { prs: host.prs, complete: host.complete }
+    }
+    const ids = async () => (await t.call("prs.list")).prs.map((p: any) => p.id)
+    /** The list goes out at once, and what is new follows. */
+    const later = async () => {
+      t.clock.advance(121_000)
+      await ids()
+      await t.idle()
+      return ids()
+    }
+    return { ...t, host, ids, later }
+  }
+
+  test("lists what is theirs on GitHub without asking for each one, and asks again only after a while", async () => {
+    const t = own(theirs(1), theirs(2, "assigned"))
+    const { prs } = await t.call("prs.list")
+    expect(prs.map((p: any) => [p.id, p.role, p.title, p.files])).toEqual([["o-r-2", "assigned", "PR 2", 1], ["o-r-1", "author", "PR 1", 1]])
+    expect(t.github.count("details")).toBe(0)
+    await t.ids()
+    expect(t.host.asked).toBe(1)
+    t.host.prs = [...t.host.prs, theirs(3)]
+    expect(await t.later()).toEqual(["o-r-3", "o-r-2", "o-r-1"])
+  })
+
+  test("a closed one stays closed and keeps its work until it is added again", async () => {
+    const t = own(theirs(1), theirs(2))
+    await t.ids()
+    t.store.updateFileState("o-r-1", "a.ts", (s) => ({ ...s, reviewed: true }))
+    await t.call("prs.close", PR)
+    expect(t.serviceCalls.at(-1)).toContain("forget")
+    expect(await t.later()).toEqual(["o-r-2"])
+    expect(await t.call("prs.add", { url: theirs(1).url })).toEqual(PR)
+    expect(await t.ids()).toEqual(["o-r-2", "o-r-1"])
+    expect(t.store.listFileStates("o-r-1")).toHaveLength(1)
+  })
+
+  test("a merged one leaves unless it was opened here, and nothing leaves while GitHub cannot say", async () => {
+    const t = own(theirs(1), theirs(2))
+    await t.ids()
+    await t.call("prs.get", PR)
+    await t.idle()
+    t.host.fail = true
+    expect(await t.later()).toEqual(["o-r-2", "o-r-1"])
+    Object.assign(t.host, { fail: false, prs: [], complete: false })
+    expect(await t.later()).toEqual(["o-r-2", "o-r-1"])
+    t.host.complete = true
+    expect(await t.later()).toEqual(["o-r-1"])
+  })
+})
