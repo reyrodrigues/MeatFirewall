@@ -86,4 +86,27 @@ describe("import", () => {
     w.store.remote = { url: "u", author: "author", updatedAt: "", context: { junk: true } }
     expect(w.remote.digest("acme-app-7")).toBeUndefined()
   })
+
+  test("caches validated context per PR and invalidates on importContext", async () => {
+    const w = reviewer()
+    w.github.addComment("author", body(context(w, { note: "first" })))
+    await w.remote.importContext("acme-app-7")
+    let reads = 0
+    const orig = w.store.getRemoteContext.bind(w.store)
+    w.store.getRemoteContext = () => {
+      reads++
+      return orig()
+    }
+    expect(w.remote.brief("acme-app-7", "src/a.ts", w.hash("src/a.ts"))).toBeDefined()
+    expect(w.remote.fileHistory("acme-app-7", "src/a.ts")).toContain("greet")
+    expect(w.remote.digest("acme-app-7")).toContain("first")
+    expect(w.remote.asks("acme-app-7")).toContain("Add a greeting")
+    expect(w.remote.forReviewer("acme-app-7")?.note).toBe("first")
+    expect(reads).toBe(1)
+
+    w.github.addComment("author", body(context(w, { note: "second" })), "2027-01-02T00:00:00Z")
+    await w.remote.importContext("acme-app-7")
+    expect(w.remote.digest("acme-app-7")).toContain("second")
+    expect(reads).toBe(2)
+  })
 })

@@ -4,7 +4,7 @@
  * Change this file only in its own commit.
  */
 import type {
-  ImportReport,
+  AgentKind, ImportReport,
   AppError, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, LlmClient,
   ModelInfo, PRDetails, PRFile, PRRecord, ReviewEvent, SessionRef, Settings, TranscriptMessage,
 } from "@meatfirewall/shared"
@@ -44,6 +44,8 @@ export interface Store {
 
   recordSession(ref: SessionRef): void
   listSessions(opts: { since: number; cwd?: string }): SessionRef[]
+  /** Latest non-discovered session timestamp for an agent, when supported by the store. */
+  latestSessionByAgent?(agent: AgentKind): number | null
 
   listFileStates(prId: string): FileState[]
   updateFileState(prId: string, path: string, fn: (s: FileState) => FileState): FileState
@@ -57,8 +59,12 @@ export interface Store {
 
   getRemoteContext(prId: string): RemoteContextRow | undefined
   putRemoteContext(prId: string, row: RemoteContextRow | null): void
+  /** Monotonic counter bumped when a PR's remote context changes, for read-cache invalidation. */
+  remoteContextVersion?(prId: string): number
 
   listMessages(prId: string, path?: string): ChatMessage[]
+  /** Completed user messages on other files of the PR, oldest first. */
+  listOtherUserMessages?(prId: string, excludePath: string): ChatMessage[]
   putMessage(msg: ChatMessage): void
 
   getCache<T>(prId: string, kind: string): { at: number; data: T } | undefined
@@ -67,6 +73,7 @@ export interface Store {
   putTouches(ref: Pick<SessionRef, "agent" | "sessionId">, value: { sig: string; touches: FileTouch[] }): void
 
   listConnections(): Connection[]
+  getConnection?(id: string): Connection | undefined
   putConnection(c: Connection): void
   deleteConnection(id: string): void
   getModels(connectionId: string): { at: number; models: ModelInfo[] } | undefined

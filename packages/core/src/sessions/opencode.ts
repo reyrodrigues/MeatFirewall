@@ -1,6 +1,6 @@
 import type { FileTouch, SessionRef } from "@meatfirewall/shared"
 import type { Logger, ToolRunner } from "../ports.ts"
-import { CACHE_VERSION, PROMPT_MAX, RATIONALE_MAX, clip, touchesFromTool, type TouchStore } from "./touches.ts"
+import { CACHE_VERSION, PROMPT_MAX, RATIONALE_MAX, cachedClip, touchesFromTool, type TouchStore } from "./touches.ts"
 
 /**
  * OpenCode session reader backed by the `opencode` CLI (`opencode session export`
@@ -151,16 +151,16 @@ export async function listOpencodeSessions(
  */
 export function opencodeTouches(messages: readonly unknown[], subagent?: string): FileTouch[] {
   const out: FileTouch[] = []
-  let prompt: string | undefined
-  let rationale: string | undefined
+  const prompt = cachedClip(PROMPT_MAX)
+  const rationale = cachedClip(RATIONALE_MAX)
   for (const raw of messages) {
     if (!raw || typeof raw !== "object") continue
     const msg = raw as Record<string, unknown>
     if (msg.type === "user") {
       const text = typeof msg.text === "string" ? msg.text.trim() : ""
       if (text) {
-        prompt = text
-        rationale = undefined
+        prompt.set(text)
+        rationale.set(undefined)
       }
       continue
     }
@@ -172,7 +172,7 @@ export function opencodeTouches(messages: readonly unknown[], subagent?: string)
       if (!rawPart || typeof rawPart !== "object") continue
       const part = rawPart as Record<string, unknown>
       if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
-        rationale = part.text
+        rationale.set(part.text)
       } else if (part.type === "tool") {
         const state = part.state && typeof part.state === "object" ? (part.state as Record<string, unknown>) : undefined
         if (state?.status === "error") continue
@@ -182,8 +182,8 @@ export function opencodeTouches(messages: readonly unknown[], subagent?: string)
           ...touchesFromTool(String(part.name ?? ""), state?.input, {
             timestamp,
             subagent,
-            prompt: clip(prompt, PROMPT_MAX),
-            rationale: clip(rationale, RATIONALE_MAX),
+            prompt: prompt.get(),
+            rationale: rationale.get(),
           }),
         )
       }

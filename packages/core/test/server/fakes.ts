@@ -100,6 +100,21 @@ export class FakeGitHub implements GitHub {
   fail: Partial<Record<"details" | "files" | "diffs" | "viewer", AppError | Error>> = {}
   gate: Partial<Record<"details" | "files" | "diffs", Promise<void>>> = {}
   calls: { kind: string; force: boolean }[] = []
+  private inflight = new Map<string, Promise<unknown>>()
+  private share<T>(pr: { id?: string } | unknown, kind: "details" | "files" | "diffs", force: boolean, fn: () => Promise<T>): Promise<T> {
+    const id = (pr as { id?: string } | undefined)?.id ?? ""
+    const key = `${kind}:${id}`
+    const forced = this.inflight.get(`${key}:force`) as Promise<T> | undefined
+    if (forced) return forced
+    const slot = force ? `${key}:force` : key
+    const existing = this.inflight.get(slot) as Promise<T> | undefined
+    if (existing) return existing
+    const p = fn().finally(() => {
+      if (this.inflight.get(slot) === p) this.inflight.delete(slot)
+    })
+    this.inflight.set(slot, p)
+    return p
+  }
   private async answer<T>(kind: "details" | "files" | "diffs", data: T, opts?: { force?: boolean }) {
     this.calls.push({ kind, force: opts?.force ?? false })
     await this.gate[kind]
@@ -112,9 +127,9 @@ export class FakeGitHub implements GitHub {
     if (this.fail.viewer) throw this.fail.viewer
     return this.login
   }
-  details(_: unknown, opts?: { force?: boolean }) { return this.answer("details", this.info, opts) }
-  files(_: unknown, opts?: { force?: boolean }) { return this.answer("files", this.list, opts) }
-  diffs(_: unknown, opts?: { force?: boolean }) { return this.answer("diffs", this.diff, opts) }
+  details(pr: unknown, opts?: { force?: boolean }) { return this.share(pr, "details", opts?.force === true, () => this.answer("details", this.info, opts)) }
+  files(pr: unknown, opts?: { force?: boolean }) { return this.share(pr, "files", opts?.force === true, () => this.answer("files", this.list, opts)) }
+  diffs(pr: unknown, opts?: { force?: boolean }) { return this.share(pr, "diffs", opts?.force === true, () => this.answer("diffs", this.diff, opts)) }
   async headSha() { return this.info.headSha }
   async commits() { return [] }
   async readFileAt() { return undefined }

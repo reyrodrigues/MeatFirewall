@@ -176,11 +176,24 @@ function printable(buf: Buffer): string | undefined {
   return /[\u0000-\u0008\u000e-\u001f\ufffd]/.test(s) ? undefined : s
 }
 
+/** Skip plain `/`-paths, hex SHAs, UUIDs, and camelCase identifiers before base64-decoding. */
+function maybeBase64(raw: string): boolean {
+  const trimmed = raw.replace(/=+$/, "")
+  if (trimmed.length % 4 === 1) return false
+  if (/^[0-9a-f_-]+$/i.test(trimmed) || /^[a-z0-9/_-]+$/.test(trimmed) || /^[A-Z0-9/_-]+$/.test(trimmed)) return false
+  if (trimmed.includes("/") && (trimmed.includes("-") || trimmed.includes("_"))) return false
+  if (trimmed.includes("/") && trimmed.split("/").every((seg) => seg.length > 0 && (/^[a-z0-9_-]+$/.test(seg) || /^(?:[a-z]+|[A-Z][a-z]+)(?:[A-Z][a-z0-9]+)*$/.test(seg)))) return false
+  if (!/[+/=_-]/.test(raw) && /^(?:[a-z]+|[A-Z][a-z]+)(?:[A-Z][a-z0-9]+)+$/.test(trimmed)) return false
+  return true
+}
+
 /** A secret hidden in base64 or gzip+base64 is still a secret. */
 function encodedSpans(text: string, depth: number): Span[] {
   const spans: Span[] = []
   for (const m of text.matchAll(/(?:gz:)?[A-Za-z0-9+\/_-]{24,}={0,2}/g)) {
-    const raw = m[0].replace(/^gz:/, "")
+    const gzipped = m[0].startsWith("gz:")
+    const raw = gzipped ? m[0].slice(3) : m[0]
+    if (!gzipped && !maybeBase64(raw)) continue
     let decoded: string | undefined
     try {
       const buf = Buffer.from(raw, "base64")
@@ -240,13 +253,19 @@ function mask(value: string, kind: string): string {
  */
 export class Redactor {
   private found = new Map<string, SecretFinding & { value: string }>()
+  private scanned = new Map<string, Span[]>()
 
   constructor(private keep: ReadonlySet<string> = new Set()) {}
 
   scan({ where, text }: SecretSource): void {
     if (!text) return
     const t = text.slice(0, MAX_SCAN)
-    for (const span of merge(allSpans(t))) this.add(t.slice(span.start, span.end), span.kind, where)
+    let spans = this.scanned.get(t)
+    if (!spans) {
+      spans = merge(allSpans(t))
+      this.scanned.set(t, spans)
+    }
+    for (const span of spans) this.add(t.slice(span.start, span.end), span.kind, where)
   }
 
   private add(value: string, kind: string, where: string): void {
@@ -257,14 +276,20 @@ export class Redactor {
   /** Text beyond the scan limit is dropped, never passed through unchecked. */
   redact(text: string): string {
     let t = text.slice(0, MAX_SCAN)
-    let spans = allSpans(t)
+    const cached = this.scanned.get(t)
+    let spans: Span[] = cached ? cached.map((s) => ({ ...s })) : allSpans(t)
+    let added = false
     for (const f of this.found.values()) {
       // Short values ("root", "abcd") would shred ordinary words if replaced everywhere.
       if (f.value.length < 6) continue
-      for (let i = t.indexOf(f.value); i >= 0; i = t.indexOf(f.value, i + 1)) spans.push({ start: i, end: i + f.value.length, kind: f.kind })
+      for (let i = t.indexOf(f.value); i >= 0; i = t.indexOf(f.value, i + 1)) {
+        spans.push({ start: i, end: i + f.value.length, kind: f.kind })
+        added = true
+      }
     }
-    spans = merge(spans)
-    for (const span of spans.reverse()) {
+    if (!cached || added) spans = merge(spans)
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const span = spans[i]!
       const value = t.slice(span.start, span.end)
       if (this.keep.has(secretId(value))) continue
       t = `${t.slice(0, span.start)}[redacted: ${span.kind}]${t.slice(span.end)}`

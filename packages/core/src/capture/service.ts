@@ -37,6 +37,7 @@ export function createCaptureService(deps: CaptureDeps): CaptureService {
   const inbox = deps.inbox ?? createInbox(deps)
 
   const lastEventAt = (agent: Agent): number | null => {
+    if (deps.store.latestSessionByAgent) return deps.store.latestSessionByAgent(agent)
     const times = deps.store.listSessions({ since: 0 }).filter((s) => s.agent === agent && !s.discovered).map((s) => s.recordedAt)
     return times.length ? Math.max(...times) : null
   }

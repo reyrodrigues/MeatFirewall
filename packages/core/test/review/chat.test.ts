@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { AppError, type ChatMessage, type LlmEvent, type LlmRequest } from "@meatfirewall/shared"
 import { fitMessages, MAX_TOOL_CALLS } from "../../src/review/chat.ts"
-import { createReviewRuntime, createReviewService } from "../../src/review/index.ts"
+import { createReviewRuntime } from "../../src/review/index.ts"
 import type { ServerDeps } from "../../src/server/deps.ts"
 import type { ReviewService } from "../../src/server/services.ts"
 import { createLimiter } from "../../src/llm/limiter.ts"
@@ -300,7 +300,7 @@ describe("chat", () => {
 })
 
 // Compile-time: the integrator can build the service straight from the server's dependencies.
-export const fromServerDeps: (deps: ServerDeps) => ReviewService = createReviewService
+export const fromServerDeps: (deps: ServerDeps) => ReviewService = (deps) => createReviewRuntime(deps).service
 
 describe("with the real SQLite store", () => {
   test("briefs, chunk briefs and chat round-trip, and a removed PR stays removed", async () => {

@@ -7,6 +7,7 @@ import { gunzipSync } from "node:zlib"
 import type { Brief } from "@meatfirewall/shared"
 import { z } from "zod"
 import type { IssueComment, PRKey, RemoteContextReader, RemoteContextRow, Store } from "../ports.ts"
+import { tryParsePRUrl } from "../github/url.ts"
 import { clean, clip, FENCE, MARKER, PAYLOAD_LIMIT, type ContextFile, type ReviewContext } from "./format.ts"
 
 /** GitHub's limit is 65,536 characters; astral characters count twice in a JS string. */
@@ -93,8 +94,8 @@ export function validateContext(value: unknown): ReviewContext | undefined {
 
 /** The PR a context says it belongs to, as owner/repo/number. */
 export function sameRepoPR(url: string, pr: PRKey): boolean {
-  const m = /github\.com\/([^\/]+)\/([^\/]+)\/pull\/(\d+)/i.exec(url)
-  return Boolean(m && m[1]!.toLowerCase() === pr.owner.toLowerCase() && m[2]!.toLowerCase() === pr.repo.toLowerCase() && Number(m[3]) === pr.number)
+  const parsed = tryParsePRUrl(url)
+  return Boolean(parsed && parsed.owner.toLowerCase() === pr.owner.toLowerCase() && parsed.repo.toLowerCase() === pr.repo.toLowerCase() && parsed.number === pr.number)
 }
 
 /** A MeatFirewall comment written by `login`: the newest one. The marker must open the comment, so that one merely quoting it is never picked. */
@@ -116,13 +117,31 @@ export function storedContext(store: Pick<Store, "getRemoteContext">, prId: stri
   return found && context ? { ...found, context } : undefined
 }
 
-export function contextReader(store: Pick<Store, "getRemoteContext">): RemoteContextReader {
+export function contextReader(store: Pick<Store, "getRemoteContext" | "remoteContextVersion">): RemoteContextReader & { invalidate(prId: string): void } {
+  const MAX_CACHED = 100
+  const cache = new Map<string, { version: string | number; value: (RemoteContextRow & { context: ReviewContext }) | undefined }>()
+  const load = (prId: string) => {
+    const version = store.remoteContextVersion?.(prId) ?? 0
+    const hit = cache.get(prId)
+    if (hit && hit.version === version) return hit.value
+    const value = storedContext(store, prId)
+    cache.delete(prId)
+    cache.set(prId, { version, value })
+    if (cache.size > MAX_CACHED) {
+      const oldest = cache.keys().next().value
+      if (oldest !== undefined) cache.delete(oldest)
+    }
+    return value
+  }
   const entry = (prId: string, path: string) => {
-    const remote = storedContext(store, prId)
+    const remote = load(prId)
     const f = remote && Object.hasOwn(remote.context.files, path) ? remote.context.files[path] : undefined
     return remote && f ? { remote, f } : undefined
   }
   return {
+    invalidate(prId: string) {
+      cache.delete(prId)
+    },
     brief(prId, path, diffHash): Brief | undefined {
       const found = entry(prId, path)
       if (!found) return undefined
@@ -170,7 +189,7 @@ export function contextReader(store: Pick<Store, "getRemoteContext">): RemoteCon
     },
 
     digest(prId) {
-      const remote = storedContext(store, prId)
+      const remote = load(prId)
       if (!remote) return undefined
       const c = remote.context
       const parts = [
@@ -183,14 +202,14 @@ export function contextReader(store: Pick<Store, "getRemoteContext">): RemoteCon
     },
 
     forReviewer(prId) {
-      const c = storedContext(store, prId)?.context
+      const c = load(prId)?.context
       if (!c) return undefined
       const flags = Object.entries(c.files).flatMap(([path, f]) => (f.verdict === "changes" ? [{ path, note: f.note ?? "", diffHash: f.hash }] : []))
       return { note: c.note, flags }
     },
 
     asks(prId) {
-      const out = (storedContext(store, prId)?.context.sessions ?? [])
+      const out = (load(prId)?.context.sessions ?? [])
         .map((s) => `- ${s.agent} ${s.id.slice(0, 8)}: ${s.asks.slice(0, 3).map((a) => `"${a.replace(/\s+/g, " ").slice(0, 400)}"`).join(" → ")}`)
         .join("\n")
         .slice(0, 6000)

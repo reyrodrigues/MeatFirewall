@@ -149,4 +149,46 @@ describe("OpenCode export reader (ToolRunner)", () => {
     const map = await sessions.fileMap(pr, files)
     expect(map.byFile["src/cached.ts"]?.[0]?.sessionId).toBe("ses_cached")
   })
+
+  test("skips opencode session export when list signature matches cached touches", async () => {
+    const cachedTouches: FileTouch[] = [{ path: "/repo/src/cached.ts", op: "edit", tool: "edit", timestamp: 500 }]
+    const calls: string[][] = []
+    const tools: ToolRunner = {
+      async resolve() {
+        return "/opt/opencode/bin/opencode"
+      },
+      reset() {},
+      async run(tool, args) {
+        if (tool === "git") return { stdout: "/repo\n", stderr: "" }
+        calls.push(args)
+        if (args[1] === "list") {
+          return { stdout: JSON.stringify([{ id: "ses_fresh", updated: 2000, directory: "/repo" }]), stderr: "" }
+        }
+        throw new Error("export should not be called on fresh cache hit")
+      },
+    }
+    const store = {
+      listSessions: () => [],
+      getTouches: () => ({ sig: "v9|2000", touches: cachedTouches }),
+      putTouches: () => {},
+    }
+    const sessions = createSessions({ store, tools })
+    const pr: PRRecord = {
+      id: "acme-widget-2",
+      url: "https://github.com/acme/widget/pull/2",
+      owner: "acme",
+      repo: "widget",
+      number: 2,
+      agent: "opencode",
+      directory: "/repo",
+      sessions: [{ agent: "opencode", sessionId: "ses_fresh", cwd: "/repo", recordedAt: 500 }],
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const files: PRFile[] = [{ path: "src/cached.ts", status: "modified", additions: 1, deletions: 1 }]
+    const map = await sessions.fileMap(pr, files)
+    expect(map.byFile["src/cached.ts"]?.[0]?.sessionId).toBe("ses_fresh")
+    expect(calls).toHaveLength(1)
+    expect(calls[0]![1]).toBe("list")
+  })
 })

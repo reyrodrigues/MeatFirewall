@@ -37,6 +37,28 @@ export function clip(text: string | undefined, max: number): string | undefined 
   return t.length > max ? `${head(t, max)}…` : t
 }
 
+/** Lazily clips and redacts a value once per change, avoiding repeated work across tool calls. */
+export function cachedClip(max: number): { set(next: string | undefined): void; get(): string | undefined } {
+  let raw: string | undefined
+  let computed = false
+  let value: string | undefined
+  return {
+    set(next) {
+      if (next === raw) return
+      raw = next
+      computed = false
+      value = undefined
+    },
+    get() {
+      if (!computed) {
+        value = clip(raw, max)
+        computed = true
+      }
+      return value
+    },
+  }
+}
+
 function stripReminders(text: string): string {
   return text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim()
 }
@@ -158,18 +180,19 @@ export function touchesFromTool(
  * Extract touches from one Claude JSONL file. Edits whose tool_result came back
  * as an error are dropped (the file was not changed).
  */
-export async function extractClaudeFile(file: string, subagent?: string): Promise<FileTouch[]> {
+export async function extractClaudeFile(file: string, subagent?: string, onRead?: (raw: string) => void): Promise<FileTouch[]> {
   let raw: string
   try {
     raw = await readFile(file, "utf8")
   } catch {
     return []
   }
+  onRead?.(raw)
   const pending = new Map<string, FileTouch[]>()
   const order: FileTouch[][] = []
   const failed = new Set<string>()
-  let prompt: string | undefined
-  let rationale: string | undefined
+  const prompt = cachedClip(PROMPT_MAX)
+  const rationale = cachedClip(RATIONALE_MAX)
 
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue
@@ -194,8 +217,8 @@ export async function extractClaudeFile(file: string, subagent?: string): Promis
       if (typeof content === "string") {
         const text = stripReminders(content)
         if (text) {
-          prompt = text
-          rationale = undefined
+          prompt.set(text)
+          rationale.set(undefined)
         }
         continue
       }
@@ -212,8 +235,8 @@ export async function extractClaudeFile(file: string, subagent?: string): Promis
         }
       }
       if (texts.length) {
-        prompt = texts.join("\n\n")
-        rationale = undefined
+        prompt.set(texts.join("\n\n"))
+        rationale.set(undefined)
       }
       continue
     }
@@ -223,14 +246,14 @@ export async function extractClaudeFile(file: string, subagent?: string): Promis
       if (!rawPart || typeof rawPart !== "object") continue
       const part = rawPart as Record<string, unknown>
       if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
-        rationale = part.text
+        rationale.set(part.text)
       } else if (part.type === "tool_use") {
         const found = touchesFromTool(String(part.name ?? ""), part.input, {
           timestamp,
           cwd: entryCwd,
           subagent: sidechain,
-          prompt: clip(prompt, PROMPT_MAX),
-          rationale: clip(rationale, RATIONALE_MAX),
+          prompt: prompt.get(),
+          rationale: rationale.get(),
         })
         if (found.length === 0) continue
         if (typeof part.id === "string") pending.set(part.id, found)
@@ -274,14 +297,17 @@ async function claudeSignature(files: { file: string }[]): Promise<string> {
   return parts.join("|")
 }
 
-export async function claudeTouches(ref: SessionRef, store?: TouchStore): Promise<FileTouch[]> {
+export async function claudeTouches(ref: SessionRef, store?: TouchStore, onMainRead?: (raw: string) => void): Promise<FileTouch[]> {
   if (!ref.transcriptPath) return []
   const files = await claudeFiles(ref.transcriptPath)
   const sig = `v${CACHE_VERSION}|${await claudeSignature(files)}`
   const cached = store?.getTouches(ref)
   if (cached && cached.sig === sig) return cached.touches
   const touches: FileTouch[] = []
-  for (const f of files) touches.push(...(await extractClaudeFile(f.file, f.subagent)))
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i]!
+    touches.push(...(await extractClaudeFile(f.file, f.subagent, i === 0 ? onMainRead : undefined)))
+  }
   touches.sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0))
   try {
     store?.putTouches(ref, { sig, touches })
@@ -341,14 +367,19 @@ function shellTargetMatches(target: string, cwd: string | undefined, roots: stri
   const under = (rel: string) => {
     if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) return []
     const r = rel.split(path.sep).join("/").replace(/\/+$/, "")
-    return [...prPaths].filter((p) => p === r || p.startsWith(`${r}/`))
+    const prefix = `${r}/`
+    const hits: string[] = []
+    for (const p of prPaths) if (p === r || p.startsWith(prefix)) hits.push(p)
+    return hits
   }
   for (const root of roots) {
     const hits = under(path.relative(root, abs))
     if (hits.length) return hits
   }
   const posix = abs.split(path.sep).join("/")
-  return [...prPaths].filter((p) => posix.endsWith(`/${p}`))
+  const hits: string[] = []
+  for (const p of prPaths) if (posix.endsWith(`/${p}`)) hits.push(p)
+  return hits
 }
 
 export interface SessionTouches {
@@ -503,46 +534,94 @@ export function renderFileHistory(
   }
 
   const header = note || `Sessions that modified ${filePath} (oldest first):`
-  const blocks = scoped.map((link) => ({ link, touches: [...link.touches] }))
+  const blockHeading = (link: FileSessionLink) =>
+    `\n### ${link.agent} session ${link.sessionId} — ${link.edits} edit${link.edits === 1 ? "" : "s"} to this file${link.shellMentions ? `, ${link.shellMentions} shell command(s) naming it` : ""}`
+  const formatPrompt = (t: FileTouch) =>
+    `  ${t.subagent ? "Subagent assignment" : "User instruction"} in effect:\n  > ${t.prompt!.replace(/\n/g, "\n  > ")}`
+  const formatRationale = (t: FileTouch) =>
+    `  Agent said just before:\n  > ${t.rationale!.replace(/\n/g, "\n  > ")}`
+  const omittedLine = (dropped: number) =>
+    `[${dropped} older edit(s) omitted to fit the context budget; most recent kept]`
 
-  const renderBlock = ({ link, touches }: (typeof blocks)[number]): string[] => {
-    if (touches.length === 0) return []
-    const out = [
-      `\n### ${link.agent} session ${link.sessionId} — ${link.edits} edit${link.edits === 1 ? "" : "s"} to this file${link.shellMentions ? `, ${link.shellMentions} shell command(s) naming it` : ""}`,
-    ]
+  const totalTouches = scoped.reduce((n, l) => n + l.touches.length, 0)
+  if (totalTouches === 0) return header
+
+  // Accumulate newest-first in O(T) so trimming to FILE_HISTORY_LIMIT never re-renders the whole string.
+  const keptSlices: { link: FileSessionLink; start: number }[] = []
+  let keptCount = 0
+  let bodyLen = 0
+  let full = false
+
+  for (let bi = scoped.length - 1; bi >= 0 && !full; bi--) {
+    const link = scoped[bi]!
+    const touches = link.touches
+    if (touches.length === 0) continue
+    const headingLen = blockHeading(link).length + 1
+    let start = touches.length
+    let nextPrompt: { value: string; len: number } | undefined
+    let nextRationale: { value: string; len: number } | undefined
+
+    for (let ti = touches.length - 1; ti >= 0; ti--) {
+      const t = touches[ti]!
+      const when = t.timestamp ? new Date(t.timestamp).toISOString() : "unknown time"
+      const who = t.subagent ? ` (subagent ${t.subagent})` : ""
+      let delta = `\n- ${when} · ${t.tool}${who}`.length + 1
+      if (start === touches.length) delta += headingLen
+      if (t.command) delta += `  Command: \`${t.command}\``.length + 1
+      if (t.change) delta += "  Change:\n  ```\n".length + t.change.replace(/^/gm, "  ").length + "\n  ```".length + 1
+
+      let pLen = 0
+      if (t.prompt) {
+        pLen = formatPrompt(t).length + 1
+        delta += pLen - (nextPrompt?.value === t.prompt ? nextPrompt.len : 0)
+      }
+      let rLen = 0
+      if (t.rationale) {
+        rLen = formatRationale(t).length + 1
+        delta += rLen - (nextRationale?.value === t.rationale ? nextRationale.len : 0)
+      }
+
+      const nextDropped = totalTouches - (keptCount + 1)
+      const omittedLen = nextDropped > 0 ? omittedLine(nextDropped).length + 1 : 0
+      if (keptCount > 0 && header.length + omittedLen + bodyLen + delta > FILE_HISTORY_LIMIT) {
+        full = true
+        break
+      }
+
+      bodyLen += delta
+      keptCount++
+      start = ti
+      if (t.prompt) nextPrompt = { value: t.prompt, len: pLen }
+      if (t.rationale) nextRationale = { value: t.rationale, len: rLen }
+    }
+    if (start < touches.length) keptSlices.push({ link, start })
+  }
+
+  keptSlices.reverse()
+  const dropped = totalTouches - keptCount
+  const out: string[] = [header]
+  if (dropped > 0) out.push(omittedLine(dropped))
+  for (const { link, start } of keptSlices) {
+    out.push(blockHeading(link))
     let lastPrompt: string | undefined
     let lastRationale: string | undefined
-    for (const t of touches) {
+    for (let i = start; i < link.touches.length; i++) {
+      const t = link.touches[i]!
       const when = t.timestamp ? new Date(t.timestamp).toISOString() : "unknown time"
       const who = t.subagent ? ` (subagent ${t.subagent})` : ""
       out.push(`\n- ${when} · ${t.tool}${who}`)
       if (t.prompt && t.prompt !== lastPrompt) {
-        out.push(`  ${t.subagent ? "Subagent assignment" : "User instruction"} in effect:\n  > ${t.prompt.replace(/\n/g, "\n  > ")}`)
+        out.push(formatPrompt(t))
         lastPrompt = t.prompt
       }
       if (t.rationale && t.rationale !== lastRationale) {
-        out.push(`  Agent said just before:\n  > ${t.rationale.replace(/\n/g, "\n  > ")}`)
+        out.push(formatRationale(t))
         lastRationale = t.rationale
       }
       if (t.command) out.push(`  Command: \`${t.command}\``)
       if (t.change) out.push("  Change:\n  ```\n" + t.change.replace(/^/gm, "  ") + "\n  ```")
     }
-    return out
   }
-
-  let dropped = 0
-  const render = () => {
-    const omitted = dropped ? [`[${dropped} older edit(s) omitted to fit the context budget; most recent kept]`] : []
-    return [header, ...omitted, ...blocks.flatMap(renderBlock)].join("\n")
-  }
-  let text = render()
-  while (text.length > FILE_HISTORY_LIMIT) {
-    const remaining = blocks.reduce((n, b) => n + b.touches.length, 0)
-    const block = blocks.find((b) => b.touches.length > 0)
-    if (!block || remaining <= 1) break
-    block.touches.shift()
-    dropped++
-    text = render()
-  }
+  const text = out.join("\n")
   return text.length > FILE_HISTORY_LIMIT ? text.slice(0, FILE_HISTORY_LIMIT) : text
 }

@@ -1,14 +1,78 @@
 /** What the GitHub and GitLab clients share: one request at a time per question, and a cache that belongs to one head commit. */
-import { AppError, type PRDetails } from "@meatfirewall/shared"
+import { AppError, prFile, type PRDetails, type PRFile } from "@meatfirewall/shared"
 import { z } from "zod"
+import { diffFromPatch } from "../github/diff.ts"
 import type { Clock, Fetched, PRKey, Store } from "../ports.ts"
 import { isTransient } from "./transient.ts"
 
 const CACHE_TTL_MS = 60_000
 
+export const sha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
+export const filesEntry = z.object({ head: z.string(), files: z.array(prFile) })
+export const diffsEntry = z.object({
+  head: z.string(), diffs: z.record(z.string(), z.string()),
+  fromPatches: z.boolean().optional(), missing: z.array(z.string()).optional(),
+})
 export const commitsEntry = z.object({ head: z.string(), commits: z.array(z.object({ sha: z.string(), message: z.string() })) })
 
 export const keyOf = (pr: PRKey) => pr.url.toLowerCase()
+
+export function parseResponse<T>(schema: z.ZodType<T>, text: string, hostName: string): T {
+  try {
+    return schema.parse(JSON.parse(text))
+  } catch {
+    throw new AppError("github", `${hostName} returned a response the app could not read.`, { reason: "bad_response" })
+  }
+}
+
+/** Wraps a write failure that may still have succeeded on the host with `maybeApplied: true`. */
+export async function withMaybeApplied<T>(
+  fn: () => Promise<T>,
+  classify: (err: unknown) => AppError,
+  noun: "pull request" | "merge request",
+): Promise<T> {
+  try {
+    return await fn()
+  } catch (err) {
+    const e = classify(err)
+    const unsure =
+      e.code === "timeout" || e.code === "aborted" || e.code === "network" || e.code === "internal" ||
+      (e.code === "github" && e.details?.reason === "bad_response")
+    if (!unsure) throw e
+    // Not "internal": the server replaces those messages, and the warning must reach the person.
+    throw new AppError(
+      e.code === "internal" ? "github" : e.code,
+      `${e.message.replace(/\.?$/, ".")} The change may still have been made: check the ${noun} before trying again.`,
+      { ...e.details, maybeApplied: true },
+    )
+  }
+}
+
+/** Validates commit SHA and repo-relative file path before sending them to a host API. */
+export function assertCommitAndPath(commit: string, filePath: string): string[] {
+  if (!sha.safeParse(commit).success) throw new AppError("invalid_input", "Not a full commit id.")
+  const parts = filePath.split("/")
+  if (filePath.includes("\0") || parts.some((p) => p === "" || p === "." || p === "..")) {
+    throw new AppError("invalid_input", "Not a file path inside the repository.")
+  }
+  return parts
+}
+
+/** Rebuilds missing file diffs from per-file API patches and lists files that still have none. */
+export function fillDiffsFromPatches(
+  split: Record<string, string>,
+  files: readonly PRFile[],
+): { diffs: Record<string, string>; fromPatches?: boolean; missing?: string[] } {
+  const all = new Map(Object.entries(split))
+  const missing: string[] = []
+  for (const file of files) {
+    if (all.has(file.path)) continue
+    const built = diffFromPatch(file)
+    if (built !== undefined) all.set(file.path, built)
+    else if (file.additions + file.deletions > 0 || file.status !== "renamed") missing.push(file.path)
+  }
+  return { diffs: Object.fromEntries(all), fromPatches: true, missing }
+}
 
 export interface PRCacheOptions {
   cache: Pick<Store, "getCache" | "putCache">

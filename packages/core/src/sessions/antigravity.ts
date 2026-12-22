@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import type { FileTouch, SessionRef, TranscriptMessage } from "@meatfirewall/shared"
-import { CACHE_VERSION, PROMPT_MAX, RATIONALE_MAX, clip, touchesFromTool, type TouchStore } from "./touches.ts"
+import { CACHE_VERSION, PROMPT_MAX, RATIONALE_MAX, cachedClip, touchesFromTool, type TouchStore } from "./touches.ts"
 import { toolSummary } from "./transcripts.ts"
 
 /**
@@ -64,13 +64,14 @@ export function antigravityTranscript(conversationId: string, explicit?: string,
   return undefined
 }
 
-async function readEntries(file: string): Promise<Entry[]> {
+async function readEntries(file: string, onRead?: (raw: string) => void): Promise<Entry[]> {
   let raw: string
   try {
     raw = await readFile(file, "utf8")
   } catch {
     return []
   }
+  onRead?.(raw)
   const out: Entry[] = []
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue
@@ -143,11 +144,13 @@ export async function parseAntigravityTranscript(
   file: string,
   subagent?: string,
   parentId?: string,
+  onRead?: (raw: string) => void,
 ): Promise<ParsedAntigravity> {
-  const entries = await readEntries(file)
+  const entries = await readEntries(file, onRead)
   const messages: TranscriptMessage[] = []
   const touches: FileTouch[] = []
-  let prompt: string | undefined
+  const prompt = cachedClip(PROMPT_MAX)
+  const rationale = cachedClip(RATIONALE_MAX)
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]
     if (!e) continue
@@ -156,7 +159,7 @@ export async function parseAntigravityTranscript(
     if (e.type === "USER_INPUT") {
       const text = userText(e.content)
       if (text) {
-        prompt = text
+        prompt.set(text)
         messages.push({ role: "user", text, timestamp })
       }
       continue
@@ -164,7 +167,7 @@ export async function parseAntigravityTranscript(
     if (e.type === "SYSTEM_MESSAGE" && parentId) {
       const msg = agentMessage(e.content)
       if (msg && msg.sender === parentId && msg.text) {
-        prompt = msg.text
+        prompt.set(msg.text)
         messages.push({ role: "user", text: msg.text, timestamp })
       }
       continue
@@ -172,7 +175,7 @@ export async function parseAntigravityTranscript(
     if (e.type !== "PLANNER_RESPONSE") continue
     const calls = Array.isArray(e.tool_calls) ? e.tool_calls : []
     const text = typeof e.content === "string" ? e.content.trim() : ""
-    const rationale = text || (typeof e.thinking === "string" ? e.thinking.trim() : "")
+    rationale.set(text || (typeof e.thinking === "string" ? e.thinking.trim() : ""))
     const results = entries.slice(i + 1, i + 1 + calls.length)
     const aligned = results.length === calls.length && results.every((r) => !NOT_RESULT.has(r.type ?? ""))
     const tools: string[] = []
@@ -187,8 +190,8 @@ export async function parseAntigravityTranscript(
         ...touchesFromTool(mapped.name, mapped.input, {
           timestamp,
           subagent,
-          prompt: clip(prompt, PROMPT_MAX),
-          rationale: clip(rationale, RATIONALE_MAX),
+          prompt: prompt.get(),
+          rationale: rationale.get(),
         }).map((t) => ({ ...t, tool: name })),
       )
     })
@@ -294,9 +297,13 @@ async function signature(files: string[]): Promise<string> {
 }
 
 /** Messages of the main conversation (subagent transcripts are not part of the digest). */
-export async function antigravityMessages(ref: SessionRef, homeDir = homedir()): Promise<TranscriptMessage[]> {
+export async function antigravityMessages(
+  ref: SessionRef,
+  homeDir = homedir(),
+  parseMain: (file: string) => Promise<ParsedAntigravity> = parseAntigravityTranscript,
+): Promise<TranscriptMessage[]> {
   const file = antigravityTranscript(ref.sessionId, ref.transcriptPath, homeDir)
-  return file ? (await parseAntigravityTranscript(file)).messages : []
+  return file ? (await parseMain(file)).messages : []
 }
 
 /** Cached file touches for a conversation and all its subagent conversations. */
@@ -304,6 +311,7 @@ export async function antigravityTouches(
   ref: SessionRef,
   store?: TouchStore,
   homeDir = homedir(),
+  opts?: { parseMain?: (file: string) => Promise<ParsedAntigravity>; onMainRead?: (raw: string) => void },
 ): Promise<FileTouch[]> {
   const main = antigravityTranscript(ref.sessionId, ref.transcriptPath, homeDir)
   if (!main) return []
@@ -311,7 +319,8 @@ export async function antigravityTouches(
   const sig = `v${CACHE_VERSION}|${await signature([main, ...children.map((c) => c.transcriptPath)])}`
   const cached = store?.getTouches(ref)
   if (cached && cached.sig === sig) return cached.touches
-  const touches = [...(await parseAntigravityTranscript(main)).touches]
+  const parseMain = opts?.parseMain ?? ((f: string) => parseAntigravityTranscript(f, undefined, undefined, opts?.onMainRead))
+  const touches = [...(await parseMain(main)).touches]
   for (const child of children) {
     const name = child.agentName ? `@${child.agentName}` : child.title ? `"${child.title.slice(0, 60)}"` : ""
     const label = name ? `${name} (${child.id.slice(0, 8)})` : child.id

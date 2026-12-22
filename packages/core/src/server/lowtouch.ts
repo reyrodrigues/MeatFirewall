@@ -4,27 +4,37 @@ import { isPureRename, type PRFile } from "@meatfirewall/shared"
 const LOCKFILES = /(^|\/)(bun\.lockb?|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|Pipfile\.lock|flake\.lock|Podfile\.lock|pubspec\.lock|mix\.lock)$/
 const GENERATED = /(^|\/)(dist|build|out|\.next|coverage|__generated__|generated)\/|\.min\.(js|css)$|\.map$|\.snap$|\.pb\.go$|_pb2\.py$|\.g\.dart$/
 
+const PATTERN_CACHE_LIMIT = 500
+const patternCache = new Map<string, RegExp | undefined>()
+
 /**
  * A user pattern is a glob: `*` and `?` stay inside one path segment, `**` crosses them. As in
  * .gitignore, a pattern with no slash (other than a trailing one) matches at any depth, and a
  * pattern naming a directory covers what is in it.
  */
 function patternToRegExp(pattern: string): RegExp | undefined {
+  if (patternCache.has(pattern)) return patternCache.get(pattern)
   let p = pattern.trim()
-  if (!p || p.startsWith("#")) return undefined
-  const directoryOnly = p.endsWith("/")
-  p = p.replace(/\/+$/, "")
-  const anchored = p.includes("/")
-  p = p.replace(/^\/+/, "")
-  if (!p) return undefined
-  const body = p.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
-    if (token === "**/") return "(?:.*/)?"
-    if (token === "**") return ".*"
-    if (token === "*") return "[^/]*"
-    if (token === "?") return "[^/]"
-    return `\\${token}`
-  })
-  return new RegExp(`${anchored ? "^" : "(^|/)"}${body}${directoryOnly ? "/" : "(/|$)"}`)
+  let re: RegExp | undefined
+  if (p && !p.startsWith("#")) {
+    const directoryOnly = p.endsWith("/")
+    p = p.replace(/\/+$/, "")
+    const anchored = p.includes("/")
+    p = p.replace(/^\/+/, "")
+    if (p) {
+      const body = p.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
+        if (token === "**/") return "(?:.*/)?"
+        if (token === "**") return ".*"
+        if (token === "*") return "[^/]*"
+        if (token === "?") return "[^/]"
+        return `\\${token}`
+      })
+      re = new RegExp(`${anchored ? "^" : "(^|/)"}${body}${directoryOnly ? "/" : "(/|$)"}`)
+    }
+  }
+  if (patternCache.size >= PATTERN_CACHE_LIMIT) patternCache.clear()
+  patternCache.set(pattern, re)
+  return re
 }
 
 export function matchesPattern(path: string, pattern: string): boolean {

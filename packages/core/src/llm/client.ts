@@ -2,6 +2,7 @@
 import { AppError, type Connection, type LlmClient, type LlmEvent, type LlmRequest, type LlmTestResult, type ModelInfo } from "@meatfirewall/shared"
 import { checkBaseUrl, presetFor } from "@meatfirewall/shared/catalogue"
 import type { Clock, Llm, Logger } from "../ports.ts"
+import { sleep as defaultSleep } from "../server/async.ts"
 import { HEARTBEAT, noteRefused, parseData, PROGRESS, QUIET_LIMIT_MS, quietError, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { anthropic } from "./anthropic.ts"
 import { appErrorFor, HostFailure, hostFailure, hostKind, rejectedSetting, retryable } from "./errors.ts"
@@ -30,28 +31,13 @@ const ADAPTERS: Record<Connection["kind"], Adapter> = { anthropic, "openai-compa
 /** Room for a model that thinks before it answers. */
 const TEST_TOKENS = 1024
 
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer)
-      reject(new AppError("aborted", "Stopped"))
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", abort)
-      resolve()
-    }, ms)
-    if (signal?.aborted) return abort()
-    signal?.addEventListener("abort", abort, { once: true })
-  })
-}
-
 export function createLlm(options: LlmOptions): Llm {
   const { getConnection, clock, logger } = options
   const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init))
   const idleTimeoutMs = options.idleTimeoutMs ?? 180_000
   const maxRetries = options.maxRetries ?? 2
   const maxWait = options.maxRetryWaitMs ?? 60_000
-  const sleep = options.sleep ?? wait
+  const sleep = options.sleep ?? defaultSleep
 
   /** `address` is bound when first known, so a key never follows a connection to a new one. */
   const secrets = new Map<string, { value: string; address?: string }>()

@@ -1,12 +1,12 @@
 /** The prs.*, files.* and verdicts.set methods. */
 import { AppError, isLargeFile, isPureRename, searchPR, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef, type Verdict } from "@meatfirewall/shared"
-import { validRepo } from "../github/url.ts"
-import { keyedQueue, singleFlight } from "./async.ts"
+import { tryParsePRUrl } from "../github/url.ts"
+import { keyedQueue, mapConcurrent, singleFlight } from "./async.ts"
 import { chunkKeys } from "./chunkkeys.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers } from "./dispatch.ts"
 import { errorInfo, safeError } from "./errors.ts"
-import type { Fetched, Store } from "../ports.ts"
+import type { Fetched } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
 import { lacksContext, readWritten } from "../review/written.ts"
@@ -21,35 +21,16 @@ type Settled<T> = ({ ok: true } & Fetched<T>) | { ok: false; error: { code: Erro
 const sessionKey = (s: Pick<SessionRef, "agent" | "sessionId">) => `${s.agent}:${s.sessionId}`
 const fileKey = (prId: string, path: string) => `${prId}\0${path}`
 
-export function parsePRUrl(url: string): { owner: string; repo: string; number: number; url: string } | undefined {
-  let parsed: URL
-  try {
-    parsed = new URL(url.trim())
-  } catch {
-    return undefined
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined
-  if (parsed.hostname !== "github.com" && parsed.hostname !== "www.github.com") return undefined
-  const m = parsed.pathname.match(/^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9]\d{0,9})(?:\/.*)?$/)
-  if (!m) return undefined
-  const [, owner, repo, number] = m as unknown as [string, string, string, string]
-  // The same rule as the GitHub client, which would refuse this PR on every later request.
-  if (!validRepo(owner, repo) || !Number.isSafeInteger(Number(number))) return undefined
-  return { owner, repo, number: Number(number), url: `https://github.com/${owner}/${repo}/pull/${number}` }
-}
+export const parsePRUrl = (url: string) => tryParsePRUrl(url)
 
-const discoverers = new WeakMap<Store, (prId: string) => Promise<void>>()
-
-/**
- * Resolves once session discovery for the PR has run: the one in flight, or one started now
- * if it never ran. For briefs, which are poor without the authoring sessions.
- */
-export const awaitDiscovery = (store: Store, prId: string): Promise<void> => discoverers.get(store)?.(prId) ?? Promise.resolve()
-
-export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, PrMethods>; refreshInBackground(prId: string): void; idle(): Promise<void> } {
+export function createPrHandlers(deps: ServerDeps): {
+  handlers: Pick<Handlers, PrMethods>
+  refreshInBackground(prId: string): void
+  awaitDiscovery(prId: string): Promise<void>
+  idle(): Promise<void>
+} {
   const { store, github, sessions, diff: diffTools, logger, events, clock } = deps
 
-  const flights = singleFlight()
   const discoveries = singleFlight()
   const writes = keyedQueue()
   const background = new Set<Promise<unknown>>()
@@ -64,16 +45,10 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
     return pr
   }
 
-  // A forced fetch may stand in for an unforced one, never the other way round.
-  function shared<T>(kind: string, pr: PRRecord, force: boolean, fetch: () => Promise<T>): Promise<T> {
-    const forced = `${kind}:${pr.id}:force`
-    const key = force || flights.has(forced) ? forced : `${kind}:${pr.id}`
-    return flights.run(key, fetch)
-  }
-  const details = (pr: PRRecord, force = false) => shared("details", pr, force, () => github.details(pr, { force }))
-  const files = (pr: PRRecord, force = false) => shared("files", pr, force, () => github.files(pr, { force }))
-  const diffs = (pr: PRRecord, force = false) => shared("diffs", pr, force, () => github.diffs(pr, { force }))
-  const viewer = () => flights.run("viewer", () => github.viewer()).catch(() => undefined)
+  const details = (pr: PRRecord, force = false) => github.details(pr, { force })
+  const files = (pr: PRRecord, force = false) => github.files(pr, { force })
+  const diffs = (pr: PRRecord, force = false) => github.diffs(pr, { force })
+  const viewer = () => github.viewer().catch(() => undefined)
 
   const settle = <T>(p: Promise<Fetched<T>>): Promise<Settled<T>> =>
     p.then(
@@ -141,8 +116,6 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
     track(work)
     return work.catch(() => {})
   }
-
-  discoverers.set(store, (prId) => discover(prId))
 
   // -------------------------------------------------------------- prs.get
 
@@ -300,16 +273,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
 
   async function list(): Promise<PRSummary[]> {
     const prs = store.listPRs().sort((a, b) => b.createdAt - a.createdAt)
-    const found: (PRDetails | undefined)[] = new Array(prs.length)
-    let next = 0
-    await Promise.all(
-      Array.from({ length: Math.min(6, prs.length) }, async () => {
-        while (next < prs.length) {
-          const i = next++
-          found[i] = await listDetails(prs[i]!)
-        }
-      }),
-    )
+    const found = await mapConcurrent(prs, 6, listDetails)
     return prs.map((pr, i) => ({
       id: pr.id,
       url: pr.url,
@@ -345,7 +309,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
       let pr = store.listPRs().find((p) => p.number === parsed.number && same(p.owner, parsed.owner) && same(p.repo, parsed.repo))
       if (!pr) {
         const now = clock.now()
-        pr = { id: `${parsed.owner}-${parsed.repo}-${parsed.number}`, ...parsed, agent: "manual", sessions: [], createdAt: now, updatedAt: now }
+        pr = { ...parsed, agent: "manual", sessions: [], createdAt: now, updatedAt: now }
         // `a-b/c` and `a/b-c` share an id: never overwrite a different PR.
         if (store.getPR(pr.id)) throw new AppError("conflict", "Another pull request already uses this name")
         store.putPR(pr)
@@ -362,6 +326,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
       await optional("stopping reviews", () => deps.reviews.forget(prId))
       store.deletePR(prId)
       lastDetails.delete(prId)
+      listFailures.delete(prId)
       for (const map of [viewed, listed]) for (const key of map.keys()) if (key.startsWith(`${prId}\0`)) map.delete(key)
       events.emit("prs.changed", {})
       return { ok: true }
@@ -392,20 +357,15 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
     "search.pr": async ({ prId, query }) => {
       const pr = requirePR(prId)
       const [list, byFile] = await Promise.all([files(pr), settle(diffs(pr))])
+      const diffData = byFile.ok ? byFile.data : {}
       const sources = list.data.map((file) => {
-        const text = diffTools.fileDiff(file, byFile.ok ? byFile.data : {})
-        return { path: file.path, diff: text, hash: diffTools.diffHash(file, text), chunks: chunksOf(file, text) }
+        const text = diffTools.fileDiff(file, diffData)
+        return { file, path: file.path, diff: text, chunks: () => chunksOf(file, text) }
       })
       const byPath = new Map(sources.map((s) => [s.path, s]))
-      const keys = new Map<string, string[]>()
-      const briefs = store.listBriefs(prId).flatMap((b) => {
+      const briefs = store.listBriefs(prId).filter((b) => {
         const source = byPath.get(b.path)
-        if (!source) return []
-        if (b.chunkIndex === undefined) return source.hash === b.diffHash ? [b] : []
-        // Chunks move when the diff changes: point at where this one is now, if it is still there.
-        if (!keys.has(b.path)) keys.set(b.path, source.diff && source.chunks.length ? chunkKeys(source.diff, source.chunks) : [])
-        const chunkIndex = keys.get(b.path)!.indexOf(b.diffHash)
-        return chunkIndex < 0 ? [] : [{ ...b, chunkIndex }]
+        return source !== undefined && diffTools.diffHash(source.file, source.diff) === b.diffHash
       })
       return { ...searchPR({ files: sources, briefs, messages: store.listMessages(prId) }, query), noDiff: !byFile.ok && !sources.some((s) => s.diff) }
     },
@@ -500,6 +460,7 @@ export function createPrHandlers(deps: ServerDeps): { handlers: Pick<Handlers, P
   return {
     handlers,
     refreshInBackground,
+    awaitDiscovery: (prId: string) => discover(prId),
     async idle() {
       while (background.size) await Promise.all(background)
     },

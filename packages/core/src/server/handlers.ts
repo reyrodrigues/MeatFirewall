@@ -10,6 +10,8 @@ export type { ServerDeps } from "./deps.ts"
 export interface CoreHandlers {
   handlers: Handlers
   hostHandlers: HostHandlers
+  /** Resolves once session discovery for the PR has run. */
+  awaitDiscovery(prId: string): Promise<void>
   /** Waits for background work (session discovery, late detail fetches). */
   idle(): Promise<void>
 }
@@ -68,5 +70,5 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
     },
   }
 
-  return { handlers, hostHandlers, idle: prs.idle }
+  return { handlers, hostHandlers, awaitDiscovery: prs.awaitDiscovery, idle: prs.idle }
 }

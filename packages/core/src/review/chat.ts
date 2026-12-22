@@ -103,6 +103,7 @@ export function fitMessages(history: LlmMessage[][], current: LlmMessage[], budg
 
 export function createChat(deps: ReviewDeps, wrap: Wrap) {
   const threads = new Map<string, Thread>()
+  const repoCache = new Map<string, { key: string; tools: RepoTools }>()
   const running = new Set<Promise<void>>()
   const sleep = deps.sleep ?? realSleep
   const idleMs = deps.idleTimeoutMs ?? 300_000
@@ -116,7 +117,6 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
   /** Never resurrects a removed PR, and a failing store cannot wedge the queue. */
   function save(message: ChatMessage): void {
     try {
-      if (!deps.store.getPR(message.prId)) return
       deps.store.putMessage({ ...message })
       deps.events.emit("chat.updated", { prId: message.prId, message: { ...message } })
     } catch (err) {
@@ -136,11 +136,13 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
   // ------------------------------------------------------------ context
 
   function otherQuestions(prId: string, path: string): string {
-    const lines = deps.store
-      .listMessages(prId)
-      .filter((m) => m.role === "user" && m.path !== path && m.status === "done")
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .map((m) => `- [${m.path}] ${m.text.replace(/\s+/g, " ").slice(0, 300)}`)
+    const messages = deps.store.listOtherUserMessages
+      ? deps.store.listOtherUserMessages(prId, path)
+      : deps.store
+          .listMessages(prId)
+          .filter((m) => m.role === "user" && m.path !== path && m.status === "done")
+          .sort((a, b) => a.createdAt - b.createdAt)
+    const lines = messages.map((m) => `- [${m.path}] ${m.text.replace(/\s+/g, " ").slice(0, 300)}`)
     let out = ""
     for (let i = lines.length - 1; i >= 0 && out.length + lines[i]!.length < OTHERS_BUDGET; i--) out = `${lines[i]}\n${out}`
     return out.trim()
@@ -258,9 +260,16 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     const pr = requirePR(deps, user.prId)
     const data = await loadPR(deps, pr, { tolerateDiffs: true })
     const headSha = data.details?.headSha
-    const repo = model.info?.tools === false || !headSha
-      ? undefined
-      : createRepoTools({ runner: deps.tools, github: deps.github, pr, headSha, directory: pr.directory })
+    let repo: RepoTools | undefined
+    if (model.info?.tools !== false && headSha) {
+      const repoKey = `${headSha}\0${pr.directory ?? ""}`
+      const cached = repoCache.get(pr.id)
+      if (cached && cached.key === repoKey) repo = cached.tools
+      else {
+        repo = createRepoTools({ runner: deps.tools, github: deps.github, pr, headSha, directory: pr.directory })
+        repoCache.set(pr.id, { key: repoKey, tools: repo })
+      }
+    }
 
     const window = model.info?.contextWindow ?? undefined
     let maxTokens = Math.min(deps.store.getSettings().chat.maxTokens, model.info?.maxOutput ?? Infinity)
@@ -461,6 +470,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
 
   /** Ends everything for a PR. `keep` records that it stopped; a PR being removed gets no more writes. */
   function drop(prId: string, keep: boolean): void {
+    repoCache.delete(prId)
     const thread = threads.get(prId)
     if (!thread) return
     const turn = thread.active

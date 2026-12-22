@@ -1,4 +1,4 @@
-import { isPureRename, type Brief, type DiffChunk, type PRFile, type PRRecord } from "@meatfirewall/shared"
+import type { Brief, DiffChunk, PRFile, PRRecord } from "@meatfirewall/shared"
 import { MAX_MODEL_STEPS } from "./steps.ts"
 import { UNTRUSTED_RULE, type Wrap } from "./untrusted.ts"
 import type { PRCommit } from "../ports.ts"
@@ -64,7 +64,7 @@ export const repairRequest = (problem: string) => `Your reply was not usable: ${
 export function fileList(files: PRFile[]): string {
   return files
     .slice(0, 200)
-    .map((f) => `- ${f.path} (${f.status}, +${f.additions}/-${f.deletions}${isPureRename(f) ? ", moved" : ""})`)
+    .map((f) => `- ${f.path} (${f.status}, +${f.additions}/-${f.deletions})`)
     .join("\n")
 }
 

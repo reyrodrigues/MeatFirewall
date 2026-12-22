@@ -1,7 +1,7 @@
 /** Finding the PR a `gh pr create` produced: its output, else the transcript, else `gh pr view`. */
 import { closeSync, constants, existsSync, fstatSync, openSync, readSync } from "node:fs"
-import path from "node:path"
 import type { ToolRunner } from "../ports.ts"
+import { antigravityTranscript as findAntigravityTranscript } from "../sessions/antigravity.ts"
 import { extractPRUrl, parseStrictPRUrl, prCreateSegments } from "./detect.ts"
 import type { CaptureEvent } from "./events.ts"
 
@@ -13,12 +13,7 @@ const RESULT_STEPS = 5
 
 /** The conversation transcript: the payload's path when it exists, else Antigravity's brain/ layout. */
 export function antigravityTranscript(userHome: string, sessionId: string, given?: string): string | undefined {
-  if (given && existsSync(given)) return given
-  for (const dir of ["antigravity", "antigravity-cli", "antigravity-ide"]) {
-    const candidate = path.join(userHome, ".gemini", dir, "brain", sessionId, ".system_generated", "logs", "transcript.jsonl")
-    if (existsSync(candidate)) return candidate
-  }
-  return given
+  return findAntigravityTranscript(sessionId, given, userHome) ?? given
 }
 
 function readTail(file: string): string {

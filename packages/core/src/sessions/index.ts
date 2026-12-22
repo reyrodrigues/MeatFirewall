@@ -1,12 +1,13 @@
 import { homedir } from "node:os"
 import type { PRDetails, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
 import type { Clock, DiffTools, FileMap, Logger, Sessions, SessionTranscript, Store, ToolRunner } from "../ports.ts"
-import { antigravityMessages, antigravityTouches } from "./antigravity.ts"
+import { mapConcurrent } from "../server/async.ts"
+import { antigravityMessages, antigravityTouches, parseAntigravityTranscript, type ParsedAntigravity } from "./antigravity.ts"
 import { changedLines, chunkDiff, chunkText } from "./chunks.ts"
 import { diffHash, fileDiff } from "./diff.ts"
 import { discoverSessions } from "./discover.ts"
-import { exportOpencodeSession, opencodeTouchesCached } from "./opencode.ts"
-import { claudeTouches, mapTouchesToFiles, renderFileHistory, type SessionTouches } from "./touches.ts"
+import { exportOpencodeSession, listOpencodeSessions, opencodeTouchesCached, type OpencodeListEntry } from "./opencode.ts"
+import { CACHE_VERSION, claudeTouches, mapTouchesToFiles, renderFileHistory, type SessionTouches } from "./touches.ts"
 import { buildDigest, loadClaudeTranscripts, normalizeOpencodeMessages } from "./transcripts.ts"
 
 export type { DiffTools, FileMap, Sessions, SessionTranscript }
@@ -92,62 +93,90 @@ export function createSessions(deps: SessionsDeps): Sessions {
 
   /** One export per session serves the transcript and the touch reader of the same load. */
   const exports = new Map<string, ReturnType<typeof exportOpencodeSession>>()
-  function exportOnce(sessionId: string) {
-    let found = exports.get(sessionId)
+  const lists = new Map<string, Promise<OpencodeListEntry[]>>()
+  const agParsed = new Map<string, Promise<ParsedAntigravity>>()
+
+  function shareBriefly<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>, keep: (v: T) => boolean): Promise<T> {
+    let found = cache.get(key)
     if (!found) {
-      found = exportOpencodeSession(tools, sessionId, logger)
-      exports.set(sessionId, found)
-      const forget = () => exports.delete(sessionId)
+      found = load()
+      cache.set(key, found)
+      const forget = () => {
+        if (cache.get(key) === found) cache.delete(key)
+      }
       // Kept briefly: the two readers do not reach a session at quite the same moment.
-      void found.then((value) => (value ? setTimeout(forget, EXPORT_SHARE_MS).unref() : forget()), forget)
+      void found.then((value) => (keep(value) ? setTimeout(forget, EXPORT_SHARE_MS).unref() : forget()), forget)
     }
     return found
   }
 
+  const exportOnce = (sessionId: string) =>
+    shareBriefly(exports, sessionId, () => exportOpencodeSession(tools, sessionId, logger), Boolean)
+  const listOnce = (cwd: string) =>
+    shareBriefly(lists, cwd, () => listOpencodeSessions(tools, cwd, 50, logger), (v) => v.length > 0)
+  const parseAgOnce = (file: string) =>
+    shareBriefly(agParsed, file, () => parseAntigravityTranscript(file), () => true)
+
   async function loadAllTranscripts(pr: PRRecord): Promise<SessionTranscript[]> {
-    const out = await loadClaudeTranscripts(pr)
-    for (const ref of pr.sessions) {
-      try {
-        if (ref.agent === "opencode") {
-          const exported = await exportOnce(ref.sessionId)
-          if (!exported) continue
-          const normalized = normalizeOpencodeMessages(exported.messages)
-          if (normalized.length) out.push({ ref, messages: normalized })
-        } else if (ref.agent === "antigravity") {
-          const messages = await antigravityMessages(ref, homeDir)
-          if (messages.length) out.push({ ref, messages })
-        }
-      } catch {
-        /* session gone or unreadable */
-      }
-    }
-    return out
+    const [claude, rest] = await Promise.all([
+      loadClaudeTranscripts(pr),
+      mapConcurrent(
+        pr.sessions.filter((ref) => ref.agent === "opencode" || ref.agent === "antigravity"),
+        6,
+        async (ref): Promise<SessionTranscript | undefined> => {
+          try {
+            if (ref.agent === "opencode") {
+              const exported = await exportOnce(ref.sessionId)
+              if (!exported) return undefined
+              const normalized = normalizeOpencodeMessages(exported.messages)
+              return normalized.length ? { ref, messages: normalized } : undefined
+            }
+            const messages = await antigravityMessages(ref, homeDir, parseAgOnce)
+            return messages.length ? { ref, messages } : undefined
+          } catch {
+            /* session gone or unreadable */
+            return undefined
+          }
+        },
+      ),
+    ])
+    return [...claude, ...rest.filter((t): t is SessionTranscript => t !== undefined)]
   }
 
   async function loadSessionTouches(pr: PRRecord): Promise<SessionTouches[]> {
-    const out: SessionTouches[] = []
-    for (const ref of pr.sessions) {
+    const loaded = await mapConcurrent(pr.sessions, 6, async (ref): Promise<SessionTouches | undefined> => {
       try {
         if (ref.agent === "claude-code") {
-          out.push({ ref, touches: await claudeTouches(ref, store) })
-        } else if (ref.agent === "antigravity") {
-          out.push({ ref, touches: await antigravityTouches(ref, store, homeDir) })
-        } else if (ref.agent === "opencode") {
-          const exported = await exportOnce(ref.sessionId)
-          if (!exported) {
-            const cached = store.getTouches(ref)
-            if (cached) out.push({ ref, touches: cached.touches })
-            continue
+          return { ref, touches: await claudeTouches(ref, store) }
+        }
+        if (ref.agent === "antigravity") {
+          return { ref, touches: await antigravityTouches(ref, store, homeDir, { parseMain: parseAgOnce }) }
+        }
+        if (ref.agent === "opencode") {
+          // Avoid spawning `opencode session export --standalone` when the touch cache is already fresh.
+          const cached = store.getTouches(ref)
+          if (cached && !exports.has(ref.sessionId)) {
+            const cwd = ref.cwd ?? pr.directory
+            if (cwd) {
+              const entry = (await listOnce(cwd)).find((s) => s.id === ref.sessionId)
+              const updated = entry?.updated ?? entry?.created
+              if (updated !== undefined && cached.sig === `v${CACHE_VERSION}|${updated}`) {
+                return { ref, touches: cached.touches }
+              }
+            }
           }
+          const exported = await exportOnce(ref.sessionId)
+          if (!exported) return cached ? { ref, touches: cached.touches } : undefined
           const sig = exported.info?.time?.updated ? String(exported.info.time.updated) : undefined
           const touches = await opencodeTouchesCached(ref, sig, async () => exported.messages, store)
-          out.push({ ref, touches })
+          return { ref, touches }
         }
       } catch {
         /* unreadable transcript: treat as no touches */
       }
-    }
-    return out
+      return undefined
+    })
+    return loaded.filter((t): t is SessionTouches => t !== undefined)
   }
 
   return {

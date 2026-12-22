@@ -81,6 +81,8 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
   const at = `at PR head ${sha.slice(0, 10)}`
   let local: Promise<boolean> | undefined
   let tree: Promise<Map<string, Entry>> | undefined
+  let visiblePaths: Promise<string[]> | undefined
+  const singleEntries = new Map<string, Promise<Entry | undefined>>()
 
   const git = async (args: string[], signal?: AbortSignal, maxBytes?: number) => {
     const res = await deps.runner.run("git", ["--no-replace-objects", "--literal-pathspecs", "-c", "core.quotepath=false", ...args], {
@@ -90,6 +92,14 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
       maxBytes,
     })
     return res.stdout
+  }
+
+  const parseEntry = (record: string): { path: string; entry: Entry } | undefined => {
+    const tab = record.indexOf("\t")
+    if (tab < 0) return undefined
+    const [mode, type, oid, size] = record.slice(0, tab).split(/ +/)
+    if (type !== "blob" || !mode || !oid) return undefined
+    return { path: record.slice(tab + 1), entry: { mode, oid, size: Number(size) || 0 } }
   }
 
   const hasCommit = (signal?: AbortSignal): Promise<boolean> => {
@@ -109,11 +119,8 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     tree ??= git(["ls-tree", "-r", "-z", "-l", "--full-tree", sha], signal, MAX_TREE_BYTES).then((out) => {
       const map = new Map<string, Entry>()
       for (const record of out.split("\0")) {
-        const tab = record.indexOf("\t")
-        if (tab < 0) continue
-        const [mode, type, oid, size] = record.slice(0, tab).split(/ +/)
-        if (type !== "blob" || !mode || !oid) continue
-        map.set(record.slice(tab + 1), { mode, oid, size: Number(size) || 0 })
+        const parsed = parseEntry(record)
+        if (parsed) map.set(parsed.path, parsed.entry)
       }
       return map
     })
@@ -121,9 +128,34 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     return tree
   }
 
-  /** Regular files that may be shown to the model. */
-  const visible = async (signal?: AbortSignal): Promise<string[]> =>
-    [...(await loadTree(signal))].filter(([path, e]) => isRegular(e) && checkRepoPath(path).ok).map(([path]) => path)
+  /** Look up one file without dumping the full tree unless it is already loaded (or the path starts with "-"). */
+  const lookupEntry = (path: string, signal?: AbortSignal): Promise<Entry | undefined> => {
+    if (tree || path.startsWith("-")) return loadTree(signal).then((m) => m.get(path))
+    let pending = singleEntries.get(path)
+    if (!pending) {
+      pending = git(["ls-tree", "-z", "-l", "--full-tree", sha, "--", path], signal, 64 * 1024).then((out) => {
+        for (const record of out.split("\0")) {
+          const parsed = parseEntry(record)
+          if (parsed && parsed.path === path) return parsed.entry
+        }
+        return undefined
+      })
+      singleEntries.set(path, pending)
+      pending.catch(() => {
+        if (singleEntries.get(path) === pending) singleEntries.delete(path)
+      })
+    }
+    return pending
+  }
+
+  /** Regular files that may be shown to the model (cached per RepoTools instance). */
+  const visible = (signal?: AbortSignal): Promise<string[]> => {
+    visiblePaths ??= loadTree(signal).then((m) =>
+      [...m].filter(([path, e]) => isRegular(e) && checkRepoPath(path).ok).map(([path]) => path),
+    )
+    visiblePaths.catch(() => (visiblePaths = undefined))
+    return visiblePaths
+  }
 
   const matcher = (pattern: unknown): ((path: string) => boolean) | undefined => {
     if (typeof pattern !== "string" || !pattern || pattern.length > 200) return undefined
@@ -137,7 +169,7 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     const path = check.path
     let text: string | undefined
     if (await hasCommit(signal)) {
-      const entry = (await loadTree(signal)).get(path)
+      const entry = await lookupEntry(path, signal)
       if (!entry) return fail(`No file "${path}" ${at}.`)
       if (entry.mode === "120000") return fail(`"${path}" is a symbolic link and is not followed.`)
       if (!isRegular(entry)) return fail(`"${path}" is not a regular file.`)
@@ -180,19 +212,50 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     return `The search ${at} failed${cause ? `: ${cause.slice(0, 300)}` : e?.details?.exitCode === undefined ? ` (${e?.code ?? "error"}).` : ". Check that the pattern is a valid extended regular expression."}`
   }
 
+  const narrowPathspecs = (matched: string[], totalVisible: number): string[] => {
+    if (matched.length >= totalVisible) return [":/"]
+    const MAX_SPECS = 200
+    const MAX_SPEC_CHARS = 32_000
+    const asSpecs = (items: string[]) => {
+      if (items.length === 0 || items.length > MAX_SPECS) return undefined
+      let chars = 0
+      const out: string[] = []
+      for (const item of items) {
+        const spec = `:(top,literal)${item}`
+        chars += spec.length
+        if (chars > MAX_SPEC_CHARS) return undefined
+        out.push(spec)
+      }
+      return out
+    }
+    const direct = asSpecs(matched)
+    if (direct) return direct
+    const dirs = new Set<string>()
+    for (const p of matched) {
+      const slash = p.lastIndexOf("/")
+      if (slash < 0) return [":/"]
+      dirs.add(p.slice(0, slash))
+    }
+    return asSpecs([...dirs]) ?? [":/"]
+  }
+
   const grep = async (input: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
     const pattern = input.pattern
     if (typeof pattern !== "string" || !pattern || pattern.length > 500 || /[\0\r\n]/.test(pattern)) return fail("A single-line pattern of at most 500 characters is required.")
-    const match = input.glob === undefined || input.glob === "" ? () => true : matcher(input.glob)
+    const hasGlob = input.glob !== undefined && input.glob !== ""
+    const match = hasGlob ? matcher(input.glob) : () => true
     if (!match) return fail("The glob is not valid.")
     if (!(await hasCommit(signal))) return fail("Search is unavailable: the PR's head commit is not in a local checkout. read_file still works.")
-    const allowed = new Set((await visible(signal)).filter(match))
+    const allVisible = await visible(signal)
+    const matched = hasGlob ? allVisible.filter(match) : allVisible
+    const allowed = new Set(matched)
     const none: ToolResult = { content: `No matches ${at}.` }
     if (allowed.size === 0) return none
+    const pathspecs = narrowPathspecs(matched, allVisible.length)
     let out: string
     try {
-      // From the root (":/"), since the PR may have been opened from a folder inside the repository.
-      out = await git(["--no-literal-pathspecs", "grep", "--full-name", "-n", "-I", "-z", "-E", "--no-color", "--no-textconv", ...(input.ignore_case === true ? ["-i"] : []), "-e", pattern, sha, "--", ":/"], signal, MAX_GREP_BYTES)
+      // From the root (":/" or ":(top,literal)..."), since the PR may have been opened from a folder inside the repository.
+      out = await git(["--no-literal-pathspecs", "grep", "--full-name", "-n", "-I", "-z", "-E", "--no-color", "--no-textconv", ...(input.ignore_case === true ? ["-i"] : []), "-e", pattern, sha, "--", ...pathspecs], signal, MAX_GREP_BYTES)
     } catch (err) {
       if (signal?.aborted) throw err
       const details = err instanceof AppError ? err.details : undefined

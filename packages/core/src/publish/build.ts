@@ -130,10 +130,12 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
 
 type Transform = (value: string, where: string) => string
 
-/** Applies `f` to every free-text string of the context. Also the list of what gets scanned. */
-function mapStrings({ context: c }: Draft, f: Transform, path: Transform): void {
+/** Applies `f` to every free-text string of the context. When `mutate` is false, visits read-only without copying. */
+function mapStrings({ context: c }: Draft, f: Transform, path: Transform, mutate = true): void {
   const opt = <T extends object, K extends keyof T>(o: T, k: K, where: string) => {
-    if (typeof o[k] === "string") o[k] = f(o[k] as string, where) as T[K]
+    if (typeof o[k] !== "string") return
+    const next = f(o[k] as string, where)
+    if (mutate) o[k] = next as T[K]
   }
   opt(c, "title", "PR title")
   opt(c, "head", "branch name")
@@ -141,37 +143,50 @@ function mapStrings({ context: c }: Draft, f: Transform, path: Transform): void 
   opt(c, "model", "model name")
   opt(c, "note", "your summary")
   for (const s of c.sessions) {
-    s.id = f(s.id, "session id")
-    s.asks = s.asks.map((a) => f(a, `request in session ${s.id.slice(0, 8)}`))
+    const id = f(s.id, "session id")
+    if (mutate) s.id = id
+    const label = `request in session ${s.id.slice(0, 8)}`
+    if (mutate) s.asks = s.asks.map((a) => f(a, label))
+    else for (const a of s.asks) f(a, label)
   }
-  c.files = Object.fromEntries(
-    Object.entries(c.files).map(([p, file]) => {
-      const where = (what: string) => `${what} of ${p}`
-      opt(file, "title", where("brief"))
-      opt(file, "what", where("brief"))
-      opt(file, "why", where("brief"))
-      opt(file, "note", where("verdict note"))
-      if (file.concerns) file.concerns = file.concerns.map((x) => f(x, where("brief")))
-      if (file.chunkTitles) file.chunkTitles = file.chunkTitles.map((x) => f(x, where("brief")))
-      for (const step of file.steps ?? []) opt(step, "note", where("walkthrough"))
-      for (const step of file.stepsV2 ?? []) {
-        opt(step, "title", where("walkthrough"))
-        opt(step, "note", where("walkthrough"))
-      }
-      for (const e of file.edits ?? []) {
-        opt(e, "s", where("session id"))
-        opt(e, "op", where("edit kind"))
-        opt(e, "prompt", where("prompt"))
-        opt(e, "rationale", where("agent explanation"))
-        opt(e, "change", where("code change"))
-      }
-      return [path(p, "file path"), file] as const
-    }),
-  )
+  const files: [string, ContextFile][] | undefined = mutate ? [] : undefined
+  for (const [p, file] of Object.entries(c.files)) {
+    const where = (what: string) => `${what} of ${p}`
+    opt(file, "title", where("brief"))
+    opt(file, "what", where("brief"))
+    opt(file, "why", where("brief"))
+    opt(file, "note", where("verdict note"))
+    if (file.concerns) {
+      if (mutate) file.concerns = file.concerns.map((x) => f(x, where("brief")))
+      else for (const x of file.concerns) f(x, where("brief"))
+    }
+    if (file.chunkTitles) {
+      if (mutate) file.chunkTitles = file.chunkTitles.map((x) => f(x, where("brief")))
+      else for (const x of file.chunkTitles) f(x, where("brief"))
+    }
+    for (const step of file.steps ?? []) opt(step, "note", where("walkthrough"))
+    for (const step of file.stepsV2 ?? []) {
+      opt(step, "title", where("walkthrough"))
+      opt(step, "note", where("walkthrough"))
+    }
+    for (const e of file.edits ?? []) {
+      opt(e, "s", where("session id"))
+      opt(e, "op", where("edit kind"))
+      opt(e, "prompt", where("prompt"))
+      opt(e, "rationale", where("agent explanation"))
+      opt(e, "change", where("code change"))
+    }
+    const nextPath = path(p, "file path")
+    files?.push([nextPath, file])
+  }
+  if (files) c.files = Object.fromEntries(files)
   for (const q of c.qa) {
     opt(q, "q", "your question to the reviewer")
     opt(q, "a", "reviewer answer")
-    if (q.path) q.path = path(q.path, "file path")
+    if (q.path) {
+      const nextPath = path(q.path, "file path")
+      if (mutate) q.path = nextPath
+    }
   }
 }
 
@@ -220,7 +235,7 @@ export async function compose(
   // A change to a .env or key file is secret as a whole.
   for (const e of base.envEdits) if (e.change) e.change = redactor.redactWhole(e.change, "secret file content", "code change of a .env or key file")
   const scan: Transform = (text, where) => (redactor.scan({ where, text }), text)
-  mapStrings(base, scan, scan)
+  mapStrings(base, scan, scan, false)
 
   const scrub = scrubFor(deps, s)
   const protect: Transform = (text) => scrub(clean(redactor.redact(text)))
@@ -232,7 +247,7 @@ export async function compose(
     const rendered = renderContextComment(base.context)
     const readable = unescapeInline(rendered.body.slice(0, rendered.body.indexOf("<details>")))
     const strings: string[] = [readable]
-    mapStrings({ context: structuredClone(rendered.context), envEdits: new Set() }, (t) => (strings.push(t), t), (t) => (strings.push(t), t))
+    mapStrings({ context: rendered.context, envEdits: new Set() }, (t) => (strings.push(t), t), (t) => (strings.push(t), t), false)
     const left = strings.flatMap((t) => redactor.leftovers(t))
     if (!left.length) return { preview: { ...toPreview(rendered, redactor, opts.updatesExisting), previewHash: previewHash(createdAt, rendered.body) }, signature, createdAt }
     if (pass === 2) throw new AppError("internal", "A secret could not be removed from the review context, so nothing was published")

@@ -39,4 +39,23 @@ describe("searchPR", () => {
     expect(text).toContain("needle")
     expect(text.length).toBeLessThan(170)
   })
+
+  test("stops scanning files after MAX.diff and resolves lazy chunks only for matching files", () => {
+    const computed: string[] = []
+    const files = Array.from({ length: 15 }, (_, i) => ({
+      path: `f${i}.ts`,
+      diff: i === 0
+        ? "@@ -0,0 +1 @@\n+nothing here"
+        : ["@@ -0,0 +1,8 @@", ...Array.from({ length: 6 }, (_, k) => `+hit_${i}_${k}`)].join("\n"),
+      chunks: () => {
+        computed.push(`f${i}.ts`)
+        return [{ ranges: [[0, 10]] }] as never
+      },
+    }))
+    const res = searchPR({ files, briefs: [], messages: [] }, "hit_")
+    expect(res.hits).toHaveLength(40)
+    expect(res.more).toBe(true)
+    expect(computed).not.toContain("f0.ts")
+    expect(computed.length).toBeLessThanOrEqual(8)
+  })
 })

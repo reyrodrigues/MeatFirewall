@@ -50,8 +50,14 @@ export function createRemoteContext(deps: RemoteContextDeps): RemoteContextServi
     return count
   }
 
+  const reader = contextReader(deps.store)
+
   return {
-    ...contextReader(deps.store),
+    brief: reader.brief,
+    fileHistory: reader.fileHistory,
+    digest: reader.digest,
+    asks: reader.asks,
+    forReviewer: reader.forReviewer,
     async importContext(prId) {
       const pr = requirePR(deps, prId)
       const [viewer, details] = await Promise.all([deps.github.viewer(), deps.github.details(pr)])
@@ -62,11 +68,13 @@ export function createRemoteContext(deps: RemoteContextDeps): RemoteContextServi
       const parsed = comment && parseContextComment(comment.body)
       if (!comment || !parsed || !sameRepoPR(parsed.pr, pr)) {
         deps.store.putRemoteContext(prId, null)
+        reader.invalidate(prId)
         return null
       }
       const context: ReviewContext = parsed
       const reusedBriefs = await reusable(pr, context)
       deps.store.putRemoteContext(prId, { url: comment.url, author: comment.author, updatedAt: comment.updatedAt, context })
+      reader.invalidate(prId)
       return {
         url: comment.url,
         author: comment.author,
