@@ -25,10 +25,10 @@ bun run --cwd apps/docs preview
 
 ## Deploy to Cloudflare Workers
 
-Sign in with Wrangler once (`bunx wrangler login`), then deploy:
+Sign in with the Cloudflare CLI once (`cf auth login`), then deploy:
 
 ```sh
 bun run --cwd apps/docs deploy
 ```
 
-Worker configuration lives in [`wrangler.jsonc`](wrangler.jsonc) (`assets.directory: "./dist"`).
+Worker configuration lives in [`cloudflare.config.ts`](cloudflare.config.ts) (with static assets configured in [`wrangler.config.ts`](wrangler.config.ts)) and is attached to `docs.meatfirewall.com`.

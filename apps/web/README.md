@@ -27,10 +27,10 @@ bun run --cwd apps/web preview
 
 ## Deploy to Cloudflare Workers
 
-Sign in with Wrangler once (`bunx wrangler login`), then deploy:
+Sign in with the Cloudflare CLI once (`cf auth login`), then deploy:
 
 ```sh
 bun run --cwd apps/web deploy
 ```
 
-Worker configuration lives in [`wrangler.jsonc`](wrangler.jsonc) (`assets.directory: "./dist"`). Attach the `www.meatfirewall.com` custom domain to the `meatfirewall-web` Worker in Cloudflare.
+Worker configuration lives in [`cloudflare.config.ts`](cloudflare.config.ts) (with static assets configured in [`wrangler.config.ts`](wrangler.config.ts)) and is attached to `www.meatfirewall.com` and `meatfirewall.com`.
