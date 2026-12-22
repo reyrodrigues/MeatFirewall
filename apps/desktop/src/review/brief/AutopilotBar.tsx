@@ -18,7 +18,9 @@ export interface AutopilotBarProps {
   className?: string
 }
 
-const RING_RADIUS = 14.5
+/** Leaves room around the time, also from ten minutes up. */
+const RING_SIZE = 44
+const RING_RADIUS = 20.5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 const PAUSE_LABELS: Record<AutopilotPauseReason, string> = {
@@ -170,18 +172,18 @@ export const AutopilotBar = memo(function AutopilotBar({
         aria-valuemax={100}
         aria-valuenow={progressPct}
       >
-        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true">
           <circle
-            cx="17"
-            cy="17"
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
             r={RING_RADIUS}
             fill="none"
             stroke="#2f2d2a"
             strokeWidth="2.5"
           />
           <circle
-            cx="17"
-            cy="17"
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
             r={RING_RADIUS}
             fill="none"
             stroke={isWaiting ? "var(--yellow)" : "var(--accent)"}
