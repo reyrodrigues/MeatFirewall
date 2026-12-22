@@ -7,7 +7,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mf_supervisor::{AppError, Config, Host, State, Status, Supervisor};
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
+
+fn val(raw: Box<RawValue>) -> Value {
+    serde_json::from_str(raw.get()).unwrap()
+}
 
 #[derive(Default)]
 struct Seen {
@@ -22,8 +27,8 @@ struct Seen {
 struct TestHost(Arc<Mutex<Seen>>);
 
 impl Host for TestHost {
-    fn notification(&self, method: &str, params: Value) {
-        self.0.lock().unwrap().events.push((method.into(), params));
+    fn notification(&self, method: &str, params: Box<RawValue>) {
+        self.0.lock().unwrap().events.push((method.into(), val(params)));
     }
     fn status(&self, status: &Status) {
         self.0.lock().unwrap().states.push(status.state);
@@ -85,7 +90,7 @@ fn alive(pid: u32) -> bool {
 #[test]
 fn says_hello_and_answers_calls_made_while_starting() {
     let c = core();
-    assert_eq!(c.0.call("test.echo", json!({ "a": 1 })).unwrap(), json!({ "a": 1 }));
+    assert_eq!(val(c.0.call("test.echo", json!({ "a": 1 })).unwrap()), json!({ "a": 1 }));
     let status = c.0.status();
     assert_eq!(
         (status.state, status.version.as_deref()),
@@ -99,7 +104,7 @@ fn matches_ids_when_many_calls_are_in_flight() {
     let threads: Vec<_> = (0..40)
         .map(|n| {
             let sup = c.0.clone();
-            thread::spawn(move || assert_eq!(sup.call("test.echo", json!({ "n": n })).unwrap()["n"], n))
+            thread::spawn(move || assert_eq!(val(sup.call("test.echo", json!({ "n": n })).unwrap())["n"], n))
         })
         .collect();
     threads.into_iter().for_each(|t| t.join().unwrap());
@@ -108,11 +113,11 @@ fn matches_ids_when_many_calls_are_in_flight() {
 #[test]
 fn reassembles_large_split_replies_and_ignores_junk() {
     let c = core();
-    let result = c.0.call("test.split", json!({})).unwrap();
+    let result = val(c.0.call("test.split", json!({})).unwrap());
     assert_eq!(result["text"].as_str().unwrap(), "héllo ✓".repeat(20000));
     let big = "y".repeat(3_000_000);
     assert_eq!(
-        c.0.call("test.echo", json!({ "big": big })).unwrap()["big"]
+        val(c.0.call("test.echo", json!({ "big": big })).unwrap())["big"]
             .as_str()
             .unwrap()
             .len(),
@@ -154,7 +159,7 @@ fn refuses_host_methods_from_the_webview() {
         );
     }
     // Still alive, so shutdown really was not relayed.
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!([]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!([]));
 }
 
 #[test]
@@ -174,7 +179,7 @@ fn restarts_after_a_crash_fails_pending_calls_and_resends_keys() {
         .keys
         .push(("conn-a".into(), "test-key-aaaa".into()));
     let c = start(host, config("../fixtures/stub-core.ts"));
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!(["conn-a"]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!(["conn-a"]));
     let first = c.0.child_pid().unwrap();
 
     let hanging = {
@@ -187,7 +192,7 @@ fn restarts_after_a_crash_fails_pending_calls_and_resends_keys() {
 
     wait_until("restart", || c.0.status().state == State::Running);
     assert_ne!(c.0.child_pid().unwrap(), first);
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!(["conn-a"]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!(["conn-a"]));
     assert_eq!(c.0.status().restarts, 1);
     assert!(c.1 .0.lock().unwrap().states.contains(&State::Restarting));
 }
@@ -203,7 +208,7 @@ fn gives_up_after_three_restarts_and_can_be_restarted_by_hand() {
     wait_until("failure", || c.0.status().state == State::Failed);
     assert_eq!(c.0.call("test.echo", json!({})).unwrap_err().code, "internal");
     c.0.start();
-    assert_eq!(c.0.call("test.echo", json!({ "ok": 1 })).unwrap()["ok"], 1);
+    assert_eq!(val(c.0.call("test.echo", json!({ "ok": 1 })).unwrap())["ok"], 1);
 }
 
 #[test]
@@ -226,7 +231,7 @@ fn sets_and_clears_keys_without_logging_them() {
     })
     .unwrap();
     assert!(saved);
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!(["conn-b"]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!(["conn-b"]));
     c.0.call("test.log", json!({ "line": "oops very-secret-value-42 leaked" }))
         .unwrap();
     wait_until("log", || {
@@ -238,13 +243,13 @@ fn sets_and_clears_keys_without_logging_them() {
             .any(|l| l == "oops [redacted] leaked")
     });
     c.0.set_secret("conn-b", None, || Ok(|| Ok(()))).unwrap();
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!([]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!([]));
     // A failed Keychain write reaches the caller and nothing is sent.
     let err = c.0.set_secret("conn-c", Some("another-secret-99"), || {
         Err::<fn() -> Result<(), AppError>, _>(AppError::new("internal", "denied"))
     });
     assert_eq!(err.unwrap_err().message, "denied");
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!([]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!([]));
     assert!(!c.1 .0.lock().unwrap().logs.join("\n").contains("very-secret"));
 }
 
@@ -317,15 +322,18 @@ fn replays_saved_keys_as_such_and_forgets_the_refused_ones() {
         ("gone-b".into(), "test-key-bbbb".into()),
     ];
     let c = start(host, config("../fixtures/stub-core.ts"));
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!(["conn-a"]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!(["conn-a"]));
     assert_eq!(c.1 .0.lock().unwrap().forgotten, ["gone-b"]);
     assert_eq!(
-        c.0.call("test.received", json!({})).unwrap(),
+        val(c.0.call("test.received", json!({})).unwrap()),
         json!([{ "id": "conn-a", "replay": true }, { "id": "gone-b", "replay": true }])
     );
     // A key entered now is not a replay.
     c.0.set_secret("conn-c", Some("test-key-cccc"), || Ok(|| Ok(()))).unwrap();
-    assert_eq!(c.0.call("test.received", json!({})).unwrap()[2], json!({ "id": "conn-c", "replay": false }));
+    assert_eq!(
+        val(c.0.call("test.received", json!({})).unwrap())[2],
+        json!({ "id": "conn-c", "replay": false })
+    );
 }
 
 #[test]
@@ -340,7 +348,7 @@ fn a_key_entered_while_the_core_was_down_is_not_a_replay() {
     .unwrap();
     sup.start();
     let c = Running(sup, host);
-    assert_eq!(c.0.call("test.secrets", json!({})).unwrap(), json!(["gone-new"]));
+    assert_eq!(val(c.0.call("test.secrets", json!({})).unwrap()), json!(["gone-new"]));
     assert!(c.1 .0.lock().unwrap().forgotten.is_empty());
 }
 
@@ -350,7 +358,11 @@ fn publishing_and_chunk_briefs_are_not_timed_out() {
     cfg.call_timeout = Duration::from_millis(1500);
     let c = start(TestHost::default(), cfg);
     for method in ["submit.review", "briefs.chunk"] {
-        assert_eq!(c.0.call(method, json!({ "ms": 2500 })).unwrap(), json!({ "ok": true }), "{method}");
+        assert_eq!(
+            val(c.0.call(method, json!({ "ms": 2500 })).unwrap()),
+            json!({ "ok": true }),
+            "{method}"
+        );
     }
 }
 
@@ -367,7 +379,7 @@ fn shutdown_waits_longer_for_a_publish_in_flight() {
     thread::sleep(Duration::from_millis(100));
     // The stub exits on host.shutdown unless it is publishing.
     c.0.shutdown();
-    assert_eq!(publishing.join().unwrap().unwrap(), json!({ "ok": true }));
+    assert_eq!(val(publishing.join().unwrap().unwrap()), json!({ "ok": true }));
 }
 
 #[test]
@@ -397,4 +409,28 @@ fn a_key_the_core_refuses_is_taken_back() {
     });
     assert_eq!(err.unwrap_err().code, "invalid_input");
     assert!(undone);
+}
+
+#[test]
+fn call_async_waits_for_startup_handles_timeout_and_preserves_raw_json() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let mut cfg = config("../fixtures/stub-core.ts");
+        cfg.call_timeout = Duration::from_millis(1500);
+        let c = start(TestHost::default(), cfg);
+        // Called immediately while starting: waits on watch channel without blocking the tokio thread.
+        let raw = c.0.call_async("test.echo", json!({ "a": 1, "b": "ok" })).await.unwrap();
+        assert_eq!(val(raw), json!({ "a": 1, "b": "ok" }));
+        assert_eq!(
+            c.0.call_async("test.hang", json!({})).await.unwrap_err().code,
+            "timeout"
+        );
+        assert_eq!(
+            c.0.call_async("host.shutdown", json!({})).await.unwrap_err().code,
+            "invalid_input"
+        );
+    });
 }

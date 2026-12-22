@@ -26,8 +26,8 @@ impl Recogniser {
         OfflineRecognizer::create(&config).map(Self)
     }
 
-    pub fn text(&self, rate: u32, audio: &[f32], names: &[String]) -> String {
-        let stream = self.0.create_stream_with_hotwords(&hints(names));
+    pub fn text(&self, rate: u32, audio: &[f32], hotwords: &str) -> String {
+        let stream = self.0.create_stream_with_hotwords(hotwords);
         stream.accept_waveform(rate as i32, audio);
         self.0.decode(&stream);
         stream.get_result().map(|r| tidy(&r.text)).unwrap_or_default()
@@ -35,7 +35,7 @@ impl Recogniser {
 }
 
 /// The model knows capital letters only.
-fn hints(names: &[String]) -> String {
+pub fn hints(names: &[String]) -> String {
     let spelled = |s: &str| s.chars().all(|c| c.is_ascii_alphabetic() || c == ' ');
     let names = names.iter().map(String::as_str).filter(|n| spelled(n) && !n.trim().is_empty());
     COMMANDS.iter().copied().chain(names).map(str::to_ascii_uppercase).collect::<Vec<_>>().join("/")

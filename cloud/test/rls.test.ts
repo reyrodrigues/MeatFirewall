@@ -1,4 +1,5 @@
 /** Isolation enforced by the database itself, tried with hand-written SQL that "forgets" to filter. */
+import { PGlite } from "@electric-sql/pglite"
 import { beforeAll, describe, expect, it } from "vitest"
 import { asLinkHolder, asUser } from "../src/db.ts"
 import { migrate } from "../src/migrate.ts"
@@ -46,6 +47,53 @@ describe("migrations", () => {
 
   it("keep the schema_migrations table out of reach", async () => {
     await expect(asUser(h.db, "alice", (q) => q("select * from schema_migrations"))).rejects.toThrow(/permission denied/)
+  })
+
+  it("backfills live_count and total_count as a non-BYPASSRLS owner and leaves FORCE RLS enabled", async () => {
+    const pg = new PGlite()
+    const client = {
+      exec: (s: string) => pg.exec(s),
+      query: (s: string, p?: unknown[]) => pg.query<Record<string, unknown>>(s, p),
+    }
+    const all = migrations().sort((a, b) => a.name.localeCompare(b.name))
+    const init = all.filter((m) => m.name === "0001_init.sql")
+    const rest = all.filter((m) => m.name !== "0001_init.sql")
+    expect(await migrate(client, init)).toEqual(["0001_init.sql"])
+
+    // Seed two users with live rows and tombstones before 0002 runs.
+    await pg.exec(`
+      insert into accounts (user_id, seq, bytes) values ('u1', 4, 100), ('u2', 1, 20);
+      insert into prs (user_id, pr_id, data, deleted, updated_at, seq, size, deleted_at)
+        values ('u1', 'p1', '{"ok":true}', false, 1, 1, 20, null),
+               ('u1', 'p2', null, true, 2, 2, 10, now()),
+               ('u2', 'p1', '{"ok":true}', false, 1, 1, 20, null);
+      insert into file_states (user_id, pr_id, path, data, deleted, updated_at, seq, size, deleted_at)
+        values ('u1', 'p1', 'a.ts', '{"reviewed":true}', false, 3, 3, 40, null);
+      insert into chat_messages (user_id, id, pr_id, data, deleted, updated_at, seq, size, deleted_at)
+        values ('u1', 'm1', 'p1', '{"text":"hi"}', false, 4, 4, 30, null);
+      create role mf_owner login;
+      grant usage, create on schema public to mf_owner;
+    `)
+    for (const table of [...TABLES, "schema_migrations"]) await pg.exec(`alter table ${table} owner to mf_owner`)
+    await pg.exec("set session authorization mf_owner")
+    const who = (await pg.query<{ rolsuper: boolean; rolbypassrls: boolean }>("select rolsuper, rolbypassrls from pg_roles where rolname = current_user")).rows[0]
+    expect(who).toEqual({ rolsuper: false, rolbypassrls: false })
+
+    expect(await migrate(client, rest)).toContain("0002_account_counts.sql")
+
+    await pg.exec("set session authorization postgres")
+    const rows = (await pg.query<{ user_id: string; live_count: number; total_count: number }>(
+      "select user_id, live_count, total_count from accounts order by user_id",
+    )).rows
+    expect(rows).toEqual([
+      { user_id: "u1", live_count: 3, total_count: 4 },
+      { user_id: "u2", live_count: 1, total_count: 1 },
+    ])
+    const forced = (await pg.query<{ forced: boolean }>(
+      "select bool_and(relforcerowsecurity) as forced from pg_class where relname = any($1)",
+      [TABLES],
+    )).rows
+    expect(forced).toEqual([{ forced: true }])
   })
 })
 

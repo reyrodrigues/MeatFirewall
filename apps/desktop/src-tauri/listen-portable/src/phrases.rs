@@ -16,6 +16,9 @@ const BEFORE: usize = 15;
 const PAUSE: usize = 15;
 const LONGEST: usize = 30 * PER_SECOND;
 const SO_FAR_EVERY: usize = 15;
+/// Sliding window for `SoFar` partials: 3 s, keeping partial decode O(1) while `Said` covers the full phrase.
+/// During long dictations (>3 s), live captions show only the last ~3 s and may start mid-word.
+const SO_FAR_WINDOW: usize = 3 * PER_SECOND;
 
 struct Ear {
     floor: f32,
@@ -78,7 +81,8 @@ impl Phrases {
         if self.quiet >= PAUSE || self.length >= LONGEST {
             self.end(take);
         } else if self.length % SO_FAR_EVERY == 0 {
-            take(Step::SoFar(&self.sound));
+            let start = self.sound.len().saturating_sub(SO_FAR_WINDOW * self.frame);
+            take(Step::SoFar(&self.sound[start..]));
         }
     }
 
@@ -133,5 +137,27 @@ mod tests {
     #[test]
     fn someone_who_does_not_stop_is_cut_at_30_seconds() {
         assert_eq!(said(&tone(45.0, 0.5), 640).len(), 2);
+    }
+
+    #[test]
+    fn partials_stay_bounded_while_final_phrase_keeps_everything() {
+        let sound = tone(30.0, 0.5);
+        let mut phrases = Phrases::new(RATE);
+        let max_partial = SO_FAR_WINDOW * (RATE as usize / PER_SECOND);
+        let mut partials = vec![];
+        let mut finals = vec![];
+        let mut take = |step: Step| match step {
+            Step::SoFar(audio) => partials.push(audio.len()),
+            Step::Said(audio) => finals.push(audio.len()),
+        };
+        for part in sound.chunks(640) {
+            phrases.push(part, &mut take);
+        }
+        phrases.end(&mut take);
+        assert!(partials.len() > 10, "expected many partials, got {}", partials.len());
+        assert!(partials.iter().all(|&len| len <= max_partial), "partial exceeded 3 s window: {partials:?}");
+        assert_eq!(*partials.last().unwrap(), max_partial);
+        assert!(!finals.is_empty());
+        assert!(finals[0] >= 29 * RATE as usize, "final phrase should cover ~30 s, got {}", finals[0]);
     }
 }

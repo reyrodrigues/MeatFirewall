@@ -18,8 +18,15 @@ export const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/
 
 const gzip = async (data: Uint8Array<ArrayBuffer>) =>
   new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer())
-export const gunzipJson = async (data: Uint8Array): Promise<unknown> =>
-  new Response(new Blob([new Uint8Array(data)]).stream().pipeThrough(new DecompressionStream("gzip"))).json()
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true })
+/** Decompresses and verifies stored context JSON without parsing it into JS objects. */
+export async function gunzipVerifiedJson(data: Uint8Array, expectedSha256: string): Promise<string> {
+  const bytes = new Uint8Array(await new Response(new Blob([new Uint8Array(data)]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())
+  if ((await sha256(bytes)) !== expectedSha256) throw new Error("Stored context failed integrity check")
+  const text = utf8Decoder.decode(bytes)
+  if (!text.startsWith("{") || !text.endsWith("}")) throw new Error("Stored context is not a JSON object")
+  return text
+}
 
 export async function publish(
   db: Db, userId: string,
@@ -86,7 +93,7 @@ export async function list(db: Db, userId: string) {
 export async function revoke(db: Db, userId: string, linkId: string): Promise<void> {
   await asUser(db, userId, async (q) => {
     // Same lock order as publish, so a revoke cannot delete a snapshot a new link is about to use.
-    await q("select 1 from accounts where user_id = $1 for update", [userId])
+    await lockAccount(q, userId)
     const link = (await q<{ snapshot_id: string | null }>("select snapshot_id from context_links where user_id = $1 and id = $2", [userId, linkId])).rows[0]
     if (!link) throw notFound()
     if (!link.snapshot_id) return // already revoked
@@ -99,21 +106,18 @@ export async function revoke(db: Db, userId: string, linkId: string): Promise<vo
   })
 }
 
-/** Unknown, revoked and expired links are indistinguishable. */
-export async function resolve(db: Db, token: string) {
+/** Unknown, revoked and expired links are indistinguishable. Returns ready-to-send JSON. */
+export async function resolve(db: Db, token: string): Promise<string> {
   if (!TOKEN_SHAPE.test(token)) throw notFound()
   const tokenHash = await sha256(token)
   const row = await asLinkHolder(db, tokenHash, async (q) =>
-    (await q<{ content: Uint8Array; created_at: Date | string; expires_at: Date | string }>(
-      `select s.content, s.created_at, l.expires_at from context_links l join context_snapshots s on s.id = l.snapshot_id
+    (await q<{ content: Uint8Array; content_sha256: string; created_at: Date | string; expires_at: Date | string }>(
+      `select s.content, s.content_sha256, s.created_at, l.expires_at from context_links l join context_snapshots s on s.id = l.snapshot_id
        where l.token_hash = $1 and l.revoked_at is null and l.expires_at > now()`,
       [tokenHash],
     )).rows[0],
   )
   if (!row) throw notFound()
-  return {
-    context: await gunzipJson(row.content),
-    createdAt: new Date(row.created_at).toISOString(),
-    expiresAt: new Date(row.expires_at).toISOString(),
-  }
+  const contextJson = await gunzipVerifiedJson(row.content, row.content_sha256)
+  return `{"context":${contextJson},"createdAt":${JSON.stringify(new Date(row.created_at).toISOString())},"expiresAt":${JSON.stringify(new Date(row.expires_at).toISOString())}}`
 }

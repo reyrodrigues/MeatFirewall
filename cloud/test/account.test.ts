@@ -21,6 +21,17 @@ describe("account", () => {
     expect(JSON.stringify(out)).not.toContain("token_hash")
   })
 
+  it("batches snapshot export across multiple pages without losing or duplicating snapshots", async () => {
+    const c = await h.client("exp-batch")
+    for (let i = 0; i < 7; i++) await c.publish({ v: 1, index: i })
+    const res = await c.call("GET", "/v1/me/export")
+    const out = await lines(res)
+    const snaps = out.filter((l) => l.type === "snapshot")
+    expect(snaps).toHaveLength(7)
+    expect(snaps.map((s) => s.context.index).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(out[out.length - 1]).toEqual({ type: "end" })
+  })
+
   it("deletion leaves zero rows, kills links and spares everyone else", async () => {
     const a = await h.client("del-1")
     const b = await h.client("del-2")

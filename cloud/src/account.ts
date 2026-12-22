@@ -1,6 +1,6 @@
 import type { Db } from "./db.ts"
 import { asUser } from "./db.ts"
-import { gunzipJson } from "./contexts.ts"
+import { gunzipVerifiedJson } from "./contexts.ts"
 import { LIMITS } from "./schema.ts"
 import { changesAfter } from "./sync.ts"
 
@@ -18,32 +18,38 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
   await asUser(db, userId, (q) => q("delete from accounts where user_id = $1", [userId]))
 }
 
+const SNAPSHOT_BATCH = 5
+
 /**
  * The whole account as newline-delimited JSON, read a page at a time so memory stays small.
  * The last line is {"type":"end"}; a file without it is incomplete.
  */
 export function exportAccount(db: Db, userId: string, onError: (err: unknown) => void): ReadableStream<Uint8Array> {
-  async function* lines(): AsyncGenerator<object> {
+  async function* lines(): AsyncGenerator<string> {
     const account = await asUser(db, userId, async (q) =>
       (await q<{ created_at: Date | string }>("select created_at from accounts where user_id = $1", [userId])).rows[0])
-    yield { type: "account", userId, createdAt: account ? new Date(account.created_at).toISOString() : null }
+    yield JSON.stringify({ type: "account", userId, createdAt: account ? new Date(account.created_at).toISOString() : null })
 
     for (let cursor = 0, more = true; more; ) {
       const page = await asUser(db, userId, (q) => changesAfter(q, userId, cursor, LIMITS.pullMax))
-      for (const change of page.changes) yield { type: "change", ...change }
+      for (const change of page.changes) yield JSON.stringify({ type: "change", ...change })
       cursor = page.cursor
       more = page.hasMore
     }
 
     const none = "00000000-0000-0000-0000-000000000000"
     for (let after = none; ; ) {
-      const row = await asUser(db, userId, async (q) =>
-        (await q<{ id: string; pr_id: string; content: Uint8Array; created_at: Date | string }>(
-          "select id, pr_id, content, created_at from context_snapshots where user_id = $1 and id > $2 order by id limit 1", [userId, after],
-        )).rows[0])
-      if (!row) break
-      after = row.id
-      yield { type: "snapshot", id: row.id, prId: row.pr_id, createdAt: new Date(row.created_at).toISOString(), context: await gunzipJson(row.content) }
+      const rows = await asUser(db, userId, async (q) =>
+        (await q<{ id: string; pr_id: string; content: Uint8Array; content_sha256: string; created_at: Date | string }>(
+          "select id, pr_id, content, content_sha256, created_at from context_snapshots where user_id = $1 and id > $2 order by id limit $3",
+          [userId, after, SNAPSHOT_BATCH],
+        )).rows)
+      if (!rows.length) break
+      after = rows[rows.length - 1]!.id
+      for (const row of rows) {
+        const contextJson = await gunzipVerifiedJson(row.content, row.content_sha256)
+        yield `{"type":"snapshot","id":${JSON.stringify(row.id)},"prId":${JSON.stringify(row.pr_id)},"createdAt":${JSON.stringify(new Date(row.created_at).toISOString())},"context":${contextJson}}`
+      }
     }
 
     for (let after = none; ; ) {
@@ -54,10 +60,10 @@ export function exportAccount(db: Db, userId: string, onError: (err: unknown) =>
       if (!rows.length) break
       after = rows[rows.length - 1]!.id
       for (const r of rows) {
-        yield { type: "link", id: r.id, prId: r.pr_id, snapshotId: r.snapshot_id, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at }
+        yield JSON.stringify({ type: "link", id: r.id, prId: r.pr_id, snapshotId: r.snapshot_id, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at })
       }
     }
-    yield { type: "end" }
+    yield '{"type":"end"}'
   }
 
   const source = lines()
@@ -67,7 +73,7 @@ export function exportAccount(db: Db, userId: string, onError: (err: unknown) =>
       try {
         const next = await source.next()
         if (next.done) controller.close()
-        else controller.enqueue(encoder.encode(JSON.stringify(next.value) + "\n"))
+        else controller.enqueue(encoder.encode(next.value + "\n"))
       } catch (err) {
         onError(err)
         controller.error(new Error("Export failed"))

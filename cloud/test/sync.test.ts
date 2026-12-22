@@ -105,6 +105,27 @@ describe("push and pull", () => {
     const c = await h.client("sync-8")
     expect((await c.push([pr], crypto.randomUUID())).status).toBe(409)
   })
+
+  it("keeps accounts.live_count and total_count accurate across inserts, deletes, revivals and purges", async () => {
+    const c = await h.client("sync-counts")
+    const counters = async () => {
+      const [row] = await h.owner<{ live_count: number; total_count: number }>("select live_count, total_count from accounts where user_id = 'sync-counts'")
+      return { live: Number(row!.live_count), total: Number(row!.total_count) }
+    }
+    expect(await counters()).toEqual({ live: 0, total: 0 })
+    await c.push(fixtureChanges())
+    expect(await counters()).toEqual({ live: 4, total: 4 })
+    const after = (await c.pull()).cursor
+    await c.push([{ kind: "pr", prId: pr.prId, updatedAt: 5000, deleted: true }])
+    expect(await counters()).toEqual({ live: 0, total: 4 })
+    // Revive PR: live increases by 1, total stays 4.
+    await c.push([{ ...pr, updatedAt: 6000 }])
+    expect(await counters()).toEqual({ live: 1, total: 4 })
+    // Purge the 3 old child tombstones: total drops by 3, live stays 1.
+    const later = Date.now() + (LIMITS.tombstoneDays + 1) * 86_400_000
+    await push(h.db, "sync-counts", c.accountId, after, [{ ...pr, prId: "acme-other-2", updatedAt: 7000 }], later)
+    expect(await counters()).toEqual({ live: 2, total: 2 })
+  })
 })
 
 describe("one user and another, through the endpoints", () => {

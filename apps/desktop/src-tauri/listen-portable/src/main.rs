@@ -47,13 +47,13 @@ fn main() {
 }
 
 fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Option<String>) -> Result<(), Failure> {
-    let words = Arc::new(Mutex::new(Vec::new()));
+    let hotwords: Arc<Mutex<Arc<str>>> = Arc::new(Mutex::new(recogniser::hints(&[]).into()));
     let (first_words, got_words) = sync_channel(1);
     let from_file = file.is_some();
     // About 20 s of sound: enough for a slow start, and bounded if the model ever hangs.
     let (send, sound) = sync_channel(500);
     let last = send.clone();
-    let names = words.clone();
+    let names = hotwords.clone();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
             let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
@@ -63,7 +63,8 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
                 let _ = last.send(Heard::Finish);
             }
             let Some(list) = message["words"].as_array() else { continue };
-            *names.lock().unwrap() = list.iter().filter_map(|w| w.as_str().map(str::to_owned)).collect();
+            let words: Vec<String> = list.iter().filter_map(|w| w.as_str().map(str::to_owned)).collect();
+            *names.lock().unwrap() = recogniser::hints(&words).into();
             let _ = first_words.try_send(());
         }
         // The end of stdin: the app is gone.
@@ -96,14 +97,14 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
             let _ = send.send(Heard::Finish);
         });
         emit(json!({ "type": "state", "state": "listening" }));
-        hear(&recogniser, rate, &sound, &words);
+        hear(&recogniser, rate, &sound, &hotwords);
         return Ok(());
     }
     loop {
         // One that is unplugged gives way to the system's choice, and is used again once it is back.
         let (stream, rate) = microphone::open(device.as_deref(), send.clone())?;
         emit(json!({ "type": "state", "state": "listening" }));
-        let finished = hear(&recogniser, rate, &sound, &words);
+        let finished = hear(&recogniser, rate, &sound, &hotwords);
         drop(stream);
         if finished {
             return Ok(());
@@ -114,19 +115,21 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
 }
 
 /// Returns when the sound ends or the microphone goes away: true when the app asked for the end.
-fn hear(recogniser: &Recogniser, rate: u32, sound: &Receiver<Heard>, words: &Mutex<Vec<String>>) -> bool {
+fn hear(recogniser: &Recogniser, rate: u32, sound: &Receiver<Heard>, hotwords: &Mutex<Arc<str>>) -> bool {
     let mut phrases = Phrases::new(rate);
     let mut shown = String::new();
     let mut take = |step: Step| match step {
         Step::Said(audio) => {
             shown.clear();
-            let text = recogniser.text(rate, audio, &words.lock().unwrap());
+            let hints = Arc::clone(&hotwords.lock().unwrap());
+            let text = recogniser.text(rate, audio, &hints);
             if !text.is_empty() {
                 emit(json!({ "type": "utterance", "text": text }));
             }
         }
         Step::SoFar(audio) => {
-            let text = recogniser.text(rate, audio, &words.lock().unwrap());
+            let hints = Arc::clone(&hotwords.lock().unwrap());
+            let text = recogniser.text(rate, audio, &hints);
             if !text.is_empty() && text != shown {
                 emit(json!({ "type": "partial", "text": text }));
                 shown = text;

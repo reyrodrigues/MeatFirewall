@@ -14,25 +14,46 @@ export interface WorkerEnv {
   [name: string]: unknown
 }
 
-// Public keys only; safe to share between requests, and saves a fetch on each one.
+// Public keys and compiled app; safe to share within an isolate while env stays identical.
 const keySets = new Map<string, JWTVerifyGetKey>()
+let cached: { key: string; userLimit: RateLimitBinding; ipLimit: RateLimitBinding; app: ReturnType<typeof createApp> } | undefined
+
+const envKey = (env: WorkerEnv) =>
+  JSON.stringify([
+    env.PUBLIC_ORIGIN,
+    env.NEON_AUTH_BASE_URL,
+    env.API_RESOURCE,
+    env.OAUTH_CLIENT_ID,
+    env.OAUTH_REDIRECT_URIS,
+    env.SYNC_BYTES_PER_USER,
+    env.HYPERDRIVE?.connectionString,
+  ])
+
+function getApp(env: WorkerEnv) {
+  const key = envKey(env)
+  if (cached && cached.key === key && cached.userLimit === env.USER_LIMIT && cached.ipLimit === env.IP_LIMIT) {
+    return cached.app
+  }
+  const config = loadConfig(env)
+  let keys = keySets.get(config.authBaseUrl)
+  if (!keys) keySets.set(config.authBaseUrl, (keys = remoteKeys(config.authBaseUrl)))
+  const app = createApp({
+    config,
+    db: pgDb(env.HYPERDRIVE.connectionString),
+    verifyToken: tokenVerifier({ issuer: config.authBaseUrl, audience: config.apiResource, clientId: config.clientId }, keys),
+    userLimit: bindingLimiter(env.USER_LIMIT),
+    ipLimit: bindingLimiter(env.IP_LIMIT),
+    log: consoleLog,
+    fetch: (input, init) => fetch(input, init),
+  })
+  cached = { key, userLimit: env.USER_LIMIT, ipLimit: env.IP_LIMIT, app }
+  return app
+}
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     try {
-      const config = loadConfig(env)
-      let keys = keySets.get(config.authBaseUrl)
-      if (!keys) keySets.set(config.authBaseUrl, (keys = remoteKeys(config.authBaseUrl)))
-      const app = createApp({
-        config,
-        db: pgDb(env.HYPERDRIVE.connectionString),
-        verifyToken: tokenVerifier({ issuer: config.authBaseUrl, audience: config.apiResource, clientId: config.clientId }, keys),
-        userLimit: bindingLimiter(env.USER_LIMIT),
-        ipLimit: bindingLimiter(env.IP_LIMIT),
-        log: consoleLog,
-        fetch: (input, init) => fetch(input, init),
-      })
-      return await app.fetch(request)
+      return await getApp(env).fetch(request)
     } catch (err) {
       consoleLog({ method: request.method, route: "startup", status: 500, ms: 0, error: errorKind(err) })
       return Response.json({ error: { code: "internal", message: "Something went wrong" } }, { status: 500 })
