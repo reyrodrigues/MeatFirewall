@@ -2,7 +2,7 @@
 //! What was said goes only to the webview: never to the log, the core or a file.
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -61,7 +61,7 @@ impl Voice {
             .map_err(|e| AppError::new("internal", format!("The speech helper did not start: {e}")))?;
         if let Some(stdin) = child.stdin.as_mut() {
             // It exits when this pipe closes, so it cannot outlive the app.
-            let _ = writeln!(stdin, "{}", json!({ "words": words }));
+            write_words(stdin, words);
         }
         let stdout = child.stdout.take();
         let generation = running.generation;
@@ -111,6 +111,14 @@ impl Voice {
         Ok(found["devices"].take())
     }
 
+    /// Updates vocabulary hints on the running helper's stdin without respawning it.
+    pub fn words(&self, words: &[String]) {
+        let mut running = self.lock();
+        if let Some(stdin) = running.child.as_mut().and_then(|c| c.stdin.as_mut()) {
+            write_words(stdin, words);
+        }
+    }
+
     /// Also when it arrives before the start it is meant for, which is then too old to run.
     pub fn stop(&self, turn: u64) {
         let mut running = self.lock();
@@ -124,6 +132,11 @@ impl Voice {
     pub fn close(&self) {
         end(&mut self.lock());
     }
+}
+
+fn write_words(stdin: &mut ChildStdin, words: &[String]) {
+    let _ = writeln!(stdin, "{}", json!({ "words": words }));
+    let _ = stdin.flush();
 }
 
 fn end(running: &mut Running) {
@@ -187,5 +200,21 @@ mod tests {
         assert!(voice.lock().child.is_some());
         voice.close();
         assert!(voice.lock().child.is_none());
+    }
+
+    #[test]
+    fn updates_words_over_stdin_without_restarting_and_ignores_when_idle() {
+        let voice = Voice::default();
+        // Calling words() when nothing is running is a harmless no-op.
+        voice.words(&["Ignored".into()]);
+
+        let rx = start(&voice, 1, r#"while read l; do echo "{\"type\":\"words\",\"got\":$l}"; done"#);
+        let first = rx.recv_timeout(SOON).unwrap();
+        assert_eq!(first["got"]["words"], json!(["AuthGuard"]));
+
+        voice.words(&["FileList".into(), "DiffPane".into()]);
+        let second = rx.recv_timeout(SOON).unwrap();
+        assert_eq!(second["got"]["words"], json!(["FileList", "DiffPane"]));
+        voice.stop(2);
     }
 }

@@ -2,8 +2,6 @@ mod keys;
 mod links;
 mod logs;
 mod menu;
-#[cfg(feature = "s2-probe")]
-mod probe;
 mod update;
 mod voice;
 
@@ -11,6 +9,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mf_supervisor::{AppError, Config, Host, Status, Supervisor};
+use serde::Serialize;
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewWindowBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
@@ -35,11 +35,22 @@ struct Bridge {
     log: Arc<Log>,
 }
 
+#[derive(Clone, Serialize)]
+struct CoreEvent<'a> {
+    method: &'a str,
+    params: &'a RawValue,
+}
+
 impl Host for Bridge {
-    fn notification(&self, method: &str, params: Value) {
-        let _ = self
-            .app
-            .emit_to("main", EVENT, json!({ "method": method, "params": params }));
+    fn notification(&self, method: &str, params: Box<RawValue>) {
+        let _ = self.app.emit_to(
+            "main",
+            EVENT,
+            CoreEvent {
+                method,
+                params: params.as_ref(),
+            },
+        );
     }
     fn status(&self, status: &Status) {
         let _ = self.app.emit_to("main", STATUS_EVENT, status);
@@ -67,9 +78,10 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, AppError> + S
 }
 
 #[tauri::command]
-async fn core_call(core: State<'_, Core>, method: String, params: Option<Value>) -> Result<Value, AppError> {
-    let supervisor = core.supervisor.clone();
-    blocking(move || supervisor.call(&method, params.unwrap_or_else(|| json!({})))).await
+async fn core_call(core: State<'_, Core>, method: String, params: Option<Value>) -> Result<Box<RawValue>, AppError> {
+    core.supervisor
+        .call_async(&method, params.unwrap_or_else(|| json!({})))
+        .await
 }
 
 #[tauri::command]
@@ -130,6 +142,11 @@ async fn voice_devices() -> Result<Value, AppError> {
 #[tauri::command]
 fn voice_stop(voice: State<'_, voice::Voice>, turn: u64) {
     voice.stop(turn)
+}
+
+#[tauri::command]
+fn voice_words(voice: State<'_, voice::Voice>, words: Vec<String>) {
+    voice.words(&words)
 }
 
 /// Same rule as the core (plan D9).
@@ -216,6 +233,7 @@ pub fn run() {
             set_zoom,
             voice_start,
             voice_stop,
+            voice_words,
             voice_devices,
             update::update_status,
             update::update_check,
@@ -239,8 +257,6 @@ pub fn run() {
             update::init(app)?;
             create_main_window(app)?;
             supervisor.start();
-            #[cfg(feature = "s2-probe")]
-            probe::run(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

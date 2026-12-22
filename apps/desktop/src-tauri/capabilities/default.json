@@ -12,6 +12,7 @@
     "allow-open-logs",
     "allow-voice-start",
     "allow-voice-stop",
+    "allow-voice-words",
     "allow-voice-devices",
     "allow-set-zoom",
     "allow-update-status",

@@ -1,9 +1,12 @@
 /// Removes keys from text bound for the log. Known secrets are matched exactly;
 /// common key shapes catch ones the core may read from somewhere else.
-pub fn redact(line: &str, secrets: &[String]) -> String {
+pub fn redact<'a, S: AsRef<str> + 'a>(line: &str, secrets: impl IntoIterator<Item = &'a S>) -> String {
     let mut out = line.to_string();
-    for s in secrets.iter().filter(|s| s.len() >= 4) {
-        out = out.replace(s.as_str(), "[redacted]");
+    for s in secrets {
+        let s = s.as_ref();
+        if s.len() >= 4 && out.contains(s) {
+            out = out.replace(s, "[redacted]");
+        }
     }
     const PREFIXES: &[&str] = &[
         "sk-",
@@ -35,17 +38,20 @@ pub fn redact(line: &str, secrets: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::redact;
 
     #[test]
     fn redacts_known_and_shaped_secrets_but_not_ordinary_words() {
-        let known = vec!["opaque-value-1234".to_string()];
+        let known = HashSet::from(["opaque-value-1234".to_string()]);
+        let empty: &[&str] = &[];
         assert_eq!(redact("key=opaque-value-1234!", &known), "key=[redacted]!");
         assert_eq!(
-            redact("Authorization: Bearer abcdefghijklmnop.q", &[]),
+            redact("Authorization: Bearer abcdefghijklmnop.q", empty),
             "Authorization: Bearer [redacted]"
         );
-        assert_eq!(redact("sk-ant-api03-AAAAbbbbCCCC end", &[]), "sk-[redacted] end");
-        assert_eq!(redact("a task-list of ask_me", &[]), "a task-list of ask_me");
+        assert_eq!(redact("sk-ant-api03-AAAAbbbbCCCC end", empty), "sk-[redacted] end");
+        assert_eq!(redact("a task-list of ask_me", empty), "a task-list of ask_me");
     }
 }

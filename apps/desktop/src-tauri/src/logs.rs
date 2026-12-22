@@ -9,17 +9,28 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 
+struct OpenLog {
+    file: File,
+    bytes: u64,
+}
+
 pub struct Log {
     path: PathBuf,
-    file: Mutex<Option<File>>,
+    max_bytes: u64,
+    state: Mutex<Option<OpenLog>>,
 }
 
 impl Log {
     pub fn new(dir: &Path) -> Self {
+        Self::with_limit(dir, MAX_BYTES)
+    }
+
+    fn with_limit(dir: &Path, max_bytes: u64) -> Self {
         let _ = fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
         Log {
             path: dir.join("core.log"),
-            file: Mutex::new(None),
+            max_bytes,
+            state: Mutex::new(None),
         }
     }
 
@@ -27,30 +38,63 @@ impl Log {
         self.path.parent().expect("log path has a parent")
     }
 
+    fn open(&self) -> Option<OpenLog> {
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(&self.path)
+            .ok()?;
+        let bytes = file.metadata().map(|m| m.len()).unwrap_or(0);
+        Some(OpenLog { file, bytes })
+    }
+
     pub fn write(&self, line: &str) {
-        let mut guard = self.file.lock().unwrap_or_else(|p| p.into_inner());
-        if guard
-            .as_ref()
-            .and_then(|f| f.metadata().ok())
-            .is_some_and(|m| m.len() > MAX_BYTES)
-        {
+        let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if guard.is_none() {
+            *guard = self.open();
+        }
+        if guard.as_ref().is_some_and(|open| open.bytes > self.max_bytes) {
             *guard = None;
             let _ = fs::rename(&self.path, self.path.with_extension("log.1"));
-        }
-        if guard.is_none() {
             *guard = OpenOptions::new()
                 .create(true)
                 .append(true)
                 .mode(0o600)
                 .open(&self.path)
-                .ok();
+                .ok()
+                .map(|file| OpenLog { file, bytes: 0 });
         }
         let seconds = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        if let Some(file) = guard.as_mut() {
-            let _ = writeln!(file, "{seconds} {line}");
+        if let Some(open) = guard.as_mut() {
+            let entry = format!("{seconds} {line}\n");
+            if open.file.write_all(entry.as_bytes()).is_ok() {
+                open.bytes += entry.len() as u64;
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tracks_bytes_in_memory_and_rotates_past_limit() {
+        let dir = std::env::temp_dir().join(format!("mf-logs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let log = Log::with_limit(&dir, 40);
+        log.write("first line that fits");
+        log.write("second line pushes past forty bytes");
+        assert!(!dir.join("core.log.1").exists());
+        log.write("third triggers rotation");
+        let rotated = fs::read_to_string(dir.join("core.log.1")).unwrap();
+        let current = fs::read_to_string(dir.join("core.log")).unwrap();
+        assert!(rotated.contains("first line") && rotated.contains("second line"));
+        assert!(current.contains("third triggers rotation") && !current.contains("first line"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

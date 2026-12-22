@@ -67,7 +67,9 @@ export function createApp(deps: Deps) {
   })
 
   // Anonymous: the link token is the credential. In a header so it stays out of URLs and logs.
-  app.get("/v1/contexts/resolve", async (c) => c.json(await resolve(deps.db, c.req.header("x-meatfirewall-link") ?? "")))
+  app.get("/v1/contexts/resolve", async (c) =>
+    c.body(await resolve(deps.db, c.req.header("x-meatfirewall-link") ?? ""), 200, { "content-type": "application/json; charset=UTF-8" }),
+  )
 
   const api = new Hono<Env>()
   api.use("*", async (c, next) => {

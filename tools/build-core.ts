@@ -4,7 +4,7 @@
  * Linux needs the ALSA headers (libasound2-dev). The app does not run there yet: plan §4.11.
  *
  *   bun tools/build-core.ts [entry] [--target <rust-triple>]
- *   bun tools/build-core.ts --stub     # the test stand-in, until packages/core/src/main.ts exists
+ *   bun tools/build-core.ts --stub     # the test stand-in instead of packages/core/src/main.ts
  */
 import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs"
 import { join, resolve } from "node:path"

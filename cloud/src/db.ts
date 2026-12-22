@@ -14,8 +14,7 @@ export interface Db {
 async function scoped<T>(db: Db, setting: "app.user_id" | "app.link_hash", value: string, fn: (q: Query) => Promise<T>): Promise<T> {
   if (!value) throw new Error("Refusing to open a transaction without an identity")
   return db.tx(async (q) => {
-    await q("set local role mf_api")
-    await q("select set_config($1, $2, true)", [setting, value])
+    await q("select set_config('role', 'mf_api', true), set_config($1, $2, true)", [setting, value])
     return fn(q)
   })
 }

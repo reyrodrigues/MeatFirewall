@@ -55,19 +55,29 @@ export interface PushResult {
   fields?: string[]
 }
 
-interface Account { epoch: string; seq: number; bytes: number; purged: number }
+interface Account { epoch: string; seq: number; bytes: number; purged: number; live: number; total: number }
 
-async function readAccount(q: Query, userId: string, accountId: string, lock: "update" | "share"): Promise<Account> {
-  const { rows } = await q<{ epoch: string; seq: string; bytes: string; purged_seq: string }>(
-    `select epoch, seq, bytes, purged_seq from accounts where user_id = $1 for ${lock}`, [userId],
+async function readAccountRow(q: Query, userId: string, lock: "update" | "share"): Promise<Account | undefined> {
+  const { rows } = await q<{ epoch: string; seq: string; bytes: string; purged_seq: string; live_count: string | number; total_count: string | number }>(
+    `select epoch, seq, bytes, purged_seq, live_count, total_count from accounts where user_id = $1 for ${lock}`, [userId],
   )
   const a = rows[0]
-  if (!a || a.epoch !== accountId) throw accountReset()
-  return { epoch: a.epoch, seq: Number(a.seq), bytes: Number(a.bytes), purged: Number(a.purged_seq) }
+  if (!a) return undefined
+  return { epoch: a.epoch, seq: Number(a.seq), bytes: Number(a.bytes), purged: Number(a.purged_seq), live: Number(a.live_count), total: Number(a.total_count) }
 }
 
-/** Locks the account row for the rest of the transaction. */
-export const lockAccount = (q: Query, userId: string, accountId: string) => readAccount(q, userId, accountId, "update")
+async function readAccount(q: Query, userId: string, accountId: string, lock: "update" | "share"): Promise<Account> {
+  const a = await readAccountRow(q, userId, lock)
+  if (!a || a.epoch !== accountId) throw accountReset()
+  return a
+}
+
+/** Locks the account row for the rest of the transaction, verifying `accountId` when given. */
+export async function lockAccount(q: Query, userId: string, accountId: string): Promise<Account>
+export async function lockAccount(q: Query, userId: string): Promise<Account | undefined>
+export async function lockAccount(q: Query, userId: string, accountId?: string): Promise<Account | undefined> {
+  return accountId === undefined ? readAccountRow(q, userId, "update") : readAccount(q, userId, accountId, "update")
+}
 
 export async function push(
   db: Db, userId: string, accountId: string, cursor: string | Cursor, changes: unknown[], now: number,
@@ -86,14 +96,9 @@ export async function push(
     if (at < account.purged) throw cursorReset("expired")
 
     const rows = await load(q, userId, valid)
-    const counts = (await q<{ live: string; total: string }>(
-      `select count(*) filter (where not deleted) as live, count(*) as total from (
-         ${KINDS.map((k) => `select deleted from ${TABLES[k].table} where user_id = $1`).join(" union all ")}) r`,
-      [userId],
-    )).rows[0]!
     // Tombstones have their own, higher cap: counted as records, they would make deleting useless.
-    let live = Number(counts.live)
-    let total = Number(counts.total)
+    let live = account.live
+    let total = account.total
 
     let seq = account.seq
     let bytes = account.bytes
@@ -170,8 +175,12 @@ export async function push(
     if (deletedPrs.size) await revokePrLinks(q, userId, [...deletedPrs])
     const purged = await purge(q, userId, new Date(now - LIMITS.tombstoneDays * 86_400_000).toISOString())
     bytes -= purged.bytes
-    if (seq !== account.seq || bytes !== account.bytes || purged.seq > account.purged) {
-      await q("update accounts set seq = $2, bytes = $3, purged_seq = greatest(purged_seq, $4::bigint) where user_id = $1", [userId, seq, bytes, purged.seq])
+    total -= purged.purged
+    if (seq !== account.seq || bytes !== account.bytes || live !== account.live || total !== account.total || purged.seq > account.purged) {
+      await q(
+        "update accounts set seq = $2, bytes = $3, purged_seq = greatest(purged_seq, $4::bigint), live_count = $5, total_count = $6 where user_id = $1",
+        [userId, seq, bytes, purged.seq, live, total],
+      )
     }
     return results
   })
@@ -247,15 +256,15 @@ async function revokePrLinks(q: Query, userId: string, prIds: string[]): Promise
   await q(`delete from context_snapshots where ${these}`, params)
 }
 
-/** Removes tombstones deleted before `before`; returns what they held and the newest of them. */
-async function purge(q: Query, userId: string, before: string): Promise<{ seq: number; bytes: number }> {
+/** Removes tombstones deleted before `before`; returns what they held, how many went, and the newest of them. */
+async function purge(q: Query, userId: string, before: string): Promise<{ seq: number; bytes: number; purged: number }> {
   const names = KINDS.map((k) => TABLES[k].table)
-  const { rows } = await q<{ seq: string; bytes: string }>(
+  const { rows } = await q<{ seq: string; bytes: string; purged: string }>(
     `with ${names.map((t) => `p_${t} as (delete from ${t} where user_id = $1 and deleted and deleted_at < $2 returning seq, size)`).join(", ")}
-     select coalesce(max(seq), 0) as seq, coalesce(sum(size), 0) as bytes from (${names.map((t) => `select seq, size from p_${t}`).join(" union all ")}) p`,
+     select coalesce(max(seq), 0) as seq, coalesce(sum(size), 0) as bytes, count(*) as purged from (${names.map((t) => `select seq, size from p_${t}`).join(" union all ")}) p`,
     [userId, before],
   )
-  return { seq: Number(rows[0]!.seq), bytes: Number(rows[0]!.bytes) }
+  return { seq: Number(rows[0]!.seq), bytes: Number(rows[0]!.bytes), purged: Number(rows[0]!.purged) }
 }
 
 interface PullRow {

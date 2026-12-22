@@ -2,15 +2,17 @@ use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
+use tokio::sync::{oneshot, watch};
 
 use crate::{redact, AppError, Frame, LineFramer};
 
@@ -19,10 +21,35 @@ const MAX_LOG_LINE: usize = 4 * 1024;
 /// Longer than any publish; it only stops a caller waiting for ever.
 const UNTIMED: Duration = Duration::from_secs(24 * 3600);
 
+fn is_publishing(method: &str) -> bool {
+    method.starts_with("submit.")
+}
+
 /// Publishing has effects on GitHub and a chunk brief is a model call: neither has failed
 /// just because it is slow.
 fn untimed(method: &str) -> bool {
-    method.starts_with("submit.") || method == "briefs.chunk"
+    is_publishing(method) || method == "briefs.chunk"
+}
+
+fn raw_null() -> Box<RawValue> {
+    RawValue::from_string("null".to_string()).expect("valid JSON null")
+}
+
+#[derive(Serialize)]
+struct RpcRequest<'a, P: Serialize> {
+    jsonrpc: &'static str,
+    id: u64,
+    method: &'a str,
+    params: P,
+}
+
+#[derive(Deserialize)]
+struct RpcIncoming {
+    id: Option<Value>,
+    method: Option<String>,
+    params: Option<Box<RawValue>>,
+    result: Option<Box<RawValue>>,
+    error: Option<Value>,
 }
 
 #[derive(Clone)]
@@ -78,7 +105,7 @@ pub struct Status {
 
 /// What the supervisor needs from the application around it.
 pub trait Host: Send + Sync + 'static {
-    fn notification(&self, method: &str, params: Value);
+    fn notification(&self, method: &str, params: Box<RawValue>);
     fn status(&self, _status: &Status) {}
     /// Already redacted.
     fn log(&self, line: &str);
@@ -90,12 +117,73 @@ pub trait Host: Send + Sync + 'static {
     }
 }
 
-type Reply = Sender<Result<Value, AppError>>;
+enum Reply {
+    Async(oneshot::Sender<Result<Box<RawValue>, AppError>>),
+    Sync(Sender<Result<Box<RawValue>, AppError>>),
+}
+
+impl Reply {
+    fn send(self, value: Result<Box<RawValue>, AppError>) {
+        match self {
+            Reply::Async(tx) => {
+                let _ = tx.send(value);
+            }
+            Reply::Sync(tx) => {
+                let _ = tx.send(value);
+            }
+        }
+    }
+}
+
+/// Broadcasts the single blocking `waitpid` result from the watch thread to `exited()` and `shutdown()`.
+struct ChildExit {
+    status: Mutex<Option<Option<ExitStatus>>>,
+    done: Condvar,
+}
+
+impl ChildExit {
+    fn new() -> Self {
+        ChildExit {
+            status: Mutex::new(None),
+            done: Condvar::new(),
+        }
+    }
+
+    fn set(&self, status: Option<ExitStatus>) {
+        *lock(&self.status) = Some(status);
+        self.done.notify_all();
+    }
+
+    fn wait(&self) -> Option<ExitStatus> {
+        let mut status = lock(&self.status);
+        while status.is_none() {
+            status = self.done.wait(status).unwrap_or_else(|p| p.into_inner());
+        }
+        status.unwrap()
+    }
+
+    fn wait_timeout(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut status = lock(&self.status);
+        while status.is_none() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            status = self
+                .done
+                .wait_timeout(status, left)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+        true
+    }
+}
 
 struct Running {
     /// Dropped to close the child's stdin.
     tx: Option<Sender<Vec<u8>>>,
-    child: Arc<Mutex<Child>>,
+    exit: Arc<ChildExit>,
     pid: u32,
 }
 
@@ -115,15 +203,36 @@ struct Pending {
     publishing: bool,
 }
 
+struct PendingGuard<'a> {
+    shared: &'a Shared,
+    id: u64,
+    armed: bool,
+}
+
+impl<'a> PendingGuard<'a> {
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for PendingGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            lock(&self.shared.inner).pending.remove(&self.id);
+        }
+    }
+}
+
 struct Shared {
     config: Config,
     host: Box<dyn Host>,
     inner: Mutex<Inner>,
     changed: Condvar,
+    state_tx: watch::Sender<State>,
     next_id: AtomicU64,
     /// Held while keys are saved and sent, so a restart can't miss or revive one.
     secrets_lock: Mutex<()>,
-    known_secrets: Mutex<Vec<String>>,
+    known_secrets: Mutex<HashSet<String>>,
     /// Connections whose key was saved but has not reached a core, so is not a replay.
     unsent: Mutex<HashSet<String>>,
 }
@@ -142,8 +251,16 @@ fn not_running(status: &Status) -> AppError {
         .unwrap_or_else(|| AppError::new("internal", "The core is not running"))
 }
 
+fn check_method(method: &str) -> Result<(), AppError> {
+    if method.is_empty() || method.trim_start().to_ascii_lowercase().starts_with("host.") {
+        return Err(AppError::new("invalid_input", "That method is not available"));
+    }
+    Ok(())
+}
+
 impl Supervisor {
     pub fn new(config: Config, host: impl Host) -> Self {
+        let (state_tx, _) = watch::channel(State::Stopped);
         Supervisor(Arc::new(Shared {
             config,
             host: Box::new(host),
@@ -162,9 +279,10 @@ impl Supervisor {
                 failed_starts: 0,
             }),
             changed: Condvar::new(),
+            state_tx,
             next_id: AtomicU64::new(1),
             secrets_lock: Mutex::new(()),
-            known_secrets: Mutex::new(Vec::new()),
+            known_secrets: Mutex::new(HashSet::new()),
             unsent: Mutex::new(HashSet::new()),
         }))
     }
@@ -185,6 +303,7 @@ impl Supervisor {
                 restarts: 0,
                 error: None,
             };
+            self.0.state_tx.send_replace(State::Starting);
             inner.generation += 1;
             inner.generation
         };
@@ -201,11 +320,9 @@ impl Supervisor {
         lock(&self.0.inner).running.as_ref().map(|r| r.pid)
     }
 
-    /// A call on behalf of the webview. Host methods are refused.
-    pub fn call(&self, method: &str, params: Value) -> Result<Value, AppError> {
-        if method.is_empty() || method.trim_start().to_ascii_lowercase().starts_with("host.") {
-            return Err(AppError::new("invalid_input", "That method is not available"));
-        }
+    /// A synchronous call on behalf of the webview or tests. Host methods are refused.
+    pub fn call(&self, method: &str, params: Value) -> Result<Box<RawValue>, AppError> {
+        check_method(method)?;
         let deadline = Instant::now() + self.0.config.call_timeout;
         let mut inner = lock(&self.0.inner);
         // Wait out a start or restart, so calls made during launch don't fail.
@@ -234,6 +351,41 @@ impl Supervisor {
         self.request(generation, method, params, timeout)
     }
 
+    /// An async call on behalf of the webview without occupying a blocking thread.
+    pub async fn call_async(&self, method: &str, params: Value) -> Result<Box<RawValue>, AppError> {
+        check_method(method)?;
+        let deadline = Instant::now() + self.0.config.call_timeout;
+        let mut state_rx = self.0.state_tx.subscribe();
+        let generation = loop {
+            {
+                let inner = lock(&self.0.inner);
+                // Mark current watch version as seen while holding `inner` so any subsequent
+                // state change (also under `inner`) is guaranteed to wake `changed()`.
+                let _ = state_rx.borrow_and_update();
+                match inner.status.state {
+                    State::Running => break inner.generation,
+                    State::Starting | State::Restarting => {}
+                    State::Failed | State::Stopped => return Err(not_running(&inner.status)),
+                }
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(AppError::new("timeout", "The core took too long to start"));
+            }
+            match tokio::time::timeout(left, state_rx.changed()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) => return Err(AppError::new("internal", "The core stopped")),
+                Err(_) => return Err(AppError::new("timeout", "The core took too long to start")),
+            }
+        };
+        let timeout = if untimed(method) {
+            UNTIMED
+        } else {
+            deadline.saturating_duration_since(Instant::now())
+        };
+        self.request_async(generation, method, params, timeout).await
+    }
+
     /// Runs `save` (the Keychain write) and tells a running core. A core that is not
     /// running gets the saved keys when it next starts. What `save` returns undoes it,
     /// and is run when the core refuses the key.
@@ -245,7 +397,7 @@ impl Supervisor {
     ) -> Result<(), AppError> {
         let _guard = lock(&self.0.secrets_lock);
         if let Some(s) = secret {
-            lock(&self.0.known_secrets).push(s.to_string());
+            lock(&self.0.known_secrets).insert(s.to_string());
         }
         let undo = save()?;
         match secret {
@@ -285,6 +437,7 @@ impl Supervisor {
             let was_running = inner.status.state == State::Running;
             let generation = inner.generation;
             inner.status.state = State::Stopped;
+            self.0.state_tx.send_replace(State::Stopped);
             // Stops pending restarts and makes this child's exit expected.
             inner.generation += 1;
             (generation, was_running, publishing)
@@ -302,19 +455,11 @@ impl Supervisor {
             } else {
                 self.0.config.shutdown_grace
             };
-            let deadline = Instant::now() + grace;
-            let exited = loop {
-                match lock(&running.child).try_wait() {
-                    Ok(Some(_)) | Err(_) => break true,
-                    Ok(None) if Instant::now() >= deadline => break false,
-                    Ok(None) => {}
-                }
-                thread::sleep(Duration::from_millis(10));
-            };
+            let exited = running.exit.wait_timeout(grace);
             // The core leads its own process group, so this also takes gh and friends.
             kill_group(running.pid);
             if !exited {
-                let _ = lock(&running.child).wait();
+                running.exit.wait();
             }
         }
         self.fail_pending(|_| true, "The app is quitting");
@@ -333,36 +478,48 @@ impl Supervisor {
             params["replay"] = json!(true);
         }
         self.request(generation, "host.setSecret", params, self.0.config.hello_timeout)
-            .map(|reply| reply["refused"] == true)
+            .map(|raw| {
+                serde_json::from_str::<Value>(raw.get())
+                    .ok()
+                    .is_some_and(|v| v["refused"] == true)
+            })
             // The core's own message could echo the key.
             .map_err(|e| AppError::new(&e.code, "The core could not accept the key"))
     }
 
-    fn request(&self, generation: u64, method: &str, params: Value, timeout: Duration) -> Result<Value, AppError> {
+    fn send_request(&self, generation: u64, method: &str, params: Value, reply: Reply) -> Result<u64, AppError> {
         let id = self.0.next_id.fetch_add(1, Ordering::Relaxed);
-        let mut line = serde_json::to_vec(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
-            .map_err(|e| AppError::new("internal", e.to_string()))?;
+        let mut line = serde_json::to_vec(&RpcRequest {
+            jsonrpc: "2.0",
+            id,
+            method,
+            params,
+        })
+        .map_err(|e| AppError::new("internal", e.to_string()))?;
         line.push(b'\n');
-        let (reply, result) = mpsc::channel();
-        {
-            let mut inner = lock(&self.0.inner);
-            // The child keeps its generation while shutdown() is asking it to exit.
-            let current = inner.generation == generation || method == "host.shutdown";
-            let tx = inner.running.as_ref().filter(|_| current).and_then(|r| r.tx.clone());
-            let Some(tx) = tx else {
-                return Err(not_running(&inner.status));
-            };
-            inner.pending.insert(
-                id,
-                Pending {
-                    generation,
-                    reply,
-                    publishing: method.starts_with("submit."),
-                },
-            );
-            let _ = tx.send(line);
-        }
-        match result.recv_timeout(timeout) {
+        let mut inner = lock(&self.0.inner);
+        // The child keeps its generation while shutdown() is asking it to exit.
+        let current = inner.generation == generation || method == "host.shutdown";
+        let tx = inner.running.as_ref().filter(|_| current).and_then(|r| r.tx.clone());
+        let Some(tx) = tx else {
+            return Err(not_running(&inner.status));
+        };
+        inner.pending.insert(
+            id,
+            Pending {
+                generation,
+                reply,
+                publishing: is_publishing(method),
+            },
+        );
+        let _ = tx.send(line);
+        Ok(id)
+    }
+
+    fn request(&self, generation: u64, method: &str, params: Value, timeout: Duration) -> Result<Box<RawValue>, AppError> {
+        let (tx, rx) = mpsc::channel();
+        let id = self.send_request(generation, method, params, Reply::Sync(tx))?;
+        match rx.recv_timeout(timeout) {
             Ok(result) => result,
             Err(error) => {
                 lock(&self.0.inner).pending.remove(&id);
@@ -373,6 +530,33 @@ impl Supervisor {
                     RecvTimeoutError::Disconnected => AppError::new("internal", "The core stopped"),
                 })
             }
+        }
+    }
+
+    async fn request_async(
+        &self,
+        generation: u64,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Box<RawValue>, AppError> {
+        let (tx, rx) = oneshot::channel();
+        let id = self.send_request(generation, method, params, Reply::Async(tx))?;
+        let mut guard = PendingGuard {
+            shared: &self.0,
+            id,
+            armed: true,
+        };
+        match tokio::time::timeout(timeout, rx).await {
+            Ok(Ok(result)) => {
+                guard.disarm();
+                result
+            }
+            Ok(Err(_)) => Err(AppError::new("internal", "The core stopped")),
+            Err(_) => Err(AppError::new(
+                "timeout",
+                format!("The core did not answer {method} in time"),
+            )),
         }
     }
 
@@ -396,28 +580,28 @@ impl Supervisor {
                     let stderr = child.stderr.take().expect("piped");
                     let (tx, rx) = mpsc::channel();
                     let pid = child.id();
-                    let child = Arc::new(Mutex::new(child));
+                    let exit = Arc::new(ChildExit::new());
                     inner.running = Some(Running {
                         tx: Some(tx),
-                        child: child.clone(),
+                        exit: exit.clone(),
                         pid,
                     });
-                    (stdin, stdout, stderr, rx, child, pid)
+                    (stdin, stdout, stderr, rx, child, exit, pid)
                 })
         };
-        let (stdin, stdout, stderr, rx, child, pid) = match spawned {
+        let (stdin, stdout, stderr, rx, child, exit, pid) = match spawned {
             Ok(spawned) => spawned,
             Err(e) => return self.crashed(generation, format!("The core could not be started: {e}")),
         };
         thread::spawn(move || write_loop(stdin, rx));
-        let (monitor, watched) = (self.clone(), child.clone());
-        thread::spawn(move || monitor.watch(generation, watched, pid));
+        let watch_exit = exit.clone();
+        thread::spawn(move || watch(child, watch_exit, pid));
         let logger = self.clone();
         thread::spawn(move || read_frames(stderr, |frame| logger.log_stderr(frame)));
         let reader = self.clone();
         thread::spawn(move || {
             read_frames(stdout, |frame| reader.receive(generation, frame));
-            reader.exited(generation, child, pid);
+            reader.exited(generation, exit, pid);
         });
         if let Err(e) = self.handshake(generation) {
             self.0.host.log(&format!("core handshake failed: {e}"));
@@ -430,12 +614,13 @@ impl Supervisor {
     }
 
     fn handshake(&self, generation: u64) -> Result<(), AppError> {
-        let hello = self.request(generation, "core.hello", json!({}), self.0.config.hello_timeout)?;
+        let hello_raw = self.request(generation, "core.hello", json!({}), self.0.config.hello_timeout)?;
+        let hello: Value = serde_json::from_str(hello_raw.get()).unwrap_or(Value::Null);
         let guard = lock(&self.0.secrets_lock);
         match self.0.host.secrets() {
             Ok(secrets) => {
                 for (id, secret) in secrets {
-                    lock(&self.0.known_secrets).push(secret.clone());
+                    lock(&self.0.known_secrets).insert(secret.clone());
                     let replay = !lock(&self.0.unsent).contains(&id);
                     match self.send_secret(generation, &id, Some(&secret), replay) {
                         Ok(refused) => {
@@ -459,6 +644,7 @@ impl Supervisor {
                 return Err(AppError::new("internal", "The core stopped"));
             }
             inner.status.state = State::Running;
+            self.0.state_tx.send_replace(State::Running);
             inner.failed_starts = 0;
             inner.status.error = None;
             inner.status.version = hello["version"].as_str().map(str::to_string);
@@ -474,19 +660,23 @@ impl Supervisor {
             return self.0.host.log("dropped an oversized message from the core");
         };
         // Never log the line itself: it may carry code, chat or secrets.
-        let Ok(mut message) = serde_json::from_slice::<Value>(&line) else {
+        let Ok(message) = serde_json::from_slice::<RpcIncoming>(&line) else {
             return self.0.host.log(&format!(
                 "ignored {} bytes of non-JSON on the core's stdout",
                 line.len()
             ));
         };
-        if let Some(method) = message["method"].as_str().map(str::to_string) {
-            if message.get("id").is_none() {
-                self.0.host.notification(&method, message["params"].take());
+        if let Some(method) = message.method {
+            if message.id.is_none() {
+                self.0
+                    .host
+                    .notification(&method, message.params.unwrap_or_else(raw_null));
             }
             return;
         }
-        let Some(id) = message["id"].as_u64() else { return };
+        let Some(id) = message.id.and_then(|v| v.as_u64()) else {
+            return;
+        };
         let reply = {
             let mut inner = lock(&self.0.inner);
             match inner.pending.get(&id) {
@@ -495,9 +685,9 @@ impl Supervisor {
             }
         };
         if let Some(reply) = reply {
-            let _ = reply.send(match message.get("error").filter(|e| !e.is_null()) {
-                Some(error) => Err(AppError::from_rpc(error)),
-                None => Ok(message["result"].take()),
+            reply.send(match message.error {
+                Some(error) => Err(AppError::from_rpc(&error)),
+                None => Ok(message.result.unwrap_or_else(raw_null)),
             });
         }
     }
@@ -506,7 +696,7 @@ impl Supervisor {
         let Frame::Line(line) = frame else { return };
         let text = String::from_utf8_lossy(&line);
         // Redact before truncating, so a cut can't leave part of a key behind.
-        let mut text = redact(&text, &lock(&self.0.known_secrets));
+        let mut text = redact(&text, &*lock(&self.0.known_secrets));
         if text.len() > MAX_LOG_LINE {
             let mut end = MAX_LOG_LINE;
             while !text.is_char_boundary(end) {
@@ -518,25 +708,14 @@ impl Supervisor {
         self.0.host.log(&text);
     }
 
-    /// A helper process can keep stdout open after the core dies. Killing the group
-    /// closes it, so the reader still sees the end.
-    fn watch(&self, generation: u64, child: Arc<Mutex<Child>>, pid: u32) {
-        while lock(&self.0.inner).generation == generation {
-            if !matches!(lock(&child).try_wait(), Ok(None)) {
-                return kill_group(pid);
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-    }
-
     /// Called once the child's stdout closes.
-    fn exited(&self, generation: u64, child: Arc<Mutex<Child>>, pid: u32) {
+    fn exited(&self, generation: u64, exit: Arc<ChildExit>, pid: u32) {
         if lock(&self.0.inner).generation != generation {
             return; // shutdown() owns this child now
         }
         // A core that closed stdout is useless, even if the process lives on.
         kill_group(pid);
-        let code = lock(&child).wait().ok().map(|s| s.to_string()).unwrap_or_default();
+        let code = exit.wait().map(|s| s.to_string()).unwrap_or_default();
         self.crashed(generation, format!("The core stopped unexpectedly ({code})"));
     }
 
@@ -560,6 +739,7 @@ impl Supervisor {
             inner.status.version = None;
             if previous >= self.0.config.max_restarts || inner.failed_starts > self.0.config.max_restarts {
                 inner.status.state = State::Failed;
+                self.0.state_tx.send_replace(State::Failed);
                 inner.status.error = Some(AppError::new(
                     "internal",
                     "The core keeps crashing. Restart it or check the logs.",
@@ -568,6 +748,7 @@ impl Supervisor {
             } else {
                 inner.crashes.push(now);
                 inner.status.state = State::Restarting;
+                self.0.state_tx.send_replace(State::Restarting);
                 inner.status.restarts = previous + 1;
                 inner.status.error = Some(AppError::new("internal", reason));
                 Some((inner.generation, self.0.config.backoff * 2u32.pow(previous.min(6))))
@@ -585,14 +766,18 @@ impl Supervisor {
     }
 
     fn fail_pending(&self, which: impl Fn(u64) -> bool, message: &str) {
-        let mut inner = lock(&self.0.inner);
-        inner.pending.retain(|_, p| {
-            let fail = which(p.generation);
-            if fail {
-                let _ = p.reply.send(Err(AppError::new("internal", message)));
-            }
-            !fail
-        });
+        let failed: Vec<Pending> = {
+            let mut inner = lock(&self.0.inner);
+            let ids: Vec<u64> = inner
+                .pending
+                .iter()
+                .filter_map(|(&id, p)| which(p.generation).then_some(id))
+                .collect();
+            ids.into_iter().filter_map(|id| inner.pending.remove(&id)).collect()
+        };
+        for p in failed {
+            p.reply.send(Err(AppError::new("internal", message)));
+        }
     }
 
     fn publish(&self) {
@@ -600,6 +785,14 @@ impl Supervisor {
         self.0.changed.notify_all();
         self.0.host.status(&status);
     }
+}
+
+/// Blocks on `waitpid` until the core exits, then kills its process group so any helper
+/// holding stdout closes it and the reader sees EOF immediately.
+fn watch(mut child: Child, exit: Arc<ChildExit>, pid: u32) {
+    let status = child.wait().ok();
+    kill_group(pid);
+    exit.set(status);
 }
 
 fn kill_group(pid: u32) {
