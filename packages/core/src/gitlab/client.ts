@@ -1,0 +1,431 @@
+/** GitLab (gitlab.com or a company's own) through the person's own `glab` CLI. */
+import { AppError, codeHostOf, prDetails, prFile, reviewEvent, validGitLabRepo, type PRDetails, type PRFile } from "@meatfirewall/shared"
+import { z } from "zod"
+import { diffFromPatch, splitDiff } from "../github/diff.ts"
+import type { DiffsResult } from "../github/client.ts"
+import { commitsEntry, createPRCache, keyOf } from "../hosts/prcache.ts"
+import type { Clock, Fetched, GitHub, IssueComment, PRCommit, PRKey, Store, ToolRunner } from "../ports.ts"
+import { readLogins, type GitLabLogin } from "./auth.ts"
+import { classifyGlab, signedOut } from "./errors.ts"
+import { defuseQuickActions } from "./quickactions.ts"
+
+export interface GitLabOptions {
+  tools: ToolRunner
+  cache: Pick<Store, "getCache" | "putCache">
+  clock: Clock
+}
+
+export interface MeatGitLab extends GitHub {
+  diffs(pr: PRKey, opts?: { force?: boolean }): Promise<DiffsResult>
+  /** Every GitLab glab knows. */
+  logins(opts?: { force?: boolean }): Promise<GitLabLogin[]>
+}
+
+const LOGINS_TTL_MS = 5 * 60_000
+/** A host that was not there may have been signed in to since. */
+const UNKNOWN_TTL_MS = 15_000
+const READ_TIMEOUT_MS = 30_000
+const BIG_TIMEOUT_MS = 90_000
+const WRITE_TIMEOUT_MS = 60_000
+const MAX_PAGES = 100
+
+const sha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
+const rawMR = z.object({
+  title: z.string().nullish(), description: z.string().nullish(), state: z.string(),
+  source_branch: z.string(), target_branch: z.string(), sha: sha.nullish(),
+  diff_refs: z.object({ base_sha: sha.nullish(), head_sha: sha.nullish() }).nullish(),
+  author: z.object({ username: z.string() }).nullish(),
+  /** A string, "1000+" at most, and null until GitLab has prepared the merge request. */
+  changes_count: z.string().nullish(), prepared_at: z.string().nullish(),
+})
+const stats = z.object({ additions: z.number(), deletions: z.number() })
+const rawStats = z.object({ data: z.object({ project: z.object({ mergeRequest: z.object({
+  diffStatsSummary: stats.nullish(), diffStats: z.array(stats.extend({ path: z.string() })).nullish(),
+}).nullish() }).nullish() }) })
+const rawDiff = z.object({
+  old_path: z.string(), new_path: z.string().min(1), diff: z.string().nullish(),
+  new_file: z.boolean(), renamed_file: z.boolean(), deleted_file: z.boolean(),
+})
+const rawNote = z.object({
+  id: z.number(), author: z.object({ username: z.string() }).nullish(), body: z.string().nullish(), system: z.boolean().nullish(),
+  created_at: z.string().nullish(), updated_at: z.string().nullish(),
+})
+const rawDiscussion = z.object({ id: z.string().min(1), notes: z.array(rawNote).nullish() })
+const rawCommit = z.object({ id: z.string(), message: z.string().nullish(), title: z.string().nullish() })
+
+const filesEntry = z.object({ head: z.string(), files: z.array(prFile) })
+const diffsEntry = z.object({
+  head: z.string(), diffs: z.record(z.string(), z.string()),
+  fromPatches: z.boolean().optional(), missing: z.array(z.string()).optional(),
+})
+
+const STATS = "query($path: ID!, $iid: String!) { project(fullPath: $path) { mergeRequest(iid: $iid) { diffStatsSummary { additions deletions } diffStats { path additions deletions } } } }"
+/** GitLab's words for the values GitHub uses. */
+const STATES: Record<string, string> = { opened: "OPEN", locked: "OPEN", closed: "CLOSED", merged: "MERGED" }
+
+function parseResponse<T>(schema: z.ZodType<T>, text: string): T {
+  try {
+    return schema.parse(JSON.parse(text))
+  } catch {
+    throw new AppError("github", "GitLab returned a response the app could not read.", { reason: "bad_response" })
+  }
+}
+
+function countLines(diff: string): { additions: number; deletions: number } {
+  let additions = 0
+  let deletions = 0
+  let hunk = false
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("@@")) hunk = true
+    else if (hunk && line.startsWith("+")) additions++
+    else if (hunk && line.startsWith("-")) deletions++
+  }
+  return { additions, deletions }
+}
+
+export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab {
+  const classifyFor = (host: string) => (err: unknown) => classifyGlab(err, host)
+  const { share, forget, shared, cached, fetched, atStableHead, headCheck } = createPRCache({
+    cache, clock, classify: classifyGlab, unreachable: "The connection to GitLab failed.", details, headSha,
+  })
+  let known: { at: number; logins: GitLabLogin[] } | undefined
+  /** The thread each comment starts, which is what GitLab resolves. */
+  const threadOf = new Map<string, string>()
+
+  // ------------------------------------------------------------ requests
+
+  function logins(opts: { force?: boolean } = {}): Promise<GitLabLogin[]> {
+    if (!opts.force && known && clock.now() - known.at < LOGINS_TTL_MS) return Promise.resolve(known.logins)
+    return share("logins", async () => {
+      const found = await readLogins(tools)
+      known = { at: clock.now(), logins: found }
+      return found
+    })
+  }
+
+  /** An address someone pasted may name any server: only those the person set up in glab are ever contacted. */
+  async function assertKnown(host: string): Promise<void> {
+    if (host === "gitlab.com") return
+    const has = (list: GitLabLogin[]) => list.some((l) => l.host === host)
+    if (has(await logins())) return
+    if (known && clock.now() - known.at > UNKNOWN_TTL_MS && has(await logins({ force: true }))) return
+    throw signedOut(host)
+  }
+
+  function target(pr: PRKey): { host: string; path: string } {
+    const h = codeHostOf(pr.url)
+    if (h.kind !== "gitlab" || !validGitLabRepo(pr.owner, pr.repo) || !Number.isSafeInteger(pr.number) || pr.number <= 0)
+      throw new AppError("invalid_input", "This merge request has an invalid project or number.")
+    return { host: h.host, path: `projects/${encodeURIComponent(`${pr.owner}/${pr.repo}`)}` }
+  }
+  const mrPath = (pr: PRKey) => `${target(pr).path}/merge_requests/${pr.number}`
+
+  async function glab(host: string, args: string[], opts: { input?: string; timeoutMs?: number } = {}): Promise<string> {
+    try {
+      await assertKnown(host)
+      const { stdout } = await tools.run("glab", ["api", "--hostname", host, ...args], { timeoutMs: READ_TIMEOUT_MS, ...opts })
+      return stdout
+    } catch (err) {
+      throw classifyFor(host)(err)
+    }
+  }
+  const get = async <T>(pr: PRKey, endpoint: string, schema: z.ZodType<T>, timeoutMs?: number): Promise<T> =>
+    parseResponse(schema, await glab(target(pr).host, ["--method", "GET", endpoint], { timeoutMs }))
+
+  /** Without this header glab sends a body that GitLab refuses. */
+  const JSON_BODY = ["-H", "Content-Type: application/json"]
+
+  /** Exactly one attempt: a write that failed or timed out may still have worked. */
+  async function write<T>(pr: PRKey, method: "POST" | "PUT", endpoint: string, payload: unknown, schema: z.ZodType<T>): Promise<T> {
+    try {
+      const args = ["--method", method, ...JSON_BODY, endpoint, "--input", "-"]
+      return parseResponse(schema, await glab(target(pr).host, args, { input: JSON.stringify(payload), timeoutMs: WRITE_TIMEOUT_MS }))
+    } catch (err) {
+      const e = classifyGlab(err)
+      const unsure = e.code === "timeout" || e.code === "aborted" || e.code === "network" || e.code === "internal"
+        || (e.code === "github" && e.details?.reason === "bad_response")
+      if (!unsure) throw e
+      throw new AppError(e.code === "internal" ? "github" : e.code, `${e.message.replace(/\.?$/, ".")} The change may still have been made: check the merge request before trying again.`, { ...e.details, maybeApplied: true })
+    }
+  }
+
+  async function pages<T>(pr: PRKey, endpoint: string, item: z.ZodType<T>, what: string, timeoutMs?: number): Promise<T[]> {
+    const all: T[] = []
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const batch = await get(pr, `${endpoint}?per_page=100&page=${page}`, z.array(item), timeoutMs)
+      all.push(...batch)
+      if (batch.length < 100) return all
+    }
+    throw new AppError("github", `This merge request has too many ${what} to read them all.`, { reason: "too_many" })
+  }
+
+  // ------------------------------------------------------------ reading
+
+  const readMR = (pr: PRKey) => get(pr, mrPath(pr), rawMR)
+
+  function headOf(mr: z.infer<typeof rawMR>): string {
+    const head = mr.diff_refs?.head_sha ?? mr.sha
+    // Right after it is opened, GitLab answers before it knows what changed.
+    if (!head || !mr.diff_refs?.base_sha || (!mr.changes_count && !mr.prepared_at)) throw new AppError("conflict", "GitLab is still preparing this merge request. Refresh in a moment.")
+    return head
+  }
+
+  /** GitLab counts changed lines only here. Without them the files' own diffs are counted. */
+  async function readStats(pr: PRKey) {
+    const { host } = target(pr)
+    const input = JSON.stringify({ query: STATS, variables: { path: `${pr.owner}/${pr.repo}`, iid: String(pr.number) } })
+    const found = parseResponse(rawStats, await glab(host, ["--method", "POST", ...JSON_BODY, "graphql", "--input", "-"], { input }))
+    return found.data.project?.mergeRequest ?? undefined
+  }
+
+  async function fetchDetails(pr: PRKey): Promise<PRDetails> {
+    const [mr, counted] = await Promise.all([readMR(pr), readStats(pr).catch(() => undefined)])
+    const count = Number.parseInt(mr.changes_count ?? "0", 10) || 0
+    return {
+      title: mr.title ?? "",
+      body: mr.description ?? "",
+      state: STATES[mr.state] ?? mr.state.toUpperCase(),
+      headRef: mr.source_branch,
+      baseRef: mr.target_branch,
+      headSha: headOf(mr),
+      baseSha: mr.diff_refs!.base_sha!,
+      author: mr.author?.username ?? "",
+      additions: counted?.diffStatsSummary?.additions ?? 0,
+      deletions: counted?.diffStatsSummary?.deletions ?? 0,
+      // "1000+" is one more than GitLab lists, whatever the real number is.
+      changedFiles: mr.changes_count?.endsWith("+") ? count + 1 : count,
+    }
+  }
+
+  async function details(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<PRDetails>> {
+    target(pr)
+    const force = opts.force === true
+    return shared(pr, "details", force, async () => {
+      const { entry, stale, cause } = await cached(pr, "details", prDetails, force, () => true, () => fetchDetails(pr))
+      return fetched(entry, stale, cause)
+    })
+  }
+
+  async function headSha(pr: PRKey): Promise<string> {
+    return headOf(await readMR(pr))
+  }
+
+  async function listFiles(pr: PRKey, head: string): Promise<PRFile[]> {
+    const [list, counted] = await Promise.all([pages(pr, `${mrPath(pr)}/diffs`, rawDiff, "files", BIG_TIMEOUT_MS), readStats(pr).catch(() => undefined)])
+    const counts = new Map(counted?.diffStats?.map((s) => [s.path, s]))
+    return list.map((f) => {
+      const patch = f.diff?.replace(/\n$/, "") || undefined
+      const { additions, deletions } = counts.get(f.new_path) ?? countLines(patch ?? "")
+      return {
+        path: f.new_path,
+        previousPath: f.renamed_file ? f.old_path : undefined,
+        status: f.new_file ? "added" : f.deleted_file ? "removed" : f.renamed_file ? "renamed" : "modified",
+        additions,
+        deletions,
+        patch,
+        // GitLab gives no id of the content. The commit stands in, so that a verdict on a file nobody could see never outlives a push.
+        sha: patch ? undefined : head,
+      }
+    })
+  }
+
+  function files(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<PRFile[]>> {
+    const force = opts.force === true
+    return shared(pr, "files", force, async () => {
+      const current = await headCheck(pr, force)
+      const { entry, stale, cause } = await cached(pr, "files", filesEntry, force, current, async () => {
+        const { head, value } = await atStableHead(pr, false, (d) => listFiles(pr, d.headSha), (list, d) =>
+          list.length >= d.changedFiles
+            ? undefined
+            : new AppError("github", `GitLab listed only ${list.length} of the files this merge request changes. It cannot be reviewed completely.`, { reason: "files_incomplete", listed: list.length, total: d.changedFiles }))
+        return { head, files: value }
+      })
+      return fetched(entry.files, stale, cause)
+    })
+  }
+
+  /** Undefined when GitLab (or our size cap) does not give the diff as a whole. Older versions have no such request. */
+  async function wholeDiff(pr: PRKey): Promise<string | undefined> {
+    try {
+      return await glab(target(pr).host, ["--method", "GET", `${mrPath(pr)}/raw_diffs`], { timeoutMs: BIG_TIMEOUT_MS })
+    } catch (err) {
+      const e = err as AppError
+      if (e.code === "not_found" || e.details?.reason === "output_too_large") return undefined
+      throw e
+    }
+  }
+
+  function diffs(pr: PRKey, opts: { force?: boolean } = {}): Promise<DiffsResult> {
+    const force = opts.force === true
+    return shared(pr, "diffs", force, async () => {
+      const current = await headCheck(pr, force)
+      const { entry, stale, cause } = await cached(pr, "diffs", diffsEntry, force, current, async () => {
+        let listFailure: AppError | undefined
+        const { head, value } = await atStableHead(pr, false, async (d) => {
+          const text = await wholeDiff(pr)
+          const split = text === undefined ? {} : splitDiff(text)
+          if (text !== undefined && Object.keys(split).length >= d.changedFiles) return { diffs: split }
+          const list = await files(pr)
+          listFailure = list.stale ? (list.cause ?? new AppError("network", "The connection to GitLab failed.")) : undefined
+          const all = new Map(Object.entries(split))
+          const missing: string[] = []
+          for (const file of list.data) {
+            if (all.has(file.path)) continue
+            const built = diffFromPatch(file)
+            if (built !== undefined) all.set(file.path, built)
+            else if (file.additions + file.deletions > 0 || file.status !== "renamed") missing.push(file.path)
+          }
+          return { diffs: Object.fromEntries(all), fromPatches: true, missing }
+        }, () => listFailure)
+        return { head, ...value }
+      })
+      return {
+        ...fetched(entry.diffs, stale, cause),
+        ...(entry.fromPatches ? { fromPatches: true } : {}),
+        ...(entry.missing?.length ? { missing: entry.missing } : {}),
+      }
+    })
+  }
+
+  function commits(pr: PRKey): Promise<PRCommit[]> {
+    return shared(pr, "commits", false, async () => {
+      const { entry } = await cached(pr, "commits", commitsEntry, false, await headCheck(pr, false), async () => {
+        const { head, value } = await atStableHead(pr, false, () => get(pr, `${mrPath(pr)}/commits?per_page=100`, z.array(rawCommit)), () => undefined)
+        // GitLab lists the newest first.
+        return { head, commits: value.reverse().map((c) => ({ sha: c.id, message: c.message ?? c.title ?? "" })) }
+      })
+      return entry.commits
+    })
+  }
+
+  async function viewer(opts?: { force?: boolean; pr?: PRKey }): Promise<string | undefined> {
+    const host = opts?.pr ? target(opts.pr).host : "gitlab.com"
+    const saved = !opts?.force && known && clock.now() - known.at < LOGINS_TTL_MS ? known.logins.find((l) => l.host === host)?.login : undefined
+    if (saved) return saved
+    return share(`viewer:${host}${opts?.force ? ":now" : ""}`, async () => {
+      try {
+        return parseResponse(z.object({ username: z.string().min(1) }), await glab(host, ["--method", "GET", "user"])).username
+      } catch (err) {
+        // Offline is not signed out, and saying so would send the person to the wrong fix.
+        if ((err as AppError).code !== "gh_unauthenticated") throw err
+        return undefined
+      }
+    })
+  }
+
+  async function readFileAt(pr: PRKey, commit: string, path: string): Promise<string | undefined> {
+    const { host, path: project } = target(pr)
+    if (!sha.safeParse(commit).success) throw new AppError("invalid_input", "Not a full commit id.")
+    if (path.includes("\0") || path.split("/").some((p) => p === "" || p === "." || p === "..")) throw new AppError("invalid_input", "Not a file path inside the repository.")
+    const endpoint = `${project}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`
+    return share(`file:${host}:${endpoint}`, async () => {
+      try {
+        return await glab(host, ["--method", "GET", endpoint], { timeoutMs: BIG_TIMEOUT_MS })
+      } catch (err) {
+        if ((err as AppError).code === "not_found") return undefined
+        throw err
+      }
+    })
+  }
+
+  // ------------------------------------------------------------ comments
+
+  const threadKey = (pr: PRKey, note: number) => `${keyOf(pr)}#${note}`
+
+  function toComment(pr: PRKey, thread: string, n: z.infer<typeof rawNote>): IssueComment {
+    threadOf.set(threadKey(pr, n.id), thread)
+    return {
+      id: n.id, nodeId: thread, author: n.author?.username ?? "", body: n.body ?? "", url: `${pr.url}#note_${n.id}`,
+      createdAt: n.created_at ?? "", updatedAt: n.updated_at ?? "",
+    }
+  }
+
+  function comments(pr: PRKey): Promise<IssueComment[]> {
+    return share(`comments:${keyOf(pr)}`, async () => {
+      const threads = await pages(pr, `${mrPath(pr)}/discussions`, rawDiscussion, "comments")
+      return threads.flatMap((t) => (t.notes ?? []).filter((n) => !n.system).map((n) => toComment(pr, t.id, n)))
+    })
+  }
+
+  // ------------------------------------------------------------ a review
+
+  /** Refused with "moved" when the merge request is no longer at the commit that was reviewed. */
+  async function approve(pr: PRKey, commit: string): Promise<void> {
+    try {
+      await write(pr, "POST", `${mrPath(pr)}/approve`, { sha: commit }, z.object({}).loose())
+    } catch (err) {
+      const e = err as AppError
+      const status = e.details?.status
+      if (status === 409) throw new AppError("head_moved", "The merge request changed since you reviewed it. Nothing was published; look at what changed first.", { status })
+      if (status !== 401 && status !== 403) throw e
+      // GitLab answers the same way to someone who may not approve, who already has, and who is signed out.
+      const state = await get(pr, `${mrPath(pr)}/approvals`, z.object({ user_has_approved: z.boolean().nullish() }))
+      if (state.user_has_approved) return
+      throw new AppError("github", "GitLab did not take your approval. You may not be allowed to approve this merge request, or its project asks for your password to do so. Nothing was published.", { status: 403 })
+    }
+  }
+
+  /** GitLab has no request for this, only a command inside a comment, which it may ignore. */
+  async function requestChanges(pr: PRKey, body: string): Promise<{ notice?: string }> {
+    await write(pr, "POST", `${mrPath(pr)}/notes`, { body: `${body}\n\n/submit_review requested_changes` }, z.object({}).loose())
+    const reviewer = z.object({ user: z.object({ username: z.string() }).nullish(), state: z.string().nullish() })
+    try {
+      const [me, list] = await Promise.all([viewer({ pr }), get(pr, `${mrPath(pr)}/reviewers`, z.array(reviewer))])
+      if (list.some((r) => r.state === "requested_changes" && r.user?.username.toLowerCase() === me?.toLowerCase())) return {}
+      return { notice: "Your comment is on GitLab, but GitLab did not record it as a change request. You may not be allowed to approve this merge request, which it also asks for here." }
+    } catch {
+      return { notice: "Your comment is on GitLab. Whether it counts as a change request could not be checked." }
+    }
+  }
+
+  return {
+    logins,
+    viewer,
+    details,
+    files,
+    diffs,
+    headSha,
+    commits,
+    readFileAt,
+    comments,
+    /** As a thread, since only those can be resolved. */
+    async createComment(pr, body) {
+      const created = await write(pr, "POST", `${mrPath(pr)}/discussions`, { body: defuseQuickActions(body) }, rawDiscussion)
+      forget(`comments:${keyOf(pr)}`)
+      const note = created.notes?.[0]
+      if (!note) throw new AppError("github", "GitLab did not say where the comment is. Check the merge request before trying again.", { maybeApplied: true })
+      return toComment(pr, created.id, note)
+    },
+    async updateComment(pr, id, body) {
+      if (!Number.isSafeInteger(id) || id <= 0) throw new AppError("invalid_input", "Invalid comment id.")
+      if (!threadOf.has(threadKey(pr, id))) await comments(pr)
+      const thread = threadOf.get(threadKey(pr, id))
+      if (!thread) throw new AppError("not_found", "That comment is no longer on the merge request.")
+      const updated = await write(pr, "PUT", `${mrPath(pr)}/notes/${id}`, { body: defuseQuickActions(body) }, rawNote)
+      forget(`comments:${keyOf(pr)}`)
+      return toComment(pr, thread, updated)
+    },
+    async minimizeComment(pr, thread) {
+      if (!/^[A-Za-z0-9]+$/.test(thread)) throw new AppError("invalid_input", "Invalid comment id.")
+      await write(pr, "PUT", `${mrPath(pr)}/discussions/${thread}`, { resolved: true }, z.object({}).loose())
+    },
+    async submitReview(pr, review) {
+      target(pr)
+      const event = reviewEvent.safeParse(review.event)
+      if (!event.success) throw new AppError("invalid_input", "Unknown review type.")
+      if (!sha.safeParse(review.commitSha).success) throw new AppError("invalid_input", "A review must name the commit that was reviewed.")
+      const body = review.body.trim() ? defuseQuickActions(review.body) : undefined
+      if (!body && event.data !== "APPROVE") throw new AppError("invalid_input", "This kind of review needs a comment.")
+      if (event.data === "REQUEST_CHANGES") return requestChanges(pr, body!)
+      // First, because it is what GitLab may refuse: then nothing at all has been published.
+      if (event.data === "APPROVE") await approve(pr, review.commitSha)
+      if (!body) return
+      try {
+        await write(pr, "POST", `${mrPath(pr)}/notes`, { body }, z.object({}).loose())
+      } catch (err) {
+        if (event.data !== "APPROVE") throw err
+        throw new AppError("github", "Your approval is on GitLab, but the comment that goes with it may not be", { maybeApplied: true })
+      }
+    },
+  }
+}

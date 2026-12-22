@@ -1,5 +1,5 @@
 /**
- * Finds gh, git, opencode and agy, also when the app was started from Finder with a bare
+ * Finds gh, glab, git, opencode and agy, also when the app was started from Finder with a bare
  * PATH, and runs them.
  */
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs"
@@ -32,7 +32,8 @@ export interface MeatToolRunner extends ToolRunner {
   status(opts?: { recheck?: boolean }): Promise<ToolsStatus>
 }
 
-const TOOLS: Tool[] = ["gh", "git", "opencode", "agy"]
+/** What `tools.status` reports. */
+const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "git", "opencode", "agy"]
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 
 export function defaultWellKnownDirs(home: string): string[] {
@@ -152,10 +153,13 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
       NO_COLOR: "1",
       GH_PROMPT_DISABLED: "1",
       GH_NO_UPDATE_NOTIFIER: "1",
+      GLAB_NO_PROMPT: "1",
+      GLAB_CHECK_UPDATE: "false",
+      GLAB_SEND_TELEMETRY: "false",
       GIT_TERMINAL_PROMPT: "0",
     }
-    // Debug output can contain tokens; the others redirect gh or git somewhere else.
-    for (const key of ["GH_DEBUG", "DEBUG", "GH_HOST", "GH_REPO", "GH_FORCE_TTY", "CLICOLOR_FORCE", "GIT_DIR", "GIT_WORK_TREE", "GIT_TRACE", "GIT_TRACE_CURL"]) delete child[key]
+    // Debug output can contain tokens; the others redirect gh, glab or git somewhere else.
+    for (const key of ["GH_DEBUG", "DEBUG", "GH_HOST", "GH_REPO", "GH_FORCE_TTY", "GLAB_DEBUG", "GLAB_DEBUG_HTTP", "GITLAB_HOST", "GITLAB_URI", "GL_HOST", "GITLAB_REPO", "GITLAB_GROUP", "CLICOLOR_FORCE", "GIT_DIR", "GIT_WORK_TREE", "GIT_TRACE", "GIT_TRACE_CURL"]) delete child[key]
     return child
   }
 
@@ -180,7 +184,7 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     if (result.code !== 0) {
       const stderr = redact(result.stderr).slice(0, 4000)
       const first = stderr.split("\n").find((l) => l.trim())?.trim()
-      throw new AppError(tool === "gh" ? "github" : "internal", `${tool} failed${first ? `: ${first.slice(0, 500)}` : ""}`, {
+      throw new AppError(tool === "gh" || tool === "glab" ? "github" : "internal", `${tool} failed${first ? `: ${first.slice(0, 500)}` : ""}`, {
         tool,
         exitCode: result.code,
         stderr,

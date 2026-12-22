@@ -81,11 +81,11 @@ export interface Store {
 
 export interface ToolRunner {
   /** Absolute path, or undefined when not installed. */
-  resolve(tool: "gh" | "git" | "opencode" | "agy"): Promise<string | undefined>
+  resolve(tool: "gh" | "glab" | "git" | "opencode" | "agy"): Promise<string | undefined>
   /** Forget found paths: the person changed a path or asked to check again. */
   reset(): void
   /** Arguments are never passed through a shell. Throws AppError (tool_missing, timeout, aborted, ...). */
-  run(tool: "gh" | "git" | "opencode" | "agy", args: string[], opts?: { cwd?: string; input?: string; timeoutMs?: number; signal?: AbortSignal; maxBytes?: number }): Promise<{ stdout: string; stderr: string }>
+  run(tool: "gh" | "glab" | "git" | "opencode" | "agy", args: string[], opts?: { cwd?: string; input?: string; timeoutMs?: number; signal?: AbortSignal; maxBytes?: number }): Promise<{ stdout: string; stderr: string }>
 }
 
 export interface IssueComment { id: number; nodeId: string; author: string; body: string; url: string; createdAt: string; updatedAt: string }
@@ -94,9 +94,12 @@ export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
 /** `cause` says why a stale cached copy was served. */
 export interface Fetched<T> { data: T; stale: boolean; cause?: AppError }
 
+export interface PRCommit { sha: string; message: string }
+
+/** A code host. github/ implements it through `gh`, gitlab/ through `glab`. */
 export interface GitHub {
-  /** Undefined only when signed out. `force` reads it again, as anything being published must. */
-  viewer(opts?: { force?: boolean }): Promise<string | undefined>
+  /** Who is signed in where `pr` is, or on GitHub without one. Undefined only when signed out. `force` reads it again, as anything being published must. */
+  viewer(opts?: { force?: boolean; pr?: PRKey }): Promise<string | undefined>
   /** `stale` is true when the cache was served because GitHub failed. */
   details(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRDetails>>
   files(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRFile[]>>
@@ -104,12 +107,16 @@ export interface GitHub {
   diffs(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<Record<string, string>> & { /** Files GitHub gave no diff for. */ missing?: string[] }>
   /** Uncached: used right before publishing. */
   headSha(pr: PRKey): Promise<string>
+  /** The first 100, oldest first. */
+  commits(pr: PRKey): Promise<PRCommit[]>
   readFileAt(pr: PRKey, sha: string, path: string): Promise<string | undefined>
   comments(pr: PRKey): Promise<IssueComment[]>
   createComment(pr: PRKey, body: string): Promise<IssueComment>
   updateComment(pr: PRKey, id: number, body: string): Promise<IssueComment>
-  minimizeComment(nodeId: string): Promise<void>
-  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string }): Promise<void>
+  /** Folds the comment away as settled. */
+  minimizeComment(pr: PRKey, nodeId: string): Promise<void>
+  /** `notice`: the review is there, but the host did not take all of it as asked. */
+  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string }): Promise<{ notice?: string } | void>
 }
 
 // ------------------------------------------------------------------ 1C sessions/

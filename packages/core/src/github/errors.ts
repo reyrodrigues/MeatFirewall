@@ -1,11 +1,8 @@
 /** Turns a failed `gh` run into the typed errors the app shows. */
 import { AppError, toAppError } from "@meatfirewall/shared"
+import { NETWORK, NO_ANSWER, OFFLINE } from "../hosts/transient.ts"
 import { redact } from "../tools/redact.ts"
 
-const OFFLINE = /no such host|network is unreachable|no route to host|dial tcp: lookup|error connecting to|check your internet connection/i
-const NETWORK = /dial tcp|connection refused|connection reset|i\/o timeout|TLS handshake|x509:|\bEOF\b|proxyconnect|context deadline exceeded|Client\.Timeout|broken pipe|stream error|server closed|operation timed out/i
-/** How gh reports a request that never got an HTTP answer. */
-const NO_ANSWER = /^(Get|Post|Patch|Put|Delete) "https:\/\//m
 const SIGNED_OUT = /gh auth login|not logged in|bad credentials|GH_TOKEN environment variable/i
 
 /**
@@ -36,10 +33,4 @@ export function classifyGh(err: unknown): AppError {
   if (status && status >= 500)
     return new AppError("network", `GitHub is not responding (HTTP ${status}).`, details)
   return new AppError("github", said ? `GitHub: ${said}` : "GitHub request failed.", details)
-}
-
-/** Failures where showing cached data is better than showing nothing. */
-export function isTransient(err: AppError): boolean {
-  if (err.code === "network" || err.code === "offline" || err.code === "timeout") return true
-  return err.code === "github" && err.details?.rateLimited === true
 }

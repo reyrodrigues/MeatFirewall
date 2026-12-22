@@ -4,9 +4,10 @@ import {
   AppError, prDetails, prFile, reviewEvent,
   type PRDetails, type PRFile,
 } from "@meatfirewall/shared"
-import type { Clock, Fetched, GitHub, IssueComment, PRKey, Store, ToolRunner } from "../ports.ts"
+import { commitsEntry, createPRCache, keyOf } from "../hosts/prcache.ts"
+import type { Clock, Fetched, GitHub, IssueComment, PRCommit, PRKey, Store, ToolRunner } from "../ports.ts"
 import { diffFromPatch, splitDiff } from "./diff.ts"
-import { classifyGh, isTransient } from "./errors.ts"
+import { classifyGh } from "./errors.ts"
 import { assertPRKey } from "./url.ts"
 
 export interface GitHubOptions {
@@ -27,7 +28,6 @@ export interface MeatGitHub extends GitHub {
 }
 
 const HOST = "github.com"
-const CACHE_TTL_MS = 60_000
 const VIEWER_TTL_MS = 5 * 60_000
 const READ_TIMEOUT_MS = 30_000
 const BIG_TIMEOUT_MS = 90_000
@@ -56,6 +56,8 @@ const toComment = (c: z.infer<typeof rawComment>): IssueComment => ({
   createdAt: c.created_at ?? "", updatedAt: c.updated_at ?? "",
 })
 
+const rawCommit = z.object({ sha: z.string(), commit: z.object({ message: z.string() }) })
+
 const filesEntry = z.object({ head: z.string(), files: z.array(prFile) })
 const diffsEntry = z.object({
   head: z.string(), diffs: z.record(z.string(), z.string()),
@@ -71,22 +73,13 @@ function parseResponse<T>(schema: z.ZodType<T>, text: string): T {
 }
 
 export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub {
-  const inflight = new Map<string, Promise<unknown>>()
+  const { share, forget, shared, cached, fetched, atStableHead, headCheck } = createPRCache({ cache, clock, classify: classifyGh, unreachable: "The connection to GitHub failed.", details, headSha })
   let login: { value: string; at: number } | undefined
-
-  function share<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const running = inflight.get(key) as Promise<T> | undefined
-    if (running) return running
-    const promise = fn().finally(() => inflight.delete(key))
-    inflight.set(key, promise)
-    return promise
-  }
 
   const repoPath = (pr: PRKey) => {
     assertPRKey(pr)
     return `repos/${pr.owner}/${pr.repo}`
   }
-  const keyOf = (pr: PRKey) => `${pr.owner}/${pr.repo}#${pr.number}`
 
   async function gh(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Promise<string> {
     try {
@@ -114,43 +107,6 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     }
   }
 
-  /** Fresh cache, else GitHub, else (only if GitHub is unreachable) the old cache marked stale. */
-  async function cached<E>(
-    pr: PRKey,
-    kind: string,
-    schema: z.ZodType<E>,
-    force: boolean,
-    current: (entry: E) => boolean,
-    fetch: () => Promise<E>,
-  ): Promise<{ entry: E; stale: boolean; cause?: AppError }> {
-    let hit: { at: number; entry: E } | undefined
-    try {
-      const row = cache.getCache<unknown>(pr.id, kind)
-      const parsed = row && schema.safeParse(row.data)
-      if (row && parsed?.success) hit = { at: row.at, entry: parsed.data }
-    } catch {
-      /* an unreadable cache is a miss */
-    }
-    if (!force && hit && clock.now() - hit.at < CACHE_TTL_MS && current(hit.entry)) return { entry: hit.entry, stale: false }
-    try {
-      const entry = await fetch()
-      try { cache.putCache(pr.id, kind, entry) } catch { /* the data is still good */ }
-      return { entry, stale: false }
-    } catch (err) {
-      const e = classifyGh(err)
-      if (hit && isTransient(e)) return { entry: hit.entry, stale: true, cause: e }
-      throw e
-    }
-  }
-
-  /** Requests in flight are shared. A forced one also serves ordinary callers, never the reverse. */
-  function shared<T>(pr: PRKey, kind: string, force: boolean, fn: () => Promise<T>): Promise<T> {
-    assertPRKey(pr)
-    const key = `${kind}:${keyOf(pr)}`
-    const forced = inflight.get(`${key}:force`) as Promise<T> | undefined
-    return forced ?? share(force ? `${key}:force` : key, fn)
-  }
-
   async function fetchDetails(pr: PRKey): Promise<PRDetails> {
     const raw = await get(`${repoPath(pr)}/pulls/${pr.number}`, rawPR)
     return {
@@ -168,8 +124,6 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
       changedFiles: raw.changed_files,
     }
   }
-
-  const fetched = <T>(data: T, stale: boolean, cause?: AppError): Fetched<T> => ({ data, stale, ...(cause ? { cause } : {}) })
 
   function details(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<PRDetails>> {
     const force = opts.force === true
@@ -200,34 +154,6 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
       if (batch.length < 100) break
     }
     return files
-  }
-
-  /** Fetches something that belongs to one head commit, and makes sure the PR did not move meanwhile. */
-  async function atStableHead<T>(pr: PRKey, force: boolean, fetch: (d: PRDetails) => Promise<T>, complete: (value: T, d: PRDetails) => AppError | undefined): Promise<{ head: string; value: T }> {
-    let problem = new AppError("conflict", "The pull request changed while it was being read. Refresh to try again.")
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const d = await details(pr, { force: force || attempt > 0 })
-      // Offline: fail here so that the caller falls back to its own cache.
-      if (d.stale) throw d.cause ?? new AppError("network", "The connection to GitHub failed.")
-      const value = await fetch(d.data)
-      if ((await headSha(pr)) !== d.data.headSha) continue
-      const incomplete = complete(value, d.data)
-      if (!incomplete) return { head: d.data.headSha, value }
-      problem = incomplete
-    }
-    throw problem
-  }
-
-  /** A cached entry is only current while the PR still points at the commit it was read from. */
-  async function headCheck(pr: PRKey, force: boolean): Promise<(entry: { head: string }) => boolean> {
-    try {
-      const d = await details(pr, { force })
-      return (entry) => d.stale || entry.head === d.data.headSha
-    } catch (err) {
-      // Unreachable and no cached details: let the fetch fail, so this request's own cache is served.
-      if (!isTransient(classifyGh(err))) throw err
-      return () => false
-    }
   }
 
   function files(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<PRFile[]>> {
@@ -308,6 +234,16 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     })
   }
 
+  function commits(pr: PRKey): Promise<PRCommit[]> {
+    return shared(pr, "commits", false, async () => {
+      const { entry } = await cached(pr, "commits", commitsEntry, false, await headCheck(pr, false), async () => {
+        const { head, value } = await atStableHead(pr, false, () => get(`${repoPath(pr)}/pulls/${pr.number}/commits?per_page=100`, z.array(rawCommit)), () => undefined)
+        return { head, commits: value.map((c) => ({ sha: c.sha, message: c.commit.message })) }
+      })
+      return entry.commits
+    })
+  }
+
   async function readFileAt(pr: PRKey, commit: string, path: string): Promise<string | undefined> {
     const base = repoPath(pr)
     if (!sha.safeParse(commit).success) throw new AppError("invalid_input", "Not a full commit id.")
@@ -349,20 +285,21 @@ export function createGitHub({ tools, cache, clock }: GitHubOptions): MeatGitHub
     files,
     diffs,
     headSha,
+    commits,
     readFileAt,
     comments,
     async createComment(pr, body) {
       const created = await write("POST", `${repoPath(pr)}/issues/${pr.number}/comments`, { body }, rawComment)
-      inflight.delete(`comments:${keyOf(pr)}`)
+      forget(`comments:${keyOf(pr)}`)
       return toComment(created)
     },
     async updateComment(pr, id, body) {
       if (!Number.isSafeInteger(id) || id <= 0) throw new AppError("invalid_input", "Invalid comment id.")
       const updated = await write("PATCH", `${repoPath(pr)}/issues/comments/${id}`, { body }, rawComment)
-      inflight.delete(`comments:${keyOf(pr)}`)
+      forget(`comments:${keyOf(pr)}`)
       return toComment(updated)
     },
-    async minimizeComment(nodeId) {
+    async minimizeComment(_pr, nodeId) {
       if (!/^[A-Za-z0-9_=-]+$/.test(nodeId)) throw new AppError("invalid_input", "Invalid comment id.")
       const query = "mutation($id: ID!) { minimizeComment(input: { subjectId: $id, classifier: RESOLVED }) { minimizedComment { isMinimized } } }"
       await write(undefined, "graphql", { query, variables: { id: nodeId } }, z.object({ data: z.object({ minimizeComment: z.object({}).loose() }) }))

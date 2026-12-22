@@ -116,6 +116,7 @@ export class FakeGitHub implements GitHub {
   files(_: unknown, opts?: { force?: boolean }) { return this.answer("files", this.list, opts) }
   diffs(_: unknown, opts?: { force?: boolean }) { return this.answer("diffs", this.diff, opts) }
   async headSha() { return this.info.headSha }
+  async commits() { return [] }
   async readFileAt() { return undefined }
   async comments() { return [] }
   createComment(): never { throw new Error("no writes to GitHub from the server") }

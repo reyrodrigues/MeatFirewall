@@ -1,6 +1,6 @@
 import { AppError, toAppError, type ErrorCode } from "@meatfirewall/shared"
 
-const SECRETS = /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}|\b(?:gh[opsur]|github_pat)_[A-Za-z0-9_]{8,}|\bAIza[A-Za-z0-9_-]{16,}|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g
+const SECRETS = /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}|\b(?:gh[opsur]|github_pat)_[A-Za-z0-9_]{8,}|\bgl[a-z]{2,8}-[A-Za-z0-9_.-]{16,}|\bAIza[A-Za-z0-9_-]{16,}|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g
 
 export const GENERIC_ERROR = "Something went wrong in MeatFirewall. The logs have more detail."
 

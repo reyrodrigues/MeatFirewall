@@ -55,6 +55,7 @@ export class FakeGitHub implements GitHub {
     this.onHead?.(++this.headCalls)
     return this.head
   }
+  async commits() { return [] }
   async readFileAt() { return undefined }
   async comments() { return structuredClone(this.commentList) }
   addComment(author: string, body: string, updatedAt = "2026-12-01T00:00:00Z"): IssueComment {

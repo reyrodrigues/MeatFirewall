@@ -301,11 +301,11 @@ describe("writes", () => {
   test("minimizes through GraphQL", async () => {
     const s = setup()
     s.rules({ match: "graphql", stdout: '{"data":{"minimizeComment":{"minimizedComment":{"isMinimized":true}}}}' })
-    await s.github.minimizeComment("IC_kwDO-ab=")
+    await s.github.minimizeComment(PR, "IC_kwDO-ab=")
     const [call] = s.calls()
     expect(call!.args).toEqual(["api", "--hostname", "github.com", "graphql", "--input", "-"])
     expect(JSON.parse(call!.stdin)).toMatchObject({ variables: { id: "IC_kwDO-ab=" } })
-    expect(await code(s.github.minimizeComment('x") {'))).toBe("invalid_input")
+    expect(await code(s.github.minimizeComment(PR, 'x") {'))).toBe("invalid_input")
   })
 
   test("submits a review against the reviewed commit", async () => {

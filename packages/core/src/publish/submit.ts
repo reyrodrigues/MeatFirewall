@@ -154,7 +154,7 @@ export function submitter(deps: PublishDeps) {
       record(prId, { contextComment: ref, submittedReview: { event: "CONTEXT", at, headSha: expectedHeadSha } })
       let resolved = true
       try {
-        await deps.github.minimizeComment(comment.nodeId)
+        await deps.github.minimizeComment(s.pr, comment.nodeId)
       } catch (err) {
         resolved = false
         deps.logger?.warn("could not resolve the context comment", { prId, code: toAppError(err).code })
@@ -173,7 +173,7 @@ export function submitter(deps: PublishDeps) {
       if (!comment) throw new AppError("not_found", "There is no review context comment of yours on this PR")
       let resolved = true
       try {
-        await deps.github.minimizeComment(comment.nodeId)
+        await deps.github.minimizeComment(pr, comment.nodeId)
       } catch (err) {
         resolved = false
         deps.logger?.warn("could not resolve the context comment", { prId, code: toAppError(err).code })
