@@ -5,6 +5,12 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which Mac builds and signs. "mine" needs the runner from docs/releasing.md to be waiting
+        type: choice
+        options: [github, mine]
+        default: github
 
 permissions:
   contents: read
@@ -39,37 +45,49 @@ jobs:
   build:
     name: Build for Mac, sign and notarize
     needs: windows
-    runs-on: macos-26
+    # Never "self-hosted": only this job may reach the owner's Mac.
+    runs-on: ${{ inputs.mac == 'mine' && 'meatfirewall-release' || 'macos-26' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.mac != 'mine'
         with:
           bun-version: 1.4.2
-      - run: rustup target add x86_64-apple-darwin
+      # That action would replace the Bun in the home folder, so the owner's Mac brings its own.
+      - if: inputs.mac == 'mine'
+        run: '[ "$(bun --version)" = 1.4.2 ] || { echo "::error::This Mac needs Bun 1.4.2, it has $(bun --version)."; exit 1; }'
+      - run: if command -v rustup; then rustup target add x86_64-apple-darwin; else bun tools/release.ts rust-target; fi
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
           path: dist-release/windows
-      - name: Put the certificate in a keychain of its own
+      - name: Put the keys in files
         env:
-          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           NOTARY_KEY: ${{ secrets.APPLE_API_KEY_P8 }}
           UPDATER_KEY: ${{ secrets.UPDATER_KEY }}
         run: |
-          for name in CERTIFICATE NOTARY_KEY UPDATER_KEY; do
+          for name in NOTARY_KEY UPDATER_KEY; do
             [ -n "${!name}" ] || { echo "::error::A secret is missing ($name). See docs/releasing.md."; exit 1; }
           done
+          umask 077
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          printf '%s' "$UPDATER_KEY" > "$RUNNER_TEMP/updater.key"
+      # The owner's Mac has the certificate in its own keychain. A second copy would make it ambiguous.
+      - name: Put the certificate in a keychain of its own
+        if: inputs.mac != 'mine'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$CERTIFICATE" ] || { echo "::error::A secret is missing (APPLE_CERTIFICATE). See docs/releasing.md."; exit 1; }
           umask 077
           keychain="$RUNNER_TEMP/release.keychain-db"
           password="$(openssl rand -hex 24)"
           printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-          printf '%s' "$UPDATER_KEY" > "$RUNNER_TEMP/updater.key"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
@@ -89,11 +107,15 @@ jobs:
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: bun tools/release.ts --key "$RUNNER_TEMP/updater.key" --windows dist-release/windows/*-setup.exe --out dist-release/files
+      # Without opening the window, which would use the keys saved by the app that is installed here.
+      - name: Try it on this Mac
+        if: inputs.mac == 'mine'
+        run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_aarch64.dmg --notarized
       - name: Remove the keys
         if: always()
         run: |
-          security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
           rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/certificate.pem" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/updater.key"
+          [ ! -e "$RUNNER_TEMP/release.keychain-db" ] || security delete-keychain "$RUNNER_TEMP/release.keychain-db"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -106,19 +128,9 @@ jobs:
     needs: build
     strategy:
       matrix:
-        include:
-          - computer: Apple silicon
-            runner: macos-26
-            file: aarch64.dmg
-            flags: --notarized
-          - computer: Intel
-            runner: macos-26-intel
-            file: x64.dmg
-            flags: --notarized
-          - computer: Windows
-            runner: windows-2025
-            file: x64-setup.exe
-    runs-on: ${{ matrix.runner }}
+        # The owner's Mac has already tried its own, and GitHub's may be the ones there are none of.
+        computer: ${{ fromJSON(inputs.mac == 'mine' && '["Intel", "Windows"]' || '["Apple silicon", "Intel", "Windows"]') }}
+    runs-on: ${{ fromJSON('{"Apple silicon":"macos-26","Intel":"macos-26-intel","Windows":"windows-2025"}')[matrix.computer] }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,13 +143,16 @@ jobs:
         with:
           name: release
           path: dist-release/files
-      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_${{ matrix.file }} --launch ${{ matrix.flags }}
+      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_$FILE --launch $FLAGS
         shell: bash
+        env:
+          FILE: ${{ fromJSON('{"Apple silicon":"aarch64.dmg","Intel":"x64.dmg","Windows":"x64-setup.exe"}')[matrix.computer] }}
+          FLAGS: ${{ matrix.computer != 'Windows' && '--notarized' || '' }}
 
   draft:
     name: Draft the release
     needs: try
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write

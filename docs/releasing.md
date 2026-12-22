@@ -76,6 +76,45 @@ Every push to `main` also runs the **Build** workflow, which tests the code and 
    bun tools/release.ts rust-target
    ```
 
+## Building on your own Mac, through GitHub
+
+GitHub sometimes has no Mac free. Then your own can do the job that builds and signs. It needs Apple silicon, Bun 1.4.2, Rust, Xcode, and the certificate from step 1 in its keychain. The other keys still come from the secrets, and are deleted afterwards.
+
+**The repository is public, so anyone can propose a workflow that asks for your Mac.** Three things keep them out. Keep all three:
+
+- GitHub asks you before it runs anything from someone outside. Set this once, and read the changes in `.github` before you approve a run:
+
+  ```sh
+  gh api -X PUT repos/reyrodrigues/MeatFirewall/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
+  ```
+
+- The runner takes one job, then removes itself (`--ephemeral`).
+- You start it only for a release. Do not install it as a service.
+
+Once: follow GitHub's download steps under Settings > Actions > Runners > New self-hosted runner, for macOS and ARM64, in a folder outside this repository such as `~/actions-runner`. Leave out GitHub's own `config.sh` step.
+
+For each release, in that folder:
+
+1. Sign the runner in:
+
+   ```sh
+   ./config.sh --unattended --ephemeral --no-default-labels --labels meatfirewall-release --replace --name my-mac --url https://github.com/reyrodrigues/MeatFirewall --token "$(gh api -X POST repos/reyrodrigues/MeatFirewall/actions/runners/registration-token -q .token)"
+   ```
+
+2. Start it, and keep the Mac awake. It ends by itself:
+
+   ```sh
+   caffeinate -i ./run.sh
+   ```
+
+3. In another window, start the release:
+
+   ```sh
+   gh workflow run release.yml -f mac=mine
+   ```
+
+If macOS asks whether `codesign` may use your key, choose Always Allow.
+
 ## Every release
 
 1. Set the version, commit it and push it to `main`:
