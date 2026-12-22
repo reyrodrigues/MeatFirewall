@@ -18,6 +18,7 @@ import Screenshot from "../components/Screenshot.astro"
   <ul>
     <li><strong>Cloud APIs:</strong> Claude (Anthropic), OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek, and Moonshot.</li>
     <li><strong>Coding plans:</strong> Qwen Token Plan, Kimi Coding Plan, Mistral Vibe, and Z.ai Coding Plan. Where a plan's terms of service may not allow third-party apps (such as Qwen and Z.ai), MeatFirewall displays a warning before connecting.</li>
+    <li><strong>Agents on this computer:</strong> Claude Code, Antigravity, and Codex, run with their own sign-in. See <a href="#agents">below</a>.</li>
     <li><strong>Local &amp; custom hosts:</strong> Ollama, LM Studio, or any OpenAI-compatible HTTP endpoint. Local hosts require no API key.</li>
   </ul>
 
@@ -32,6 +33,19 @@ import Screenshot from "../components/Screenshot.astro"
     alt="Settings > Models showing connected hosts, default reviewer model, effort, and concurrency settings"
     caption="Configure your default reviewer model, reasoning effort, parallel file limit, token budget, and auto-brief toggle."
   />
+
+  <h2 id="agents">Claude Code, Antigravity, and Codex</h2>
+  <p>
+    MeatFirewall can have a coding agent you already use write the briefs. It starts the program installed on
+    your computer once per brief and never sees its credentials.
+  </p>
+  <ul>
+    <li><strong>Briefs only:</strong> chat and voice are off while one of them is the reviewer model. Verdicts, line comments, and autopilot work as usual.</li>
+    <li><strong>Your plan's limits:</strong> briefs count against the same allowance you code with. The token budget per brief is not enforced by these programs.</li>
+    <li><strong>Terms:</strong> it is not clear that every plan allows this, so MeatFirewall shows a warning before connecting.</li>
+    <li><strong>Limited tools:</strong> each run starts in an empty folder and may not read your files or run commands. Antigravity can still search the web, which cannot be turned off.</li>
+    <li><strong>Codex</strong> support follows its documentation and has not been tried with a real installation yet.</li>
+  </ul>
 
   <h2>Spending &amp; credential storage</h2>
   <ul>

@@ -247,15 +247,15 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
                         <div className="mf-conn__info">
                           <div className="mf-conn__name">
                             <span>{conn.name}</span>
-                            <Badge>{conn.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"}</Badge>
+                            <Badge>{conn.kind === "cli" ? "Briefs only" : conn.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"}</Badge>
                             {conn.zdrOnly && <Badge variant="blue">ZDR only</Badge>}
                             {testOk === true && <Badge variant="green">Connected</Badge>}
                             {testOk === false && <Badge variant="red">Error</Badge>}
                           </div>
                           <div className="mf-conn__meta">
-                            <code>{conn.baseUrl}</code>
+                            {conn.kind === "cli" ? "On this computer" : <code>{conn.baseUrl}</code>}
                             {" · "}
-                            {conn.hasKey ? (isWindows ? "Key saved" : "Key in Keychain") : "No key"}
+                            {conn.kind === "cli" ? "Its own sign-in" : conn.hasKey ? (isWindows ? "Key saved" : "Key in Keychain") : "No key"}
                             {" · "}
                             {count} {count === 1 ? "model" : "models"}
                             {testOk === true && latencyMs !== undefined ? ` · ${latencyMs} ms` : ""}

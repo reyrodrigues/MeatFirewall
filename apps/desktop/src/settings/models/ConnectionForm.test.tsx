@@ -204,3 +204,19 @@ describe("8. a host with a terms warning under Other endpoint", () => {
     expect(termsWarningFor("https://api.openai.com/v1")).toBeUndefined()
   })
 })
+
+describe("a coding agent on this computer", () => {
+  test("asks for no address or key, and is saved once its terms are accepted", async () => {
+    const core = createTestCore()
+    const f = await openForm(core, /^Claude Code/)
+    expect(f.q.queryByLabelText(/Base URL/)).toBeNull()
+    expect(f.q.queryByLabelText(/^API key/)).toBeNull()
+    await f.user.click(f.save())
+    expect(core.calls.some((c) => c[0] === "connections.save")).toBe(false)
+    await f.user.click(f.q.getByRole("checkbox", { name: /terms warning for Claude Code/ }))
+    await f.user.click(f.save())
+    await waitFor(async () => expect(await count(core)).toBe(4))
+    expect((await core.mock.call("connections.list", {})).connections.at(-1)).toMatchObject({ kind: "cli", presetId: "claude-code", baseUrl: "", hasKey: false })
+    await screen.findByText("Briefs only")
+  })
+})

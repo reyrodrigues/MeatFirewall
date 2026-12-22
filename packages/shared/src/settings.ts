@@ -29,7 +29,7 @@ export const settings = z.object({
   lowTouchPatterns: z.array(z.string()).default([]),
   notifications: z.object({ capture: z.boolean().default(true), briefsDone: z.boolean().default(false) }).prefault({}),
   /** Overrides for tool paths found automatically. */
-  toolPaths: z.object({ gh: z.string().optional(), glab: z.string().optional(), git: z.string().optional(), opencode: z.string().optional(), agy: z.string().optional() }).prefault({}),
+  toolPaths: z.object({ gh: z.string().optional(), glab: z.string().optional(), git: z.string().optional(), opencode: z.string().optional(), agy: z.string().optional(), claude: z.string().optional(), codex: z.string().optional() }).prefault({}),
   general: z.object({ launchAtLogin: z.boolean().default(false), menuBar: z.boolean().default(true), autoUpdate: z.boolean().default(true) }).prefault({}),
   onboarded: z.boolean().default(false),
   cloud: z.object({ enabled: z.boolean().default(false) }).prefault({}),

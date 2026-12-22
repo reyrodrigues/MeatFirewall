@@ -447,7 +447,7 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
     putConnection: (input) =>
       guard(() => {
         const c = check(connection, input, "connection") // drops unknown fields, so no key can ride along
-        checkBaseUrl(c.baseUrl)
+        if (c.kind !== "cli") checkBaseUrl(c.baseUrl)
         if (c.lastTest?.message) c.lastTest.message = redact(c.lastTest.message)
         run("INSERT INTO connections (id, data) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data", c.id, JSON.stringify(c))
       }),

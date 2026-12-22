@@ -17,6 +17,8 @@ export interface ChatPaneProps {
   /** Set for a large file: questions are about this chunk (0-based). */
   chunkIndex?: number
   model?: ModelRef
+  /** Why nothing can be asked. The messages stay readable; the text field goes. */
+  off?: string
   onOpenFile?: (path: string, line?: number) => void
   /** Opens an https link outside the app. The Tauri shell must pass its opener. */
   onOpenLink?: (url: string) => void
@@ -73,7 +75,7 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onCommand, notice, handle, tools, caption, before, frame, hint }: ChatPaneProps) {
+export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, off, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onCommand, notice, handle, tools, caption, before, frame, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
@@ -87,10 +89,10 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
   const key = threadKey(prId, path)
   // Text that was on its way when the app last quit, once the history says it never arrived.
   useEffect(() => {
-    if (!thread.loaded || thread.loadError) return
+    if (off || !thread.loaded || thread.loadError) return
     const lost = pending.takeLost(key, thread.messages)
     if (lost.length) composer.current?.restore(key, lost.join("\n"))
-  }, [pending, key, thread])
+  }, [pending, key, thread, off])
   const running = isRunning(thread)
   const announcement = useAnnouncement(key, thread)
 
@@ -128,6 +130,7 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
       thread={thread}
       before={before}
       commands={Boolean(onCommand)}
+      off={Boolean(off)}
       onRetry={retry}
       onReload={reload}
       onSuggest={suggest}
@@ -145,7 +148,7 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
         {notice?.action ? <button type="button" className="mfc-small" onClick={notice.action.run}>{notice.action.label}</button> : null}
       </div>
       {thread.actionError ? <div className="mfc-action-error" role="alert">{thread.actionError}</div> : null}
-      {caption}
+      {off ? <div className="mfc-off">{off}</div> : <>{caption}
       <Composer
         handle={composer}
         tools={tools}
@@ -159,7 +162,7 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
         onSend={submit}
         onStop={stop}
         onBusyChange={onBusyChange}
-      />
+      /></>}
     </section>
   )
 })

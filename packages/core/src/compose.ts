@@ -37,7 +37,7 @@ export async function composeCore(o: CoreOptions) {
   const tools = createToolRunner({ ...o.tools, overrides: () => store.getSettings().toolPaths })
   const github = createGitHub({ tools, cache: store, clock })
   const sessions = createSessions({ store, tools, clock, logger })
-  const llm = createLlm({ getConnection: (id) => store.getConnection(id), clock, logger })
+  const llm = createLlm({ getConnection: (id) => store.getConnection(id), tools, clock, logger })
   const base = { store, github, tools, sessions, diff: diffTools, llm, clock, logger, events }
   const remoteContext = createRemoteContext({ store, github, diff: diffTools })
   let awaitDiscovery: (prId: string) => Promise<void> = () => Promise.resolve()

@@ -106,6 +106,15 @@ describe("mf-hook", () => {
     expect(listInbox(box)).toEqual([])
   })
 
+  test("looks away while the app has an agent write a brief", () => {
+    const box = sandbox()
+    const env = { PATH: "/usr/bin:/bin", HOME: box.userHome, MEATFIREWALL_HOME: box.home, MEATFIREWALL_REVIEW: "1" }
+    expect(runHook(box, prEvent(box.root), { env }).status).toBe(0)
+    expect(listInbox(box)).toEqual([])
+    runHook(box, prEvent(box.root), { env: { ...env, MEATFIREWALL_REVIEW: "" } })
+    expect(listInbox(box)).toHaveLength(1)
+  })
+
   test("does nothing, successfully, with no home at all", () => {
     const box = sandbox()
     expect(runHook(box, prEvent(box.root), { env: { PATH: "/usr/bin:/bin" } }).status).toBe(0)

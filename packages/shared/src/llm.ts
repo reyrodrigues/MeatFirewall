@@ -1,7 +1,8 @@
 import { z } from "zod"
 import type { ErrorCode } from "./errors.ts"
 
-export const connectionKind = z.enum(["anthropic", "openai-compatible"])
+/** "cli" is a coding agent installed on this computer. It has no address and no key: it uses its own sign-in. */
+export const connectionKind = z.enum(["anthropic", "openai-compatible", "cli"])
 export type ConnectionKind = z.infer<typeof connectionKind>
 
 /** A configured LLM host. The key is never part of this: only whether one is saved. */
@@ -11,6 +12,7 @@ export const connection = z.object({
   kind: connectionKind,
   /** Provider catalogue preset, or "custom". */
   presetId: z.string(),
+  /** Empty for a "cli" connection. */
   baseUrl: z.string(),
   hasKey: z.boolean(),
   manualModels: z.array(z.string()).optional(),
@@ -20,6 +22,9 @@ export const connection = z.object({
   createdAt: z.number(),
 })
 export type Connection = z.infer<typeof connection>
+
+/** The coding agents write briefs only. Chat needs our own tools, and voice is part of the chat. */
+export const canChat = (c: Pick<Connection, "kind">): boolean => c.kind !== "cli"
 
 /** null means the host did not say. Never guess. */
 export const modelInfo = z.object({

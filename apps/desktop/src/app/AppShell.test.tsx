@@ -338,3 +338,37 @@ describe("single-source PR & brief queries", () => {
     expect(paths()).toEqual(["b.ts", "a.ts"])
   })
 })
+
+describe("a coding agent as the reviewer model", () => {
+  const useClaudeCode = async (s: ReturnType<typeof setup>) => {
+    const { connection } = await s.mock.call("connections.save", { name: "Claude Code", kind: "cli", presetId: "claude-code", baseUrl: "" })
+    await s.mock.call("settings.update", { patch: { reviewerModel: { connectionId: connection.id, modelId: "opus" } } })
+    cleanup()
+    render(<CoreProvider client={s.mock}><AppShell /></CoreProvider>)
+    await ready()
+    return connection
+  }
+
+  it("takes chat and voice away, and keeps verdicts and line comments", async () => {
+    const s = setup()
+    await ready()
+    expect(document.querySelector(".mfc-input")).not.toBeNull()
+    expect(screen.queryByRole("button", { name: "Hands-free" })).not.toBeNull()
+
+    await useClaudeCode(s)
+    await screen.findByText(/Claude Code only writes briefs\. Chat and voice are off/)
+    expect(document.querySelector(".mfc-input")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Hands-free" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Dictate/ })).toBeNull()
+    expect(screen.queryByText("What could break because of this?")).toBeNull()
+    expect(approve().disabled).toBe(false)
+    expect(screen.getByRole("tab", { name: /Comments/ })).toBeTruthy()
+  })
+
+  it("is refused by the core too", async () => {
+    const s = setup()
+    await ready()
+    await useClaudeCode(s)
+    await expect(s.mock.call("chat.send", { prId: PR, path: "src/context.ts", text: "Why?" })).rejects.toMatchObject({ code: "invalid_input" })
+  })
+})

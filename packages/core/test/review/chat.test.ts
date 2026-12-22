@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { AppError, type ChatMessage, type LlmEvent, type LlmRequest } from "@meatfirewall/shared"
+import { AppError, type ChatMessage, type LlmClient, type LlmEvent, type LlmRequest } from "@meatfirewall/shared"
 import { fitMessages, MAX_TOOL_CALLS } from "../../src/review/chat.ts"
 import { createReviewRuntime } from "../../src/review/index.ts"
 import type { ServerDeps } from "../../src/server/deps.ts"
@@ -43,6 +43,13 @@ describe("chat", () => {
     expect(contextOf(first, 0)).toContain("please change the value")
     expect(contextOf(first, 1)).toContain("+new")
     expect(first.tools?.map((t) => t.name)).toEqual(["read_file", "grep", "glob"])
+  })
+
+  test("a coding agent only writes briefs: a question to it is refused, and not kept", async () => {
+    const client = { connection: { id: "c", name: "Claude Code", kind: "cli" } } as unknown as LlmClient
+    const h = harness({ deps: { llm: { client: () => client, limit: (_id, fn) => fn(), setSecret: () => {} } } })
+    await expect(send(h, "Why?")).rejects.toMatchObject({ code: "invalid_input" })
+    expect(await list(h)).toEqual([])
   })
 
   test("messages sent while busy are queued and answered in order", async () => {

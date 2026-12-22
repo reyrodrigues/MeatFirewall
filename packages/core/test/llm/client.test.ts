@@ -282,14 +282,14 @@ describe("connection test", () => {
 describe("catalogue", () => {
   test("has every host in the plan, each with a usable address", () => {
     expect(PROVIDER_PRESETS.map((p) => p.id)).toEqual([
-      "anthropic", "openai", "gemini", "azure-openai", "openrouter", "deepinfra", "fireworks", "cerebras", "groq", "together",
+      "anthropic", "openai", "gemini", "azure-openai", "claude-code", "antigravity", "codex", "openrouter", "deepinfra", "fireworks", "cerebras", "groq", "together",
       "mistral", "zai", "qwen", "deepseek", "moonshot", "qwen-token-plan", "kimi-coding-plan", "mistral-vibe", "zai-coding-plan", "ollama", "lmstudio", "custom",
     ])
-    for (const p of PROVIDER_PRESETS.filter((p) => p.id !== "custom")) {
+    for (const p of PROVIDER_PRESETS.filter((p) => p.id !== "custom" && !p.cli)) {
       for (const url of [p.baseUrl, ...(p.regions ?? []).map((r) => r.baseUrl)])
         expect(checkBaseUrl(resolveBaseUrl(url, { resource: "my-res" })!).ok).toBe(true)
     }
-    expect(PROVIDER_PRESETS.filter((p) => p.termsWarning).map((p) => p.id)).toEqual(["qwen-token-plan", "zai-coding-plan"])
+    expect(PROVIDER_PRESETS.filter((p) => p.termsWarning).map((p) => p.id)).toEqual(["claude-code", "antigravity", "codex", "qwen-token-plan", "zai-coding-plan"])
     expect(resolveBaseUrl(getPreset("azure-openai")!.baseUrl, { resource: "evil.com/x" })).toBeUndefined()
   })
 })

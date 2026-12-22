@@ -10,6 +10,7 @@ import {
 
 export const PROVIDER_GROUP_ORDER: readonly ProviderGroup[] = [
   "frontier",
+  "app",
   "plan",
   "router",
   "europe",
@@ -20,6 +21,7 @@ export const PROVIDER_GROUP_ORDER: readonly ProviderGroup[] = [
 
 export const PROVIDER_GROUP_LABELS: Record<ProviderGroup, string> = {
   frontier: "Frontier",
+  app: "Agents on this computer",
   europe: "Europe",
   china: "Chinese model makers",
   plan: "Coding plans",
@@ -139,7 +141,8 @@ export function validateConnectionForm(
     if (resolved) candidateUrl = resolved
   }
 
-  const urlCheck = checkBaseUrl(candidateUrl)
+  // A program on this computer has no address.
+  const urlCheck = preset.cli ? ({ ok: true, url: "" } as const) : checkBaseUrl(candidateUrl)
   const normalizedUrl = urlCheck.ok ? urlCheck.url : undefined
   if (!urlCheck.ok) {
     errors.baseUrl = urlCheck.reason

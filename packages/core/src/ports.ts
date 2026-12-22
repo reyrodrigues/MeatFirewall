@@ -91,13 +91,21 @@ export interface Store {
 
 // ------------------------------------------------------------------ 1B github/
 
+export type ToolName = "gh" | "glab" | "git" | "opencode" | "agy" | "claude" | "codex"
+
 export interface ToolRunner {
   /** Absolute path, or undefined when not installed. */
-  resolve(tool: "gh" | "glab" | "git" | "opencode" | "agy"): Promise<string | undefined>
+  resolve(tool: ToolName): Promise<string | undefined>
   /** Forget found paths: the person changed a path or asked to check again. */
   reset(): void
   /** Arguments are never passed through a shell. Throws AppError (tool_missing, timeout, aborted, ...). */
-  run(tool: "gh" | "glab" | "git" | "opencode" | "agy", args: string[], opts?: { cwd?: string; input?: string; timeoutMs?: number; signal?: AbortSignal; maxBytes?: number }): Promise<{ stdout: string; stderr: string }>
+  run(tool: ToolName, args: string[], opts?: {
+    cwd?: string; input?: string; timeoutMs?: number; signal?: AbortSignal; maxBytes?: number
+    /** Added to the environment. */
+    env?: Record<string, string>
+    /** Resolve for a failing exit code too. For programs that explain a failure on stdout. */
+    anyExit?: boolean
+  }): Promise<{ stdout: string; stderr: string; code?: number | null }>
 }
 
 export interface IssueComment { id: number; nodeId: string; author: string; body: string; url: string; createdAt: string; updatedAt: string }

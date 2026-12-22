@@ -1,5 +1,5 @@
 /**
- * Finds gh, glab, git, opencode and agy, also when the app was started from Finder with a bare
+ * Finds gh, glab, git and the coding agents, also when the app was started from Finder with a bare
  * PATH, and runs them.
  */
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs"
@@ -33,7 +33,7 @@ export interface MeatToolRunner extends ToolRunner {
 }
 
 /** What `tools.status` reports. */
-const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "git", "opencode", "agy"]
+const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "git", "opencode", "agy", "claude", "codex"]
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 
 const windows = process.platform === "win32"
@@ -219,8 +219,8 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
 
   async function childEnv(tool: Tool, path: string): Promise<Record<string, string | undefined>> {
     const git = tool === "git" ? path : await resolve("git")
-    // opencode and agy may need node and friends from the person's own setup.
-    const shell = tool === "opencode" || tool === "agy" ? await loginShellDirs() : []
+    // The coding agents may need node and friends from the person's own setup.
+    const shell = ["opencode", "agy", "claude", "codex"].includes(tool) ? await loginShellDirs() : []
     const dirs = [dirname(path), ...(git ? [dirname(git)] : []), ...splitPath(env.PATH), ...shell, ...wellKnown, ...(windows ? [] : SYSTEM_DIRS)]
     const child: Record<string, string | undefined> = {
       ...withoutPath(env),
@@ -253,13 +253,13 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
       )
     }
     if (opts.cwd && !existsSync(opts.cwd)) throw new AppError("not_found", `Folder not found: ${opts.cwd}`)
-    const result = await exec(path, args, { ...opts, cwd: opts.cwd ?? defaultCwd(), env: await childEnv(tool, path), label: tool }).catch((err) => {
+    const result = await exec(path, args, { ...opts, cwd: opts.cwd ?? defaultCwd(), env: { ...(await childEnv(tool, path)), ...opts.env }, label: tool }).catch((err) => {
       if (err instanceof AppError && err.code === "tool_missing") found.delete(tool)
       // Partial output is only for the login shell; do not let it travel with the error.
       if (err instanceof AppError && err.code === "timeout") throw new AppError("timeout", err.message, { tool })
       throw err
     })
-    if (result.code !== 0) {
+    if (result.code !== 0 && !opts.anyExit) {
       const stderr = redact(result.stderr).slice(0, 4000)
       const first = stderr.split("\n").find((l) => l.trim())?.trim()
       throw new AppError(tool === "gh" || tool === "glab" ? "github" : "internal", `${tool} failed${first ? `: ${first.slice(0, 500)}` : ""}`, {
@@ -269,7 +269,7 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
         stdout: redact(result.stdout).slice(0, 4000),
       })
     }
-    return { stdout: result.stdout, stderr: result.stderr }
+    return result
   }
 
   function reset(): void {

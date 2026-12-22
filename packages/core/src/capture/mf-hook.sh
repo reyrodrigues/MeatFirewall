@@ -19,6 +19,7 @@ mf_main() {
 
   payload=$(head -c 4194305)
   cat >/dev/null # drain, so the agent never sees a broken pipe
+  [ -z "${MEATFIREWALL_REVIEW:-}" ] || return # the app itself started this agent, to write a brief
 
   case $agent in
     claude-code | antigravity) ;;

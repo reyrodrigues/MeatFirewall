@@ -55,7 +55,7 @@ describe("ModelsSettingsPage", () => {
 
     // Groups from §4.5 are present, in the order Rey chose
     const labels = [...within(dialog).getByTestId("host-picker").querySelectorAll(".mf-host-group__label")].map((e) => e.textContent)
-    expect(labels).toEqual(["Frontier", "Coding plans", "Many models, one key", "Europe", "Chinese model makers", "Other clouds", "Your own"])
+    expect(labels).toEqual(["Frontier", "Agents on this computer", "Coding plans", "Many models, one key", "Europe", "Chinese model makers", "Other clouds", "Your own"])
     expect(within(dialog).getByText("Frontier")).toBeTruthy()
     expect(within(dialog).getByText("Other clouds")).toBeTruthy()
     expect(within(dialog).getByText("Europe")).toBeTruthy()

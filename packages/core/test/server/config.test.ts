@@ -19,6 +19,16 @@ describe("connections", () => {
     await expect(save(t, { id: "gone" })).rejects.toMatchObject({ code: "not_found" })
   })
 
+  test("a coding agent has no address, and only a coding agent goes without", async () => {
+    const t = setup()
+    const agent = { name: "Claude Code", kind: "cli", presetId: "claude-code", baseUrl: "https://ignored.example.com" }
+    const c = await save(t, agent)
+    expect(c).toMatchObject({ kind: "cli", baseUrl: "", hasKey: false })
+    expect(await save(t, { ...agent, id: c.id, name: "Renamed" })).toMatchObject({ id: c.id, name: "Renamed" })
+    await expect(save(t, { ...agent, presetId: "custom" })).rejects.toMatchObject({ code: "invalid_input" })
+    await expect(save(t, { ...agent, kind: "anthropic" })).rejects.toMatchObject({ code: "invalid_input" })
+  })
+
   test("delete clears the key and the chosen reviewer model", async () => {
     const t = setup()
     const c = await save(t)

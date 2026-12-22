@@ -66,7 +66,7 @@ export function ModelHostStep({ onBack, onNext }: ModelHostStepProps) {
           {connections.map((c) => (
             <div key={c.id} className="mf-onboarding-hosts__row">
               <span className="mf-onboarding-hosts__name">{c.name}</span>
-              <code>{c.baseUrl}</code>
+              {c.kind === "cli" ? <span>On this computer</span> : <code>{c.baseUrl}</code>}
               <Button size="sm" variant="ghost" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}>
                 Edit
               </Button>

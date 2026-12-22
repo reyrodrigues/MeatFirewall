@@ -7,10 +7,13 @@
  */
 import type { ConnectionKind } from "./llm.ts"
 
-export type ProviderGroup = "frontier" | "plan" | "router" | "europe" | "china" | "cloud" | "own"
+export type ProviderGroup = "frontier" | "app" | "plan" | "router" | "europe" | "china" | "cloud" | "own"
 
-/** Where the model list comes from. "manual": the person types ids (the list, if any, is not usable). */
-export type ModelListing = "anthropic" | "openai" | "manual"
+/** Where the model list comes from. "manual": the person types ids (the list, if any, is not usable). "app": the program itself. */
+export type ModelListing = "anthropic" | "openai" | "manual" | "app"
+
+/** The programs a "cli" connection can run, by the name of their command. */
+export type CliTool = "claude" | "agy" | "codex"
 
 /** How a reasoning effort level is put on the wire. */
 export type EffortStyle =
@@ -23,7 +26,9 @@ export interface ProviderPreset {
   name: string
   group: ProviderGroup
   kind: ConnectionKind
-  /** May hold `{placeholders}`, filled by `resolveBaseUrl`. Empty for "custom". */
+  /** For kind "cli": the command to run. */
+  cli?: CliTool
+  /** May hold `{placeholders}`, filled by `resolveBaseUrl`. Empty for "custom" and for kind "cli". */
   baseUrl: string
   /** Alternatives to `baseUrl` for hosts with regions. The first is `baseUrl`. */
   regions?: { id: string; label: string; baseUrl: string }[]
@@ -75,6 +80,10 @@ const preset = (p: Input): ProviderPreset => ({
   ...p,
 })
 
+/** Runs the program already on this computer, with whatever sign-in it has. */
+const app = (p: Pick<ProviderPreset, "id" | "name" | "privacy" | "notes" | "unverified"> & { cli: CliTool; termsWarning: string }): ProviderPreset =>
+  preset({ ...p, group: "app", kind: "cli", baseUrl: "", keyUrl: null, keyRequired: false, modelListing: "app", defaultParallel: 2 })
+
 const region = (id: string, label: string, baseUrl: string) => ({ id, label, baseUrl })
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
@@ -114,6 +123,30 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     privacy: "Set by your Azure subscription.",
     notes: ["Enter your deployment names as the models.", "A *.services.ai.azure.com/openai/v1 address also works."],
     unverified: ["that GET /models works as a key check", "key page URL"],
+  }),
+  app({
+    id: "claude-code", name: "Claude Code", cli: "claude",
+    privacy: "Set by the account Claude Code is signed in to.",
+    termsWarning:
+      "Anthropic lets you sign in to Claude Code with your own plan, but does not let other apps route requests through a plan on your behalf. Its terms do not say which applies to an app that starts your own Claude Code. If that is a concern, use the Claude API instead.",
+    notes: ["Briefs only: chat and voice are off.", "Briefs count against the limits of your Claude plan.", "It runs without tools, hooks or your CLAUDE.md, and saves no session."],
+    unverified: ["that the terms allow this use"],
+  }),
+  app({
+    id: "antigravity", name: "Antigravity", cli: "agy",
+    privacy: "Set by the account Antigravity is signed in to. It can search the web, which cannot be turned off.",
+    termsWarning:
+      "Google allows other apps to run the unmodified Antigravity CLI, but not to use it as a raw model proxy. Its terms do not say which of the two writing briefs is.",
+    notes: ["Briefs only: chat and voice are off.", "Briefs count against your Antigravity quota, and each adds about 18,000 tokens of its own instructions.", "It may not read files, run commands or open pages. Its conversation is deleted afterwards."],
+    unverified: ["that the terms allow this use"],
+  }),
+  app({
+    id: "codex", name: "Codex", cli: "codex",
+    privacy: "Set by the account Codex is signed in to.",
+    termsWarning:
+      "OpenAI recommends an API key for running Codex from other programs. Its documentation does not say whether an app may run it on your ChatGPT plan.",
+    notes: ["Briefs only: chat and voice are off.", "Briefs count against the limits of your ChatGPT plan.", "It runs read-only without a shell or your config.toml, and saves no session."],
+    unverified: ["that the terms allow this use", "everything: written from the documentation, never run against a real Codex"],
   }),
   preset({
     id: "openrouter", name: "OpenRouter", group: "router",

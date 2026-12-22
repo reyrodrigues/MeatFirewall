@@ -1,10 +1,11 @@
 /** `createLlm`: connections, keys in memory, retries, the parallel limit and the connection test. */
 import { AppError, type Connection, type LlmClient, type LlmEvent, type LlmRequest, type LlmTestResult, type ModelInfo } from "@meatfirewall/shared"
 import { checkBaseUrl, presetFor } from "@meatfirewall/shared/catalogue"
-import type { Clock, Llm, Logger } from "../ports.ts"
+import type { Clock, Llm, Logger, ToolRunner } from "../ports.ts"
 import { sleep as defaultSleep } from "../server/async.ts"
 import { HEARTBEAT, noteRefused, parseData, PROGRESS, QUIET_LIMIT_MS, quietError, unreadable, type Adapter, type Target } from "./adapter.ts"
 import { anthropic } from "./anthropic.ts"
+import { createCli } from "./cli.ts"
 import { appErrorFor, HostFailure, hostFailure, hostKind, rejectedSetting, retryable } from "./errors.ts"
 import { exchange, type FetchLike } from "./http.ts"
 import { createLimiter } from "./limiter.ts"
@@ -13,6 +14,8 @@ import { parseSse } from "./sse.ts"
 
 export interface LlmOptions {
   getConnection(id: string): Connection | undefined
+  /** Runs the coding agents of "cli" connections. */
+  tools?: Pick<ToolRunner, "resolve" | "run">
   fetch?: FetchLike
   clock: Clock
   logger: Logger
@@ -27,7 +30,8 @@ export interface LlmOptions {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
-const ADAPTERS: Record<Connection["kind"], Adapter> = { anthropic, "openai-compatible": openaiCompatible }
+const ADAPTERS: Partial<Record<Connection["kind"], Adapter>> = { anthropic, "openai-compatible": openaiCompatible }
+const adapterOf = (t: Target): Adapter => ADAPTERS[t.connection.kind]!
 /** Room for a model that thinks before it answers. */
 const TEST_TOKENS = 1024
 
@@ -66,6 +70,8 @@ export function createLlm(options: LlmOptions): Llm {
       throw new AppError("no_model", "That connection no longer exists. Choose a model again.")
     }
     const preset = presetFor(connection)
+    // Its own sign-in and no address: nothing here to check.
+    if (connection.kind === "cli") return { connection, preset, baseUrl: "", key: undefined }
     const checked = checkBaseUrl(connection.baseUrl)
     if (!checked.ok) throw new AppError("invalid_url", checked.reason)
     let secret = secrets.get(id)
@@ -82,6 +88,12 @@ export function createLlm(options: LlmOptions): Llm {
     if (cached && cached.address !== checked.url) models.delete(id)
     const model = modelId === undefined ? undefined : models.get(id)?.byId.get(modelId)
     return { connection, preset, baseUrl: checked.url, key: secret?.value, model }
+  }
+
+  const cliFor = (t: Target) => {
+    if (t.connection.kind !== "cli") return undefined
+    if (!t.preset.cli || !options.tools) throw new AppError("no_model", `${t.connection.name} cannot be used here. Choose another model.`)
+    return createCli({ tool: t.preset.cli, name: t.preset.name, connectionId: t.connection.id, tools: options.tools, logger })
   }
 
   const http = (t: Target, signal?: AbortSignal) => ({
@@ -121,7 +133,7 @@ export function createLlm(options: LlmOptions): Llm {
   async function getJson(t: Target, url: string, signal?: AbortSignal): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
       try {
-        const res = await exchange(url, { method: "GET", headers: { accept: "application/json", ...ADAPTERS[t.connection.kind].headers(t) } }, http(t, signal))
+        const res = await exchange(url, { method: "GET", headers: { accept: "application/json", ...adapterOf(t).headers(t) } }, http(t, signal))
         try {
           const raw = await res.text()
           try {
@@ -140,11 +152,13 @@ export function createLlm(options: LlmOptions): Llm {
 
   async function listModels(id: string, signal?: AbortSignal): Promise<ModelInfo[]> {
     const t = target(id)
+    const cli = cliFor(t)
     const manual = (t.connection.manualModels ?? []).map((m) => m.trim()).filter(Boolean)
     let listed: ModelInfo[] = []
-    if (t.preset.modelListing !== "manual") {
+    if (cli) listed = await cli.listModels(signal)
+    else if (t.preset.modelListing !== "manual") {
       try {
-        listed = await ADAPTERS[t.connection.kind].listModels(t, (url) => getJson(t, url, signal))
+        listed = await adapterOf(t).listModels(t, (url) => getJson(t, url, signal))
       } catch (err) {
         const error = publicError(err, t, signal)
         // Hosts without a model list still work with typed ids.
@@ -162,7 +176,9 @@ export function createLlm(options: LlmOptions): Llm {
 
   async function* stream(id: string, req: LlmRequest, signal?: AbortSignal): AsyncGenerator<LlmEvent> {
     const t = target(id, req.modelId)
-    const adapter = ADAPTERS[t.connection.kind]
+    const cli = cliFor(t)
+    if (cli) return yield* cli.stream(req, signal)
+    const adapter = adapterOf(t)
     // With tools apart: some hosts refuse a setting only for requests that carry them.
     const memoryKey = JSON.stringify([id, t.baseUrl, req.modelId, Boolean(req.tools?.length)])
     const dropped = new Set(refused.get(memoryKey))
@@ -242,11 +258,13 @@ export function createLlm(options: LlmOptions): Llm {
     let t: Target | undefined
     try {
       t = target(id)
+      const cli = cliFor(t)
       const check = async () => {
+        if (cli) return cli.check(signal)
         const path = t!.preset.keyCheckPath
         if (path) await getJson(t!, `${t!.baseUrl}${path}`, signal)
         else if (t!.preset.modelListing === "manual") await getJson(t!, `${t!.baseUrl}/models`, signal)
-        else await ADAPTERS[t!.connection.kind].listModels(t!, (url) => getJson(t!, url, signal))
+        else await adapterOf(t!).listModels(t!, (url) => getJson(t!, url, signal))
       }
       if (modelId === undefined) {
         await check()

@@ -1,6 +1,6 @@
 /** connections.*, models.list, settings.*, tools.status and host.setSecret. */
 import { AppError, settings as settingsSchema, type Connection, type ModelInfo, type Output, type Settings } from "@meatfirewall/shared"
-import { checkBaseUrl as checkCatalogueBaseUrl } from "@meatfirewall/shared/catalogue"
+import { checkBaseUrl as checkCatalogueBaseUrl, getPreset } from "@meatfirewall/shared/catalogue"
 import { checkToolsStatus } from "../tools/runner.ts"
 import { singleFlight } from "./async.ts"
 import type { ServerDeps } from "./deps.ts"
@@ -71,9 +71,12 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
     "connections.list": () => ({ connections: store.listConnections() }),
 
     "connections.save": ({ id, ...input }) => {
-      checkBaseUrl(input.baseUrl)
+      const app = input.kind === "cli"
+      if (app !== Boolean(getPreset(input.presetId)?.cli)) throw new AppError("invalid_input", "That is not a connection this app can use.")
+      if (app) input = { ...input, baseUrl: "" }
+      else checkBaseUrl(input.baseUrl)
       const before = id === undefined ? undefined : require(id)
-      const normal = (u: string) => new URL(u).href.replace(/\/+$/, "")
+      const normal = (u: string) => u && new URL(u).href.replace(/\/+$/, "")
       const moved = before !== undefined && (normal(before.baseUrl) !== normal(input.baseUrl) || before.kind !== input.kind)
       const connection: Connection = {
         ...input,

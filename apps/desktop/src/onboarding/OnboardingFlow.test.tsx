@@ -28,7 +28,7 @@ describe("OnboardingFlow", () => {
     // Step 2 starts with a host, as none is connected. Nothing is preselected or recommended.
     await screen.findByRole("heading", { name: "Connect a model host" })
     expect(screen.queryByText(/recommended/i)).toBeNull()
-    await user.click(screen.getByRole("button", { name: /^Claude/i }))
+    await user.click(screen.getByRole("button", { name: /^Claude(?! Code)/i }))
     await user.type(screen.getByLabelText(/^API key$/i), "sk-ant-test-key")
     await user.click(screen.getByRole("button", { name: /Test connection/i }))
     await screen.findByText(/Connection succeeded/i)

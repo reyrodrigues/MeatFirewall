@@ -208,6 +208,7 @@ export function ConnectionForm({
   const showManualModels =
     selectedPreset.modelListing === "manual" ||
     selectedPreset.group === "plan" ||
+    selectedPreset.cli !== undefined ||
     selectedPreset.id === "custom"
 
   /** Test can use the stored connection only while its address, format and key are unchanged. */
@@ -395,7 +396,7 @@ export function ConnectionForm({
         onChange={(e) => setName(e.target.value)}
         placeholder={selectedPreset.name}
         error={submitted ? validation.errors.name : undefined}
-        help="You can connect the same host more than once with different keys."
+        help={selectedPreset.cli ? undefined : "You can connect the same host more than once with different keys."}
       />
 
       {selectedPreset.regions && selectedPreset.regions.length > 0 && (
@@ -448,7 +449,14 @@ export function ConnectionForm({
           />
         ))}
 
-      <Input
+      {selectedPreset.cli && (
+        <NoticeBanner variant="info" title={`Runs ${selectedPreset.name} on this computer`}>
+          There is no key to enter: {selectedPreset.name} uses its own sign-in, which MeatFirewall never sees. Set the path of <code>{selectedPreset.cli}</code> in
+          Settings, under General, if it is not found.
+        </NoticeBanner>
+      )}
+
+      {!selectedPreset.cli && <Input
         label="Base URL"
         value={baseUrl}
         onChange={(e) => {
@@ -458,9 +466,9 @@ export function ConnectionForm({
         placeholder="https://api.example.com/v1"
         error={baseUrlFieldError}
         help="Use https:// for remote hosts. Plain http:// is allowed only for this computer and private networks."
-      />
+      />}
 
-      <Input
+      {!selectedPreset.cli && <Input
         label={selectedPreset.keyRequired ? "API key" : "API key (optional)"}
         type="password"
         autoComplete="off"
@@ -479,7 +487,7 @@ export function ConnectionForm({
         }
         error={apiKeyFieldError}
         help={`Stored in ${KEY_STORE}. Sent only to this connection's address and never readable by the UI.`}
-      />
+      />}
 
       {selectedPreset.keyUrl && isSafeHttpsUrl(selectedPreset.keyUrl) && (
         <div className="mf-key-link-row">

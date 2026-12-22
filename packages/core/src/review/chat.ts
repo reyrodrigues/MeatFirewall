@@ -3,7 +3,7 @@
 // tools. Every stored message ends in a final status: each turn finalizes exactly
 // once. Messages a dead process left open are closed by the store when it opens.
 import {
-  AppError, isLargeFile, toAppError,
+  AppError, canChat, isLargeFile, toAppError,
   type ChatMessage, type LlmContent, type LlmMessage, type LlmRequest, type PRRecord,
 } from "@meatfirewall/shared"
 import type { Params, Result } from "../server/dispatch.ts"
@@ -435,6 +435,7 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     const pr = requirePR(deps, input.prId)
     if (!input.text.trim()) throw new AppError("invalid_input", "Write a message first.")
     const model = resolveModel(deps, pr, input.model)
+    if (!canChat(model.client.connection)) throw new AppError("invalid_input", `${model.client.connection.name} only writes briefs. Choose another model to chat.`)
     if (input.model) deps.store.updatePR(pr.id, (p) => ({ ...p, reviewModel: input.model }))
     let thread = threads.get(pr.id)
     if (!thread) threads.set(pr.id, (thread = { queue: [] }))

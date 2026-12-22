@@ -17,15 +17,13 @@ const DIFF: Keys = [
   ["Line 42", "42G"],
   ["Left, right", "h", "l"],
 ]
-const REVIEW: Keys = [
+const review = (chat: boolean): Keys => [
   ["Next file to review, previous file", "J", "K"],
   ["Next, previous chunk", "]]", "[["],
   ["Next, previous step of the brief", "n", "N"],
   ["Start or pause autopilot", "p"],
   ["Show the brief, the comments", "b", "c"],
-  ["Ask about this file", "i"],
-  ["Talk, while you hold it", "v"],
-  ["Send what you just said", "Enter"],
+  ...(chat ? ([["Ask about this file", "i"], ["Talk, while you hold it", "v"], ["Send what you just said", "Enter"]] satisfies Keys) : []),
   ["Leave a text field", "Esc"],
   ["Search", "/"],
   ["This list", "?"],
@@ -56,7 +54,7 @@ function Group({ title, keys }: { title: string; keys: Keys }) {
   )
 }
 
-export function Shortcuts({ open, letters, own, onClose }: { open: boolean; letters: boolean; own: boolean; onClose(): void }) {
+export function Shortcuts({ open, letters, own, chat, onClose }: { open: boolean; chat: boolean; letters: boolean; own: boolean; onClose(): void }) {
   return (
     <Modal
       open={open}
@@ -67,7 +65,7 @@ export function Shortcuts({ open, letters, own, onClose }: { open: boolean; lett
     >
       <div className="app-keys">
         {letters && <Group title="In the diff" keys={DIFF} />}
-        {letters && <Group title="Around the review" keys={REVIEW} />}
+        {letters && <Group title="Around the review" keys={review(chat)} />}
         <Group title="Anywhere" keys={always(own)} />
       </div>
     </Modal>

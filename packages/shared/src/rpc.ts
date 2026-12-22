@@ -105,7 +105,7 @@ export const agentStatus = z.object({
   detected: z.boolean(), installed: z.enum(["no", "yes", "legacy", "outdated"]),
   configPath: z.string().nullable(), lastEventAt: z.number().nullable(), error: z.string().nullable(),
 })
-export const toolStatus = z.object({ name: z.enum(["gh", "git", "opencode", "agy"]), path: z.string().nullable(), version: z.string().nullable(), ok: z.boolean(), detail: z.string().nullable() })
+export const toolStatus = z.object({ name: z.enum(["gh", "git", "opencode", "agy", "claude", "codex"]), path: z.string().nullable(), version: z.string().nullable(), ok: z.boolean(), detail: z.string().nullable() })
 
 export const importCounts = z.object({ found: z.number(), imported: z.number(), present: z.number(), dropped: z.number() })
 /** The last import of the plugin's files: counts by category, and everything left behind. */

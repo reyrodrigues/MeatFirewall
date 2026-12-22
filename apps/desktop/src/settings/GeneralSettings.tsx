@@ -14,10 +14,12 @@ const TOOL_LABELS: Record<ToolName, { label: string; help: string }> = {
   gh: { label: "gh (GitHub CLI)", help: "Required to fetch pull requests, diffs, and submit reviews." },
   git: { label: "git", help: "Used for read-only repo tools and commit resolution." },
   opencode: { label: "opencode", help: "Optional. Needed only to export OpenCode sessions attached to a PR." },
-  agy: { label: "agy (Antigravity)", help: "Optional. Used for Antigravity capture and session tooling." },
+  agy: { label: "agy (Antigravity)", help: "Optional. Used for Antigravity capture, and to write briefs with Antigravity." },
+  claude: { label: "claude (Claude Code)", help: "Optional. Needed only to write briefs with Claude Code." },
+  codex: { label: "codex (Codex)", help: "Optional. Needed only to write briefs with Codex." },
 }
 
-const TOOL_ORDER: ReadonlyArray<ToolName> = ["gh", "git", "opencode", "agy"]
+const TOOL_ORDER: ReadonlyArray<ToolName> = ["gh", "git", "opencode", "agy", "claude", "codex"]
 
 export interface GeneralSettingsProps {
   hostActions?: SettingsHostActions

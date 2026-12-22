@@ -1,7 +1,8 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
-import { codeHostOf, pageOf, pathDigest, type Brief, type BriefStep, type ModelRef, type PRView, type ReviewMove, type SearchHit, type Settings } from "@meatfirewall/shared"
+import { canChat, codeHostOf, pageOf, pathDigest, type Brief, type BriefStep, type ModelRef, type PRView, type ReviewMove, type SearchHit, type Settings } from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
+import { useConnectionsAndModels } from "../bridge/hooks.ts"
 import { useCore, useEvent } from "../bridge/index.tsx"
 import { Button, NoticeBanner, Tabs } from "../components/index.ts"
 import { AutopilotBar, BriefPane, useAutopilot, useBriefs, useChunkBrief } from "../review/brief/index.ts"
@@ -88,6 +89,12 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const [chatBusy, setChatBusy] = useState(false)
   const leftPane = useRef<LeftPaneHandle>(null)
   const model = settings?.reviewerModel ?? null
+  const hosts = useConnectionsAndModels({ models: false, filterUnsaved: false })
+  const host = model ? hosts.connections.find((c) => c.id === model.connectionId) : undefined
+  /** Set while the reviewer model is a coding agent on this computer: no chat, and no voice either. */
+  const chatOff = host && !canChat(host) ? `${host.name} only writes briefs. Chat and voice are off. Choose another reviewer model to use them.` : undefined
+  // Not before it is known which it is: the microphone must not open for a moment first.
+  const voiceOff = Boolean(chatOff) || !settings || Boolean(model && !host && hosts.loading)
 
   // ------------------------------------------------------------------ PR & briefs (single source of truth)
 
@@ -555,7 +562,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           { name: "Comment on the current line", keys: letters ? "a" : undefined, run: () => (showPane("diff"), requestAnimationFrame(() => diffMover.current?.comment())) },
           { name: `Open this line on ${hostName}`, keys: letters ? "o" : undefined, run: () => latestOpenPage.current("line") },
           { name: `Open this file on ${hostName}`, keys: letters ? "O" : undefined, run: () => latestOpenPage.current("file") },
-          { name: "Ask about this file", keys: letters ? "i" : undefined, run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) },
+          ...(chatOff ? [] : [{ name: "Ask about this file", keys: letters ? "i" : undefined, run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) }]),
         ]
       : []
     list.push(
@@ -564,7 +571,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       { name: "Keyboard shortcuts", keys: letters ? "?" : undefined, run: () => setKeysOpen(true) },
     )
     return list
-  }, [hasActiveFile, letters, isAutopilotRunning, isAuthor, toggleAutopilot, showPane, hostName])
+  }, [hasActiveFile, letters, isAutopilotRunning, isAuthor, toggleAutopilot, showPane, hostName, chatOff])
 
   useEvent("review.move", (e) => {
     // Only from the place it was asked in: the person may have gone elsewhere while waiting.
@@ -616,6 +623,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         return diffMover.current?.comment()
       }
       if (action.do === "ask") {
+        if (chatOff) return
         showPane("brief")
         return document.querySelector<HTMLElement>(".app-chat .mfc-input")?.focus()
       }
@@ -638,7 +646,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const [voiceSource] = useState(createVoiceSource)
   const chatPane = useRef<ChatHandle>(null)
   const names = useMemo(() => spokenNames(files), [files])
-  const mayListen = Boolean(prId && path) && !covered && !pickerOpen && !searching && !keysOpen && (spoken.mode !== null || (!submitOpen && !composerOpen))
+  const mayListen = !voiceOff && Boolean(prId && path) && !covered && !pickerOpen && !searching && !keysOpen && (spoken.mode !== null || (!submitOpen && !composerOpen))
   const heardByKey = useRef(false)
   const voice = useVoice({
     source: voiceSource,
@@ -855,7 +863,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
               onDiffLoaded={onDiffLoaded}
               onDiffError={onDiffError}
               onChunkChange={handleDiffChunkChange}
-              onAskWhy={askWhy}
+              onAskWhy={chatOff ? undefined : askWhy}
               prUrl={view?.pr.url}
               headSha={headSha}
               onOpenExternalUrl={openExternal}
@@ -891,6 +899,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                   path={path}
                   chunkIndex={chunkIndex}
                   model={model ?? undefined}
+                  off={chatOff}
                   onOpenFile={(p) => files.some((f) => f.path === p) && selectFile(p)}
                   onOpenLink={openExternal}
                   onSend={() => {
@@ -981,7 +990,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           onOpenHit={openHit}
         />
       )}
-      <Shortcuts open={keysOpen} letters={letters} own={Boolean(view?.viewer?.isAuthor)} onClose={() => setKeysOpen(false)} />
+      <Shortcuts chat={!chatOff} open={keysOpen} letters={letters} own={Boolean(view?.viewer?.isAuthor)} onClose={() => setKeysOpen(false)} />
       <SpokenPrompt spoken={spoken} caption={voice.caption} />
       <Toasts />
     </div>

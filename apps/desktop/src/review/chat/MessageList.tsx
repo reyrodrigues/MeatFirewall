@@ -61,6 +61,8 @@ export interface MessageListProps {
   thread: Thread
   /** The chat also takes instructions to the app. */
   commands?: boolean
+  /** Nothing can be asked now, so nothing offers to. */
+  off?: boolean
   /** Shown above the messages: what the author left. */
   before?: ReactNode
   onRetry: (message: ChatMessage) => void
@@ -71,7 +73,7 @@ export interface MessageListProps {
 }
 
 /** Give one per thread (by React key): scroll position starts fresh for each. */
-export const MessageList = memo(function MessageList({ modelId, thread, commands, before, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
+export const MessageList = memo(function MessageList({ modelId, thread, commands, off, before, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -125,7 +127,7 @@ export const MessageList = memo(function MessageList({ modelId, thread, commands
           {thread.loadError
             ? <div className="mfc-state mfc-error">Couldn't load the comments: {thread.loadError} <button type="button" className="mfc-small" onClick={onReload}>Try again</button></div>
             : !thread.loaded && !thread.messages.length ? <div className="mfc-state">Loading…</div> : null}
-          {empty ? (
+          {empty && !off ? (
             <div className="mfc-empty">
               <p>Ask why something changed{commands ? ", or say where to go: “skip”, “next chunk”, “open” and a file name" : ""}.</p>
               {SUGGESTIONS.map((q) => <button type="button" key={q} className="mfc-suggest" onClick={() => onSuggest(q)}>{q}</button>)}
@@ -136,7 +138,7 @@ export const MessageList = memo(function MessageList({ modelId, thread, commands
               key={m.id}
               message={m}
               modelId={modelId}
-              retryable={(m.status === "error" || m.status === "stopped") && questionFor(thread.messages, i) !== undefined}
+              retryable={!off && (m.status === "error" || m.status === "stopped") && questionFor(thread.messages, i) !== undefined}
               onRetry={onRetry}
               onOpenFile={onOpenFile}
               onOpenLink={onOpenLink}

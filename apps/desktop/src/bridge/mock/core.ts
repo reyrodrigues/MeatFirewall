@@ -1,5 +1,6 @@
 /** A stateful, in-browser stand-in for the core. Everything it returns satisfies the zod contract. */
 import {
+  canChat,
   AppError, defaultSettings, diffLines, placeComment, isLargeFile, isPureRename, methods, searchPR, settings as settingsSchema,
   type BlameRange, type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
   type EventName, type EventPayload, type FileRow, type FileState, type FoundPR, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
@@ -107,6 +108,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     ({ connectionId, id, name, contextWindow, maxOutput: contextWindow === null ? null : 64_000, efforts, defaultEffort: efforts.includes("high") ? "high" : null, tools })
   const FIVE = ["low", "medium", "high", "xhigh", "max"]
   const catalogue: Record<string, ModelInfo[]> = {
+    "claude-code": [model("", "opus", "Claude Opus (latest)", null, FIVE, false), model("", "sonnet", "Claude Sonnet (latest)", null, FIVE, false)],
     anthropic: [model("", "claude-opus-5-6", "Claude Opus 5.6", 1_000_000, FIVE, true), model("", "claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, FIVE, true), model("", "claude-haiku-5-5", "Claude Haiku 5.5", 200_000, [], true)],
     fireworks: [model("", "accounts/fireworks/models/deepseek-v4p1", "DeepSeek V4.1", 128_000, ["low", "medium", "high"], true)],
     ollama: [model("", "qwen3-coder:32b", "Qwen3 Coder 32B", null, [], null)],
@@ -466,7 +468,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const addedConnections = { n: 0 }
-  const needsKey = (c: Connection) => !/^http:\/\/(127\.0\.0\.1|localhost|192\.168\.|10\.)/.test(c.baseUrl)
+  const needsKey = (c: Connection) => c.kind !== "cli" && !/^http:\/\/(127\.0\.0\.1|localhost|192\.168\.|10\.)/.test(c.baseUrl)
   const getConnection = (id: string) => {
     const c = connections.get(id)
     if (!c) throw new AppError("not_found", "That connection no longer exists.")
@@ -614,6 +616,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const pr = getPR(prId)
       getFile(pr, path)
       const ref = requireModel(override ?? pr.record.reviewModel)
+      const host = connections.get(ref.connectionId)
+      if (host && !canChat(host)) throw new AppError("invalid_input", `${host.name} only writes briefs. Choose another model to chat.`)
       const message: ChatMessage = {
         id: `msg-${ticks + 1}`, prId, path, chunkIndex, role: "user", text,
         status: pr.chat.running || pr.chat.queue.length ? "queued" : "done", model: ref, createdAt: now(),
@@ -742,7 +746,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "connections.save": (input) => {
       const old = input.id === undefined ? undefined : getConnection(input.id)
       const url = URL.canParse(input.baseUrl) ? new URL(input.baseUrl) : undefined
-      if (!url || !["http:", "https:"].includes(url.protocol)) throw new AppError("invalid_input", "Enter a full address, such as https://api.example.com/v1.")
+      if (input.kind !== "cli" && (!url || !["http:", "https:"].includes(url.protocol))) throw new AppError("invalid_input", "Enter a full address, such as https://api.example.com/v1.")
       const id = old?.id ?? `conn-${input.presetId}-${++addedConnections.n}`
       // A key only ever goes to the address it was saved for.
       const hasKey = old !== undefined && old.baseUrl === input.baseUrl && old.hasKey
@@ -800,13 +804,13 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "tools.status": ({ recheck }) => {
       if (recheck) signedIn = true
       const signedOut = broken || !signedIn
-      const tool = (name: "gh" | "git" | "opencode" | "agy", path: string | null, version: string | null, detail: string | null = null) =>
+      const tool = (name: "gh" | "git" | "opencode" | "agy" | "claude" | "codex", path: string | null, version: string | null, detail: string | null = null) =>
         ({ name, path, version, ok: path !== null && detail === null, detail })
       const gh = signedOut && ghMissing
         ? tool("gh", null, null, "Not found")
         : tool("gh", "/opt/homebrew/bin/gh", "2.83.0", signedOut ? "Signed out. Run `gh auth login`." : null)
       return {
-        tools: [gh, tool("git", "/usr/bin/git", "2.51.0"), tool("opencode", "/Users/sam/.opencode/bin/opencode", "1.14.2"), tool("agy", null, null, "Not found")],
+        tools: [gh, tool("git", "/usr/bin/git", "2.51.0"), tool("opencode", "/Users/sam/.opencode/bin/opencode", "1.14.2"), tool("agy", null, null, "Not found"), tool("claude", "/Users/sam/.local/bin/claude", "2.1.354"), tool("codex", null, null, "Not found")],
         ghLogin: signedOut ? null : "sam",
       }
     },
