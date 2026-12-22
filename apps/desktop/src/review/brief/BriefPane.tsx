@@ -216,7 +216,11 @@ export const BriefPane = memo(function BriefPane({
               </button>
               {whatOpen && (
                 <div className="mfb-what__content">
-                  <MarkdownView content={brief.what} onOpenExternalUrl={onOpenExternalUrl} />
+                  {brief.origin === "imported" ? (
+                    <p className="mfc-plain">{brief.what}</p>
+                  ) : (
+                    <MarkdownView content={brief.what} onOpenExternalUrl={onOpenExternalUrl} />
+                  )}
                 </div>
               )}
             </div>
@@ -226,7 +230,11 @@ export const BriefPane = memo(function BriefPane({
           {brief.why && (
             <div className="mfb-why">
               <h4 className="mfb-section-label">{isChunk ? "Why this chunk changed" : "Why this changed"}</h4>
-              <MarkdownView content={brief.why} onOpenExternalUrl={onOpenExternalUrl} />
+              {brief.origin === "imported" ? (
+                <p className="mfc-plain">{brief.why}</p>
+              ) : (
+                <MarkdownView content={brief.why} onOpenExternalUrl={onOpenExternalUrl} />
+              )}
             </div>
           )}
 
@@ -236,7 +244,11 @@ export const BriefPane = memo(function BriefPane({
               {brief.concerns.map((concern, idx) => (
                 <div key={idx} className="mfb-concern">
                   <span className="mfb-concern__label">Concern</span>
-                  <MarkdownView content={concern} onOpenExternalUrl={onOpenExternalUrl} />
+                  {brief.origin === "imported" ? (
+                    <p className="mfc-plain">{concern}</p>
+                  ) : (
+                    <MarkdownView content={concern} onOpenExternalUrl={onOpenExternalUrl} />
+                  )}
                 </div>
               ))}
             </div>

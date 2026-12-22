@@ -146,13 +146,24 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   // Opening a PR briefs what is missing or out of date. The core reuses the rest.
   const started = useRef(new Set<string>())
   const headSha = view?.details?.headSha
+  // Auto-brief when a PR opens, unless it exceeds the auto-brief cap (so huge PRs never spend without confirmation).
+  const AUTO_BRIEF_MAX_FILES = 40
+  const unbriefedCount = useMemo(() => files.filter((f) => !f.lowTouch).length, [files])
+  const needsAutoBriefConfirm =
+    Boolean(prId && headSha && model && settings?.prereview.auto && !view?.stale) &&
+    unbriefedCount > AUTO_BRIEF_MAX_FILES &&
+    briefs?.status === "idle" &&
+    (briefs?.done ?? 0) === 0
+  const estimatedLines = useMemo(() => files.reduce((n, f) => n + (f.lowTouch ? 0 : f.additions + f.deletions), 0), [files])
+  const estimatedTokens = Math.max(1, Math.round((estimatedLines * 45 + unbriefedCount * 1500) / 3.5))
   useEffect(() => {
     if (!prId || !headSha || !model || !settings?.prereview.auto || view?.stale) return
+    if (unbriefedCount > AUTO_BRIEF_MAX_FILES) return
     const once = `${prId}\u0000${headSha}`
     if (started.current.has(once)) return
     started.current.add(once)
     void briefsHook.startBriefs()
-  }, [prId, headSha, model, settings?.prereview.auto, view?.stale, briefsHook.startBriefs])
+  }, [prId, headSha, model, settings?.prereview.auto, view?.stale, unbriefedCount, briefsHook.startBriefs])
 
   // What is really on screen, for autopilot. Not ready while the diff is loading, failed or missing.
   const seen = {
@@ -750,6 +761,19 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       {settings && !model && brief && (
         <NoticeBanner variant="info" title="No reviewer model" action={<Button size="sm" onClick={() => onSetup(2)}>Choose a model</Button>}>
           New briefs and chat need one.
+        </NoticeBanner>
+      )}
+      {needsAutoBriefConfirm && (
+        <NoticeBanner
+          variant="warn"
+          title={`Large pull request (${unbriefedCount.toLocaleString()} files)`}
+          action={
+            <Button size="sm" variant="primary" onClick={() => void briefsHook.startBriefs()}>
+              Brief all {unbriefedCount.toLocaleString()} files
+            </Button>
+          }
+        >
+          Auto-briefing is paused above {AUTO_BRIEF_MAX_FILES} files to avoid unexpected spend (roughly ~{estimatedTokens.toLocaleString()} tokens).
         </NoticeBanner>
       )}
       <BriefPane

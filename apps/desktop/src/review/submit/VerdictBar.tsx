@@ -127,11 +127,17 @@ export const VerdictBar = memo(function VerdictBar({
   const [noteText, setNoteText] = useState("")
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
+  const [confirmUnreadKey, setConfirmUnreadKey] = useState<string | null>(null)
   const opener = useRef<"changes" | "edit">("changes")
   const pendingFocus = useRef<"approve" | "changes" | "edit" | "field" | null>(null)
   const composerOpen = composerKey === key
   const busy = busyKey === key
   const error = failure?.key === key ? failure.message : null
+  const unreadChunks =
+    file.large && file.progress && file.progress.total > 0
+      ? Math.max(0, file.progress.total - file.progress.reviewed.length)
+      : 0
+  const confirmingUnread = confirmUnreadKey === key && unreadChunks > 0
   const hasScreenDiffHash = Boolean(diffHash)
   const stale = isVerdictStale(file, diffHash)
   const currentVerdict = file.verdict
@@ -146,6 +152,7 @@ export const VerdictBar = memo(function VerdictBar({
   // Close the inline composer if the selected file changes. Its text stays in the draft store.
   useEffect(() => {
     setComposerKey(null)
+    setConfirmUnreadKey(null)
     pendingFocus.current = null
     onRequestChangesOpenChange?.(false)
   }, [prId, file.path])
@@ -208,8 +215,13 @@ export const VerdictBar = memo(function VerdictBar({
     onRequestChangesOpenChange?.(false)
   }
 
-  const handleApprove = () => {
+  const handleApprove = (confirmed = false) => {
     if (!diffHash) return
+    if (unreadChunks > 0 && !confirmed && !confirmingUnread) {
+      setConfirmUnreadKey(key)
+      return
+    }
+    setConfirmUnreadKey(null)
     void save({ verdict: "approved" }, afterVerdict("approve"), () => (pendingFocus.current = "approve"))
   }
 
@@ -279,6 +291,25 @@ export const VerdictBar = memo(function VerdictBar({
       )}
 
       {error && <ErrorBanner message={error} onDismiss={() => setFailure(null)} />}
+
+      {confirmingUnread && !composerOpen && (
+        <NoticeBanner
+          variant="warn"
+          title={`${unreadChunks} of ${file.progress!.total} chunks unread`}
+          action={
+            <div style={{ display: "inline-flex", gap: 6 }}>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmUnreadKey(null)}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => handleApprove(true)}>
+                {isSelfReview ? "Mark checked anyway" : "Approve anyway"}
+              </Button>
+            </div>
+          }
+        >
+          You have not marked every chunk of this large file as reviewed yet.
+        </NoticeBanner>
+      )}
 
       {!composerOpen && currentVerdict?.verdict === "changes" && currentVerdict.note && (
         <div className="mf-verdicts__note-preview">

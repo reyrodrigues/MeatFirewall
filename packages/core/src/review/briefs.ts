@@ -200,7 +200,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     return [...new Set(found)].slice(0, 8)
   }
 
-  /** The author's brief for exactly this diff, with its steps checked like any other. */
+  /** The author's brief for exactly this diff; walkthrough rows are rebuilt from the diff so the author cannot steer autopilot. */
   function importedBrief(prId: string, item: Item): Brief | undefined {
     const found = deps.remoteContext.brief(prId, item.file.path, item.hash)
     if (!found || found.error || found.lowTouch) return undefined
@@ -210,7 +210,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       chunkIndex: undefined,
       diffHash: item.hash,
       origin: "imported",
-      steps: isLargeFile(item.file) ? [] : normalizeSteps(found.steps, diffScope(item.diff)),
+      steps: isLargeFile(item.file) ? [] : normalizeSteps([], diffScope(item.diff)),
     }
   }
 

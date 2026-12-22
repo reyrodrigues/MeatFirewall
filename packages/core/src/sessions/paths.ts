@@ -41,12 +41,13 @@ export function transcriptRoots(agent: AgentKind, homeDir = homedir()): string[]
 /**
  * Returns `candidate` (resolved when `mustExist` is true) only if it lies strictly
  * inside one of the agent's transcript folders after symlink resolution.
+ * When `sessionId` is given for `claude-code`, also requires `<root>/<project>/<sessionId>.jsonl`.
  */
 export function safeTranscriptPath(
   agent: AgentKind,
   candidate: string | undefined,
   homeDir = homedir(),
-  opts: { mustExist?: boolean } = {},
+  opts: { mustExist?: boolean; sessionId?: string } = {},
 ): string | undefined {
   if (!candidate || candidate.length > 4096 || candidate.includes("\0") || !path.isAbsolute(candidate)) return undefined
   const roots = transcriptRoots(agent, homeDir)
@@ -77,7 +78,13 @@ export function safeTranscriptPath(
     } else {
       realRoot = realExisting(root)
     }
-    if (realRoot && isInside(target, realRoot)) return opts.mustExist ? target : candidate
+    if (!realRoot || !isInside(target, realRoot)) continue
+    if (agent === "claude-code" && opts.sessionId) {
+      // Must be `<realRoot>/<projectDir>/<sessionId>.jsonl`.
+      if (path.basename(target) !== `${opts.sessionId}.jsonl`) return undefined
+      if (path.dirname(path.dirname(target)) !== realRoot) return undefined
+    }
+    return opts.mustExist ? target : candidate
   }
   return undefined
 }

@@ -12,21 +12,20 @@ async function run(h: ReturnType<typeof harness>, force?: boolean) {
 }
 
 describe("file briefs", () => {
-  test("briefs every file, skips low touch without a call, and reopening costs nothing", async () => {
+  test("briefs every file including lockfiles, skips user low-touch patterns and pure renames without a call, and reopening costs nothing", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("bun.lock"), prFile("gen/x.ts"), prFile("m.ts", { status: "renamed", previousPath: "n.ts", additions: 0, deletions: 0, patch: undefined })] })
     h.store.settings = { ...h.store.settings, lowTouchPatterns: ["gen/"] }
     h.gh.diffs["m.ts"] = "diff --git a/n.ts b/m.ts\nsimilarity index 100%\nrename from n.ts\nrename to m.ts"
     expect((await run(h)).started).toBe(true)
-    expect(h.calls).toHaveLength(1)
+    expect(h.calls).toHaveLength(2)
     const state = await h.service.getBriefs(h.prId)
     expect(state).toMatchObject({ status: "done", done: 4, total: 4, error: null })
-    expect(state.order[0]).toBe("a.ts")
-    expect(state.briefs.find((b) => b.path === "bun.lock")).toMatchObject({ lowTouch: true, severity: 0 })
+    expect(state.briefs.find((b) => b.path === "bun.lock")).toMatchObject({ lowTouch: false })
     expect(state.briefs.find((b) => b.path === "gen/x.ts")?.lowTouchReason).toContain("your low-touch pattern")
     expect(state.briefs.find((b) => b.path === "m.ts")?.lowTouchReason).toContain("Moved from n.ts")
     expect(h.of("briefs.progress").at(-1)).toMatchObject({ status: "done", done: 4 })
     await run(h)
-    expect(h.calls).toHaveLength(1)
+    expect(h.calls).toHaveLength(2)
   })
 
   test("rows are checked against the diff and uncovered changes become a final step", async () => {

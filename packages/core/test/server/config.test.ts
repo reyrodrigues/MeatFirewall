@@ -128,9 +128,11 @@ describe("settings and tools", () => {
 })
 
 describe("low touch", () => {
-  test("plugin rules", () => {
-    for (const p of ["a/package-lock.json", "go.sum", "dist/x.js", "a.min.css", "x_pb2.py", "t/__snapshots__/a.snap"]) expect(lowTouchReason(file(p), "d")).toBeDefined()
-    expect(lowTouchReason(file("src/build.ts"), "d")).toBeUndefined()
+  test("lockfiles, generated paths, and binaries require a verdict unless matched by user patterns", () => {
+    for (const p of ["a/package-lock.json", "go.sum", "dist/x.js", "a.min.css", "x_pb2.py", "t/__snapshots__/a.snap", "src/build.ts"]) {
+      expect(lowTouchReason(file(p), "d")).toBeUndefined()
+    }
+    expect(lowTouchReason(file("dist/x.js"), "d", ["dist/"])).toContain("low-touch pattern")
     expect(lowTouchReason(file("gone", { status: "removed" }), undefined)).toBeUndefined()
   })
   test("patterns", () => {

@@ -40,12 +40,14 @@ describe("plan", () => {
     }
   })
 
-  test("low-touch files need no verdict, by the same rule as the file list", async () => {
+  test("low-touch files need no verdict, while lockfiles do unless matched by lowTouchPatterns", async () => {
     const w = other()
     w.addFile("bun.lock")
     w.addFile("docs/x.md")
     w.store.settings.lowTouchPatterns = ["docs/"]
-    expect(await w.publish.plan(w.input)).toMatchObject({ total: 1, decided: 1, ready: true })
+    expect(await w.publish.plan(w.input)).toMatchObject({ total: 2, decided: 1, ready: false })
+    w.verdict("bun.lock", "approved")
+    expect(await w.publish.plan(w.input)).toMatchObject({ total: 2, decided: 2, ready: true })
   })
 
   test("a change request on a low-touch file still counts", async () => {
@@ -88,13 +90,13 @@ describe("plan", () => {
     expect(w.github.reviews).toHaveLength(1)
   })
 
-  test("changed code without a diff needs a verdict; a binary only gets a mention", async () => {
+  test("changed code without a diff and binaries both need a verdict", async () => {
     const w = other()
     w.github.fileList.push(
       { path: "huge.ts", status: "modified", additions: 9000, deletions: 1, sha: "1" },
       { path: "logo.png", status: "modified", additions: 0, deletions: 0, sha: "2" },
     )
-    expect(await w.publish.plan(w.input)).toMatchObject({ ready: false, total: 2, unseen: ["huge.ts", "logo.png"] })
+    expect(await w.publish.plan(w.input)).toMatchObject({ ready: false, total: 3, unseen: ["huge.ts", "logo.png"] })
   })
 })
 

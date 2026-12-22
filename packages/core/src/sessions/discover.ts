@@ -304,7 +304,7 @@ export async function discoverSessions(
       if (ref.agent === "claude-code") {
         let rawText: string | undefined
         touches = await claudeTouches(ref, store, (raw) => { rawText = raw }, homeDir)
-        const safePath = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true })
+        const safePath = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true, sessionId: ref.sessionId })
         const [mentions, onBranch] = await fileMentions(safePath, needles, rawText)
         if (mentions) evidence.push("mentions PR")
         if (onBranch) evidence.push(`on branch ${branch}`)

@@ -20,10 +20,10 @@ describe("1: a file without a diff is low touch only when it is proven binary", 
     }
     expect(lowTouchReason(bare("Makefile"), undefined)).toBeUndefined()
   })
-  test("a known binary extension or a 'Binary files differ' diff proves it", () => {
-    expect(lowTouchReason(bare("img/logo.PNG"), undefined)).toStartWith("Binary")
-    expect(lowTouchReason(bare("blob.dat"), binary("blob.dat"))).toStartWith("Binary")
-    // Changed lines were counted, so it is text whatever it is called.
+  test("binaries also require a verdict unless explicitly matched by lowTouchPatterns", () => {
+    expect(lowTouchReason(bare("img/logo.PNG"), undefined)).toBeUndefined()
+    expect(lowTouchReason(bare("blob.dat"), binary("blob.dat"))).toBeUndefined()
+    expect(lowTouchReason(bare("img/logo.PNG"), undefined, ["*.PNG"])).toContain("low-touch pattern")
     expect(lowTouchReason(bare("x.png", { additions: 3 }), undefined)).toBeUndefined()
   })
   test("prs.get asks for a verdict and says why; an old 'binary' brief does not excuse it", async () => {

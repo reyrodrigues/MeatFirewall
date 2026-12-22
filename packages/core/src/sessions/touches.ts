@@ -302,7 +302,7 @@ async function claudeSignature(files: { file: string }[]): Promise<string> {
 }
 
 export async function claudeTouches(ref: SessionRef, store?: TouchStore, onMainRead?: (raw: string) => void, homeDir = homedir()): Promise<FileTouch[]> {
-  const safe = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true })
+  const safe = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true, sessionId: ref.sessionId })
   if (!safe) return []
   const files = await claudeFiles(safe, homeDir)
   const sig = `v${CACHE_VERSION}|${await claudeSignature(files)}`

@@ -18,6 +18,8 @@ export async function normalizeClaudeTranscript(transcriptPath: string): Promise
     return []
   }
   const out: TranscriptMessage[] = []
+  const pendingTools = new Set<string>()
+  const seenUserParents = new Set<string>()
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue
     let entry: unknown
@@ -36,8 +38,15 @@ export async function normalizeClaudeTranscript(transcriptPath: string): Promise
     const msgRec = message as Record<string, unknown>
     const parsedTs = typeof rec.timestamp === "string" ? Date.parse(rec.timestamp) : undefined
     const timestamp = parsedTs !== undefined && !Number.isNaN(parsedTs) ? parsedTs : undefined
+    const parentUuid = typeof rec.parentUuid === "string" && rec.parentUuid ? rec.parentUuid : undefined
     const content = msgRec.content
     if (typeof content === "string") {
+      if (type === "user") {
+        // Reject user text injected while a tool call is still in flight or reusing a sibling's parentUuid.
+        if (pendingTools.size > 0) continue
+        if (parentUuid && seenUserParents.has(parentUuid)) continue
+        if (parentUuid) seenUserParents.add(parentUuid)
+      }
       if (content.trim()) out.push({ role: type, text: content.trim(), timestamp })
       continue
     }
@@ -45,6 +54,7 @@ export async function normalizeClaudeTranscript(transcriptPath: string): Promise
     const texts: string[] = []
     const tools: string[] = []
     let onlyToolResults = true
+    let hasToolResult = false
     for (const part of content) {
       if (!part || typeof part !== "object") {
         onlyToolResults = false
@@ -55,13 +65,22 @@ export async function normalizeClaudeTranscript(transcriptPath: string): Promise
         if (p.text.trim()) texts.push(p.text.trim())
         onlyToolResults = false
       } else if (p.type === "tool_use") {
+        if (typeof p.id === "string" && p.id) pendingTools.add(p.id)
         tools.push(toolSummary(String(p.name ?? ""), p.input))
         onlyToolResults = false
-      } else if (p.type !== "tool_result") {
+      } else if (p.type === "tool_result") {
+        hasToolResult = true
+        if (typeof p.tool_use_id === "string") pendingTools.delete(p.tool_use_id)
+      } else {
         onlyToolResults = false
       }
     }
     if (type === "user" && onlyToolResults) continue
+    if (type === "user" && texts.length > 0) {
+      if (!hasToolResult && pendingTools.size > 0) continue
+      if (parentUuid && seenUserParents.has(parentUuid)) continue
+      if (parentUuid) seenUserParents.add(parentUuid)
+    }
     if (texts.length === 0 && tools.length === 0) continue
     out.push({
       role: type,
@@ -137,7 +156,7 @@ export function normalizeOpencodeMessages(messages: readonly unknown[]): Transcr
 export async function loadClaudeTranscripts(pr: PRRecord, homeDir = homedir()): Promise<SessionTranscript[]> {
   const refs = pr.sessions.filter((ref) => ref.agent === "claude-code" && ref.transcriptPath)
   const loaded = await mapConcurrent(refs, 6, async (ref) => {
-    const safe = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true })
+    const safe = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true, sessionId: ref.sessionId })
     if (!safe) return undefined
     const messages = await normalizeClaudeTranscript(safe)
     return messages.length ? { ref, messages } : undefined

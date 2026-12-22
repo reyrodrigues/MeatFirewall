@@ -222,7 +222,7 @@ export function createInbox(deps: InboxDeps): Inbox {
   const withTranscript = (ref: SessionRef): SessionRef => {
     let transcriptPath: string | undefined
     if (ref.agent === "antigravity") transcriptPath = antigravityTranscript(userHome, ref.sessionId, ref.transcriptPath)
-    else if (ref.agent === "claude-code") transcriptPath = safeTranscriptPath("claude-code", ref.transcriptPath, userHome)
+    else if (ref.agent === "claude-code") transcriptPath = safeTranscriptPath("claude-code", ref.transcriptPath, userHome, { sessionId: ref.sessionId })
     if (transcriptPath) return { ...ref, transcriptPath }
     if (ref.transcriptPath === undefined) return ref
     const { transcriptPath: _, ...rest } = ref

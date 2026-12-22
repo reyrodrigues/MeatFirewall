@@ -29,8 +29,8 @@ describe("prs.get", () => {
     expect(view.sessions).toEqual([{ agent: "claude-code", sessionId: "s1", touchedFiles: 1, evidence: ["mentions PR"], firstAsk: "please add it" }])
     expect(row(view, "big.ts")).toMatchObject({ large: true, sessionCount: 1, lowTouch: false, progress: { current: 0, reviewed: [], total: 3 } })
     expect(row(view, "moved.ts")).toMatchObject({ pureRename: true, lowTouch: true, previousPath: "old.ts" })
-    expect(row(view, "bun.lock").lowTouch).toBe(true)
-    expect(row(view, "img.png")).toMatchObject({ hasDiff: false, lowTouch: true })
+    expect(row(view, "bun.lock").lowTouch).toBe(false)
+    expect(row(view, "img.png")).toMatchObject({ hasDiff: false, lowTouch: false })
     expect(view.stale).toBe(false)
     expect(view.error).toBeNull()
   })
@@ -38,6 +38,7 @@ describe("prs.get", () => {
   test("orders least severe first, unbriefed in the middle, low touch last, ignoring outdated briefs", async () => {
     const t = setup()
     t.addPR()
+    t.store.updateSettings({ lowTouchPatterns: ["yarn.lock"] })
     const names = ["high.ts", "none.ts", "low.ts", "yarn.lock", "outdated.ts"]
     t.github.list = names.map((n) => file(n))
     t.github.diff = Object.fromEntries(names.map((n) => [n, diffOf(n)]))
