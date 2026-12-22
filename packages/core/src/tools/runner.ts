@@ -4,7 +4,7 @@
  */
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { delimiter, dirname, isAbsolute, join } from "node:path"
+import { delimiter, dirname, isAbsolute, join, win32 } from "node:path"
 import { AppError, type Output, type Settings } from "@meatfirewall/shared"
 import type { ToolRunner } from "../ports.ts"
 import { classifyGh } from "../github/errors.ts"
@@ -36,7 +36,24 @@ export interface MeatToolRunner extends ToolRunner {
 const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "git", "opencode", "agy"]
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 
+const windows = process.platform === "win32"
+
+/** Where Windows installers, winget, Scoop and Chocolatey put programs. */
+export function windowsDirs(home: string, env: Record<string, string | undefined>): string[] {
+  const under = (base: string | undefined, ...dirs: string[]) => (base ? dirs.map((d) => win32.join(base, d)) : [])
+  return [
+    ...under(env.ProgramFiles, "GitHub CLI", "Git\\cmd"),
+    ...under(env.LOCALAPPDATA, "Microsoft\\WinGet\\Links", "Programs\\Git\\cmd", "Programs\\GitHub CLI"),
+    ...under(home, "scoop\\shims", ".local\\bin", ".bun\\bin", ".opencode\\bin"),
+    ...under(env.ProgramData, "chocolatey\\bin"),
+  ]
+}
+
+/** Windows calls it "Path"; only `process.env` itself does not mind. A child must not get two. */
+export const withoutPath = (env: Record<string, string | undefined>) => Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== "PATH"))
+
 export function defaultWellKnownDirs(home: string): string[] {
+  if (windows) return windowsDirs(home, process.env)
   return [
     "/opt/homebrew/bin", "/usr/local/bin",
     ...[".local/bin", ".bun/bin", ".opencode/bin", "bin", ".volta/bin", ".npm-global/bin", ".asdf/shims", ".local/share/mise/shims", ".nix-profile/bin"].map((d) => join(home, d)),
@@ -101,7 +118,7 @@ export async function checkToolsStatus(runner: ToolRunner, opts: ToolsStatusOpti
         const typed = classifyGh(err)
         if (typed.code === "gh_unauthenticated") {
           gh.ok = false
-          gh.detail = "Not signed in. Run `gh auth login` in Terminal."
+          gh.detail = "Not signed in. Run `gh auth login` in a terminal."
         } else {
           // gh itself works; being offline is not a setup problem.
           gh.ok = typed.code === "offline" || typed.code === "network" || typed.code === "timeout"
@@ -121,7 +138,7 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
   const xcodeSelect = options.xcodeSelect ?? "/usr/bin/xcode-select"
   const overrideOf = (tool: Tool): string | undefined => {
     const value = options.overrides?.()[tool]?.trim()
-    return value ? value.replace(/^~(?=\/|$)/, home) : undefined
+    return value ? value.replace(/^~(?=[\\/]|$)/, home) : undefined
   }
 
   const found = new Map<Tool, { override: string | undefined; path: Promise<string | undefined> }>()
@@ -148,6 +165,8 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
   /** PATH as the person's login shell sets it. Read once; empty when the shell fails or hangs. */
   function loginShellDirs(): Promise<string[]> {
     loginDirs ??= (async () => {
+      // Programs started from the Start menu already have the whole PATH.
+      if (windows) return []
       const shell = env.SHELL && isAbsolute(env.SHELL) && isExecutableFile(env.SHELL) ? env.SHELL : "/bin/zsh"
       if (!isExecutableFile(shell)) return []
       let stdout = ""
@@ -174,14 +193,16 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
   }
 
   async function locate(tool: Tool, override: string | undefined): Promise<string | undefined> {
+    // Only real programs: Windows runs a .cmd through its shell, which would read arguments as commands.
+    const file = windows ? `${tool}.exe` : tool
     // A configured path that does not work is reported as missing, never silently replaced.
     if (override) return isAbsolute(override) && (await usable(override)) ? override : undefined
     for (const dir of [...splitPath(env.PATH), ...wellKnown]) {
-      const candidate = join(dir, tool)
+      const candidate = join(dir, file)
       if (await usable(candidate)) return candidate
     }
     for (const dir of await loginShellDirs()) {
-      const candidate = join(dir, tool)
+      const candidate = join(dir, file)
       if (await usable(candidate)) return candidate
     }
     return undefined
@@ -200,9 +221,9 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
     const git = tool === "git" ? path : await resolve("git")
     // opencode and agy may need node and friends from the person's own setup.
     const shell = tool === "opencode" || tool === "agy" ? await loginShellDirs() : []
-    const dirs = [dirname(path), ...(git ? [dirname(git)] : []), ...splitPath(env.PATH), ...shell, ...wellKnown, ...SYSTEM_DIRS]
+    const dirs = [dirname(path), ...(git ? [dirname(git)] : []), ...splitPath(env.PATH), ...shell, ...wellKnown, ...(windows ? [] : SYSTEM_DIRS)]
     const child: Record<string, string | undefined> = {
-      ...env,
+      ...withoutPath(env),
       HOME: home,
       PATH: [...new Set(dirs)].join(delimiter),
       GH_PAGER: "cat",

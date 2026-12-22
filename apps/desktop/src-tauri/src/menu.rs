@@ -1,4 +1,4 @@
-//! The standard macOS menu. Without an Edit menu, copy, paste, undo and select all
+//! The standard menu. On a Mac, without an Edit menu, copy, paste, undo and select all
 //! do not reach the webview.
 //!
 //! The app's own items only name a command; the window carries it out
@@ -36,6 +36,7 @@ fn item<R: Runtime>(app: &AppHandle<R>, (id, label, keys): (&str, &str, &str)) -
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let name = app.package_info().name.clone();
+    #[cfg(target_os = "macos")]
     let app_menu = Submenu::with_items(
         app,
         &name,
@@ -53,6 +54,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &Item::separator(app)?,
             &Item::quit(app, None)?,
         ],
+    )?;
+    // Windows has none of the items that hide an app or offer services.
+    #[cfg(not(target_os = "macos"))]
+    let app_menu = Submenu::with_items(
+        app,
+        &name,
+        true,
+        &[&item(app, SETTINGS)?, &Item::separator(app)?, &Item::quit(app, None)?],
     )?;
     let file = Submenu::with_items(app, "File", true, &[&item(app, NEW_PR)?])?;
     let edit = Submenu::with_items(
@@ -80,7 +89,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item(app, ZOOM_RESET)?,
             &item(app, ZOOM_IN)?,
             &item(app, ZOOM_OUT)?,
+            #[cfg(target_os = "macos")]
             &Item::separator(app)?,
+            #[cfg(target_os = "macos")]
             &Item::fullscreen(app, None)?,
         ],
     )?;

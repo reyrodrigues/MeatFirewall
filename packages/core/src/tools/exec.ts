@@ -1,5 +1,5 @@
 /** One child process: no shell, its own process group, a timeout, a size cap and abort. */
-import { spawn, type ChildProcess } from "node:child_process"
+import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { AppError } from "@meatfirewall/shared"
 
 export interface ExecOptions {
@@ -23,8 +23,12 @@ const DRAIN_MS = 500
 const live = new Set<number>()
 let exitHooked = false
 
+const windows = process.platform === "win32"
+
 function killGroup(pid: number | undefined): void {
   if (!pid) return
+  // Windows has no process groups; this ends the process and what it started.
+  if (windows) return void spawnSync("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore", windowsHide: true })
   try { process.kill(-pid, "SIGKILL") } catch { /* already gone */ }
 }
 
@@ -54,7 +58,9 @@ export function exec(file: string, args: string[], opts: ExecOptions = {}): Prom
       child = spawn(file, args, {
         cwd: opts.cwd,
         env: opts.env as NodeJS.ProcessEnv | undefined,
-        detached: true,
+        // On Windows this would open a console window instead.
+        detached: !windows,
+        windowsHide: true,
         shell: false,
         stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       })
@@ -74,8 +80,8 @@ export function exec(file: string, args: string[], opts: ExecOptions = {}): Prom
       clearTimeout(timer)
       if (drain) clearTimeout(drain)
       opts.signal?.removeEventListener("abort", onAbort)
-      // Anything the child left running in its group goes with it.
-      killGroup(child.pid)
+      // Anything the child left running in its group goes with it. On Windows a finished one leaves no group to end.
+      if (!windows) killGroup(child.pid)
       if (child.pid) live.delete(child.pid)
       child.stdout?.destroy()
       child.stderr?.destroy()

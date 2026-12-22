@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { realpathSync } from "node:fs"
+import { userInfo } from "node:os"
 import path from "node:path"
 import { AppError } from "@meatfirewall/shared"
 
@@ -20,6 +21,7 @@ let account: string | undefined
  * tests override, so ask the shell to expand `~name` with an empty environment instead.
  */
 export function accountHome(): string {
+  if (process.platform === "win32") return userInfo().homedir
   account ??= execFileSync("/bin/sh", ["-c", 'eval "echo ~$(/usr/bin/id -un)"'], { env: {}, encoding: "utf8" }).trim()
   if (!path.isAbsolute(account)) throw new AppError("internal", "Cannot tell where the real home folder is")
   return account

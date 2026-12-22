@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react"
+import { keyLabel } from "../platform.ts"
 import { cx } from "./cx"
 
 export interface KbdProps {
@@ -12,7 +13,7 @@ export function Kbd({ keys, className }: KbdProps) {
     <span className={cx("mf-kbd-group", className)} style={{ display: "inline-flex", gap: 3 }}>
       {parts.map((key, idx) => (
         <kbd key={`${key}-${idx}`} className="mf-kbd">
-          {key}
+          {keyLabel(key)}
         </kbd>
       ))}
     </span>

@@ -1,7 +1,7 @@
 /**
  * Compiles the two Tauri sidecars: the core, and the speech helper. That one is Swift on the Mac and
  * Rust (src-tauri/listen-portable) on Windows and Linux, where it must be built on the system itself.
- * Linux needs the ALSA headers (libasound2-dev). The app does not run there yet: plan §4.11.
+ * Linux needs the ALSA headers (libasound2-dev). The app itself does not run on Linux yet: plan §4.11.
  *
  *   bun tools/build-core.ts [entry] [--target <rust-triple>]
  *   bun tools/build-core.ts --stub     # the test stand-in, until packages/core/src/main.ts exists

@@ -13,7 +13,10 @@ type Agent = installers.CaptureAgent
 export interface CaptureDeps extends InboxDeps {
   /** Share the running inbox; without one the service makes its own for test captures. */
   inbox?: Inbox
+  platform?: NodeJS.Platform
 }
+
+const NOT_ON_WINDOWS = "Agents cannot report pull requests on Windows yet. Add them by their address."
 
 function runHook(script: string, input: string, ctx: installers.InstallContext): Promise<boolean> {
   return new Promise((resolve) => {
@@ -47,7 +50,14 @@ export function createCaptureService(deps: CaptureDeps): CaptureService {
     }
   }
 
+  // The hook is a shell script, which Windows does not run by itself.
+  const windows = (deps.platform ?? process.platform) === "win32"
+  const needsHook = () => {
+    if (windows) throw new AppError("internal", NOT_ON_WINDOWS)
+  }
+
   const describe = (s: installers.InstallStatus): AgentStatus => {
+    if (windows) return { ...s, lastEventAt: null, error: NOT_ON_WINDOWS }
     const failed = failedCount(s.agent)
     const problem = failed ? `${failed} capture event(s) could not be read; see ${inbox.failedDir}` : null
     return { ...s, lastEventAt: lastEventAt(s.agent), error: s.error ?? problem }
@@ -55,11 +65,15 @@ export function createCaptureService(deps: CaptureDeps): CaptureService {
 
   return {
     status: async () => installers.CAPTURE_AGENTS.map((agent) => describe(installers.status(agent, ctx))),
-    install: async (agent) => describe(installers.install(agent, ctx)),
+    install: async (agent) => {
+      needsHook()
+      return describe(installers.install(agent, ctx))
+    },
     uninstall: async (agent) => describe(installers.uninstall(agent, ctx)),
 
     /** Runs the real hook script with a marked event and waits for the inbox to see it. Stores nothing. */
     async testCapture() {
+      needsHook()
       const nonce = randomUUID()
       const script = installers.writeHookScript(deps.home)
       mkdirSync(inbox.dir, { recursive: true, mode: 0o700 })

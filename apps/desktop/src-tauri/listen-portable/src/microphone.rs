@@ -11,6 +11,8 @@ pub enum Heard {
     Sound(Vec<f32>),
     /// Unplugged, or taken away.
     Lost,
+    /// Not from the microphone: the app wants the last words now.
+    Finish,
 }
 
 fn id(device: &Device) -> Option<String> {
