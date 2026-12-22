@@ -6,7 +6,8 @@
 //   {"type":"partial","text":"..."}      what is being said, so far
 //   {"type":"utterance","text":"..."}    said, and followed by a pause
 //   {"type":"error","code":"unsupported" | "permission" | "model" | "microphone","message":"..."}
-// Reads {"words":["file.ts", ...]} lines: names to listen out for. Exits when stdin closes.
+// Reads {"words":["file.ts", ...]} lines: names to listen out for, and {"finish":true}: say what was
+// heard until now, and exit. Exits at once when stdin closes.
 //
 //   --ask          may show the microphone prompt and fetch Apple's speech model
 //   --device <uid> the microphone to use; the system's own choice when it is not connected
@@ -154,16 +155,21 @@ func listen(ask: Bool, file: String?, device: String?) async throws {
 
   guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { fail("unsupported", "No usable audio format.") }
   let words = Words()
-  // Names to listen out for, and the end of stdin: the app is gone.
+  // About 20 s: enough for a slow start, and bounded if the model ever hangs.
+  let (sound, microphone) = AsyncStream<Heard>.makeStream(bufferingPolicy: .bufferingNewest(500))
+  // Names to listen out for, the order to finish, and the end of stdin: the app is gone.
   Thread.detachNewThread {
     while let line = readLine() {
-      guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let names = object["words"] as? [String] else { continue }
-      words.set(names)
+      guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+      if let names = object["words"] as? [String] { words.set(names) }
+      if object["finish"] as? Bool == true {
+        // People let go of the key on the last syllable.
+        Thread.sleep(forTimeInterval: 0.25)
+        microphone.finish()
+      }
     }
     if file == nil { exit(0) }
   }
-  // About 20 s: enough for a slow start, and bounded if the model ever hangs.
-  let (sound, microphone) = AsyncStream<Heard>.makeStream(bufferingPolicy: .bufferingNewest(500))
 
   let engine = AVAudioEngine()
   func convert(_ buffer: AVAudioPCMBuffer, _ converter: AVAudioConverter) -> AVAudioPCMBuffer? {

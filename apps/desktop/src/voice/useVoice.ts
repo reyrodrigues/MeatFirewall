@@ -1,6 +1,6 @@
 /**
- * When the microphone is open, and what for. Two uses share it: commands, which are heard whenever
- * hands-free is on, and dictation, which the microphone button turns on.
+ * When the microphone is open, and what for. Three uses share it: commands, which are heard whenever
+ * hands-free is on, dictation, which the microphone button turns on, and talking while a key is held.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { Microphone, VoiceSource } from "./source.ts"
@@ -10,6 +10,8 @@ export type VoiceStatus = "off" | "starting" | "preparing" | "listening" | "unav
 export interface Voice {
   status: VoiceStatus
   dictating: boolean
+  /** By holding the key: down now, or let go and the last words are still on their way. */
+  talking: "no" | "held" | "finishing"
   /** Hands-free is on and may use the microphone. */
   handsFree: boolean
   /** Being said now, or just heard. */
@@ -19,6 +21,9 @@ export interface Voice {
   toggleDictation(): void
   stopDictation(): void
   toggleHandsFree(): void
+  press(): void
+  /** `away`: the window lost the focus. */
+  release(away: boolean): void
   /** Connected now. */
   microphones: Microphone[]
   /** Chosen by the person; null follows the system. */
@@ -38,10 +43,12 @@ export interface UseVoiceOptions {
   /** Names to listen out for. */
   words: string[]
   /** Returns what to show about it, if anything. */
-  onUtterance(text: string, dictating: boolean): string | void
+  onUtterance(text: string, dictating: boolean, byKey: boolean): string | void
 }
 
 const CAPTION_MS = 2500
+/** Longer than the last words ever take. */
+const FINISH_MS = 5000
 
 export function useVoice({ source, handsFree, onHandsFree, microphone, onMicrophone, allowed, words, onUtterance }: UseVoiceOptions): Voice {
   const [status, setStatus] = useState<VoiceStatus>(source ? "off" : "unavailable")
@@ -55,8 +62,24 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
   /** The system's prompt takes the focus away; that must not stop what it is about. */
   const [asking, setAsking] = useState(false)
   const [focused, setFocused] = useState(() => document.hasFocus())
-  const latest = useRef({ onUtterance, dictating, asking })
-  latest.current = { onUtterance, dictating, asking }
+  const [talking, setTalking] = useState<Voice["talking"]>("no")
+  const pressed = useRef(false)
+  const keepCaption = useRef(false)
+  const latest = useRef({ onUtterance, dictating, asking, talking })
+  latest.current = { onUtterance, dictating, asking, talking }
+
+  /** The last words are in and the microphone is closed. Opens it again for whoever still needs it. */
+  const settle = useCallback(() => {
+    keepCaption.current = true
+    setAsking(false)
+    setTalking(pressed.current ? "held" : "no")
+    setAsks((n) => n + 1)
+  }, [])
+  useEffect(() => {
+    if (talking !== "finishing") return
+    const timer = setTimeout(settle, FINISH_MS)
+    return () => clearTimeout(timer)
+  }, [talking, settle])
 
   useEffect(() => {
     const on = () => setFocused(true)
@@ -74,11 +97,19 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
     return source.on((event) => {
       if (event.type === "state") {
         setStatus(event.state)
-        if (event.state === "listening") setAsking(false)
+        if (event.state !== "listening") return
+        setAsking(false)
+        // Let go while the system asked for permission, or the model was being fetched.
+        if (!pressed.current && latest.current.talking === "held") setTalking("no")
       } else if (event.type === "partial") setCaption(event.text)
-      else if (event.type === "utterance") setCaption(latest.current.onUtterance(event.text, latest.current.dictating) ?? "")
+      else if (event.type === "utterance") {
+        const { onUtterance, dictating, talking } = latest.current
+        setCaption(onUtterance(event.text, dictating || talking !== "no", talking !== "no") ?? "")
+      } else if (event.type === "ended" && latest.current.talking === "finishing") settle()
       else {
-        const asked = latest.current.asking || latest.current.dictating
+        const asked = latest.current.asking || latest.current.dictating || latest.current.talking !== "no"
+        pressed.current = false
+        setTalking("no")
         setAsking(false)
         setDictating(false)
         setCaption("")
@@ -94,7 +125,7 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
         else setError(asked || event.code === "microphone" ? event.message : null)
       }
     })
-  }, [source])
+  }, [source, settle])
 
   const [microphones, setMicrophones] = useState<Microphone[]>([])
   // One may have been plugged in while the person was away.
@@ -103,7 +134,7 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
 
   const deviceId = microphone?.id
   const wordsKey = words.join("\n")
-  const want = Boolean(source) && status !== "unavailable" && allowed && (focused || asking) && !refused && (dictating || handsFree)
+  const want = Boolean(source) && status !== "unavailable" && allowed && (focused || asking) && !refused && (dictating || handsFree || talking !== "no")
   useEffect(() => {
     if (!source || !want) return
     setStatus("starting")
@@ -117,7 +148,8 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
     return () => {
       void source.stop().catch(() => {})
       setStatus((s) => (s === "unavailable" ? s : "off"))
-      setCaption("")
+      if (!keepCaption.current) setCaption("")
+      keepCaption.current = false
     }
   }, [source, want, wordsKey, asks, deviceId])
 
@@ -137,7 +169,7 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
   }, [refused, status])
 
   return {
-    status, dictating, caption, error,
+    status, dictating, talking, caption, error,
     handsFree: handsFree && !refused && status !== "unavailable",
     toggleDictation() {
       if (!dictating) ask()
@@ -152,6 +184,28 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
       onMicrophone(choice)
     },
     stopDictation: () => setDictating(false),
+    press() {
+      if (status === "unavailable") return
+      pressed.current = true
+      // Pressed again before the last words were in: it opens again after them.
+      if (talking !== "no") return
+      ask()
+      setTalking("held")
+    },
+    release(away) {
+      if (!pressed.current) return
+      pressed.current = false
+      if (talking !== "held") return
+      if (status === "listening" && !away) {
+        setTalking("finishing")
+        source?.finish().catch(settle)
+        return
+      }
+      // The system's prompt took the focus, or the model is being fetched: that goes on.
+      if (status === "preparing" || (away && asking)) return
+      setAsking(false)
+      setTalking("no")
+    },
     toggleHandsFree() {
       if (handsFree && refused) return ask()
       if (!handsFree) ask()

@@ -20,6 +20,8 @@ const REVIEW: Keys = [
   ["Start or pause autopilot", "p"],
   ["Show the brief, the comments", "b", "c"],
   ["Ask about this file", "i"],
+  ["Talk, while you hold it", "v"],
+  ["Send what you just said", "Enter"],
   ["Leave a text field", "Esc"],
   ["Search", "/"],
   ["This list", "?"],

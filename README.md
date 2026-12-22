@@ -95,6 +95,8 @@ While you are not typing, these work as in vim:
 | p | Start or pause autopilot |
 | b c | Show the brief, the comments |
 | i, Esc | Ask about the file; leave the field |
+| v, held down | Talk; let go when you are done |
+| Enter, right after v | Send what you said |
 | / | Search |
 | ? | List all of these |
 
@@ -102,7 +104,7 @@ None of the vim keys approves, flags or sends anything. Turn them off in Setting
 
 ### By voice
 
-Speech is recognised on your computer; the audio never leaves it. With **Hands-free** on, commands work whenever the window is in front. The microphone button dictates into the chat instead.
+Speech is recognised on your computer; the audio never leaves it. With **Hands-free** on, commands work whenever the window is in front. The microphone button dictates into the chat instead. Or hold **V** and talk: commands work, anything else goes into the chat, and Enter sends it. In a text field V is just a letter, so press Esc first.
 
 | Say | |
 |---|---|

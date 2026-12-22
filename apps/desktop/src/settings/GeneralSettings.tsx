@@ -232,7 +232,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
         <div className="block-head">
           <h3>Keyboard</h3>
         </div>
-        <FieldRow label="Single-letter shortcuts" help="Move through a review as in vim: j and k for lines, J and K for files. Press ? in the review for the whole list.">
+        <FieldRow label="Single-letter shortcuts" help="Move through a review as in vim: j and k for lines, J and K for files. Hold v to talk. Press ? in the review for the whole list.">
           <Toggle
             aria-label="Single-letter shortcuts"
             checked={settings.keyboard.letters}

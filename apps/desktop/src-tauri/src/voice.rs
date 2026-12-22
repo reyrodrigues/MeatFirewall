@@ -120,6 +120,17 @@ impl Voice {
         }
     }
 
+    /// Closes the microphone but lets it say the last words. It then ends by itself.
+    pub fn finish(&self, turn: u64) {
+        let mut running = self.lock();
+        if turn > running.turn {
+            running.turn = turn;
+            if let Some(stdin) = running.child.as_mut().and_then(|c| c.stdin.as_mut()) {
+                let _ = writeln!(stdin, "{}", json!({ "finish": true }));
+            }
+        }
+    }
+
     /// The window is gone or loading again, or the app is quitting.
     pub fn close(&self) {
         end(&mut self.lock());
@@ -172,6 +183,16 @@ mod tests {
         let next = start(&voice, 3, r#"echo '{"type":"state"}'; exec sleep 30"#);
         assert_eq!(next.recv_timeout(SOON).unwrap()["type"], "state");
         voice.stop(4);
+    }
+
+    #[test]
+    fn finishing_waits_for_the_last_words() {
+        let voice = Voice::default();
+        let rx = start(&voice, 1, r#"read l; echo '{"type":"state"}'; read l; echo "{\"type\":\"utterance\",\"got\":$l}""#);
+        rx.recv_timeout(SOON).unwrap();
+        voice.finish(2);
+        assert_eq!(rx.recv_timeout(SOON).unwrap()["got"]["finish"], true);
+        assert_eq!(rx.recv_timeout(SOON).unwrap()["type"], "ended");
     }
 
     #[test]

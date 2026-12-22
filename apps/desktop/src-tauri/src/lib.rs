@@ -129,6 +129,11 @@ fn voice_stop(voice: State<'_, voice::Voice>, turn: u64) {
     voice.stop(turn)
 }
 
+#[tauri::command]
+fn voice_finish(voice: State<'_, voice::Voice>, turn: u64) {
+    voice.finish(turn)
+}
+
 /// Same rule as the core (plan D9).
 fn data_home() -> PathBuf {
     match std::env::var_os("MEATFIREWALL_HOME").filter(|v| !v.is_empty()) {
@@ -225,6 +230,7 @@ pub fn run() {
             set_zoom,
             voice_start,
             voice_stop,
+            voice_finish,
             voice_devices,
             update::update_status,
             update::update_check,
