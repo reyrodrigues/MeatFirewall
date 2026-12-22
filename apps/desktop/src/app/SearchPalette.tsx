@@ -3,6 +3,7 @@ import { toAppError, type FileRow, type PRSummary, type SearchHit } from "@meatf
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useCore } from "../bridge/index.tsx"
+import { keyLabel } from "../platform.ts"
 
 export interface SearchAction { name: string; keys?: string; run(): void }
 
@@ -94,7 +95,7 @@ export function SearchPalette(props: SearchPaletteProps) {
 
   const items = useMemo<Item[]>(() => {
     const act = (list: readonly SearchAction[]): Item[] =>
-      list.filter((a) => has(a.name, terms)).map((a) => ({ id: `do:${a.name}`, group: "Actions", body: mark(a.name), aside: a.keys && <kbd className="mf-kbd">{a.keys}</kbd>, run: a.run }))
+      list.filter((a) => has(a.name, terms)).map((a) => ({ id: `do:${a.name}`, group: "Actions", body: mark(a.name), aside: a.keys && <kbd className="mf-kbd">{keyLabel(a.keys)}</kbd>, run: a.run }))
     const file = (f: FileRow): Item => ({
       id: `file:${f.path}`,
       group: "Files",

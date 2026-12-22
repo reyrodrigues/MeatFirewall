@@ -1,0 +1,95 @@
+# Tests the code and builds the app for both kinds of Mac and for Windows. These builds are not signed: see release.yml.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Types and tests
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun run check:types
+      - run: bun run --cwd packages/core test
+      - run: bun run --cwd apps/desktop test
+      # The Rust build expects the core and the speech helper to be there.
+      - run: bun tools/build-core.ts
+      - run: cargo test --locked --workspace --exclude mf-listen
+        working-directory: apps/desktop/src-tauri
+
+  app:
+    name: App for ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mac: Apple silicon
+            runner: macos-26
+            file: aarch64
+          - mac: Intel
+            runner: macos-26-intel
+            file: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd apps/desktop tauri build --bundles app
+      - run: bun tools/check-app.ts apps/desktop/src-tauri/target/release/bundle/macos/MeatFirewall.app --launch
+      - run: ditto -c -k --keepParent apps/desktop/src-tauri/target/release/bundle/macos/MeatFirewall.app MeatFirewall-unsigned-${{ matrix.file }}.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MeatFirewall-unsigned-${{ matrix.file }}
+          path: MeatFirewall-unsigned-${{ matrix.file }}.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  windows:
+    name: App for Windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      # Most of the core's tests drive shell scripts. These are the ones about Windows itself.
+      - run: bun test test/tools/windows.test.ts
+        working-directory: packages/core
+      - run: bun run --cwd apps/desktop tauri build --bundles nsis
+      # With the ignored ones: they save a key with Windows' own encryption and read it back.
+      - run: cargo test --locked --release -p meatfirewall -p mf-supervisor -- --include-ignored
+        working-directory: apps/desktop/src-tauri
+      - run: bun tools/check-app.ts (Get-Item apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe).FullName --launch
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MeatFirewall-unsigned-windows-x64
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          retention-days: 7
+          if-no-files-found: error

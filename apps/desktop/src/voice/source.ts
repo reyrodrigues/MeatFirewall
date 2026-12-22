@@ -18,6 +18,8 @@ export interface VoiceSource {
   /** `ask` may show the microphone prompt and fetch Apple's speech model: only for a click. */
   start(ask: boolean, words: string[], device?: string): Promise<void>
   stop(): Promise<void>
+  /** Closes the microphone, still says what was heard until now, and then "ended". */
+  finish(): Promise<void>
   on(cb: (event: VoiceEvent) => void): () => void
 }
 
@@ -29,6 +31,7 @@ export const tauriVoice = (): VoiceSource => ({
   devices: () => invoke("voice_devices"),
   start: (ask, words, device) => invoke("voice_start", { turn: nextTurn(), ask, words, device }),
   stop: () => invoke("voice_stop", { turn: nextTurn() }),
+  finish: () => invoke("voice_finish", { turn: nextTurn() }),
   on(cb) {
     const off = listen<VoiceEvent>("voice://event", (e) => cb(e.payload))
     return () => void off.then((stop) => stop())
@@ -36,10 +39,11 @@ export const tauriVoice = (): VoiceSource => ({
 })
 
 /** Development and tests: `window.__mfVoice.say("next chunk")` speaks. */
-export function mockVoice(): VoiceSource & { say(text: string): void; emit(event: VoiceEvent): void; running: boolean; granted: boolean; device?: string; connected: Microphone[] } {
+export function mockVoice(): VoiceSource & { say(text: string): void; begin(text: string): void; emit(event: VoiceEvent): void; running: boolean; granted: boolean; device?: string; connected: Microphone[] } {
   const listeners = new Set<(event: VoiceEvent) => void>()
   const mock = {
     running: false,
+    unsaid: "",
     device: undefined as string | undefined,
     connected: [{ id: "built-in", name: "MacBook Pro Microphone", standard: true }, { id: "usb", name: "Yeti Nano", standard: false }] as Microphone[],
     devices: async () => [...mock.connected],
@@ -50,12 +54,28 @@ export function mockVoice(): VoiceSource & { say(text: string): void; emit(event
       mock.running = mock.granted
       queueMicrotask(() => mock.emit(mock.granted ? { type: "state", state: "listening" } : { type: "error", code: "permission", message: "MeatFirewall may not use the microphone yet." }))
     },
-    async stop() { mock.running = false },
+    async stop() {
+      mock.running = false
+      mock.unsaid = ""
+    },
+    async finish() {
+      const { unsaid } = mock
+      await mock.stop()
+      await new Promise((done) => setTimeout(done, 100))
+      if (unsaid) mock.emit({ type: "utterance", text: unsaid })
+      mock.emit({ type: "ended" })
+    },
     on(cb: (event: VoiceEvent) => void) {
       listeners.add(cb)
       return () => void listeners.delete(cb)
     },
     emit(event: VoiceEvent) { for (const cb of listeners) cb(event) },
+    /** Somebody is speaking and has not paused yet. */
+    begin(text: string) {
+      if (!mock.running) return
+      mock.unsaid = text
+      mock.emit({ type: "partial", text })
+    },
     say(text: string) {
       if (!mock.running) return
       mock.emit({ type: "partial", text })

@@ -6,7 +6,7 @@ import { redact } from "../tools/redact.ts"
 const SIGNED_OUT = /\bUnauthenticated\b|glab auth login|no token found/i
 
 export const signedOut = (host: string, details?: Record<string, unknown>) =>
-  new AppError("gh_unauthenticated", `GitLab CLI is not signed in to ${host}. Run \`${gitlabHost(host).signIn}\` in Terminal.`, details)
+  new AppError("gh_unauthenticated", `GitLab CLI is not signed in to ${host}. Run \`${gitlabHost(host).signIn}\` in a terminal.`, details)
 
 /** What glab said, without the box it draws around "ERROR". */
 const plain = (stderr: string) => stderr.replace(/^\s*ERROR\s*$/m, "").replace(/\s+/g, " ").trim()

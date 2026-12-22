@@ -1,5 +1,7 @@
 //! Drives the real supervisor against fixtures/stub-core.ts. Needs `bun` on PATH.
 
+#![cfg(unix)] // Some of these run small shell scripts.
+
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};

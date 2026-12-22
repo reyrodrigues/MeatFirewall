@@ -2,6 +2,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -26,7 +27,11 @@ impl Log {
     }
 
     fn with_limit(dir: &Path, max_bytes: u64) -> Self {
-        let _ = fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
+        let mut folder = fs::DirBuilder::new();
+        // On Windows, only this person can open what is in their own folder.
+        #[cfg(unix)]
+        folder.mode(0o700);
+        let _ = folder.recursive(true).create(dir);
         Log {
             path: dir.join("core.log"),
             max_bytes,
@@ -38,32 +43,28 @@ impl Log {
         self.path.parent().expect("log path has a parent")
     }
 
-    fn open(&self) -> Option<OpenLog> {
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(&self.path)
-            .ok()?;
-        let bytes = file.metadata().map(|m| m.len()).unwrap_or(0);
+    fn open(&self, read_len: bool) -> Option<OpenLog> {
+        let mut options = OpenOptions::new();
+        #[cfg(unix)]
+        options.mode(0o600);
+        let file = options.create(true).append(true).open(&self.path).ok()?;
+        let bytes = if read_len {
+            file.metadata().map(|m| m.len()).unwrap_or(0)
+        } else {
+            0
+        };
         Some(OpenLog { file, bytes })
     }
 
     pub fn write(&self, line: &str) {
         let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
         if guard.is_none() {
-            *guard = self.open();
+            *guard = self.open(true);
         }
         if guard.as_ref().is_some_and(|open| open.bytes > self.max_bytes) {
             *guard = None;
             let _ = fs::rename(&self.path, self.path.with_extension("log.1"));
-            *guard = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .mode(0o600)
-                .open(&self.path)
-                .ok()
-                .map(|file| OpenLog { file, bytes: 0 });
+            *guard = self.open(false);
         }
         let seconds = SystemTime::now()
             .duration_since(UNIX_EPOCH)

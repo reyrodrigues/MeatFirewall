@@ -1,6 +1,8 @@
 # Releasing
 
-A release holds a disk image for Macs with Apple silicon, one for Intel Macs, and the files that installed apps update from. It is built and signed on your own Mac.
+A release holds a disk image for Macs with Apple silicon, one for Intel Macs, an installer for Windows, and the files that installed apps update from. GitHub builds it: the **Release** workflow. You can also build it on your own Mac.
+
+Every push to `main` also runs the **Build** workflow, which tests the code and keeps unsigned apps for seven days.
 
 ## Set up, once
 
@@ -32,7 +34,35 @@ A release holds a disk image for Macs with Apple silicon, one for Intel Macs, an
 
    The private half goes to `~/.tauri/meatfirewall.key`. Keep a copy somewhere safe: without it, everyone has to download the next version by hand. Commit the change to `release.conf.json`, which holds the public half.
 
-4. **Rust for the other kind of Mac.** With rustup:
+4. **Secrets for the Release workflow.** In Keychain Access, export the "Developer ID Application" certificate with its private key as a `.p12` file with a password. Then store these; `gh` asks for each value that is not read from a file:
+
+   ```sh
+   base64 -i <certificate.p12> | gh secret set APPLE_CERTIFICATE
+   ```
+
+   ```sh
+   gh secret set APPLE_CERTIFICATE_PASSWORD
+   ```
+
+   ```sh
+   gh secret set APPLE_API_KEY_P8 < <AuthKey_ID.p8>
+   ```
+
+   ```sh
+   gh secret set APPLE_API_KEY_ID
+   ```
+
+   ```sh
+   gh secret set APPLE_API_ISSUER
+   ```
+
+   ```sh
+   gh secret set UPDATER_KEY < ~/.tauri/meatfirewall.key
+   ```
+
+   Delete the `.p12` file afterwards. The workflow needs the App Store Connect key from step 2, not an Apple ID.
+
+5. **Only to build on your own Mac: Rust for the other kind of Mac.** With rustup:
 
    ```sh
    rustup target add x86_64-apple-darwin
@@ -52,18 +82,29 @@ A release holds a disk image for Macs with Apple silicon, one for Intel Macs, an
    bun tools/release.ts version 0.2.0
    ```
 
-2. Build both apps, have Apple notarize them, and put them in a draft release on GitHub:
+2. Run the Release workflow. It builds, signs and notarizes, opens the result on both kinds of Mac and on Windows, and leaves a draft release:
 
    ```sh
-   bun tools/release.ts --draft
+   gh workflow run release.yml
    ```
 
 3. Install the app from the draft and try it. Then publish the draft on GitHub. Installed apps find it within six hours.
 
-Without `--draft` the files only go to `dist-release/<version>`.
+To build on your own Mac instead, take the Windows installer from a build of the same commit made with `--config src-tauri/release.conf.json` (the `windows` artifact of the Release workflow), then:
+
+```sh
+bun tools/release.ts --draft --windows <MeatFirewall_0.2.0_x64-setup.exe>
+```
+
+Without `--draft` the files only go to `dist-release/<version>`, and Windows can be left out.
+
+## Windows
+
+The installer is signed for the updater, but not with a certificate that Windows knows. SmartScreen therefore says "Windows protected your PC" until someone chooses More info > Run anyway. Azure Artifact Signing or a code signing certificate would remove that. It would have to run before `tools/release.ts` signs for the updater, because it changes the file.
 
 ## How updates work
 
 - The app reads `latest.json` from the newest published release, ten seconds after it starts and every six hours. Settings > General turns this off, and has **Check now**.
-- It downloads a newer version for its kind of Mac and checks the signature and the version that was signed. **Restart to update** then appears in the title bar. Nothing is installed before someone presses it.
+- It downloads a newer version for its kind of computer and checks the signature and the version that was signed. **Restart to update** then appears in the title bar. Nothing is installed before someone presses it.
 - Only builds made with `tools/release.ts` look for updates. An app opened from the disk image cannot replace itself, and says so.
+- On Windows the installer closes the app, replaces it and opens it again.

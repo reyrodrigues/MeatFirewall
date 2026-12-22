@@ -5,6 +5,7 @@ import { Button, ErrorBanner, Modal } from "../components/index.ts"
 import { ConnectionForm } from "../settings/models/ConnectionForm.tsx"
 import { isUnsavedConnection } from "../settings/models/tempConnections.ts"
 import { OnboardingCard } from "./OnboardingCard.tsx"
+import { KEY_STORE } from "../platform.ts"
 
 export interface ModelHostStepProps {
   onBack: () => void
@@ -44,7 +45,7 @@ export function ModelHostStep({ onBack, onNext }: ModelHostStepProps) {
     <OnboardingCard
       stepLabel="Step 2 of 2"
       title="Connect a model host"
-      description="First, where your reviewer model runs. You choose the model next. API keys are stored in the macOS Keychain."
+      description={`First, where your reviewer model runs. You choose the model next. API keys are stored in ${KEY_STORE}.`}
       footer={
         <Button variant="ghost" onClick={onBack}>
           Back
@@ -98,7 +99,7 @@ export function ModelHostStep({ onBack, onNext }: ModelHostStepProps) {
         open={removing !== null}
         onClose={() => setRemoving(null)}
         title={`Remove ${removing?.name ?? "host"}?`}
-        description="This removes the connection and deletes its API key from the macOS Keychain."
+        description={`This removes the connection and deletes its API key from ${KEY_STORE}.`}
         footer={
           <>
             <Button variant="ghost" onClick={() => setRemoving(null)}>

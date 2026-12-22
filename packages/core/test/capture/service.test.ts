@@ -18,6 +18,15 @@ describe("capture service", () => {
     expect(listInbox(h).filter((n) => n.endsWith(".json"))).toEqual([])
   })
 
+  test("on Windows it says that agents cannot report yet, and installs nothing", async () => {
+    const h = harness()
+    const service = createCaptureService({ ...h.deps, platform: "win32" })
+    for (const agent of await service.status()) expect(agent).toMatchObject({ installed: "no", error: expect.stringContaining("Windows") })
+    await expect(service.install("claude-code")).rejects.toThrow("Windows")
+    await expect(service.testCapture()).rejects.toThrow("Windows")
+    expect((await createCaptureService(h.deps).status())[0]!.installed).toBe("no")
+  })
+
   test("test capture also works while the inbox is being watched", async () => {
     const h = harness()
     const running = await startCapture(h.deps)

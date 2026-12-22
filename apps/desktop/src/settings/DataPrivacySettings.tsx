@@ -5,6 +5,7 @@ import { Badge, Button, ErrorBanner, FieldRow, Modal, NoticeBanner } from "../co
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
 import type { CloudAccountState, SettingsCapabilities, SettingsHostActions, StorageBreakdown } from "./types.ts"
 import { formatBytes, useSettings } from "./useSettings.ts"
+import { COMPUTER, KEY_STORE } from "../platform.ts"
 
 export interface DataPrivacySettingsProps {
   storage?: StorageBreakdown | null
@@ -109,7 +110,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
     <section className="settings-section" aria-label="Data and Privacy settings">
       <div className="page-head">
         <h1>Data &amp; Privacy</h1>
-        <p>{cloud ? "Where your data is kept, and what stays on your Mac and what syncs." : "Where your data is kept on this Mac."}</p>
+        <p>{cloud ? `Where your data is kept, and what stays on your ${COMPUTER} and what syncs.` : `Where your data is kept on this ${COMPUTER}.`}</p>
       </div>
 
       {actionError && (
@@ -197,7 +198,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
         {(exportData || importData) && (
           <FieldRow
             label="Back up review data"
-            help="PR reviews, verdicts and settings. API keys in the macOS Keychain are never exported."
+            help="PR reviews, verdicts and settings. API keys are never exported."
           >
             <div className="settings-item-card__actions">
               {exportData && (
@@ -246,7 +247,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
           <div className="settings-storage-col">
             <h4>Never synced</h4>
             <ul>
-              <li>LLM API keys (macOS Keychain only)</li>
+              <li>LLM API keys (only in {KEY_STORE})</li>
               <li>Raw agent transcripts</li>
               <li>Raw git diffs</li>
               <li>Local filesystem paths &amp; autopilot position</li>
@@ -266,7 +267,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
 
         <FieldRow
           label="Permanently delete cloud data"
-          help="Deletes your MeatFirewall Cloud account, synced review state, and revokes all hosted context links. Local data on this Mac is not removed."
+          help={`Deletes your MeatFirewall Cloud account, synced review state, and revokes all hosted context links. Local data on this ${COMPUTER} is not removed.`}
         >
           <Button variant="danger" size="sm" onClick={openDeleteModal}>
             Delete cloud data…
@@ -279,7 +280,7 @@ export function DataPrivacySettings({ storage: givenStorage, cloudAccount, hostA
         open={deleteOpen}
         onClose={closeDeleteModal}
         title="Delete cloud data and account?"
-        description="This permanently deletes all synced PRs, briefs, chat messages, and revokes hosted context links in MeatFirewall Cloud. Your local data on this Mac stays intact."
+        description={`This permanently deletes all synced PRs, briefs, chat messages, and revokes hosted context links in MeatFirewall Cloud. Your local data on this ${COMPUTER} stays intact.`}
         footer={
           <>
             <Button variant="ghost" size="md" onClick={closeDeleteModal}>

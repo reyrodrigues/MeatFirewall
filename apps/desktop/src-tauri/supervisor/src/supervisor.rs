@@ -1,6 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -455,10 +458,9 @@ impl Supervisor {
             } else {
                 self.0.config.shutdown_grace
             };
-            let exited = running.exit.wait_timeout(grace);
-            // The core leads its own process group, so this also takes gh and friends.
-            kill_group(running.pid);
-            if !exited {
+            if !running.exit.wait_timeout(grace) {
+                // The core leads its own process group, so this also takes gh and friends.
+                kill_group(running.pid);
                 running.exit.wait();
             }
         }
@@ -567,12 +569,11 @@ impl Supervisor {
             if inner.generation != generation {
                 return;
             }
-            Command::new(&config.program)
+            own_group(&mut Command::new(&config.program))
                 .args(&config.args)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
-                .process_group(0)
                 .spawn()
                 .map(|mut child| {
                     let stdin = child.stdin.take().expect("piped");
@@ -795,6 +796,31 @@ fn watch(mut child: Child, exit: Arc<ChildExit>, pid: u32) {
     exit.set(status);
 }
 
+/// Starts it so that `kill_group` can end it together with everything it started.
+#[cfg(unix)]
+fn own_group(command: &mut Command) -> &mut Command {
+    command.process_group(0)
+}
+
+/// Windows follows the tree by itself. Without the flag, a console window opens beside the app.
+#[cfg(windows)]
+fn own_group(command: &mut Command) -> &mut Command {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW)
+}
+
+#[cfg(windows)]
+fn kill_group(pid: u32) {
+    // The caller still holds the process, so its number cannot belong to another one yet.
+    let _ = own_group(&mut Command::new("taskkill"))
+        .args(["/F", "/T", "/PID", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(unix)]
 fn kill_group(pid: u32) {
     // SAFETY: signalling a process group has no memory-safety requirements.
     unsafe {

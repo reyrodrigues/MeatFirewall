@@ -13,6 +13,8 @@ pub const EVENT: &str = "voice://event";
 
 struct WordsSlot {
     pending: Option<Vec<u8>>,
+    pending_finish: bool,
+    finished: bool,
     closed: bool,
 }
 
@@ -28,6 +30,8 @@ impl WordsWriter {
         let writer = Arc::new(Self {
             slot: Mutex::new(WordsSlot {
                 pending: Some(encode_words(initial)),
+                pending_finish: false,
+                finished: false,
                 closed: false,
             }),
             ready: Condvar::new(),
@@ -37,16 +41,20 @@ impl WordsWriter {
             loop {
                 let next = {
                     let mut slot = thread_writer.slot.lock().unwrap_or_else(|e| e.into_inner());
-                    while slot.pending.is_none() && !slot.closed {
+                    while slot.pending.is_none() && !slot.pending_finish && !slot.closed {
                         slot = thread_writer.ready.wait(slot).unwrap_or_else(|e| e.into_inner());
                     }
                     if slot.closed {
                         break;
                     }
-                    slot.pending.take()
+                    if let Some(line) = slot.pending.take() {
+                        line
+                    } else {
+                        slot.pending_finish = false;
+                        b"{\"finish\":true}\n".to_vec()
+                    }
                 };
-                let Some(line) = next else { continue };
-                if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
+                if stdin.write_all(&next).and_then(|()| stdin.flush()).is_err() {
                     break;
                 }
             }
@@ -56,8 +64,17 @@ impl WordsWriter {
 
     fn send(&self, words: &[String]) {
         let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        if !slot.closed {
+        if !slot.closed && !slot.finished {
             slot.pending = Some(encode_words(words));
+            self.ready.notify_one();
+        }
+    }
+
+    fn finish(&self) {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if !slot.closed && !slot.finished {
+            slot.finished = true;
+            slot.pending_finish = true;
             self.ready.notify_one();
         }
     }
@@ -65,6 +82,7 @@ impl WordsWriter {
     fn close(&self) {
         let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         slot.pending = None;
+        slot.pending_finish = false;
         slot.closed = true;
         self.ready.notify_one();
     }
@@ -193,6 +211,17 @@ impl Voice {
         }
     }
 
+    /// Closes the microphone but lets it say the last words. It then ends by itself.
+    pub fn finish(&self, turn: u64) {
+        let mut running = self.lock();
+        if turn > running.turn {
+            running.turn = turn;
+            if let Some(writer) = running.words.as_ref() {
+                writer.finish();
+            }
+        }
+    }
+
     /// The window is gone or loading again, or the app is quitting.
     pub fn close(&self) {
         end(&mut self.lock());
@@ -210,7 +239,7 @@ fn end(running: &mut Running) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::sync::mpsc::{channel, Receiver};
@@ -248,6 +277,16 @@ mod tests {
         let next = start(&voice, 3, r#"echo '{"type":"state"}'; exec sleep 30"#);
         assert_eq!(next.recv_timeout(SOON).unwrap()["type"], "state");
         voice.stop(4);
+    }
+
+    #[test]
+    fn finishing_waits_for_the_last_words() {
+        let voice = Voice::default();
+        let rx = start(&voice, 1, r#"read l; echo '{"type":"state"}'; read l; echo "{\"type\":\"utterance\",\"got\":$l}""#);
+        rx.recv_timeout(SOON).unwrap();
+        voice.finish(2);
+        assert_eq!(rx.recv_timeout(SOON).unwrap()["got"]["finish"], true);
+        assert_eq!(rx.recv_timeout(SOON).unwrap()["type"], "ended");
     }
 
     #[test]

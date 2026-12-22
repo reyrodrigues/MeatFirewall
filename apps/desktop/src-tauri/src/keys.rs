@@ -1,36 +1,24 @@
-//! Connection keys, held in one macOS Keychain item as a JSON map of
-//! connectionId to secret. One item means they can be listed without a second index.
+//! Connection keys, held together as one JSON map of connectionId to secret: in one Keychain item on a
+//! Mac, and on Windows in a file that only this person's Windows account can decrypt.
 
 use std::collections::BTreeMap;
 
 use mf_supervisor::AppError;
-use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
-
-const ACCOUNT: &str = "connection-keys";
-const ERR_ITEM_NOT_FOUND: i32 = -25300;
 
 pub struct KeyStore {
-    service: String,
-}
-
-fn failed(what: &str, e: security_framework::base::Error) -> AppError {
-    // The OSStatus text never contains the item's contents.
-    AppError::new("internal", format!("Keychain: could not {what} ({e})"))
+    vault: vault::Vault,
 }
 
 impl KeyStore {
     pub fn new(service: impl Into<String>) -> Self {
-        KeyStore {
-            service: service.into(),
-        }
+        KeyStore { vault: vault::Vault::new(service.into()) }
     }
 
     pub fn all(&self) -> Result<BTreeMap<String, String>, AppError> {
-        match get_generic_password(&self.service, ACCOUNT) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|_| AppError::new("internal", "Keychain: the saved keys are unreadable")),
-            Err(e) if e.code() == ERR_ITEM_NOT_FOUND => Ok(BTreeMap::new()),
-            Err(e) => Err(failed("read the saved keys", e)),
+        match self.vault.read()? {
+            Some(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|_| AppError::new("internal", format!("{}: the saved keys are unreadable", vault::NAME))),
+            None => Ok(BTreeMap::new()),
         }
     }
 
@@ -42,17 +30,131 @@ impl KeyStore {
             None => keys.remove(connection_id),
         };
         if keys.is_empty() {
-            return match delete_generic_password(&self.service, ACCOUNT) {
-                Err(e) if e.code() != ERR_ITEM_NOT_FOUND => Err(failed("delete the key", e)),
-                _ => Ok(()),
-            };
+            return self.vault.delete();
         }
         let bytes = serde_json::to_vec(&keys).map_err(|e| AppError::new("internal", e.to_string()))?;
-        set_generic_password(&self.service, ACCOUNT, &bytes).map_err(|e| failed("save the key", e))
+        self.vault.write(&bytes)
     }
 }
 
-/// Where keys are kept. A trait so that tests never touch the Keychain.
+/// `e` is a system error, which never contains what was stored.
+fn failed(what: &str, e: impl std::fmt::Display) -> AppError {
+    AppError::new("internal", format!("{}: could not {what} ({e})", vault::NAME))
+}
+
+#[cfg(target_os = "macos")]
+mod vault {
+    use mf_supervisor::AppError;
+    use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
+
+    use super::failed;
+
+    pub const NAME: &str = "Keychain";
+    const ACCOUNT: &str = "connection-keys";
+    const ERR_ITEM_NOT_FOUND: i32 = -25300;
+
+    pub struct Vault(String);
+
+    impl Vault {
+        pub fn new(service: String) -> Self {
+            Vault(service)
+        }
+        pub fn read(&self) -> Result<Option<Vec<u8>>, AppError> {
+            match get_generic_password(&self.0, ACCOUNT) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(e) if e.code() == ERR_ITEM_NOT_FOUND => Ok(None),
+                Err(e) => Err(failed("read the saved keys", e)),
+            }
+        }
+        pub fn write(&self, bytes: &[u8]) -> Result<(), AppError> {
+            set_generic_password(&self.0, ACCOUNT, bytes).map_err(|e| failed("save the key", e))
+        }
+        pub fn delete(&self) -> Result<(), AppError> {
+            match delete_generic_password(&self.0, ACCOUNT) {
+                Err(e) if e.code() != ERR_ITEM_NOT_FOUND => Err(failed("delete the key", e)),
+                _ => Ok(()),
+            }
+        }
+    }
+}
+
+/// Not the Credential Manager: that takes 2560 bytes at most, and one key alone may be longer.
+#[cfg(windows)]
+mod vault {
+    use std::io::{Error, ErrorKind};
+    use std::path::PathBuf;
+    use std::ptr::{null, null_mut};
+    use std::{fs, slice};
+
+    use mf_supervisor::AppError;
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    use super::failed;
+
+    pub const NAME: &str = "Saved keys";
+
+    pub struct Vault(PathBuf);
+
+    impl Vault {
+        pub fn new(service: String) -> Self {
+            let folder = std::env::var_os("LOCALAPPDATA").unwrap_or_default();
+            Vault(PathBuf::from(folder).join(service).join("connection-keys.bin"))
+        }
+        pub fn read(&self) -> Result<Option<Vec<u8>>, AppError> {
+            let sealed = match fs::read(&self.0) {
+                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+                read => read.map_err(|e| failed("read the saved keys", e))?,
+            };
+            convert(&sealed, false).map(Some).map_err(|e| failed("read the saved keys", e))
+        }
+        pub fn write(&self, bytes: &[u8]) -> Result<(), AppError> {
+            let save = || {
+                let sealed = convert(bytes, true)?;
+                if let Some(folder) = self.0.parent() {
+                    fs::create_dir_all(folder)?;
+                }
+                // Whole or not at all: a half-written file would lose every key.
+                let new = self.0.with_extension("new");
+                fs::write(&new, sealed)?;
+                fs::rename(&new, &self.0)
+            };
+            save().map_err(|e: Error| failed("save the key", e))
+        }
+        pub fn delete(&self) -> Result<(), AppError> {
+            match fs::remove_file(&self.0) {
+                Err(e) if e.kind() != ErrorKind::NotFound => Err(failed("delete the key", e)),
+                _ => Ok(()),
+            }
+        }
+    }
+
+    /// Encrypts for this Windows account, or decrypts what it encrypted.
+    fn convert(data: &[u8], seal: bool) -> Result<Vec<u8>, Error> {
+        let length = u32::try_from(data.len()).map_err(|_| Error::from(ErrorKind::InvalidInput))?;
+        let input = CRYPT_INTEGER_BLOB { cbData: length, pbData: data.as_ptr().cast_mut() };
+        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
+        // SAFETY: `input` points at `data`, which outlives the call and is only read. On success Windows
+        // sets `output` to a buffer of its own, which is copied and then freed exactly once.
+        unsafe {
+            let done = if seal {
+                CryptProtectData(&input, null(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+            } else {
+                CryptUnprotectData(&input, null_mut(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+            };
+            if done == 0 {
+                return Err(Error::last_os_error());
+            }
+            let copy = slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+            LocalFree(output.pbData.cast());
+            Ok(copy)
+        }
+    }
+}
+
+/// Where keys are kept. A trait so that tests never touch the real one.
 pub trait Keys {
     fn all(&self) -> Result<BTreeMap<String, String>, AppError>;
     fn set(&self, connection_id: &str, key: Option<&str>) -> Result<(), AppError>;
@@ -105,7 +207,7 @@ mod tests {
         assert!(validate("c1", Some("   ".into())).is_err());
         let err = validate("c1", Some("secret\nvalue".into())).unwrap_err();
         assert!(!err.message.contains("secret"));
-        // The core takes printable ASCII without spaces, so nothing else may reach the Keychain.
+        // The core takes printable ASCII without spaces, so nothing else may be stored.
         for bad in ["two words", "clé", "a\u{a0}b", "sk-\u{2013}x"] {
             assert!(validate("c1", Some(bad.into())).is_err(), "{bad}");
         }
@@ -140,11 +242,11 @@ mod tests {
         assert_eq!(keys.all().unwrap()["a"], "one");
     }
 
-    /// Touches the login Keychain under a throwaway service, so it is opt-in:
+    /// Touches the real store of this account, under a throwaway service, so it is opt-in:
     /// `cargo test -p meatfirewall -- --ignored`
     #[test]
     #[ignore]
-    fn keychain_round_trip() {
+    fn round_trip() {
         let store = KeyStore::new(format!("dev.meatfirewall.test.{}", std::process::id()));
         assert!(store.all().unwrap().is_empty());
         store.set("a", Some("one")).unwrap();

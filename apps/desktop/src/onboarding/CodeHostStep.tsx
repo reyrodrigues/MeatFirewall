@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Badge, Button, ErrorBanner } from "../components/index.ts"
 import { OnboardingCard } from "./OnboardingCard.tsx"
 import { useCodeHost } from "./useCodeHost.ts"
+import { isWindows } from "../platform.ts"
 
 function Command({ children }: { children: string }) {
   const [copied, setCopied] = useState(false)
@@ -69,7 +70,7 @@ export function CodeHostStep({ onNext }: { onNext: () => void }) {
         {state === "missing" && (
           <>
             <p>Install the GitHub CLI, then sign in. Run these in a terminal, one after the other:</p>
-            <Command>brew install gh</Command>
+            <Command>{isWindows ? "winget install --id GitHub.cli" : "brew install gh"}</Command>
             <Command>gh auth login</Command>
           </>
         )}
