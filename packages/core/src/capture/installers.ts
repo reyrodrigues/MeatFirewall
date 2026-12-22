@@ -96,6 +96,8 @@ function load(file: string, comments = false): Doc {
 function save(ctx: InstallContext, agent: CaptureAgent, doc: Doc): void {
   // Never create or fill a file just to hold an empty object.
   if (doc.text === EMPTY && (doc.before === undefined || doc.before.trim() === "")) return
+  // Verify the edited document still parses before touching disk.
+  tree(doc)
   replaceConfig(doc.file, doc.before, doc.text, backups(ctx, agent))
 }
 
@@ -503,6 +505,7 @@ const antigravity: Installer = {
     const emptied = tree(doc).items.length === 0
     const onlyOurs = readdirSync(dir).every((n) => ["hooks.json", "plugin.json", "logo.svg"].includes(n))
     if (emptied && onlyOurs) {
+      tree(doc)
       replaceConfig(doc.file, doc.before, doc.text, backups(ctx, "antigravity"))
       for (const name of readdirSync(dir)) rmSync(path.join(dir, name))
       rmdirSync(dir)

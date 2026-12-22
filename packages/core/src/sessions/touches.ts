@@ -61,8 +61,26 @@ export function cachedClip(max: number): { set(next: string | undefined): void; 
   }
 }
 
+const OPEN_REMINDER = "<system-reminder>"
+const CLOSE_REMINDER = "</system-reminder>"
+
 function stripReminders(text: string): string {
-  return text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim()
+  let idx = text.indexOf(OPEN_REMINDER)
+  if (idx < 0) return text.trim()
+  let out = ""
+  let pos = 0
+  while (idx >= 0) {
+    out += text.slice(pos, idx)
+    const end = text.indexOf(CLOSE_REMINDER, idx + OPEN_REMINDER.length)
+    if (end < 0) {
+      out += text.slice(idx)
+      return out.trim()
+    }
+    pos = end + CLOSE_REMINDER.length
+    idx = text.indexOf(OPEN_REMINDER, pos)
+  }
+  out += text.slice(pos)
+  return out.trim()
 }
 
 function editSummary(oldStr: unknown, newStr: unknown): string | undefined {

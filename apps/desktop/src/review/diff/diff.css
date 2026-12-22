@@ -221,6 +221,23 @@
   color: var(--danger, #dc2626);
 }
 
+.mf-line-expand {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--surface-2, var(--surface));
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mf-line-expand:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
 /* Chunked review mode */
 .mf-chunk-toolbar {
   display: flex;

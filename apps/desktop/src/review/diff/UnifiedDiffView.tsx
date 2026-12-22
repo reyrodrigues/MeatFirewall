@@ -13,6 +13,8 @@ const DEFAULT_VIEWPORT_HEIGHT = 600
 const ROOM_ABOVE = LINE_HEIGHT * 3
 const ROOM_BELOW = 96
 const SIDEWAYS = 80
+/** Lines longer than this are truncated in the viewport until expanded, so a single-line blob never freezes rendering. */
+const MAX_DISPLAY_LINE = 4_000
 
 export interface UnifiedDiffViewProps {
   rows: DiffDisplayRow[]
@@ -183,6 +185,7 @@ export function UnifiedDiffView({
   const startRef = useRef(0)
   /** The other end of the selected lines. Null while only the cursor's own line is meant. */
   const [anchor, setAnchor] = useState<number | null>(null)
+  const [expandedLines, setExpandedLines] = useState<Set<number>>(() => new Set())
   const putCursor = (at: number | null) => {
     cursorRef.current = at
     setCursor(at)
@@ -214,6 +217,7 @@ export function UnifiedDiffView({
   useEffect(() => {
     startRef.current = 0
     setAnchor(null)
+    setExpandedLines(new Set())
     putCursor(null)
   }, [rows])
 
@@ -391,7 +395,23 @@ export function UnifiedDiffView({
                     {sign}
                   </span>
                   <span className="code">
-                    <HighlightedCode content={row.content} filePath={filePath} />
+                    {row.content.length > MAX_DISPLAY_LINE && !expandedLines.has(row.rowIndex) ? (
+                      <>
+                        <HighlightedCode content={row.content.slice(0, MAX_DISPLAY_LINE)} filePath={filePath} />
+                        <button
+                          type="button"
+                          className="mf-line-expand"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setExpandedLines((prev) => new Set(prev).add(row.rowIndex))
+                          }}
+                        >
+                          … show {(row.content.length - MAX_DISPLAY_LINE).toLocaleString()} more chars
+                        </button>
+                      </>
+                    ) : (
+                      <HighlightedCode content={row.content} filePath={filePath} />
+                    )}
                   </span>
                 </div>
               )

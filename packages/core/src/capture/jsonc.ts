@@ -162,9 +162,22 @@ export function removeItem(text: string, container: Node, index: number): string
     while (start > 0 && text[start - 1] === " ") start--
   }
   let out = text.slice(0, start) + text.slice(end)
+  const delta = end - start
+
+  // If the trailing/separating comma sat on a later line (e.g. after a newline or comment), remove it too.
+  let removedAfterComma = trailingComma
+  if (!trailingComma) {
+    const nextBound = index + 1 < container.items.length ? container.items[index + 1]!.start : container.end - 1
+    const laterComma = commaBetween(text, item.node.end, nextBound)
+    if (laterComma >= end) {
+      const at = laterComma - delta
+      out = out.slice(0, at) + out.slice(at + 1)
+      removedAfterComma = true
+    }
+  }
 
   // The last element also takes the comma before it.
-  if (!trailingComma && index > 0 && index === container.items.length - 1) {
+  if (!removedAfterComma && index > 0 && index === container.items.length - 1) {
     const comma = commaBetween(text, container.items[index - 1]!.node.end, item.start)
     if (comma >= 0) out = out.slice(0, comma) + out.slice(comma + 1)
   }

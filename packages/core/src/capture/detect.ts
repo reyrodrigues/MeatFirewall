@@ -1,12 +1,12 @@
 /** Noticing `gh pr create` and PR URLs. The command check matches src/detect.ts. */
 import { tryParsePRUrl, type PRLocation } from "../github/url.ts"
-import { HEREDOC_BODY, shellSegments } from "../sessions/shell.ts"
+import { stripHeredocs, shellSegments } from "../sessions/shell.ts"
 
 const PR_CREATE_RE = /^[\s({]*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:command\s+|exec\s+)?gh\s+pr\s+create\b/
 
 /** The shell segments that really run `gh pr create`; mentions (heredocs, quotes, echo) do not count. */
 export function prCreateSegments(command: string): string[] {
-  const withoutHeredocs = command.replace(HEREDOC_BODY, "<<$2$3")
+  const withoutHeredocs = stripHeredocs(command)
   return shellSegments(withoutHeredocs).filter((seg) => PR_CREATE_RE.test(seg))
 }
 

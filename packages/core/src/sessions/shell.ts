@@ -76,7 +76,87 @@ const MUTATING_SEGMENT =
   /^(?:sudo\s+)?(?:sed\s+(?:-[a-zA-Z]*i|--in-place)|perl\s+-[a-zA-Z]*i|mv|cp|rm|touch|truncate|tee|patch|ln|git\s+(?:mv|rm|checkout|restore|apply|am|cherry-pick|revert|stash\s+pop))\b/
 // `>`/`>>` to a real target; not `2>`, `&>`, `=>`, `->`, `>=` or /dev/null.
 const WRITE_REDIRECT = /(?:^|[\s)])(?<![0-9&=<>-])>{1,2}(?!=)\s*(?!\/dev\/null|&)([^\s&|;)]+)/
-export const HEREDOC_BODY = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|$)/g
+const MAX_HEREDOCS = 20
+
+/**
+ * Strips heredoc bodies in linear time. Bounds the number of heredocs scanned and
+ * remembers unclosed tags so hostile commands with thousands of unclosed `<<EOF`
+ * openings finish in milliseconds instead of backtracking quadratically.
+ */
+export function stripHeredocs(command: string, onBody?: (body: string) => string): string {
+  if (!command.includes("<<")) return command
+  let out = ""
+  let pos = 0
+  let count = 0
+  const unclosed = new Set<string>()
+
+  while (pos < command.length && count < MAX_HEREDOCS) {
+    const start = command.indexOf("<<", pos)
+    if (start < 0) break
+    // Skip `<<<` here-strings.
+    if (command[start + 2] === "<") {
+      out += command.slice(pos, start + 3)
+      pos = start + 3
+      continue
+    }
+    let i = start + 2
+    if (command[i] === "-") i++
+    while (i < command.length && (command[i] === " " || command[i] === "\t")) i++
+    const quote = command[i] === "'" || command[i] === '"' ? command[i] : ""
+    if (quote) i++
+    const tagStart = i
+    while (i < command.length && /\w/.test(command[i]!)) i++
+    const tag = command.slice(tagStart, i)
+    if (!tag || (quote && command[i] !== quote)) {
+      out += command.slice(pos, start + 2)
+      pos = start + 2
+      continue
+    }
+    if (quote) i++
+    const nl = command.indexOf("\n", i)
+    if (nl < 0) break
+    const rest = command.slice(i, nl)
+    count++
+    if (unclosed.has(tag)) {
+      out += command.slice(pos, nl + 1)
+      pos = nl + 1
+      continue
+    }
+    // Scan line-by-line for the closing tag.
+    let lineStart = nl + 1
+    let foundEnd = -1
+    let bodyEnd = -1
+    while (lineStart < command.length) {
+      const nextNl = command.indexOf("\n", lineStart)
+      const lineEnd = nextNl < 0 ? command.length : nextNl
+      let t = lineStart
+      while (t < lineEnd && (command[t] === " " || command[t] === "\t" || command[t] === "\r")) t++
+      if (command.startsWith(tag, t)) {
+        const afterTag = t + tag.length
+        if (afterTag === lineEnd || /\s/.test(command[afterTag]!)) {
+          bodyEnd = lineStart - 1
+          foundEnd = afterTag
+          break
+        }
+      }
+      if (nextNl < 0) break
+      lineStart = nextNl + 1
+    }
+    if (foundEnd < 0) {
+      unclosed.add(tag)
+      out += command.slice(pos, nl + 1)
+      pos = nl + 1
+      continue
+    }
+    const body = command.slice(nl + 1, bodyEnd)
+    const suffix = onBody ? onBody(body) : ""
+    out += command.slice(pos, start) + `<<${tag}${rest}${suffix}`
+    pos = foundEnd
+  }
+  out += command.slice(pos)
+  return out
+}
+
 const FORMATTER = /\b(?:prettier|eslint|biome|ruff|black|gofmt|rustfmt)\b.*(?:--write|--fix|\s-w\b|\sformat\b)/
 
 const INTERPRETER = /^(?:python3?|node|bun|deno|ruby|perl)$/
@@ -106,9 +186,9 @@ export function mutatingSegments(command: string): { segments: string[]; targets
   let cdDir: string | undefined
   const resolve = (p: string) => (path.isAbsolute(p) || !cdDir ? p : path.join(cdDir, p))
   const bodies: string[] = []
-  const text = command.replace(HEREDOC_BODY, (m, _q, tag: string, rest: string) => {
-    bodies.push(m.slice(m.indexOf("\n") + 1, m.lastIndexOf("\n")))
-    return `<<${tag}${rest} __HEREDOC_${bodies.length - 1}__`
+  const text = stripHeredocs(command, (body) => {
+    bodies.push(body)
+    return ` __HEREDOC_${bodies.length - 1}__`
   })
   for (const raw of shellSegments(text)) {
     const seg = raw.trim().replace(/^[({]+\s*/, "")

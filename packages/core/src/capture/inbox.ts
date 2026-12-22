@@ -48,6 +48,8 @@ export const MAX_EVENT_BYTES = 5 * 1024 * 1024
 export const MAX_INBOX_FILES = 2000
 export const MAX_FAILED_FILES = 100
 const MAX_PER_PASS = 500
+const MAX_NEW_PRS_PER_PASS = 25
+const MAX_GH_LOOKUPS_PER_PASS = 20
 const MAX_PR_SESSIONS = 200
 const STALE_LOCK_MS = 2 * 60_000
 const STALE_TMP_MS = 60 * 60_000
@@ -241,7 +243,7 @@ export function createInbox(deps: InboxDeps): Inbox {
   }
 
   /** Synchronous throughout, so nothing else in this process interleaves with read-then-write. */
-  const register = (pr: ParsedPR, agent: AgentKind, at: number, own: SessionRef[], extra: { directory?: string; branch?: string }): { id: string; changed: boolean } => {
+  const register = (pr: ParsedPR, agent: AgentKind, at: number, own: SessionRef[], extra: { directory?: string; branch?: string }): { id: string; changed: boolean; created: boolean } => {
     const now = clock.now()
     const sessions = own.map(withTranscript)
     for (const ref of sessions) store.recordSession(ref)
@@ -254,15 +256,15 @@ export function createInbox(deps: InboxDeps): Inbox {
       if (store.getPR(pr.id)) throw new BadEvent("another pull request already uses this name")
       const fresh: PRRecord = { ...pr, agent, sessions: [], createdAt: at, updatedAt: now }
       store.putPR(mergePR(fresh, sessions, extra, now) ?? fresh)
-      return { id: pr.id, changed: true }
+      return { id: pr.id, changed: true, created: true }
     }
-    if (!mergePR(existing, sessions, extra, now)) return { id: existing.id, changed: false }
+    if (!mergePR(existing, sessions, extra, now)) return { id: existing.id, changed: false, created: false }
     store.updatePR(existing.id, (current) => mergePR(current, sessions, extra, now) ?? current)
-    return { id: existing.id, changed: true }
+    return { id: existing.id, changed: true, created: false }
   }
 
   /** Returns true when a PR was added or gained a session. Throws BadEvent, or whatever the store throws. */
-  const handle = async (name: string, event: CaptureEvent): Promise<boolean> => {
+  const handle = async (name: string, event: CaptureEvent, budget: { newPRs: number; ghLookups: number }): Promise<boolean> => {
     const done = () => {
       rmSync(path.join(dir, name), { force: true })
       retries.delete(name)
@@ -287,7 +289,26 @@ export function createInbox(deps: InboxDeps): Inbox {
     if (event.kind === "pr-command") {
       // Keep the session even if the PR cannot be resolved yet.
       if (event.ref) store.recordSession(withTranscript(event.ref))
-      const found = await resolvePRUrl(event, { tools, userHome, signal: lookups.signal })
+      if (budget.ghLookups >= MAX_GH_LOOKUPS_PER_PASS) {
+        return false
+      }
+      let ranGh = false
+      const meteredTools = tools
+        ? {
+            ...tools,
+            run: ((tool, args, opts) => {
+              if (tool === "gh") {
+                ranGh = true
+                budget.ghLookups++
+              }
+              return tools.run(tool, args, opts)
+            }) as ToolRunner["run"],
+          }
+        : undefined
+      const found = await resolvePRUrl(event, { tools: meteredTools, userHome, signal: lookups.signal })
+      if (ranGh && budget.ghLookups === MAX_GH_LOOKUPS_PER_PASS) {
+        logger.warn("capture: GitHub lookup budget reached for this pass", { limit: MAX_GH_LOOKUPS_PER_PASS })
+      }
       // Cancelled, not answered: the event stays for next time.
       if (lookups.signal.aborted) return false
       if (found === "none") {
@@ -311,6 +332,15 @@ export function createInbox(deps: InboxDeps): Inbox {
     }
     const pr = parseStrictPRUrl(url)
     if (!pr) throw new BadEvent("not a GitHub pull request URL")
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+    const isNew = !store.listPRs().some((p) => p.number === pr.number && same(p.owner, pr.owner) && same(p.repo, pr.repo))
+    if (isNew && budget.newPRs >= MAX_NEW_PRS_PER_PASS) {
+      if (budget.newPRs === MAX_NEW_PRS_PER_PASS) {
+        logger.warn("capture: new PR limit reached for this pass", { limit: MAX_NEW_PRS_PER_PASS })
+        budget.newPRs++
+      }
+      return false
+    }
     if (extra.directory && tools) {
       const ok = await matchesRepo(extra.directory, pr.owner, pr.repo)
       if (lookups.signal.aborted) return false
@@ -324,7 +354,8 @@ export function createInbox(deps: InboxDeps): Inbox {
         })
       }
     }
-    const { id, changed } = register(pr, event.agent, event.at, sessions, extra)
+    const { id, changed, created } = register(pr, event.agent, event.at, sessions, extra)
+    if (created) budget.newPRs++
     done()
     if (changed) {
       logger.info("capture: pull request recorded", { prId: id, agent: event.agent })
@@ -337,6 +368,7 @@ export function createInbox(deps: InboxDeps): Inbox {
     ensureDirs()
     if (!lock()) return
     let changed = false
+    const budget = { newPRs: 0, ghLookups: 0 }
     try {
       prune()
       let processed = 0
@@ -357,7 +389,7 @@ export function createInbox(deps: InboxDeps): Inbox {
           } catch {
             throw new BadEvent("not valid JSON")
           }
-          changed = (await handle(name, normalizeEvent(raw, clock.now()))) || changed
+          changed = (await handle(name, normalizeEvent(raw, clock.now()), budget)) || changed
         } catch (err) {
           if (code(err) === "ENOENT" && !existsSync(file)) continue
           if (err instanceof BadEvent) reject(name, err.message)
