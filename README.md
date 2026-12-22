@@ -112,15 +112,15 @@ None of the vim keys approves, flags or sends anything. Turn them off in Setting
 
 ### By voice
 
-Speech is recognised on your computer; the audio never leaves it. With **Hands-free** on, commands work whenever the window is in front. The microphone button dictates into the chat instead. Or hold **V** and talk: commands work, anything else goes into the chat, and Enter sends it. In a text field V is just a letter, so press Esc first.
+Speech is recognised on your computer; the audio never leaves it. With **Hands-free** on, you can move around, dictate a note and cancel whenever the window is in front. Verdicts, saving a note, publishing and "confirm" need **V** held, so nobody else in the room can decide for you. The microphone button dictates into the chat instead. Hold **V** and talk: commands work, anything else goes into the chat, and Enter sends it. In a text field V is just a letter, so press Esc first.
 
 | Say | |
 |---|---|
 | "next", "skip", "next chunk", "open reviewer", "go back" | Move |
-| "looks good" or "approve", then "confirm" | Decide on this file |
-| "flag" or "request changes", your note, then "save" | Leave a note |
-| "clear verdict", then "confirm" | Take it back |
-| "upload" or "publish", again "upload" or "publish" in the dialog, then "confirm" | Send it to GitHub |
+| "looks good" or "approve", then "confirm" (hold V) | Decide on this file |
+| "flag" or "request changes" (hold V), your note, then "save" (hold V) | Leave a note |
+| "clear verdict", then "confirm" (hold V) | Take it back |
+| "upload" or "publish", again "upload" or "publish" in the dialog, then "confirm" (hold V) | Send it to GitHub |
 | "cancel" | Never mind |
 
 Only your voice or your hand can do these. The model cannot, and neither can text typed in the chat.

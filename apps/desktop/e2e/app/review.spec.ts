@@ -235,6 +235,7 @@ test("voice: commands without pressing anything, and a dictated question", async
   // Closed while the review is covered, and when turned off.
   await page.keyboard.press("Meta+,")
   await expect.poll(running).toBe(false)
+  await expect(page.locator(".settings-main .block").first()).toBeVisible()
   await page.keyboard.press("Escape")
   await expect.poll(running).toBe(true)
   await hands.click()
@@ -368,10 +369,12 @@ test("voice: a verdict needs V held, and a confirmation that is about this file"
   await expect(prompt).toHaveCount(0)
   await hold(page, "Request changes.")
   await expect(prompt).toContainText("Say what they should look at")
+  await hold(page, "Please approve")
+  // Dictating hands-free works too, and must not leave the cursor in the note, where V is a letter.
+  await say("the budget")
+  await say("first")
   await say("Save.")
   await expect(prompt).toContainText("Hold V and say “save”")
-  await hold(page, "Please approve")
-  await hold(page, "the budget first")
   await expect(page.getByRole("textbox", { name: /^(Change request note|Note for colleagues)/ })).toHaveValue("Please approve the budget first")
   expect(await verdicts()).toHaveLength(1)
   await hold(page, "Save.")
@@ -499,6 +502,23 @@ test("a change note survives switching file and back", async ({ page }) => {
   await row(page, "src/reviewer.ts").click()
   await verdicts(page).getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ }).click()
   await expect(page.getByRole("textbox", { name: /Change request note|Note for colleagues/ })).toHaveValue("half written")
+})
+
+test("the next diff does not take the focus from the chat", async ({ page }) => {
+  await open(page)
+  // Holds back what waits for the next frame, as a busy computer does.
+  await page.evaluate(() => {
+    const w = window as any, real = w.requestAnimationFrame, waiting: FrameRequestCallback[] = []
+    w.requestAnimationFrame = (cb: FrameRequestCallback) => -waiting.push(cb)
+    w.__frames = () => { w.requestAnimationFrame = real; for (const cb of waiting) cb(performance.now()) }
+  })
+  await approve(page).focus()
+  await page.keyboard.press("Enter")
+  await expect(header(page)).not.toContainText("src/reviewer.ts")
+  await expect(page.locator(".app-diff .diff-scroll")).toBeVisible()
+  await chat(page).focus()
+  await page.evaluate(() => (window as any).__frames())
+  await expect(chat(page)).toBeFocused()
 })
 
 test("verdict, change request and chat without the mouse", async ({ page }) => {

@@ -304,6 +304,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const pathRef = useRef(path)
   pathRef.current = path
   const focusDiff = useRef(false)
+  /** Nothing has the focus, or only the verdict button that is about to go. */
+  const focusIsFree = () => !document.activeElement || document.activeElement === document.body || Boolean(document.activeElement.closest(".mf-verdicts"))
   const nextPath = useMemo(
     () => (view && file ? nextUndecided(view.files, order, file.path) : null),
     [view, order, file],
@@ -317,14 +319,15 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     if (!prId || pathRef.current !== from || typing) return
     const next = nextUndecided(files, order, from)
     if (!next) return
-    focusDiff.current = !document.activeElement || document.activeElement === document.body || Boolean(document.activeElement.closest(".mf-verdicts"))
+    focusDiff.current = focusIsFree()
     dispatch({ type: "selectFile", prId, path: next })
   }
   // Keyboard users continue from the new diff, not from a button that was disabled under them.
   useEffect(() => {
     if (!focusDiff.current || !shown) return
     focusDiff.current = false
-    const id = requestAnimationFrame(() => document.querySelector<HTMLElement>(".app-diff .diff-scroll")?.focus())
+    // Asked again: the person may be typing in the chat by now.
+    const id = requestAnimationFrame(() => focusIsFree() && document.querySelector<HTMLElement>(".app-diff .diff-scroll")?.focus())
     return () => cancelAnimationFrame(id)
   }, [shown])
 
@@ -658,9 +661,11 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     words: names,
     onUtterance(text, dictating, byKey) {
       heardByKey.current = byKey
+      const typing = isTextEntry(document.activeElement)
       const done = spoken.hear(text, byKey)
       // Text put into a field takes the focus there, where the next V would be typed.
-      if (byKey && isTextEntry(document.activeElement)) leaveField()
+      // A note is saved by holding V, also when it was dictated hands-free.
+      if ((byKey || (letters && spoken.mode === "note" && !typing)) && isTextEntry(document.activeElement)) leaveField()
       if (done !== null) return done
       // Commands work in either mode. Anything else is dropped here unless it is being dictated.
       const m = parseSpoken(text, files)
