@@ -2,21 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import type { DiffChunk, PRFile } from "@meatfirewall/shared"
+import type { PRFile } from "@meatfirewall/shared"
 import { changedLines, chunkDiff, chunkText, diffHash, diffTools, fileDiff } from "./index.ts"
-
-const SRC_DIR = path.resolve(import.meta.dir, "../../../../src")
-const legacyChunks = (await import(path.join(SRC_DIR, "chunks.ts"))) as {
-  chunkDiff(diff: string): { preambleEnd: number; chunks: DiffChunk[] }
-  chunkText(diff: string, preambleEnd: number, chunk: Pick<DiffChunk, "ranges">): string
-  changedLines(diffText: string): { added: Set<string>; removed: Set<string> }
-}
-const { fileDiff: legacyFileDiff } = (await import(path.join(SRC_DIR, "github.ts"))) as {
-  fileDiff(file: PRFile, chunks: Record<string, string>): string | undefined
-}
-const { diffHashFor: legacyDiffHashFor } = (await import(path.join(SRC_DIR, "prereview.ts"))) as {
-  diffHashFor(f: PRFile, diff: string | undefined): string
-}
 
 /**
  * Apply a single unified diff chunk (which may contain multiple @@ hunks) to
@@ -102,7 +89,7 @@ function mulberry32(seed: number): () => number {
   }
 }
 
-describe("diffTools parity with legacy src/", () => {
+describe("diffTools", () => {
   const files: PRFile[] = [
     { path: "src/a.ts", status: "modified", additions: 3, deletions: 1, patch: "@@ -1,2 +1,4 @@\n-old\n+new\n+a\n+b" },
     { path: "src/added.ts", status: "added", additions: 2, deletions: 0, patch: "@@ -0,0 +1,2 @@\n+hello\n+world" },
@@ -115,22 +102,22 @@ describe("diffTools parity with legacy src/", () => {
     "src/a.ts": "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,4 @@\n-old\n+new\n+a\n+b",
   }
 
-  test("fileDiff and diffHash are byte-identical to src/github.ts and src/prereview.ts", () => {
+  test("fileDiff and diffHash handle cached diffs, patches, renames, and binary files", () => {
+    expect(fileDiff(files[0]!, diffs)).toBe(diffs["src/a.ts"])
+    expect(fileDiff(files[1]!, diffs)).toContain("+++ b/src/added.ts")
+    expect(fileDiff(files[2]!, diffs)).toContain("--- a/src/deleted.ts")
+    expect(fileDiff(files[3]!, diffs)).toContain("diff --git a/src/old.ts b/src/new.ts")
+    expect(fileDiff(files[4]!, diffs)).toBeUndefined()
+
     for (const f of files) {
       const actualDiff = diffTools.fileDiff(f, diffs)
-      const expectedDiff = legacyFileDiff(f, diffs)
-      expect(actualDiff).toBe(expectedDiff)
-
       const actualHash = diffTools.diffHash(f, actualDiff)
-      const expectedHash = legacyDiffHashFor(f, expectedDiff)
-      expect(actualHash).toBe(expectedHash)
       expect(actualHash).toHaveLength(16)
     }
-    expect(fileDiff(files[0]!, diffs)).toBe(diffs["src/a.ts"])
-    expect(diffHash(files[4]!, undefined)).toBe(legacyDiffHashFor(files[4]!, undefined))
+    expect(diffHash(files[4]!, undefined)).toHaveLength(16)
   })
 
-  test("diffHash uses file.sha when diff is absent (binary/oversized) while preserving diff parity when present", () => {
+  test("diffHash uses file.sha when diff is absent (binary/oversized) and ignores file.sha when diff is present", () => {
     const binV1: PRFile = { path: "assets/logo.png", status: "modified", additions: 0, deletions: 0, sha: "aaaa1111" }
     const binV2: PRFile = { path: "assets/logo.png", status: "modified", additions: 0, deletions: 0, sha: "bbbb2222" }
     const binNoSha: PRFile = { path: "assets/logo.png", status: "modified", additions: 0, deletions: 0 }
@@ -142,14 +129,13 @@ describe("diffTools parity with legacy src/", () => {
     expect(h2).toHaveLength(16)
     expect(h1).not.toBe(h2)
     expect(h1).not.toBe(hEmpty)
-    expect(hEmpty).toBe(legacyDiffHashFor(binNoSha, undefined))
 
-    // When a real diff is present, file.sha does not alter the hash (byte-identical to plugin)
+    // When a real diff is present, file.sha does not alter the hash
     const textWithSha: PRFile = { ...files[0]!, sha: "cccc3333" }
-    expect(diffTools.diffHash(textWithSha, diffs["src/a.ts"])).toBe(legacyDiffHashFor(files[0]!, diffs["src/a.ts"]))
+    expect(diffTools.diffHash(textWithSha, diffs["src/a.ts"])).toBe(diffTools.diffHash(files[0]!, diffs["src/a.ts"]))
   })
 
-  test("chunkDiff and chunkText match src/chunks.ts on large multi-hunk and paired-rewrite diffs", () => {
+  test("chunkDiff and chunkText split large multi-hunk and paired-rewrite diffs into multiple chunks", () => {
     const oldLines = Array.from({ length: 650 }, (_, i) => `old line ${i + 1}`)
     const newLines = oldLines.slice()
     // Small hunk near top
@@ -160,19 +146,16 @@ describe("diffTools parity with legacy src/", () => {
     newLines[newLines.length - 10] = "modified near bottom"
 
     const diff = makeGitDiff(oldLines, newLines)
-    const legacy = legacyChunks.chunkDiff(diff)
     const modern = chunkDiff(diff)
-    expect(modern).toEqual(legacy)
     expect(modern.chunks.length).toBeGreaterThan(2)
 
-    for (let idx = 0; idx < modern.chunks.length; idx++) {
-      const modernText = chunkText(diff, modern.preambleEnd, modern.chunks[idx]!)
-      const legacyText = legacyChunks.chunkText(diff, legacy.preambleEnd, legacy.chunks[idx]!)
-      expect(modernText).toBe(legacyText)
+    for (const ch of modern.chunks) {
+      const text = chunkText(diff, modern.preambleEnd, ch)
+      expect(text).toContain("@@ ")
     }
   })
 
-  test("changedLines preserves exact added and removed line sets from src/chunks.ts", () => {
+  test("changedLines extracts exact added and removed line sets", () => {
     const sampleDiff = [
       "diff --git a/f.ts b/f.ts",
       "--- a/f.ts",
@@ -185,12 +168,11 @@ describe("diffTools parity with legacy src/", () => {
       "+  ++count",
     ].join("\n")
 
-    const legacy = legacyChunks.changedLines(sampleDiff)
     const modern = changedLines(sampleDiff)
     const added = new Set(modern.filter((l) => l.startsWith("+ ")).map((l) => l.slice(2)))
     const removed = new Set(modern.filter((l) => l.startsWith("- ")).map((l) => l.slice(2)))
-    expect(added).toEqual(legacy.added)
-    expect(removed).toEqual(legacy.removed)
+    expect(added).toEqual(new Set(["const a = 2", "++count"]))
+    expect(removed).toEqual(new Set(["const a = 1", "--count"]))
   })
 })
 

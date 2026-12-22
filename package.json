@@ -2,33 +2,14 @@
   "name": "meatfirewall",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
-  "description": "PR review harness for OpenCode Desktop: hooks capture agent sessions when a PR opens, and a reviewer LLM explains every diff with the authoring conversation as context.",
+  "description": "Desktop app for reviewing pull requests written by coding agents.",
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts",
-    "./rpc": "./src/rpc.ts",
-    "./gui-experimental": "./gui/plugin.toml"
-  },
-  "files": [
-    "src",
-    "gui",
-    "scripts"
-  ],
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "install-claude-hook": "node scripts/install-claude-hook.mjs",
-    "uninstall-claude-hook": "node scripts/install-claude-hook.mjs --remove",
-    "simulate-hook": "node scripts/simulate-hook.mjs",
-    "install-antigravity-hook": "node scripts/install-antigravity-hook.mjs",
-    "uninstall-antigravity-hook": "node scripts/install-antigravity-hook.mjs --remove",
-    "check:legacy": "tsc --noEmit -p tsconfig.json",
     "check:types": "bun run --filter '*' typecheck",
     "test": "bun run --filter '*' test",
-    "check": "bun run check:legacy && bun run check:types && bun run test",
-    "ui": "bun run --cwd apps/desktop dev"
-  },
-  "dependencies": {
-    "@opencode/plugin": "latest"
+    "check": "bun run check:types && bun run test",
+    "ui": "bun run --cwd apps/desktop dev",
+    "docs": "bun run --cwd apps/docs dev"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

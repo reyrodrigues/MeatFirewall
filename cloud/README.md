@@ -58,7 +58,6 @@ read synced data; the domain.
     Worker runs beside the database
     ([Cloudflare placement](https://developers.cloudflare.com/workers/configuration/placement/)).
 13. `wrangler deploy` from `cloud/`. Keep invocation logs off.
-14. Run the live test in docs/decisions/S5.md before the app depends on any of this.
 
 ## Deleted data and restores
 

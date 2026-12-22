@@ -150,6 +150,7 @@ Version 0.1, GitHub only. The review, briefs, comments and search work with samp
 | Folder | |
 |---|---|
 | `apps/desktop` | The window (React) and its shell (Tauri, Rust) |
+| `apps/docs` | The user manual (Astro, deployed to Cloudflare Workers) |
 | `packages/core` | GitHub, agent sessions, models, briefs, chat and publishing. Runs beside the window |
 | `packages/shared` | The contract between them |
 | `docs/standalone-app-plan.md` | The plan and its decisions |
@@ -171,8 +172,6 @@ Run the window tests:
 ```sh
 cd apps/desktop && bunx playwright test e2e/app
 ```
-
-The first version was a plugin for OpenCode Desktop. It still lives in `src`, `gui` and `scripts`, and has [its own readme](docs/opencode-plugin.md).
 
 ## Licence
 

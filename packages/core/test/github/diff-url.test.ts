@@ -59,16 +59,6 @@ describe("splitDiff", () => {
     })
   }
 
-  test("gives the same text as the plugin for the files the plugin could read", async () => {
-    // A computed path keeps the plugin's sources, which are not strict, out of this package's typecheck.
-    const plugin = join(import.meta.dir, "../../../../src/github.ts")
-    const { splitDiff: pluginSplitDiff } = (await import(plugin)) as { splitDiff: (full: string) => Record<string, string> }
-    const full = realDiff(true)
-    const ours = splitDiff(full)
-    const theirs = pluginSplitDiff(full)
-    for (const path of ["gone.txt", "run.sh", "headers.md", "img.bin", "new.txt", "moved.txt"]) expect(ours[path]).toBe(theirs[path]!)
-  })
-
   test("keeps both halves of a type change and survives odd names", () => {
     const one = "diff --git a/l b/l\ndeleted file mode 100644\n--- a/l\n+++ /dev/null\n@@ -1 +0,0 @@\n-x"
     const two = "diff --git a/l b/l\nnew file mode 120000\n--- /dev/null\n+++ b/l\n@@ -0,0 +1 @@\n+t"

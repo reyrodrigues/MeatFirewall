@@ -6,7 +6,7 @@
 
 web
 
-(A macOS app: a web interface in a Tauri window. It does not use native controls.)
+(A macOS and Windows desktop app: a web interface in a Tauri window. It does not use native controls.)
 
 ## Users
 
@@ -34,12 +34,12 @@ It reads the agent's own sessions, works out which session made each edit, and e
 
 ## Capabilities and Constraints
 
-- macOS only, dark theme only, GitHub only in v1. Smallest window 960 × 600.
+- macOS and Windows (x64), dark theme only, GitHub only in v1. Smallest window 960 × 600.
 - Nothing reaches GitHub until the person publishes. The model can move the review but never approve, request changes or submit.
 - Fully usable signed out and with sync off. Team sync and full-context links are planned, not built.
-- Voice is recognised on the Mac (macOS 26 or later); audio never leaves it.
+- Voice is recognised on the device (macOS 26 or later); audio never leaves it.
 - Terms: brief, severity, step, chunk, session, "touched by", verdict, "Changes", low-touch file, autopilot, review context.
-- Undecided: whether it will be open source, its price, the final bundle identifier.
+- Licence: AGPL-3.0.
 
 ## Brand Commitments
 
@@ -49,7 +49,7 @@ It reads the agent's own sessions, works out which session made each edit, and e
 
 ## Evidence on Hand
 
-- Designs: `docs/design/`. Plan: `docs/standalone-app-plan.md`.
+- Plan: `docs/standalone-app-plan.md`.
 - Demo data for screens: `src/bridge/mock/`.
 - There are no customers, testimonials, benchmarks or usage numbers. Do not invent any.
 

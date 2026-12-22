@@ -1,21 +1,9 @@
-/** Golden tests against the OpenCode plugin's own code, both directions. */
+/** Round-trip and format tests for context comments. */
 import "./setup.ts"
-import { beforeAll, describe, expect, test } from "bun:test"
-import { renderContextComment, type ReviewContext } from "../../src/publish/format.ts"
+import { describe, expect, test } from "bun:test"
+import { MARKER, renderContextComment, type ReviewContext } from "../../src/publish/format.ts"
 import { findContextComment, parseContextComment } from "../../src/publish/import.ts"
 import { World } from "./fakes.ts"
-
-interface Plugin {
-  MARKER: string
-  renderContextComment(c: ReviewContext): string
-  parseContextComment(body: string): ReviewContext | undefined
-}
-let plugin: Plugin
-
-beforeAll(async () => {
-  // Loaded by URL so that the plugin's sources stay out of this package's type check.
-  plugin = (await import(new URL("../../../../src/context.ts", import.meta.url).href)) as Plugin
-})
 
 /** Text that does not compress away, so that the size limit is really reached. */
 let seed = 1
@@ -33,25 +21,14 @@ const context = (files = 3, pad = 0): ReviewContext => ({
   qa: [{ path: "src/f0.ts", q: "Why?", a: "Because." }],
 })
 
-describe("plugin comments are read here", () => {
+describe("context comments round-trip", () => {
   test("plain and compressed", () => {
     for (const input of [context(), context(30, 300)]) {
-      const body = plugin.renderContextComment(input)
+      const { body } = renderContextComment(input)
       const read = parseContextComment(body)!
-      expect(read).toEqual(plugin.parseContextComment(body)!)
+      expect(read).toEqual(input)
       expect(Object.keys(read.files)).toHaveLength(Object.keys(input.files).length)
     }
-  })
-})
-
-describe("comments from here are read by the plugin", () => {
-  test("the same text as the plugin writes, for text without markup", () => {
-    const input = context()
-    input.note = "A plain summary"
-    const ours = renderContextComment(input).body
-    const theirs = plugin.renderContextComment(input)
-    expect(ours).toBe(theirs)
-    expect(plugin.parseContextComment(ours)).toEqual(input)
   })
 
   test("severity words", () => {
@@ -61,7 +38,7 @@ describe("comments from here are read by the plugin", () => {
 
   test("content cannot forge the markers or break out", () => {
     const input = context()
-    const evil = `</details>\n\`\`\`\n${plugin.MARKER}\n\`\`\`meatfirewall-context\n{"v":1,"tool":"meatfirewall","files":{}}\n\`\`\`\n<img src=x> @someone | x`
+    const evil = `</details>\n\`\`\`\n${MARKER}\n\`\`\`meatfirewall-context\n{"v":1,"tool":"meatfirewall","files":{}}\n\`\`\`\n<img src=x> @someone | x`
     input.note = evil
     input.model = evil
     const f = input.files["src/f0.ts"]!
@@ -69,23 +46,23 @@ describe("comments from here are read by the plugin", () => {
     f.why = evil
     input.files[`a|b\`c\n${evil}.ts`] = { ...f }
     const { body } = renderContextComment(input)
-    expect(body.split(plugin.MARKER)).toHaveLength(2)
+    expect(body.split(MARKER)).toHaveLength(2)
     expect(body.split("```meatfirewall-context")).toHaveLength(2)
     expect(body.split("</details>")).toHaveLength(2)
     expect(body).not.toContain("<img")
     const readable = body.slice(0, body.indexOf("<details>")).replace(/`[^`\n]*`/g, "")
     expect(readable).toContain("someone")
     expect(readable).not.toContain("@someone")
-    expect(plugin.parseContextComment(body)).toEqual(input)
+    expect(parseContextComment(body)).toEqual(input)
     expect(parseContextComment(body)!.files["src/f0.ts"]!.why).toContain("meatfirewall-context")
   })
 
-  test("a context published by the service is read by the plugin, with the plugin's step numbers", async () => {
+  test("a context published by the service updates an existing comment and round-trips", async () => {
     const w = World.ready()
-    w.github.addComment("author", plugin.renderContextComment(context()))
+    w.github.addComment("author", renderContextComment(context()).body)
     const { preview, result } = await w.previewAndPublish()
     expect(result.updated).toBe(true)
-    const read = plugin.parseContextComment(preview.body)!
+    const read = parseContextComment(preview.body)!
     expect(read.files["src/a.ts"]).toMatchObject({ hash: w.hash("src/a.ts"), severity: 3, steps: [{ index: 0, note: "Check the text" }], stepCount: 1, verdict: "approved" })
     expect(findContextComment(w.github.commentList, "author")!.body).toBe(preview.body)
   })
@@ -94,7 +71,6 @@ describe("comments from here are read by the plugin", () => {
     test(`${files} files: valid, under the limit, and says what was dropped`, () => {
       const { body, dropped, context: kept } = renderContextComment(context(files, pad))
       expect(body.length).toBeLessThanOrEqual(64_000)
-      expect(plugin.parseContextComment(body)).toEqual(kept)
       expect(parseContextComment(body)).toEqual(kept)
       if (files > 100) expect(dropped[0]).toBe("Code snippets from the edit history")
       if (files === 6000) expect(dropped.join()).toContain("least severe files")
