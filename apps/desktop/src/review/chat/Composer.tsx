@@ -9,6 +9,7 @@ export interface ComposerHandle {
   restore(key: string, text: string): void
   insert(text: string): void
   submit(): void
+  hasText(): boolean
 }
 
 export interface ComposerProps {
@@ -60,7 +61,7 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
     })
   }
 
-  useImperativeHandle(handle, () => ({ focus: () => field.current?.focus(), restore, insert: (text) => field.current?.insert(text), submit }))
+  useImperativeHandle(handle, () => ({ focus: () => field.current?.focus(), restore, insert: (text) => field.current?.insert(text), submit, hasText: () => Boolean(field.current?.getValue().trim()) }))
 
   return (
     <div className="mfc-composer">

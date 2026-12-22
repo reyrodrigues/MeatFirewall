@@ -16,6 +16,8 @@ export interface MockCore extends CoreClient {
   idle(): Promise<void>
   /** Simulates a new commit that changes one file, so verdicts go stale and the head moves. */
   pushCommit(prId: string, path?: string): void
+  /** Sends an event as the core would, for tests. */
+  emit<E extends EventName>(event: E, payload: EventPayload<E>): void
 }
 
 interface FileData extends MockFile {
@@ -744,6 +746,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   return {
     scenario,
+    emit,
     async call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>> {
       if (!Object.hasOwn(methods, method)) throw new AppError("invalid_input", `Unknown method ${method}`)
       const parsed = methods[method].input.safeParse(input)

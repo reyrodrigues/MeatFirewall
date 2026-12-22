@@ -7,6 +7,11 @@ const shown = (epoch: number, prId: string, path: string, hash: string): ReviewA
 describe("review state", () => {
   const a = run({ type: "selectPr", prId: "p" }, { type: "selectFile", prId: "p", path: "a" })
 
+  it("ignores a late answer for a file that left the PR, once another took its place", () => {
+    const moved = reviewReducer(reviewReducer(a, { type: "pin", prId: "p", path: "b" }), shown(a.epoch, "p", "b", "hb"))
+    expect(shownFor(reviewReducer(moved, shown(a.epoch, "p", "a", "ha")), "p", "b")?.hash).toBe("hb")
+  })
+
   it("forgets the hash as soon as the file changes, and ignores the old file's late answer", () => {
     const withA = reviewReducer(a, shown(a.epoch, "p", "a", "ha"))
     expect(shownFor(withA, "p", "a")?.hash).toBe("ha")

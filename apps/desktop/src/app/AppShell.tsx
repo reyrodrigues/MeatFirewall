@@ -1,4 +1,5 @@
 /** Core status, first run and the settings route around the review window. */
+import type { Settings } from "@meatfirewall/shared"
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useCore, useCoreStatus, useEvent, useQuery } from "../bridge/index.tsx"
 import { isSupervised } from "../bridge/status.ts"
@@ -54,6 +55,16 @@ export function AppShell() {
   if (status.state === "running") everRan.current = true
   const reconnecting = status.state === "restarting" || (status.state === "starting" && everRan.current)
 
+  /** Newer than `settings` until they are fetched again, so two quick changes keep each other. */
+  const voice = useRef(settings?.voice)
+  useEffect(() => { voice.current = settings?.voice }, [settings])
+  const changeVoice = (patch: Partial<Settings["voice"]>) => {
+    if (!voice.current) return
+    // An update replaces the whole group, so the other value goes along.
+    voice.current = { ...voice.current, ...patch }
+    void chooseModel({ voice: voice.current })
+  }
+
   const chooseModel = async (patch: Record<string, unknown>) => {
     await client.call("settings.update", { patch })
     await settingsQuery.refetch()
@@ -64,8 +75,7 @@ export function AppShell() {
       <ReviewWindow
         settings={settings}
         onOpenSettings={(section) => open(section)}
-        // An update replaces the whole group, so the other value goes along.
-        onVoice={(patch) => settings && void chooseModel({ voice: { ...settings.voice, ...patch } })}
+        onVoice={changeVoice}
         onChooseModel={(reviewerModel) => void chooseModel({ reviewerModel })}
         covered={Boolean(route) || firstRun || failed}
         reconnecting={reconnecting}

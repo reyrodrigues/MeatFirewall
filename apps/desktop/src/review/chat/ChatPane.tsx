@@ -8,7 +8,7 @@ import { ChatStore, isRunning, threadKey, type Thread } from "./store.ts"
 import { browserStorage, createDraftStore } from "./useDraft.ts"
 import "./chat.css"
 
-export type ChatHandle = Pick<ComposerHandle, "insert" | "submit">
+export type ChatHandle = Pick<ComposerHandle, "insert" | "submit" | "hasText">
 
 export interface ChatPaneProps {
   core: CoreClient
@@ -25,8 +25,6 @@ export interface ChatPaneProps {
   onSend?: () => void
   /** Typed text goes here first. True when it was an instruction to the app, so nothing is sent. */
   onCommand?: (text: string) => boolean
-  /** A question to send for the person after a move they asked for. Sent once per id. */
-  ask?: { id: number; path: string; text: string } | null
   /** What the last instruction did, with one thing to do about it. */
   notice?: { text: string; action?: { label: string; run(): void } } | null
   handle?: Ref<ChatHandle>
@@ -72,12 +70,12 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, ask, notice, handle, tools, caption, status, hint }: ChatPaneProps) {
+export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicker, onOpenFile, onOpenLink = openInBrowser, onSend, onCommand, notice, handle, tools, caption, status, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
   const composer = useRef<ComposerHandle>(null)
-  useImperativeHandle(handle, () => ({ insert: (text) => composer.current?.insert(text), submit: () => composer.current?.submit() }))
+  useImperativeHandle(handle, () => ({ insert: (text) => composer.current?.insert(text), submit: () => composer.current?.submit(), hasText: () => composer.current?.hasText() ?? false }))
   // Subscribe before loading, so nothing falls between the two.
   useEffect(() => store.start(), [store])
   useEffect(() => void store.load(prId, path), [store, prId, path])
@@ -99,12 +97,6 @@ export function ChatPane({ core, prId, path, chunkIndex, model, onOpenModelPicke
     return store.send({ prId, path, text, chunkIndex: chunk, model, mayMove })
   }
   const submit = (text: string) => (onCommand?.(text) ? Promise.resolve(true) : send(text, chunkIndex, Boolean(onCommand)))
-  const asked = useRef(0)
-  useEffect(() => {
-    if (!ask || ask.id <= asked.current) return
-    asked.current = ask.id
-    if (ask.path === path) void send(ask.text)
-  }, [ask, path])
   const retry = useStable((message: ChatMessage) => {
     const messages = store.get(prId, path).messages
     const question = questionFor(messages, messages.findIndex((m) => m.id === message.id))

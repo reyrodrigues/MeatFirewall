@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use mf_supervisor::{AppError, Config, Host, Status, Supervisor};
 use serde_json::{json, Value};
-use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
+use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewWindowBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use keys::KeyStore;
@@ -111,10 +111,10 @@ fn set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), AppError> {
 }
 
 #[tauri::command]
-async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, ask: bool, device: Option<String>, words: Vec<String>) -> Result<(), AppError> {
+async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, turn: u64, ask: bool, device: Option<String>, words: Vec<String>) -> Result<(), AppError> {
     let voice = voice.inner().clone();
     blocking(move || {
-        voice.start(ask, device.as_deref(), &words, move |event| {
+        voice.start(turn, ask, device.as_deref(), &words, move |event| {
             let _ = app.emit_to("main", voice::EVENT, event);
         })
     })
@@ -127,8 +127,8 @@ async fn voice_devices() -> Result<Value, AppError> {
 }
 
 #[tauri::command]
-fn voice_stop(voice: State<'_, voice::Voice>) {
-    voice.stop()
+fn voice_stop(voice: State<'_, voice::Voice>, turn: u64) {
+    voice.stop(turn)
 }
 
 /// Same rule as the core (plan D9).
@@ -169,6 +169,12 @@ fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>
         None
     };
     WebviewWindowBuilder::from_config(app.handle(), config)?
+        // A page that is replaced cannot close the microphone it opened.
+        .on_page_load(|window, load| {
+            if load.event() == PageLoadEvent::Started {
+                window.state::<voice::Voice>().close();
+            }
+        })
         .on_navigation(move |url| match links::classify(url, dev_url.as_ref()) {
             links::Navigation::Allow => true,
             links::Navigation::OpenInBrowser => {
@@ -237,7 +243,7 @@ pub fn run() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            app.state::<voice::Voice>().stop();
+            app.state::<voice::Voice>().close();
             if let Some(core) = app.try_state::<Core>() {
                 core.supervisor.shutdown();
             }

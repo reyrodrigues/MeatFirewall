@@ -42,6 +42,7 @@ export function superviseMock(mock: MockCore, search = ""): SupervisedMockCore {
 
   return {
     scenario: mock.scenario,
+    emit: mock.emit,
     call,
     on<E extends EventName>(event: E, cb: (payload: EventPayload<E>) => void) {
       // A dead core says nothing.

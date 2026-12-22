@@ -1,5 +1,5 @@
-//! The speech model: k2-fsa's small English zipformer, Apache-2.0, 28 MB. Pinned to one revision and
-//! checked before it is used.
+//! The speech model: k2-fsa's small English zipformer, Apache-2.0, 28 MB. Pinned to one revision,
+//! and checked when it is fetched; later only its size is.
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

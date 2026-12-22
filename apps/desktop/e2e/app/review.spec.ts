@@ -156,10 +156,14 @@ test("the chat takes instructions: skip, chunks, back, and a request with a ques
   await expect(chat(page)).toHaveAccessibleName(/chunk 2 of/)
   expect(await calls()).toBe(0)
 
-  // Said another way, the model does it, and the question goes to the new file.
+  // Said another way, the model does it. The question waits in the new file's field: the model may
+  // have it from the pull request, so only the person sends it.
   await chat(page).click()
   await say("I have seen enough, take me to the next file and explain what changed")
   await expect(header(page)).not.toContainText("src/chunks.ts")
+  await expect(chat(page)).toHaveValue("explain what changed")
+  await expect(page.locator(".mfc-user", { hasText: "explain what changed" })).toHaveCount(0)
+  await page.keyboard.press("Enter")
   await expect(page.locator(".mfc-user").last()).toContainText("explain what changed")
   // Nothing was decided along the way.
   expect((await stored(page)).filter((f) => f.verdict === "approve" && !f.matches)).toEqual([])
@@ -179,6 +183,20 @@ test("a move that arrives while the person is typing waits for them", async ({ p
   await expect(header(page)).toContainText(before)
   await go.click()
   await expect(header(page)).not.toContainText(before)
+})
+
+test("a move from the model waits behind the model picker and other text fields", async ({ page }) => {
+  await open(page)
+  const emit = () => page.evaluate(() => (window as any).__mfMock.emit("review.move", { prId: "acme-meatfirewall-1", path: "src/reviewer.ts", move: { action: "next_file", thenAsk: "Send me" } }))
+  const go = page.locator(".mfc-notice").getByRole("button", { name: "Go now" })
+  await page.getByPlaceholder("Filter files…").click()
+  await emit()
+  await expect(go).toBeVisible()
+  await expect(header(page)).toContainText("src/reviewer.ts")
+  await go.click()
+  await expect(header(page)).not.toContainText("src/reviewer.ts")
+  await expect(chat(page)).toHaveValue("Send me")
+  await expect(page.locator(".mfc-user", { hasText: "Send me" })).toHaveCount(0)
 })
 
 test("voice: commands without pressing anything, and a dictated question", async ({ page }) => {

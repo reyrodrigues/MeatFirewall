@@ -42,6 +42,8 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [composerOpen, setComposerOpen] = useState(false)
   const [submitOpen, setSubmitOpen] = useState(false)
+  /** What the window showed when the dialog opened. New commits may arrive behind it. */
+  const submitted = useRef<{ shownHeadSha?: string; shownFiles?: PRView["files"] }>({})
   const [pickerOpen, setPickerOpen] = useState(false)
   /** Which pane shows when the window is too narrow for all three (app.css). */
   const [pane, setPane] = useState<Pane>("diff")
@@ -309,7 +311,6 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
   // ------------------------------------------------------------------ moving by chat
 
   const [notice, setNotice] = useState<{ key: string; text: string; action?: { label: string; run(): void } } | null>(null)
-  const [ask, setAsk] = useState<{ id: number; path: string; text: string } | null>(null)
   const [cameFrom, setCameFrom] = useState<(Place & { prId: string }) | null>(null)
   const placeKey = (p: string, chunk?: number) => `${prId}\u0000${p}\u0000${chunk ?? ""}`
   const here = placeKey(path ?? "", chunkIndex)
@@ -356,19 +357,30 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
     const undecided = to.path !== path && file && !file.lowTouch && !file.pureRename && (!file.verdict || file.verdictStale)
     setNotice({
       key: placeKey(to.path, chunk),
-      text: to.path === path ? `Chunk ${chunk! + 1}.` : undecided ? `Left ${path} undecided.` : `Moved here from ${path}.`,
+      text: to.path === path ? (chunk === undefined ? "This file is already open." : `Chunk ${chunk + 1}.`) : undecided ? `Left ${path} undecided.` : `Moved here from ${path}.`,
       action: { label: "Go back", run: () => latestMove.current({ action: "back" }) },
     })
-    if (m.thenAsk) setAsk((a) => ({ id: (a?.id ?? 0) + 1, path: to.path, text: m.thenAsk! }))
+    if (m.thenAsk) followUp.current = { place: fileKey(prId, to.path), text: m.thenAsk }
   }
+  /**
+   * A question the model passed on with a move. The model may have it from the pull request rather
+   * than from the person, so it is only typed out, in the new file's field, and never sent.
+   */
+  const followUp = useRef<{ place: string; text: string } | null>(null)
+  useEffect(() => {
+    const next = followUp.current
+    followUp.current = null
+    if (next?.place === key) chatPane.current?.insert(next.text)
+  })
   const latestMove = useRef(move)
   latestMove.current = move
 
   useEvent("review.move", (e) => {
     // Only from the place it was asked in: the person may have gone elsewhere while waiting.
     if (e.prId !== prId || e.path !== path || e.chunkIndex !== chunkIndex) return
-    const typing = Boolean(document.querySelector<HTMLTextAreaElement>(".app-chat .mfc-input")?.value.trim())
-    if (!typing && !composerOpen && !submitOpen && !covered) return move(e.move)
+    const active = document.activeElement
+    const typing = Boolean(document.querySelector<HTMLTextAreaElement>(".app-chat .mfc-input")?.value.trim()) || (isTextEntry(active) && !active.closest(".mfc-composer"))
+    if (!typing && !composerOpen && !submitOpen && !covered && !pickerOpen && !spoken.asking) return move(e.move)
     setNotice({ key: here, text: "Ready to move when you are done here.", action: { label: "Go now", run: () => latestMove.current(e.move) } })
   })
   const onCommand = (text: string) => {
@@ -401,10 +413,14 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
         if (spoken.asking) spoken.cancel()
         return move(m)
       }
+      // A follow-up may be waiting in the field without any dictation.
+      if (isSend(text) && chatPane.current?.hasText()) {
+        chatPane.current.submit()
+        return voice.stopDictation()
+      }
       if (!dictating) return `Heard “${text}”, not a command`
-      if (!isSend(text)) return chatPane.current?.insert(text)
-      chatPane.current?.submit()
-      voice.stopDictation()
+      if (isSend(text)) return voice.stopDictation()
+      chatPane.current?.insert(text)
     },
   })
 
@@ -465,7 +481,10 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
                 draftStore={drafts}
                 noteRef={note}
                 onVerdictChanged={(verdict) => (verdict ? advanceFrom(file.path) : void viewQuery.refetch())}
-                onOpenSubmit={() => setSubmitOpen(true)}
+                onOpenSubmit={() => {
+                  submitted.current = { shownHeadSha: headSha, shownFiles: view.files }
+                  setSubmitOpen(true)
+                }}
                 onRequestChangesOpenChange={setComposerOpen}
               />
             ) : null
@@ -556,7 +575,6 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
                   onOpenLink={openExternal}
                   onSend={() => autopilot.pause("chat")}
                   onCommand={onCommand}
-                  ask={ask}
                   handle={chatPane}
                   tools={<VoiceButtons voice={voice} />}
                   caption={<VoiceCaption voice={voice} />}
@@ -580,7 +598,7 @@ export function ReviewWindow({ settings, onOpenSettings, onChooseModel, onVoice,
           onReviewPublished={() => void viewQuery.refetch()}
           onContextPublished={() => void viewQuery.refetch()}
           // The head and files of the PR on screen, not of the plan the dialog fetches.
-          {...{ shownHeadSha: headSha, shownFiles: view?.files }}
+          {...submitted.current}
         />
       )}
       <SpokenPrompt spoken={spoken} caption={voice.caption} />

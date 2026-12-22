@@ -4,6 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use mf_supervisor::AppError;
 use serde_json::{json, Value};
@@ -12,6 +13,8 @@ pub const EVENT: &str = "voice://event";
 
 #[derive(Default)]
 struct Running {
+    /// The newest start or stop the window sent. Commands run on several threads, so an older one can arrive after it.
+    turn: u64,
     /// Lines from an earlier helper are dropped.
     generation: u64,
     child: Option<Child>,
@@ -30,17 +33,22 @@ impl Voice {
     }
 
     /// `ask` may show the microphone prompt, so it is only for something the person clicked.
-    pub fn start(&self, ask: bool, device: Option<&str>, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
+    pub fn start(&self, turn: u64, ask: bool, device: Option<&str>, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
         let program = program().ok_or_else(|| AppError::new("internal", "No speech helper"))?;
         let mut command = Command::new(program);
-        if let Some(device) = device {
+        // An id is never an option for the helper: "--ask" would show the prompt.
+        if let Some(device) = device.filter(|d| !d.starts_with('-')) {
             command.args(["--device", device]);
         }
-        self.start_program(command, ask, words, emit)
+        self.start_program(turn, command, ask, words, emit)
     }
 
-    fn start_program(&self, mut command: Command, ask: bool, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
+    fn start_program(&self, turn: u64, mut command: Command, ask: bool, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
         let mut running = self.lock();
+        if turn <= running.turn {
+            return Ok(());
+        }
+        running.turn = turn;
         end(&mut running);
         if ask {
             command.arg("--ask");
@@ -82,16 +90,38 @@ impl Voice {
     /// The connected microphones. Opens none of them.
     pub fn devices() -> Result<Value, AppError> {
         let failed = || AppError::new("internal", "The microphones could not be listed");
-        let out = Command::new(program().ok_or_else(failed)?)
+        let mut child = Command::new(program().ok_or_else(failed)?)
             .arg("--list")
             .stdin(Stdio::null())
-            .output()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
             .map_err(|_| failed())?;
-        let mut found: Value = serde_json::from_slice(&out.stdout).map_err(|_| failed())?;
+        // Its one line fits the pipe, so it can finish without being read.
+        let patience = Instant::now() + Duration::from_secs(5);
+        while child.try_wait().map_err(|_| failed())?.is_none() {
+            if Instant::now() > patience {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(failed());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut found: Value = child.stdout.take().and_then(|out| serde_json::from_reader(out).ok()).ok_or_else(failed)?;
         Ok(found["devices"].take())
     }
 
-    pub fn stop(&self) {
+    /// Also when it arrives before the start it is meant for, which is then too old to run.
+    pub fn stop(&self, turn: u64) {
+        let mut running = self.lock();
+        if turn > running.turn {
+            running.turn = turn;
+            end(&mut running);
+        }
+    }
+
+    /// The window is gone or loading again, or the app is quitting.
+    pub fn close(&self) {
         end(&mut self.lock());
     }
 }
@@ -108,14 +138,13 @@ fn end(running: &mut Running) {
 mod tests {
     use super::*;
     use std::sync::mpsc::{channel, Receiver};
-    use std::time::Duration;
 
-    fn start(voice: &Voice, script: &str) -> Receiver<Value> {
+    fn start(voice: &Voice, turn: u64, script: &str) -> Receiver<Value> {
         let (tx, rx) = channel();
         let mut command = Command::new("/bin/sh");
         command.args(["-c", script, "sh"]);
         voice
-            .start_program(command, true, &["AuthGuard".into()], move |e| drop(tx.send(e)))
+            .start_program(turn, command, true, &["AuthGuard".into()], move |e| drop(tx.send(e)))
             .unwrap();
         rx
     }
@@ -124,7 +153,7 @@ mod tests {
     #[test]
     fn passes_events_on_and_says_when_it_ended() {
         let voice = Voice::default();
-        let rx = start(&voice, r#"read l; echo not json; echo "{\"type\":\"utterance\",\"text\":\"$1\",\"got\":$l}""#);
+        let rx = start(&voice, 1, r#"read l; echo not json; echo "{\"type\":\"utterance\",\"text\":\"$1\",\"got\":$l}""#);
         let said = rx.recv_timeout(SOON).unwrap();
         assert_eq!(said["text"], "--ask");
         assert_eq!(said["got"]["words"][0], "AuthGuard");
@@ -135,13 +164,28 @@ mod tests {
     #[test]
     fn stopping_kills_it_and_nothing_more_arrives() {
         let voice = Voice::default();
-        let rx = start(&voice, r#"echo '{"type":"state"}'; exec sleep 30"#);
+        let rx = start(&voice, 1, r#"echo '{"type":"state"}'; exec sleep 30"#);
         rx.recv_timeout(SOON).unwrap();
-        voice.stop();
+        voice.stop(2);
         // The sender is dropped with the reader: no "ended" for a stop the window asked for.
         assert!(rx.recv_timeout(SOON).is_err());
-        let next = start(&voice, r#"echo '{"type":"state"}'; exec sleep 30"#);
+        let next = start(&voice, 3, r#"echo '{"type":"state"}'; exec sleep 30"#);
         assert_eq!(next.recv_timeout(SOON).unwrap()["type"], "state");
-        voice.stop();
+        voice.stop(4);
+    }
+
+    #[test]
+    fn a_start_that_arrives_after_its_stop_does_not_open_the_microphone() {
+        let voice = Voice::default();
+        voice.stop(2);
+        let late = start(&voice, 1, "exec sleep 30");
+        assert!(voice.lock().child.is_none());
+        assert!(late.recv_timeout(SOON).is_err());
+        // Nor does a late stop end what was started after it.
+        let _rx = start(&voice, 4, "exec sleep 30");
+        voice.stop(3);
+        assert!(voice.lock().child.is_some());
+        voice.close();
+        assert!(voice.lock().child.is_none());
     }
 }

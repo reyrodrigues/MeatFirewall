@@ -64,6 +64,8 @@ export function reviewReducer(state: ReviewState, action: ReviewAction): ReviewS
     case "setStep":
       return { ...state, steps: { ...state.steps, [fileKey(action.prId, action.path)]: action.step } }
     case "diffShown":
+      // The selection can also change without a new epoch, when the file on screen leaves the PR.
+      if ((state.paths[action.diff.prId] ?? action.diff.path) !== action.diff.path) return state
       return action.diff.epoch === state.epoch ? { ...state, shown: action.diff } : state
     case "diffFailed":
       return action.epoch === state.epoch && state.shown ? { ...state, shown: null } : state

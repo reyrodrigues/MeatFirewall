@@ -21,10 +21,14 @@ export interface VoiceSource {
   on(cb: (event: VoiceEvent) => void): () => void
 }
 
+/** Rust runs commands side by side, so each says its place. The clock keeps it rising when the page loads again. */
+let turn = 0
+const nextTurn = () => (turn = Math.max(turn + 1, Date.now()))
+
 export const tauriVoice = (): VoiceSource => ({
   devices: () => invoke("voice_devices"),
-  start: (ask, words, device) => invoke("voice_start", { ask, words, device }),
-  stop: () => invoke("voice_stop"),
+  start: (ask, words, device) => invoke("voice_start", { turn: nextTurn(), ask, words, device }),
+  stop: () => invoke("voice_stop", { turn: nextTurn() }),
   on(cb) {
     const off = listen<VoiceEvent>("voice://event", (e) => cb(e.payload))
     return () => void off.then((stop) => stop())
