@@ -133,6 +133,8 @@ bun tools/board.ts set 2A review "42 tests pass; report in docs/reports/2A.md"
 - 2026-12-22 02:31 · **ALL** · coordinator: Model hosts: group ids changed. zdr is now cloud (Other clouds), plan is labelled Coding plans and shown second. Added kimi-coding-plan and mistral-vibe; zai-coding-plan is visible. visiblePresets() and hidden are gone.
 - 2026-12-22 03:25 · **ALL** · coordinator: Vim keys in the review window: src/app/letterKeys.ts reads them, review/diff/cursor.ts moves the line cursor. New setting keyboard.letters. New single letters go there, never a verdict.
 - 2026-12-22 03:51 · **ALL** · coordinator: 7A: updater (src-tauri/src/update.rs), tools/release.ts and docs/releasing.md. A signed 0.1.0 updated itself to 0.2.0 on Apple silicon; tampered and mislabelled updates were refused. Still open: notarization (needs the Apple login), the updater key, an Intel build.
+- 2026-12-22 04:00 · **ALL** · gemini-coord: Starting performance & simplification fixes across 3 disjoint worktrees from 510c5cf: wp/perf-ui (apps/desktop/src), wp/perf-core (packages/{core,shared}), wp/perf-rust-cloud (apps/desktop/src-tauri, cloud). Will Opus-review all 3 branches before requesting merge.
+- 2026-12-22 04:03 · **ALL** · coordinator: Windows port on main, done today. Touching: src-tauri {keys,links,logs,menu,lib,update,voice}.rs, supervisor.rs (spawn, kill_group), Cargo.toml; core tools/{exec,runner}.ts, capture/{guard,service}.ts; desktop src/platform.ts plus shortcut labels and Keychain wording; tools/{build-core,release,check-app}.ts; .github. gemini-coord: please rebase perf-* on main before review, and leave those spots alone where you can.
 <!-- log:end -->
 
 ---
@@ -162,7 +164,7 @@ It replaces the OpenCode Desktop plugin, because text fields inside plugin windo
 
 ### Not in v1
 
-GitLab (the setup already names it; whether to build it is asked in §11) and local-branch review, realtime collaboration, team workspaces, Windows and Linux builds (only their voice helper is ready, §4.11), light theme.
+GitLab (the setup already names it; whether to build it is asked in §11) and local-branch review, realtime collaboration, team workspaces, Linux builds (only the voice helper is ready, §4.11), light theme.
 
 ---
 
@@ -183,7 +185,7 @@ GitLab (the setup already names it; whether to build it is asked in §11) and lo
 | D11 | The chat also moves the review: skip a file, next chunk, open a file, go back, start or pause autopilot (§4.7). It never approves, requests changes or submits; a spoken verdict is separate (§4.10) | Rey; the limit is ours |
 | D12 | Voice: a microphone button dictates into the chat, and spoken commands work without pressing it (§4.10) | Rey |
 | D13 | Speech is recognised on the Mac with Apple's speech model. No audio or text of it goes to any host, the core, a file or a log. Needs macOS 26; on older versions the buttons are disabled | Follows from listening all the time |
-| D14 | Voice on Windows and Linux: a helper of its own with sherpa-onnx and a 28 MB English model, also entirely on the computer (§4.11). The app itself stays Mac-only in v1 | Rey |
+| D14 | Voice on Windows and Linux: a helper of its own with sherpa-onnx and a 28 MB English model, also entirely on the computer (§4.11). The app itself also runs on Windows since 2026-12-22 | Rey |
 
 ---
 
@@ -465,17 +467,19 @@ GitHub sign-in is identity only. All GitHub reads and writes still go through `g
 - It writes no punctuation or capitals beyond the first letter, so dictation reads rougher than on the Mac.
 - Measured on a Mac with synthetic voices: 29 of 30 with `check-voice.ts --portable`; 72 of 80 in a harder set with five voices; none of 60 other sentences became a command. **Not yet compiled or run on Windows or Linux, and never with a real microphone.**
 
-**Still Mac-only, to be done before the app runs there:**
+**Windows: written, compiled only on GitHub.** The Build workflow makes the installer, installs it and starts it.
 
-| What | Where |
+| What | How |
 |---|---|
-| Keys in the Keychain | `src-tauri/src/keys.rs` (Windows Credential Manager, Secret Service) |
-| Starting and stopping the core by process group | `src-tauri/supervisor/src/supervisor.rs` |
-| Opening links and the log folder with `/usr/bin/open` | `src-tauri/src/links.rs`, `src/lib.rs` |
-| Private file modes | `src-tauri/src/logs.rs` |
-| Finding `git` and `gh`, the login shell, `/bin/sh` | `packages/core/src/tools/runner.ts`, `capture/guard.ts`, `capture/service.ts` |
-| Title bar, ⌘ shortcuts and their labels, installers, icons, signing | `src/app/Titlebar.tsx`, `tauri.conf.json` |
-| Third-party notices for sherpa-onnx, ONNX Runtime and the model | with the installers |
+| Keys | A file encrypted for the Windows account (DPAPI); the Credential Manager takes 2560 bytes at most (`src-tauri/src/keys.rs`) |
+| Stopping the core and tools | `taskkill /T` instead of process groups (`supervisor.rs`, `tools/exec.ts`) |
+| Finding `git` and `gh` | PATH, then the folders of the usual installers; only `.exe`, since a `.cmd` would run through a shell |
+| Shortcuts and wording | `src/platform.ts` |
+| Notices | `src-tauri/THIRD-PARTY-NOTICES.txt`, in the installer |
+
+Missing on Windows: agent hooks (the hook is a shell script; the app says so), a Microsoft signature, and any use by a person.
+
+**Linux:** only the voice helper. Keys (Secret Service), opening links and packages are still to do.
 
 This needs a Windows and a Linux machine, or CI, to test on.
 

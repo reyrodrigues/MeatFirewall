@@ -1,5 +1,5 @@
-# Actions > Release > Run workflow. Builds the version in tauri.conf.json for both kinds of Mac, signs and
-# notarizes it, tries it on both, and leaves a draft release. docs/releasing.md lists the secrets it needs.
+# Actions > Release > Run workflow. Builds the version in tauri.conf.json for Windows and both kinds of Mac,
+# signs it, has Apple notarize the Mac apps, tries all three, and leaves a draft release. docs/releasing.md lists the secrets it needs.
 # The job with the signing keys cannot write to the repository, and the job that can has no keys.
 name: Release
 
@@ -14,9 +14,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build, sign and notarize
+  # Has no keys: the next job signs the installer for the updater. It carries no Microsoft signature.
+  windows:
+    name: Build for Windows
     if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd apps/desktop tauri build --bundles nsis --config src-tauri/release.conf.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          retention-days: 3
+          if-no-files-found: error
+
+  build:
+    name: Build for Mac, sign and notarize
+    needs: windows
     runs-on: macos-26
     timeout-minutes: 120
     steps:
@@ -28,6 +50,10 @@ jobs:
           bun-version: 1.4.2
       - run: rustup target add x86_64-apple-darwin
       - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: dist-release/windows
       - name: Put the certificate in a keychain of its own
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -57,7 +83,7 @@ jobs:
           NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: bun tools/release.ts --key "$RUNNER_TEMP/updater.key" --out dist-release/files
+        run: bun tools/release.ts --key "$RUNNER_TEMP/updater.key" --windows dist-release/windows/*-setup.exe --out dist-release/files
       - name: Remove the keys
         if: always()
         run: |
@@ -71,17 +97,22 @@ jobs:
           if-no-files-found: error
 
   try:
-    name: Try it on ${{ matrix.mac }}
+    name: Try it on ${{ matrix.computer }}
     needs: build
     strategy:
       matrix:
         include:
-          - mac: Apple silicon
+          - computer: Apple silicon
             runner: macos-26
-            file: aarch64
-          - mac: Intel
+            file: aarch64.dmg
+            flags: --notarized
+          - computer: Intel
             runner: macos-26-intel
-            file: x64
+            file: x64.dmg
+            flags: --notarized
+          - computer: Windows
+            runner: windows-2025
+            file: x64-setup.exe
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -95,7 +126,8 @@ jobs:
         with:
           name: release
           path: dist-release/files
-      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_${{ matrix.file }}.dmg --launch --notarized
+      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_${{ matrix.file }} --launch ${{ matrix.flags }}
+        shell: bash
 
   draft:
     name: Draft the release

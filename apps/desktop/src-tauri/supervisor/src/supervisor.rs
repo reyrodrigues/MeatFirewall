@@ -1,6 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -383,12 +386,11 @@ impl Supervisor {
             if inner.generation != generation {
                 return;
             }
-            Command::new(&config.program)
+            own_group(&mut Command::new(&config.program))
                 .args(&config.args)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
-                .process_group(0)
                 .spawn()
                 .map(|mut child| {
                     let stdin = child.stdin.take().expect("piped");
@@ -602,6 +604,31 @@ impl Supervisor {
     }
 }
 
+/// Starts it so that `kill_group` can end it together with everything it started.
+#[cfg(unix)]
+fn own_group(command: &mut Command) -> &mut Command {
+    command.process_group(0)
+}
+
+/// Windows follows the tree by itself. Without the flag, a console window opens beside the app.
+#[cfg(windows)]
+fn own_group(command: &mut Command) -> &mut Command {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW)
+}
+
+#[cfg(windows)]
+fn kill_group(pid: u32) {
+    // The caller still holds the process, so its number cannot belong to another one yet.
+    let _ = own_group(&mut Command::new("taskkill"))
+        .args(["/F", "/T", "/PID", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(unix)]
 fn kill_group(pid: u32) {
     // SAFETY: signalling a process group has no memory-safety requirements.
     unsafe {

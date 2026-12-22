@@ -134,7 +134,7 @@ fn end(running: &mut Running) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::sync::mpsc::{channel, Receiver};

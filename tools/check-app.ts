@@ -1,10 +1,11 @@
 /**
- * Does a built app run on this Mac? Its core has to answer, on this Mac's own kind of processor.
+ * Does a built app run on this computer? Its core has to answer, and its speech helper has to start.
+ * On a Mac it must also be for this Mac's own kind of processor.
  *
- *   bun tools/check-app.ts <MeatFirewall.app or .dmg> [--launch] [--notarized]
+ *   bun tools/check-app.ts <MeatFirewall.app, .dmg or Windows setup.exe> [--launch] [--notarized]
  *
- * --launch also opens the window and waits for its core. That reads this app's Keychain item, so it is
- * meant for GitHub's Macs. --notarized asks macOS whether it would let someone open a download.
+ * --launch also opens the window and waits for its core. That reads this app's saved keys, and a setup.exe
+ * is really installed (then removed), so both are meant for GitHub's computers. --notarized asks macOS whether it would let someone open a download.
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -14,13 +15,17 @@ const flags = process.argv.slice(2).filter((a) => a.startsWith("--"))
 const target = resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "")
 const work = mkdtempSync(join(tmpdir(), "mf-check-"))
 const mount = join(work, "disk")
+const installed = join(work, "installed")
+const windows = process.platform === "win32"
+const exe = windows ? ".exe" : ""
 const sh = (...cmd: string[]) => {
   const { exitCode, stdout, stderr } = Bun.spawnSync(cmd)
   if (exitCode !== 0) throw new Error(`${cmd.slice(0, 2).join(" ")}: ${stderr.toString().trim() || stdout.toString().trim()}`)
   return stdout.toString().trim()
 }
 
-async function check() {
+/** The folder with the programs, once this Mac agrees to run them. */
+function onMac(): string {
   let app = target
   if (target.endsWith(".dmg")) {
     if (flags.includes("--notarized")) sh("spctl", "--assess", "--type", "open", "--context", "context:primary-signature", target)
@@ -38,9 +43,19 @@ async function check() {
     const archs = sh("lipo", "-archs", join(programs, name))
     if (archs !== here) throw new Error(`${name} is for ${archs}, this Mac is ${here}`)
   }
+  return programs
+}
 
+function onWindows(): string {
+  // /D must come last and takes no quotes.
+  sh(target, "/S", `/D=${installed}`)
+  return installed
+}
+
+async function check() {
+  const programs = windows ? onWindows() : onMac()
   const home = join(work, "core")
-  const core = Bun.spawn([join(programs, "meatfirewall-core")], { env: { ...process.env, MEATFIREWALL_HOME: home }, stdin: "pipe", stdout: "pipe", stderr: "ignore" })
+  const core = Bun.spawn([join(programs, `meatfirewall-core${exe}`)], { env: { ...process.env, MEATFIREWALL_HOME: home }, stdin: "pipe", stdout: "pipe", stderr: "ignore" })
   core.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "prs.list", params: {} })}\n`)
   core.stdin.flush()
   const timer = setTimeout(() => core.kill(), 30_000)
@@ -54,10 +69,13 @@ async function check() {
   clearTimeout(timer)
   if (!/"result":\{"prs":\[/.test(text)) throw new Error(`the core did not list its pull requests: ${text.slice(0, 300) || "no answer"}`)
   console.log("check-app: the core answers")
+  const microphones = JSON.parse(sh(join(programs, `meatfirewall-listen${exe}`), "--list")) as { devices?: unknown }
+  if (!Array.isArray(microphones.devices)) throw new Error("the speech helper did not list the microphones")
+  console.log("check-app: the speech helper starts")
 
   if (!flags.includes("--launch")) return
   const own = join(work, "window")
-  const window = Bun.spawn([join(programs, "meatfirewall")], { env: { ...process.env, MEATFIREWALL_HOME: own }, stdout: "ignore", stderr: "pipe" })
+  const window = Bun.spawn([join(programs, `meatfirewall${exe}`)], { env: { ...process.env, MEATFIREWALL_HOME: own }, stdout: "ignore", stderr: "pipe" })
   for (let i = 0; i < 60 && window.exitCode === null && !existsSync(join(own, "app.db")); i++) await Bun.sleep(500)
   await Bun.sleep(3000)
   const running = window.exitCode === null
@@ -75,7 +93,16 @@ try {
   failure = err
 }
 if (existsSync(mount)) Bun.spawnSync(["hdiutil", "detach", mount, "-force"])
-rmSync(work, { recursive: true, force: true })
+if (existsSync(join(installed, "uninstall.exe"))) {
+  // The uninstaller copies itself elsewhere and returns at once, unless told where it is.
+  Bun.spawnSync([join(installed, "uninstall.exe"), "/S", `_?=${installed}`])
+}
+try {
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
+} catch (err) {
+  // Windows keeps the files of a program that is still closing. What was checked still holds.
+  console.warn(`check-app: ${work} is left over (${(err as Error).message})`)
+}
 if (failure) {
   console.error(`check-app: ${failure instanceof Error ? failure.message : failure}`)
   process.exit(1)

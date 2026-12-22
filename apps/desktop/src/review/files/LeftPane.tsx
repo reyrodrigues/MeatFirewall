@@ -6,6 +6,7 @@ import { FileList } from "./FileList"
 import { computeFileCounts } from "./ordering"
 import { PrPicker } from "./PrPicker"
 import { CoreStoppedState, EmptyPrsState, GhStatusState, LeftPaneLoadingState, OfflineBanner } from "./States"
+import { hasCommandKey } from "../../platform.ts"
 import "./files.css"
 
 /** The pane's keyboard actions, for native menu items that call them. */
@@ -181,12 +182,11 @@ export function LeftPane({
   }, [])
   useImperativeHandle(ref, () => ({ openAddPr, focusFilter }), [openAddPr, focusFilter])
 
-  // Keyboard shortcuts (§7.2): ⌘N add PR, ⌘F filter files. Never Ctrl: Ctrl+N and Ctrl+F move
-  // the caret in every macOS text field.
+  // Keyboard shortcuts (§7.2): ⌘N add PR, ⌘F filter files.
   useEffect(() => {
     if (!shortcuts || coreStopped) return
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return
+      if (!hasCommandKey(e) || e.shiftKey || e.defaultPrevented) return
       const key = e.key.toLowerCase()
       if (key === "n") {
         e.preventDefault()

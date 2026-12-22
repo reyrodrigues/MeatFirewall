@@ -2,6 +2,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -16,7 +17,11 @@ pub struct Log {
 
 impl Log {
     pub fn new(dir: &Path) -> Self {
-        let _ = fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
+        let mut folder = fs::DirBuilder::new();
+        // On Windows, only this person can open what is in their own folder.
+        #[cfg(unix)]
+        folder.mode(0o700);
+        let _ = folder.recursive(true).create(dir);
         Log {
             path: dir.join("core.log"),
             file: Mutex::new(None),
@@ -38,12 +43,10 @@ impl Log {
             let _ = fs::rename(&self.path, self.path.with_extension("log.1"));
         }
         if guard.is_none() {
-            *guard = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .mode(0o600)
-                .open(&self.path)
-                .ok();
+            let mut options = OpenOptions::new();
+            #[cfg(unix)]
+            options.mode(0o600);
+            *guard = options.create(true).append(true).open(&self.path).ok();
         }
         let seconds = SystemTime::now()
             .duration_since(UNIX_EPOCH)

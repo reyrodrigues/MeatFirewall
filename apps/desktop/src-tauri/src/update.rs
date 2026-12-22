@@ -77,8 +77,14 @@ pub async fn update_check(app: AppHandle, updates: State<'_, Updates>) -> Result
     }
     let mut ready = updates.ready.lock().await;
     let cannot_check = |e| failed(&app, "network", "Could not check for updates. Try again later.", e);
+    let closing = app.clone();
     let found = app
         .updater_builder()
+        // Windows' installer ends this app itself, and cannot replace programs that still run.
+        .on_before_exit(move || {
+            crate::stop_helpers(&closing);
+            closing.cleanup_before_exit();
+        })
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(cannot_check)?

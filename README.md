@@ -2,7 +2,7 @@
 
 # MeatFirewall
 
-A macOS app for reviewing pull requests written by coding agents. It reads the sessions that produced a PR, works out which session made each edit, and has a model of your choice brief every file against what was actually asked. You decide on each file. Nothing reaches GitHub until you say so.
+An app for macOS and Windows for reviewing pull requests written by coding agents. It reads the sessions that produced a PR, works out which session made each edit, and has a model of your choice brief every file against what was actually asked. You decide on each file. Nothing reaches GitHub until you say so.
 
 ![The review window: files on the left, the diff in the middle, the brief on the right, with the comments in a second tab](docs/images/review.jpg)
 
@@ -24,6 +24,8 @@ A macOS app for reviewing pull requests written by coding agents. It reads the s
 
 You need macOS 13 or later, [Bun](https://bun.sh), [Rust](https://rustup.rs), Xcode with its command line tools, and the [GitHub CLI](https://cli.github.com) signed in with `gh auth login`. Voice needs macOS 26 or later.
 
+On Windows 10 or 11 (x64) you need Bun, Rust with the Visual Studio C++ build tools, Git and the GitHub CLI. The Windows version is new and [has gaps](#state-of-things).
+
 Install the dependencies:
 
 ```sh
@@ -36,13 +38,13 @@ Run the app while developing:
 bun run --cwd apps/desktop tauri dev
 ```
 
-Or build it. The app ends up in `apps/desktop/src-tauri/target/release/bundle/macos`:
+Or build it. The app ends up in `apps/desktop/src-tauri/target/release/bundle`, under `macos`, or as an installer under `nsis`:
 
 ```sh
 bun run --cwd apps/desktop tauri build
 ```
 
-There are no signed downloads yet. [Releasing](docs/releasing.md) explains how they are made, for Apple silicon and Intel, and how the app updates itself.
+There are no signed downloads yet. [Releasing](docs/releasing.md) explains how they are made, for Apple silicon, Intel and Windows, and how the app updates itself.
 
 ### First start
 
@@ -51,7 +53,7 @@ With no pull requests yet, the window shows two steps and what is left of them.
 ![Step 1 of 2: GitHub is signed out, and the command to sign in](docs/images/setup.jpg)
 
 1. **Connect GitHub.** The app uses the sign-in of the GitHub CLI and never asks for a token. If the CLI is missing or signed out, the step shows the commands to run and looks again when you come back. GitLab is listed there, but does not work yet.
-2. **Choose the reviewer model**, after connecting the host it runs on. Claude, OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek and Moonshot are listed, and so are Ollama, LM Studio and any OpenAI-compatible address. Coding plans work too: Qwen Token Plan, Kimi Coding Plan, Mistral Vibe and Z.ai Coding Plan. The terms of the Qwen and Z.ai plans may not allow this app, so it asks before connecting them. Keys go into the macOS Keychain. You can review without a model, but then there are no briefs.
+2. **Choose the reviewer model**, after connecting the host it runs on. Claude, OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek and Moonshot are listed, and so are Ollama, LM Studio and any OpenAI-compatible address. Coding plans work too: Qwen Token Plan, Kimi Coding Plan, Mistral Vibe and Z.ai Coding Plan. The terms of the Qwen and Z.ai plans may not allow this app, so it asks before connecting them. Keys go into the macOS Keychain, or on Windows into a file that only your Windows account can decrypt. You can review without a model, but then there are no briefs.
 
 Then add a pull request by its URL, or let them arrive by themselves: connect **your agents** in Settings > Agents: Claude Code, OpenCode and Antigravity. This installs a small hook that notices `gh pr create`. Restart the agent afterwards.
 
@@ -65,6 +67,8 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 - **Brief and Comments** are two tabs. The number on Comments counts what is in it: your questions, the answers, and what the author left. It turns orange when the author flagged the file.
 - **Asking** works from both tabs. The model answers from the diff, the repo and the agent's history. You can also tell it where to go: "skip", "next chunk", "open queue.ts", "go back".
 - **Stale verdicts:** when a file changes after you decided, it asks again.
+
+On Windows, press Ctrl where it says ⌘ and Shift where it says ⇧.
 
 | Keys | |
 |---|---|
@@ -98,7 +102,7 @@ None of the vim keys approves, flags or sends anything. Turn them off in Setting
 
 ### By voice
 
-Speech is recognised on your Mac; the audio never leaves it. With **Hands-free** on, commands work whenever the window is in front. The microphone button dictates into the chat instead.
+Speech is recognised on your computer; the audio never leaves it. With **Hands-free** on, commands work whenever the window is in front. The microphone button dictates into the chat instead.
 
 | Say | |
 |---|---|
@@ -111,7 +115,7 @@ Speech is recognised on your Mac; the audio never leaves it. With **Hands-free**
 
 Only your voice or your hand can do these. The model cannot, and neither can text typed in the chat.
 
-## What leaves your Mac
+## What leaves your computer
 
 - **To the model host you chose:** diffs, the parts of the repo it looks up, and the agent history of the files under review.
 - **To GitHub:** reading PRs through your own `gh`, and what you publish. The dialog shows the exact text first. Anything that looks like a key or token is replaced unless you tick it.
@@ -132,7 +136,7 @@ Reviews live in `~/.local/share/meatfirewall`. Set `MEATFIREWALL_HOME` to use an
 
 ## State of things
 
-Version 0.1, macOS only, GitHub only. The review, briefs, comments and search work with sample data and have run against a real PR for reading. Publishing is tested against a stand-in for GitHub and has not yet posted to a real PR. The microphone has only been tested with synthetic voices, never with a person in the packaged app. The voice helper for Windows and Linux is written but has not run there, and the app itself does not run there yet. Cloud sync is planned.
+Version 0.1, GitHub only. The review, briefs, comments and search work with sample data and have run against a real PR for reading. Publishing is tested against a stand-in for GitHub and has not yet posted to a real PR. The microphone has only been tested with synthetic voices, never with a person in the packaged app. On Windows, agents cannot report their pull requests yet, so add them by URL. Nobody has used the app there yet, and its installer carries no Microsoft signature, so Windows warns before running it. The app does not run on Linux. Cloud sync is planned.
 
 ## Working on it
 
