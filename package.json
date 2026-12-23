@@ -1,7 +1,7 @@
 {
   "name": "meatfirewall",
   "license": "AGPL-3.0-only",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Desktop app for reviewing pull requests written by coding agents.",
   "type": "module",
   "scripts": {
