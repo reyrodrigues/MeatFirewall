@@ -456,6 +456,24 @@ describe("the person's own list", () => {
     expect(t.store.listFileStates("o-r-1")).toHaveLength(1)
   })
 
+  test("one put away with an approval comes back when another review is asked for, not while GitHub still lists the first", async () => {
+    const asked = { ...theirs(1, "assigned"), asked: true as const }
+    const t = own(asked)
+    await t.ids()
+    t.store.updatePR("o-r-1", (pr) => ({ ...pr, submittedReview: { event: "APPROVE", at: t.clock.now() } }))
+    await t.call("prs.close", PR)
+    expect(await t.later()).toEqual([])
+    t.clock.advance(10 * 60_000)
+    t.host.prs = [theirs(1, "assigned")]
+    expect(await t.later()).toEqual([])
+    t.host.prs = [asked]
+    expect(await t.later()).toEqual(["o-r-1"])
+    // Put away by hand this time: that was not about the approval.
+    await t.call("prs.close", PR)
+    t.clock.advance(10 * 60_000)
+    expect(await t.later()).toEqual([])
+  })
+
   test("a merged one leaves unless it was opened here, and nothing leaves while GitHub cannot say", async () => {
     const t = own(theirs(1), theirs(2))
     await t.ids()

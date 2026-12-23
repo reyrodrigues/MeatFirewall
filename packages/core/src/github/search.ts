@@ -140,6 +140,7 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       const all = new Map<string, MyPR>()
       // Their own first: one they opened and are assigned to is theirs.
       for (const p of lists.flatMap((l) => l.prs)) if (!all.has(p.url)) all.set(p.url, p)
+      for (const p of lists[2]!.prs) all.set(p.url, { ...all.get(p.url)!, asked: true })
       return { prs: [...all.values()], complete: lists.every((l) => l.complete) }
     },
 

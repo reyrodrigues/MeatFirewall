@@ -20,6 +20,10 @@ type Settled<T> = ({ ok: true } & Fetched<T>) | { ok: false; error: { code: Erro
 
 /** How long the person's open pull requests are taken as known, and how long to wait after GitHub could not say. */
 const MINE_TTL_MS = 2 * 60_000
+/** GitHub's search may still list a request for a review that was just sent. */
+const ASKED_AGAIN_MS = 10 * 60_000
+/** Longer after an approval than this, a pull request was not put away because of it. */
+const PUT_AWAY_MS = 60_000
 const MINE_RETRY_MS = 30_000
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -285,7 +289,11 @@ export function createPrHandlers(deps: ServerDeps): {
   let asking = false
   let awaited = false
 
-  /** Adds the pull requests that are theirs on GitHub. A closed one stays closed. */
+  /** Put away because they approved it, and now someone asks for another review. */
+  const askedAgain = (pr: PRRecord | null | undefined, p: MyPR) =>
+    Boolean(p.asked && pr?.closedAt && pr.submittedReview?.event === "APPROVE" && pr.closedAt - pr.submittedReview.at < PUT_AWAY_MS && clock.now() - pr.closedAt > ASKED_AGAIN_MS)
+
+  /** Adds the pull requests that are theirs on GitHub. A closed one stays closed, unless it was approved and they are asked again. */
   function syncMine(force = false): Promise<void> {
     if (!force && !syncs.has("mine") && clock.now() < mineDue) return Promise.resolve()
     return syncs.run("mine", async () => {
@@ -304,13 +312,17 @@ export function createPrHandlers(deps: ServerDeps): {
             id = parsed.id
             store.putPR({ ...parsed, agent: "manual", sessions: [], found: true, createdAt: p.createdAt, updatedAt: clock.now() })
           }
+          if (askedAgain(store.getPR(id), p)) {
+            store.updatePR(id, ({ closedAt: _closed, ...rest }) => ({ ...rest, updatedAt: clock.now() }))
+            news = true
+          }
           next.set(id, p)
         }
         const before = JSON.stringify([...(mine?.prs ?? [])])
         mine = { prs: next, complete }
         mineDue = clock.now() + MINE_TTL_MS
         // Listeners list again, so only news is announced.
-        news = JSON.stringify([...next]) !== before
+        news ||= JSON.stringify([...next]) !== before
       } catch (err) {
         mineDue = clock.now() + MINE_RETRY_MS
         logger.warn("listing the person's pull requests failed", errorInfo(err))

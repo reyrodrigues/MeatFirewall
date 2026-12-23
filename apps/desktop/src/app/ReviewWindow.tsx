@@ -392,7 +392,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const [toast, setToast] = useState<Toast | null>(null)
   const handleClosePr = useCallback(
-    async (id: string) => {
+    async (id: string, done?: "Approved" | "Uploaded") => {
       const pr = prData.prs?.find((p) => p.id === id)
       try {
         const next = await prData.closePr(id)
@@ -403,7 +403,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       if (pr) {
         const undo = () =>
           void (homeRef.current ? prData.addPr(pr.url) : handleAddPr(pr.url)).catch((err) => setToast({ kind: "error", title: "Could not bring it back", description: toAppError(err).message }))
-        setToast({ kind: "info", title: `Removed ${pr.repo} #${pr.number}`, description: "Only from your list. It is still open on GitHub.", action: { label: "Undo", run: undo } })
+        setToast({ kind: "info", title: `${done ?? "Removed"} ${pr.repo} #${pr.number}`, description: done ? `Your ${done === "Approved" ? "review" : "context"} is on GitHub, and the pull request is off your list.` : "Only from your list. It is still open on GitHub.", action: { label: done ? "Keep in list" : "Undo", run: undo } })
       }
     },
     [prData.closePr, prId, switchPr, prData.prs, prData.addPr, handleAddPr],
@@ -1090,7 +1090,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           refreshing={prData.refreshing}
           onAddPr={handleAddPr}
           onRefreshPr={handleRefreshPr}
-          onClosePr={handleClosePr}
+          onClosePr={(id) => handleClosePr(id)}
           onRetryList={handleRetryList}
           onRetryView={handleRetryView}
           onOpenSettings={onOpenSettings}
@@ -1228,8 +1228,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           prId={prId}
           draftStore={drafts}
           onClose={() => setSubmitOpen(false)}
-          onReviewPublished={() => void prData.refetchView()}
-          onContextPublished={() => void prData.refetchView()}
+          // Off the list once nothing is left to do on it. After a request for changes, or half an upload, something is.
+          onReviewPublished={({ event }) => void (event === "APPROVE" ? handleClosePr(prId, "Approved") : prData.refetchView())}
+          onContextPublished={({ resolved, commentsError }) => void (resolved && !commentsError ? handleClosePr(prId, "Uploaded") : prData.refetchView())}
           // The head and files of the PR on screen, not of the plan the dialog fetches.
           {...submitted.current}
         />

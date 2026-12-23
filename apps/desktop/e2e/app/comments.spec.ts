@@ -157,6 +157,12 @@ test("a review shows the comments it will post, and they stay as posted", async 
   }
   await dialog.getByRole("button", { name: /^Publish approval/ }).last().click()
   await expect(dialog).toHaveCount(0)
+  // Approved, it leaves the list.
+  const toast = page.locator(".app-toast")
+  await expect(toast).toContainText("Approved worker #412")
+  await expect(page.locator(".titlebar .title")).not.toContainText("worker #412")
+  await toast.getByRole("button", { name: "Keep in list" }).click()
+  await expect(page.locator(".titlebar .title")).toContainText("worker #412")
   await page.getByRole("tab", { name: /Comments/ }).click()
   await expect(mine).toContainText("Posted")
   await expect(mine.getByRole("button", { name: /Edit|Delete/ })).toHaveCount(0)
@@ -187,6 +193,8 @@ test("on your own pull request they go out with the context", async ({ page }) =
   await expect(dialog).toContainText("and 2 comments on their lines")
   await dialog.getByRole("button", { name: "Upload context" }).click()
   await expect(dialog).toHaveCount(0)
+  // Uploaded, it leaves the list.
+  await page.locator(".app-toast").filter({ hasText: "Uploaded" }).getByRole("button", { name: "Keep in list" }).click()
   // Back as conversations on GitHub, each of them once.
   await page.getByRole("tab", { name: /Comments/ }).click()
   await expect(cards(page).filter({ hasText: "Start reading here" })).toHaveCount(1)

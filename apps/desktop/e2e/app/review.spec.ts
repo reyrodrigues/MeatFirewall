@@ -432,6 +432,7 @@ test("voice: publishing is opened, read, and confirmed", async ({ page }) => {
   await expect(prompt).toContainText("Upload this to GitHub?")
   await hold(page, "confirm")
   await expect(dialog).toHaveCount(0)
+  await page.locator(".app-toast").getByRole("button", { name: "Keep in list" }).click()
 
   // One opened by hand closes the microphone, as before.
   await page.getByRole("button", { name: "Upload context" }).click()
@@ -1107,13 +1108,17 @@ test("closing a PR takes it off the list, and Undo brings it back as it was", as
   await expect.poll(count).toBe(after)
 })
 
-test("once the context is uploaded, the footer offers to close the PR", async ({ page }) => {
+test("once the context is uploaded, the PR leaves the list, and the footer offers it for one that was kept", async ({ page }) => {
   await open(page)
   await approveTheRest(page)
   await expect(verdicts(page).getByRole("button", { name: "Remove from list" })).toHaveCount(0)
   await page.getByRole("button", { name: "Upload context" }).click()
   await page.getByRole("dialog").getByRole("button", { name: /^(Upload|Update) context$/ }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.locator(".app-toast")).toContainText("Uploaded meatfirewall #1")
+  await expect(page.locator(".titlebar .title")).not.toContainText("meatfirewall #1")
+  await page.locator(".app-toast").getByRole("button", { name: "Keep in list" }).click()
+  await expect(page.locator(".titlebar .title")).toContainText("meatfirewall #1")
   await verdicts(page).getByRole("button", { name: "Remove from list" }).click()
   await expect(page.locator(".titlebar .title")).not.toContainText("meatfirewall #1")
 })

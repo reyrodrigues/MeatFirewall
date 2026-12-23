@@ -129,6 +129,8 @@ export interface MyPR {
   deletions: number
   createdAt: number
   role: "author" | "assigned"
+  /** GitHub is waiting for their review. A review they send ends that, until someone asks again. */
+  asked?: true
 }
 
 export interface PRSearch {
