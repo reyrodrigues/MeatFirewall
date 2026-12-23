@@ -2,14 +2,18 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "meatfirewall-web",
   "compatibility_date": "2026-12-22",
+  "main": "./src/worker/index.ts",
+  "analytics_engine_datasets": [{ "binding": "DOWNLOADS", "dataset": "meatfirewall_downloads" }],
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/get/*"]
   },
+  // Off on purpose: logs and traces would keep each visitor's browser and location.
   "observability": {
-    "enabled": true,
+    "enabled": false,
     "traces": {
-      "enabled": true
+      "enabled": false
     }
   }
 }

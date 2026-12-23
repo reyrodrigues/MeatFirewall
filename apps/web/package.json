@@ -8,9 +8,9 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "typecheck": "astro check",
+    "typecheck": "cf workers types && astro check",
     "test": "bun test --pass-with-no-tests",
-    "deploy": "cf deploy"
+    "deploy": "astro build && cf-wrangler build && cf deploy --prebuilt"
   },
   "dependencies": {
     "astro": "^5.7.0"

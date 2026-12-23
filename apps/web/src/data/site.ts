@@ -57,6 +57,9 @@ export const DOWNLOAD_TARGETS: readonly DownloadTarget[] = [
   },
 ] as const
 
+/** The buttons link here, so the Worker (src/worker) can count the click before sending it to `href`. */
+export const downloadPath = (id: string) => `/get/${id}`
+
 export interface NavLink {
   label: string
   href: string

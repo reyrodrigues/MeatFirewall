@@ -1,6 +1,6 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
-import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
+import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS, downloadPath } from "../data/site";
 ---
 
 <SiteLayout
@@ -39,9 +39,9 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
 
             <a
               class={`btn ${target.recommended ? "btn-primary" : "btn-secondary"} dl-btn`}
-              href={target.href}
+              href={downloadPath(target.id)}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
             >
               {target.label} ↗
             </a>
