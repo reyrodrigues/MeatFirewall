@@ -1,4 +1,4 @@
-import { memo, useSyncExternalStore } from "react"
+import { memo, useRef, useSyncExternalStore } from "react"
 import { cx } from "../../components/index.ts"
 import type { AutopilotClock, AutopilotPauseReason, AutopilotState } from "./autopilot.ts"
 import { formatCountdown } from "./timing.ts"
@@ -61,6 +61,8 @@ function statusSubtitle(state: AutopilotState): string {
   return state.currentPath ?? "Ready"
 }
 
+const OFFER = "Scrolls you through the changes"
+
 export const AutopilotBar = memo(function AutopilotBar({
   state,
   clock,
@@ -73,6 +75,12 @@ export const AutopilotBar = memo(function AutopilotBar({
   // Re-renders only this bar on 250 ms ticks; getters on `state` read live elapsed ms.
   useSyncExternalStore(clock?.subscribe ?? NOOP_SUBSCRIBE, clock?.getElapsedMs ?? ZERO, clock?.getElapsedMs ?? ZERO)
 
+  // Until it is started once, a countdown that does not count only raises questions.
+  const started = useRef(false)
+  if (state.running) started.current = true
+  const fresh = !started.current && state.status !== "idle"
+  // Why it cannot start, such as a question half typed, matters more.
+  const offer = fresh && (state.pausedBy[0] ?? "manual") === "manual"
   const isWaiting = state.status === "waiting"
   // Waiting resumes by itself, so the button still offers to pause.
   const isPlaying = state.status === "playing" || (isWaiting && state.running)
@@ -104,7 +112,7 @@ export const AutopilotBar = memo(function AutopilotBar({
       <button
         type="button"
         className="mfb-autopilot__btn mfb-autopilot__btn--play"
-        title={isPlaying ? "Pause autopilot" : "Play autopilot"}
+        title={isPlaying ? "Pause autopilot" : "Play autopilot: it goes through the steps and files for you, with time to read each. It decides nothing."}
         aria-label={isPlaying ? "Pause autopilot" : "Play autopilot"}
         aria-pressed={isPlaying}
         disabled={isIdle}
@@ -121,7 +129,7 @@ export const AutopilotBar = memo(function AutopilotBar({
         )}
       </button>
 
-      <button
+      {!fresh && <button
         type="button"
         className="mfb-autopilot__btn"
         title={isChunked ? "Restart chunk" : "Restart file"}
@@ -140,7 +148,7 @@ export const AutopilotBar = memo(function AutopilotBar({
         >
           <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />
         </svg>
-      </button>
+      </button>}
 
       <button
         type="button"
@@ -158,14 +166,15 @@ export const AutopilotBar = memo(function AutopilotBar({
       <span className="mfb-autopilot__divider" aria-hidden="true" />
 
       <div className="mfb-autopilot__label">
-        <span className="mfb-autopilot__k">{statusHeading(state)}</span>
-        <span className="mfb-autopilot__v" title={statusSubtitle(state)}>
-          {statusSubtitle(state)}
+        <span className="mfb-autopilot__k">{offer ? "Autopilot" : statusHeading(state)}</span>
+        <span className="mfb-autopilot__v" title={offer ? OFFER : statusSubtitle(state)}>
+          {offer ? OFFER : statusSubtitle(state)}
         </span>
       </div>
 
-      <div
+      {!fresh && <div
         className="mfb-autopilot__ring"
+        title="Until the next file. You set the pace in Settings, under Review."
         role="progressbar"
         aria-label="Autopilot progress"
         aria-valuemin={0}
@@ -194,7 +203,7 @@ export const AutopilotBar = memo(function AutopilotBar({
           />
         </svg>
         <span className="mfb-autopilot__time">{formatCountdown(state.remainingMs)}</span>
-      </div>
+      </div>}
     </div>
   )
 })

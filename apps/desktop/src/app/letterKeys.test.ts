@@ -48,6 +48,23 @@ describe("keys without ⌘", () => {
     expect(read(press("Escape"))).toEqual({ do: "unselect" })
   })
 
+  it("goes to the chat field with Shift+T and i, and shows the chat with t", () => {
+    expect(type(["T"])).toEqual({ do: "ask" })
+    expect(type(["i"])).toEqual({ do: "ask" })
+    expect(type(["t"])).toEqual({ do: "chat" })
+  })
+
+  it("marks a chunk reviewed with r, one for each press", () => {
+    const read = createKeyReader()
+    expect(read(press("r"))).toEqual({ do: "markChunk" })
+    expect(read(press("r", { repeat: true }))).toBe("wait")
+  })
+
+  it("opens the search with / and with :", () => {
+    expect(type(["/"])).toEqual({ do: "search" })
+    expect(type([":"])).toEqual({ do: "search" })
+  })
+
   it("opens the line or the file, once however long it is held", () => {
     const read = createKeyReader()
     expect(read(press("o"))).toEqual({ do: "openLine" })

@@ -99,6 +99,8 @@ export function AppShell() {
         onChooseModel={(reviewerModel) => void chooseModel({ reviewerModel })}
         onSetup={setSetup}
         covered={Boolean(route) || setup !== null || failed}
+        settled={Boolean(settings || settingsQuery.error)}
+        onIntroduced={() => void client.call("settings.update", { patch: { introduced: true } }).then(() => settingsQuery.refetch()).catch(() => {})}
         reconnecting={reconnecting}
         updates={updates}
       />

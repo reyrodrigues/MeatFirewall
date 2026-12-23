@@ -204,6 +204,8 @@ export const brief = z.object({
   why: z.string(),
   intent: intentMatch,
   concerns: z.array(z.string()),
+  /** Where each concern is, in the order of `concerns` and the coordinates of `steps`. Empty for one that is nowhere in particular. */
+  concernRows: z.array(z.array(z.tuple([z.number().int(), z.number().int()]))).optional(),
   steps: z.array(briefStep),
   /** Short names for the chunks of a large file, by chunk index. */
   chunkTitles: z.array(z.string()).optional(),
@@ -268,6 +270,8 @@ export const hostThread = z.object({
   /** Written about an earlier version of the code: its line number may mean another line now. */
   outdated: z.boolean(),
   comments: z.array(z.object({ author: z.string(), body: z.string(), url: z.string(), at: z.string() })).min(1),
+  /** Why it has nothing for a reviewer, as the reviewer model sees it. Shown folded, never left out. */
+  irrelevant: z.string().optional(),
 })
 export type HostThread = z.infer<typeof hostThread>
 

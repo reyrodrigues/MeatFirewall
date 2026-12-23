@@ -81,6 +81,28 @@ describe("chat", () => {
     expect(await list(h)).toEqual([])
   })
 
+  test("a separate chat model answers for a coding agent, and does not write the briefs after that", async () => {
+    const asked: string[] = []
+    const client = (id: string) => ({
+      connection: { id, name: id, kind: id === "agent" ? "cli" : "openai-compatible" },
+      async *stream(req: LlmRequest) {
+        asked.push(`${id}/${req.modelId}`)
+        yield* say("Because.")
+      },
+    }) as unknown as LlmClient
+    const h = harness({ deps: { llm: { client, limit: (_id, fn) => fn(), setSecret: () => {} } } })
+    const reviewer = { connectionId: "agent", modelId: "opus" }
+    const chatModel = { connectionId: "host", modelId: "chatty" }
+    h.store.settings = { ...h.store.settings, reviewerModel: reviewer, chatModel }
+    h.store.updatePR(h.prId, (p) => ({ ...p, reviewModel: reviewer }))
+    await send(h, "Why?")
+    await h.runtime.idle()
+    await h.service.send({ prId: h.prId, path: "a.ts", text: "And?", model: chatModel })
+    await h.runtime.idle()
+    expect(asked).toEqual(["host/chatty", "host/chatty"])
+    expect(h.store.getPR(h.prId)?.reviewModel).toEqual(reviewer)
+  })
+
   test("messages sent while busy are queued and answered in order", async () => {
     const hold = gate()
     const h = harness()
@@ -177,7 +199,7 @@ describe("chat", () => {
     const found = gate()
     const h: ReturnType<typeof harness> = harness({
       script: () => say("ok"),
-      deps: { discovery: async () => { await found.wait; h.deps.store.updatePR("o-r-1", (p) => ({ ...p, directory: "/repo" })) } },
+      deps: { discovery: async () => { await found.wait; h.store.updatePR("o-r-1", (p) => ({ ...p, directory: "/repo" })) } },
     })
     await send(h, "q")
     await Bun.sleep(5)

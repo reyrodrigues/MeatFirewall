@@ -40,6 +40,10 @@ export interface BriefPaneProps {
   activeStepIndex?: number
   /** Called when the user clicks a walkthrough step. */
   onSelectStep?: (stepIndex: number, step: BriefStep) => void
+  /** Called when the user clicks a concern that has a place in the diff. */
+  onSelectConcern?: (index: number, rows: BriefStep["rows"]) => void
+  /** The concern whose lines are marked in the diff. */
+  activeConcern?: number | null
   /** No reviewer model is chosen, so generating starts with choosing one. */
   noModel?: boolean
   /** True until the PR's briefs have been read for the first time. */
@@ -64,6 +68,12 @@ function clampSeverity(n: number): SeverityLevel {
   return n as SeverityLevel
 }
 
+const WarningIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+    <path d="M12 9v4.5m0 3.5h.01M10.3 3.9 1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+  </svg>
+)
+
 export const BriefPane = memo(function BriefPane({
   brief,
   briefsStatus = "idle",
@@ -76,6 +86,8 @@ export const BriefPane = memo(function BriefPane({
   withoutContext = false,
   activeStepIndex = 0,
   onSelectStep,
+  onSelectConcern,
+  activeConcern = null,
   onRebrief,
   onRetry,
   onGenerate,
@@ -240,27 +252,47 @@ export const BriefPane = memo(function BriefPane({
 
           {/* Concerns list */}
           {brief.concerns.length > 0 && (
-            <div className="mfb-concerns" aria-label="Concerns">
-              {brief.concerns.map((concern, idx) => (
-                <div key={idx} className="mfb-concern">
-                  <span className="mfb-concern__label">Concern</span>
-                  {brief.origin === "imported" ? (
-                    <p className="mfc-plain">{concern}</p>
-                  ) : (
-                    <MarkdownView content={concern} onOpenExternalUrl={onOpenExternalUrl} />
-                  )}
-                </div>
-              ))}
-            </div>
+            <section className="mfb-concerns" aria-label="Concerns">
+              <h4 className="mfb-concerns__head">
+                <WarningIcon />
+                {brief.concerns.length === 1 ? "1 concern to check" : `${brief.concerns.length} concerns to check`}
+              </h4>
+              {brief.concerns.map((concern, idx) => {
+                const rows = brief.concernRows?.[idx]
+                const place = onSelectConcern && rows?.length ? () => onSelectConcern(idx, rows) : undefined
+                return (
+                  <div
+                    key={idx}
+                    className={cx("mfb-concern", place && "mfb-concern--placed", activeConcern === idx && "mfb-concern--active")}
+                    // The button inside does it by keyboard. Links in the text and selecting it still work.
+                    onClick={(e) => !(e.target as Element).closest("a, button") && !window.getSelection()?.toString() && place?.()}
+                  >
+                    {brief.origin === "imported" ? (
+                      <p className="mfc-plain">{concern}</p>
+                    ) : (
+                      <MarkdownView content={concern} onOpenExternalUrl={onOpenExternalUrl} />
+                    )}
+                    {place && (
+                      <button type="button" className="mfb-concern__show" aria-label={`Show concern ${idx + 1} in the diff`} onClick={place}>
+                        Show in the diff
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </section>
           )}
 
           {/* Walkthrough steps (§5.1, §6 #15) */}
           {brief.steps.length > 0 && (
-            <WalkthroughSteps
-              steps={brief.steps}
-              activeStepIndex={activeStepIndex}
-              onSelectStep={onSelectStep}
-            />
+            <div>
+              <h4 className="mfb-section-label">What it does, step by step</h4>
+              <WalkthroughSteps
+                steps={brief.steps}
+                activeStepIndex={activeConcern === null ? activeStepIndex : -1}
+                onSelectStep={onSelectStep}
+              />
+            </div>
           )}
 
           {(brief.model || onRebrief) && (

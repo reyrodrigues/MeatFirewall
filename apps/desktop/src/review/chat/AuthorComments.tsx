@@ -1,4 +1,5 @@
 import type { PRView } from "@meatfirewall/shared"
+import { Clamp } from "../../components/index.ts"
 
 /** What a pull request's author left for this file and for the whole of it, above the chat about the file. */
 export function AuthorComments({ context, path }: { context: PRView["remoteContext"] | undefined; path: string }) {
@@ -9,13 +10,13 @@ export function AuthorComments({ context, path }: { context: PRView["remoteConte
       {context.note && (
         <article className="mfc-msg mfc-bot">
           <div className="mfc-who"><b>@{context.author}</b><span>on the whole pull request</span></div>
-          <div className="mfc-bubble mfc-plain">{context.note}</div>
+          <Clamp what="note"><div className="mfc-bubble mfc-plain">{context.note}</div></Clamp>
         </article>
       )}
       {flag && (
         <article className="mfc-msg mfc-bot mfc-flag">
           <div className="mfc-who"><b>@{context.author}</b><span>flagged this file</span></div>
-          {flag.note && <div className="mfc-bubble mfc-plain">{flag.note}</div>}
+          {flag.note && <Clamp what="note"><div className="mfc-bubble mfc-plain">{flag.note}</div></Clamp>}
         </article>
       )}
     </>

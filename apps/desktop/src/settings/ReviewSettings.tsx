@@ -5,6 +5,9 @@ import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
 import type { SettingsCapabilities } from "./types.ts"
 import { useSettings } from "./useSettings.ts"
 
+/** What most people skim: matched as in .gitignore. An offer, not a default, since a lockfile can hide a bad package. */
+const COMMON_PATTERNS = ["*.lock", "package-lock.json", "pnpm-lock.yaml", "go.sum", "*.snap", "*.min.js", "*.min.css", "*.generated.*"]
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
@@ -62,13 +65,19 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
     void update((prev) => ({ lowTouchPatterns: [...prev.lowTouchPatterns, value] }))
   }
 
+  const handleAddCommon = () => {
+    setPatternNotice(null)
+    void update((prev) => ({ lowTouchPatterns: [...new Set([...prev.lowTouchPatterns, ...COMMON_PATTERNS])] }))
+  }
+
   const handleRemovePattern = (pattern: string) => {
     setPatternNotice(null)
     void update((prev) => ({ lowTouchPatterns: prev.lowTouchPatterns.filter((p) => p !== pattern) }))
   }
 
   const handleResetAutopilot = () => {
-    void update({ autopilot: defaultSettings().autopilot })
+    // The times only: whether to use it is not a time.
+    updateAutopilot({ ...defaultSettings().autopilot, enabled: autopilot.enabled })
   }
 
   return (
@@ -95,11 +104,25 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           ) : saved ? (
             <Badge variant="green" className="mf-saved">Saved</Badge>
           ) : null}
-          <Button variant="ghost" size="sm" onClick={handleResetAutopilot} disabled={saving}>
-            Reset to defaults
-          </Button>
+          {autopilot.enabled && (
+            <Button variant="ghost" size="sm" onClick={handleResetAutopilot} disabled={saving}>
+              Reset to defaults
+            </Button>
+          )}
         </div>
 
+        <FieldRow
+          label="Use autopilot"
+          help="Off hides its bar and turns its keys off."
+        >
+          <Toggle
+            aria-label="Use autopilot"
+            checked={autopilot.enabled}
+            onChange={(enabled) => updateAutopilot({ enabled })}
+          />
+        </FieldRow>
+
+        {autopilot.enabled && <>
         <FieldRow
           label="Base time per file"
           help="Autopilot pauses while you chat or decide."
@@ -188,6 +211,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
             />
           </FieldRow>
         </Disclosure>
+        </>}
       </div>
 
       <div className="block">
@@ -196,7 +220,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
         </div>
 
         <p className="mf-field-row__help">
-          Lockfiles, snapshots and generated files are already skipped.
+          Files that match need no verdict and no brief. Files in .gitignore are normally not in a pull request to begin with.
         </p>
 
         <div className="settings-inline-form">
@@ -222,6 +246,14 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
             Add pattern
           </Button>
         </div>
+
+        {COMMON_PATTERNS.some((p) => !lowTouchPatterns.includes(p)) && (
+          <div>
+            <Button variant="secondary" size="sm" disabled={saving} onClick={handleAddCommon}>
+              Skip lockfiles, snapshots and generated files
+            </Button>
+          </div>
+        )}
 
         {patternNotice && (
           <NoticeBanner variant="warn" onDismiss={() => setPatternNotice(null)}>

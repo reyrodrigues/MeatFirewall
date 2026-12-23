@@ -66,6 +66,8 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
   const pressed = useRef(false)
   const keepCaption = useRef(false)
   const latest = useRef({ onUtterance, dictating, asking, talking })
+  /** It got as far as listening since it was last started. */
+  const listened = useRef(false)
   latest.current = { onUtterance, dictating, asking, talking }
 
   /** The last words are in and the microphone is closed. Opens it again for whoever still needs it. */
@@ -98,6 +100,7 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
       if (event.type === "state") {
         setStatus(event.state)
         if (event.state !== "listening") return
+        listened.current = true
         setAsking(false)
         // Let go while the system asked for permission, or the model was being fetched.
         if (!pressed.current && latest.current.talking === "held") setTalking("no")
@@ -120,8 +123,9 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
           return
         }
         setStatus("off")
-        // Without permission yet it simply waits for a click; that is not an error.
-        if (event.type === "ended") setError((before) => before ?? "Listening stopped. Click the microphone to start again.")
+        // Without permission yet it simply waits for a click; that is not an error. Nor may it say that
+        // listening stopped to someone who never started it.
+        if (event.type === "ended") setError((before) => before ?? (asked || listened.current ? "Listening stopped. Click the microphone to start again." : null))
         else setError(asked || event.code === "microphone" ? event.message : null)
       }
     })
@@ -140,6 +144,7 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
   const want = Boolean(source) && status !== "unavailable" && allowed && (focused || asking) && !refused && (dictating || handsFree || talking !== "no")
   useEffect(() => {
     if (!source || !want) return
+    listened.current = false
     setStatus("starting")
     setError(null)
     const initialWords = wordsRef.current

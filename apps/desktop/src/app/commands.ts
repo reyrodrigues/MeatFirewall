@@ -9,7 +9,7 @@ import { hasCommandKey } from "../platform.ts"
 import { isTauri } from "./client.ts"
 import { zoom, type ZoomStep } from "./zoom.ts"
 
-export type Command = "new-pr" | "find" | "search" | "approve" | "request-changes" | "settings" | "zoom-in" | "zoom-out" | "zoom-reset"
+export type Command = "new-pr" | "find" | "search" | "approve" | "request-changes" | "settings" | "zoom-in" | "zoom-out" | "zoom-reset" | "toggle-files" | "toggle-brief" | "back"
 export const MENU_EVENT = "menu://command"
 /** A key press and the menu event it also caused arrive well inside this. */
 export const DEDUPE_MS = 400
@@ -25,6 +25,9 @@ const KEYS: Record<Command, { key: string; shift?: boolean; also?: string }> = {
   "zoom-in": { key: "=", also: "+" },
   "zoom-out": { key: "-", also: "_" },
   "zoom-reset": { key: "0" },
+  "toggle-files": { key: "b", shift: false },
+  "toggle-brief": { key: "b", shift: true },
+  back: { key: "[", shift: false },
 }
 
 export function commandFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): Command | null {
@@ -41,6 +44,10 @@ export interface CommandOptions {
   onApprove(): void
   onRequestChanges(): void
   onSettings(): void
+  /** Hides a side panel, or shows it again. */
+  onTogglePanel(panel: "files" | "brief"): void
+  /** Back to where the person was before the last jump. */
+  onBack(): void
   /** True while a dialog or screen covers the review window: only ⌘, and zooming still work. */
   blocked: boolean
   /** The search is open: ⌘K closes it, and nothing else happens behind it. */
@@ -73,6 +80,9 @@ export function createCommandRouter(options: () => CommandOptions) {
     if (o.searching) return
     if (command === "new-pr") return o.onNewPr()
     if (command === "find") return o.onFind()
+    if (command === "toggle-files") return o.onTogglePanel("files")
+    if (command === "toggle-brief") return o.onTogglePanel("brief")
+    if (command === "back") return o.onBack()
     if (command === "approve") return o.onApprove()
     o.onRequestChanges()
   }

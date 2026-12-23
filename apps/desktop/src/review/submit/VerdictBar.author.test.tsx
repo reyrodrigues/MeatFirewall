@@ -19,6 +19,6 @@ it("an author checks, flags and uploads; nothing says approve", async () => {
   expect(screen.getByRole("button", { name: "Looks good" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Flagged for colleagues" }).textContent).toBe("Flagged")
   // A flag does not hold the upload back.
-  expect((screen.getByRole("button", { name: "Upload context…" }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole("button", { name: "Upload context" }) as HTMLButtonElement).disabled).toBe(false)
   expect(container.textContent).not.toMatch(/approve|submit/i)
 })

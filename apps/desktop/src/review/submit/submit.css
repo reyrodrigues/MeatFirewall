@@ -20,6 +20,10 @@
   min-height: 28px;
 }
 
+.mf-verdicts__meta > :first-child {
+  flex: none;
+}
+
 .mf-verdicts__next {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -65,7 +69,12 @@
   gap: 8px;
 }
 
+/* A long note must not push the file list and the buttons out of the window. Edit shows all of it. */
 .mf-verdicts__note-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
   white-space: pre-wrap;
   word-break: break-word;
   flex: 1;
@@ -167,6 +176,22 @@
 }
 
 .mf-submit-bar__go { flex: 1 0 auto; }
+/* Grey, not a dimmer orange: that looked like a button at work. */
+.mf-submit-bar__go:disabled { background: transparent; border: 1px dashed var(--border-strong); color: var(--muted); opacity: 1; }
+
+.mf-submit-bar__done {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--green-border);
+  border-radius: 9px;
+  background: var(--green-soft);
+  color: var(--text-2);
+  font-size: var(--fs-small);
+}
+.mf-submit-bar__done b { color: var(--green); font-size: var(--fs-ui); font-weight: 600; }
 
 .mf-submit-bar__status {
   font-size: var(--fs-small);

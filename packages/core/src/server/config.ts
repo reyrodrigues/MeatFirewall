@@ -98,7 +98,9 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
       llm.setSecret(id, null)
       store.deleteConnection(id)
       invalidate(id)
-      if (store.getSettings().reviewerModel?.connectionId === id) store.updateSettings({ reviewerModel: null })
+      const { reviewerModel, chatModel } = store.getSettings()
+      if (reviewerModel?.connectionId === id) store.updateSettings({ reviewerModel: null })
+      if (chatModel?.connectionId === id) store.updateSettings({ chatModel: null })
       events.emit("models.changed", {})
       return { ok: true }
     },

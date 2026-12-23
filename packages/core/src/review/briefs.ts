@@ -13,10 +13,11 @@ import { lowTouchReason as defaultLowTouchReason } from "../server/lowtouch.ts"
 import { orderFiles } from "../server/order.ts"
 import { diffOf, fileHistory, hashOf, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
 import { awaitSessions, bounded, callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
+import { batch, JUDGE_SYSTEM, judgePrompt, judgeReply, readable, readVerdicts, saveVerdicts, unjudged } from "./judge.ts"
 import { resolveModel, type Model } from "./models.ts"
 import { BRIEF_SYSTEM, briefBudgets, briefPrefix, chunkBriefPrompt, fileBriefPrompt, overviewPrompt, repairRequest, type BriefContext, type Budgets } from "./prompts.ts"
 import { overviewReply, parseReply, stepsReply } from "./reply.ts"
-import { chunkRows, diffScope, fromChunkRelative, normalizeSteps, toChunkRelative } from "./steps.ts"
+import { chunkRows, concernRanges, diffScope, fromChunkRelative, normalizeSteps, rangesFromChunk, rangesToChunk, toChunkRelative } from "./steps.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
 import { CONTEXT_SYSTEM, contextPrompt, contextReply, lacksContext, purposes, readWritten, saveWritten, writtenKey } from "./written.ts"
@@ -65,6 +66,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   const forcedAt = new Map<string, number>()
   /** Pull requests whose context could not be written, and from what. */
   const noContextFor = new Map<string, string>()
+  const judging = new Map<string, { controller: AbortController; promise: Promise<void> }>()
   const background = new Set<Promise<unknown>>()
   const sleep = deps.sleep ?? realSleep
   const idleMs = deps.idleTimeoutMs ?? 300_000
@@ -226,7 +228,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const c = context(pr, data, item.file, history)
     const done = (r: z.output<typeof overviewReply> | z.output<typeof stepsReply>): Brief => ({
       ...empty(item.file.path, item.hash),
-      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: r.concerns,
+      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: r.concerns.map((c) => c.text),
       sessions: citedSessions(r.sessions, history, item.file.path),
       model: model.ref.modelId,
     })
@@ -243,7 +245,13 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const { data: r, question } = await askJSON(model, (b) => ({ context: briefPrefix(c, b), ...fileBriefPrompt(c, item.diff, rows, b) }), stepsReply, signal)
     const shown = question.shown!
     const brief = done(r)
-    return { ...brief, concerns: partly(brief.concerns, shown, rows.length), steps: normalizeSteps(r.steps, scope, new Set(shown)) }
+    const saw = new Set(shown)
+    return {
+      ...brief,
+      concerns: partly(brief.concerns, shown, rows.length),
+      concernRows: r.concerns.map((c) => concernRanges(c.rows, scope, saw)),
+      steps: normalizeSteps(r.steps, scope, saw),
+    }
   }
 
   // ------------------------------------------------------------ authoring history
@@ -626,9 +634,10 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   }
 
   /** A stored chunk brief placed at the chunk's current position. */
-  const present = (brief: Brief, diff: string, chunk: DiffChunk): Brief => ({
-    ...brief, chunkIndex: chunk.index, steps: fromChunkRelative(brief.steps, chunkRows(diff, chunk)),
-  })
+  const present = (brief: Brief, diff: string, chunk: DiffChunk): Brief => {
+    const placed = chunkRows(diff, chunk)
+    return { ...brief, chunkIndex: chunk.index, steps: fromChunkRelative(brief.steps, placed), concernRows: brief.concernRows?.map((r) => rangesFromChunk(r, placed)) }
+  }
 
   /** Where the chunk with this content is now; `index` wins when two chunks are the same. */
   const findChunk = (at: Located, key: string, index: number): DiffChunk | undefined => {
@@ -662,11 +671,14 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     }
     const { data: r, question } = answer
     const shown = question.shown!
+    const saw = new Set(shown)
+    const placed = chunkRows(diff, chunk)
     const brief: Brief = {
       ...empty(file.path, key),
       chunkIndex: chunk.index,
-      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: partly(r.concerns, shown, rows.length),
-      steps: toChunkRelative(normalizeSteps(r.steps, scope, new Set(shown)), chunkRows(diff, chunk)),
+      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: partly(r.concerns.map((c) => c.text), shown, rows.length),
+      concernRows: r.concerns.map((c) => rangesToChunk(concernRanges(c.rows, scope, saw), placed)),
+      steps: toChunkRelative(normalizeSteps(r.steps, scope, saw), placed),
       sessions: citedSessions(r.sessions, history, file.path),
       model: model.ref.modelId,
     }
@@ -750,7 +762,34 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     return { brief }
   }
 
+  // ------------------------------------------------------------ comments of others
+
+  /** Marks what has nothing for a reviewer. Until then, and when it fails, every comment is shown. */
+  async function judge({ prId }: Params<"comments.judge">): Promise<void> {
+    if (closed) throw new AppError("aborted", "MeatFirewall is shutting down.")
+    const pr = requirePR(deps, prId)
+    const busy = judging.get(prId)
+    if (busy) return busy.promise
+    const controller = new AbortController()
+    const work = async () => {
+      const all = readable((await deps.github.threads(pr)).data)
+      const asked = batch(unjudged(all, readVerdicts(deps.store, prId)))
+      if (!asked.length || controller.signal.aborted) return
+      const model = resolveModel(deps, pr)
+      const data = await loadPR(deps, pr)
+      const { data: reply } = await askJSON(model, (b) => ({ system: JUDGE_SYSTEM, ...judgePrompt(wrap, pr, data, asked, b) }), judgeReply, controller.signal)
+      if (controller.signal.aborted || !deps.store.getPR(prId)) return
+      saveVerdicts(deps.store, prId, all, asked, reply)
+      deps.events.emit("comments.changed", { prId })
+    }
+    const promise = work().finally(() => judging.get(prId)?.controller === controller && judging.delete(prId))
+    judging.set(prId, { controller, promise })
+    return promise
+  }
+
   function cancel(prId: string): void {
+    judging.get(prId)?.controller.abort()
+    judging.delete(prId)
     runs.get(prId)?.controller.abort()
     runs.delete(prId)
     states.delete(prId)
@@ -763,15 +802,16 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     get,
     start,
     chunk,
+    judge,
     cancel,
     close(): void {
       closed = true
-      for (const prId of [...runs.keys()]) cancel(prId)
+      for (const prId of [...runs.keys(), ...judging.keys()]) cancel(prId)
       for (const job of chunkJobs.values()) job.controller.abort()
     },
     async idle(): Promise<void> {
       for (;;) {
-        const pending: Promise<unknown>[] = [...[...runs.values()].map((r) => r.finished), ...[...chunkJobs.values()].map((j) => j.promise), ...background]
+        const pending: Promise<unknown>[] = [...[...runs.values()].map((r) => r.finished), ...[...chunkJobs.values(), ...judging.values()].map((j) => j.promise), ...background]
         if (pending.length === 0) return
         await Promise.allSettled(pending)
       }

@@ -1,6 +1,6 @@
 import type { BriefStep, Settings } from "@meatfirewall/shared"
 
-export type AutopilotConfig = Settings["autopilot"]
+export type AutopilotConfig = Omit<Settings["autopilot"], "enabled">
 
 export const DEFAULT_AUTOPILOT_CONFIG: AutopilotConfig = {
   baseSeconds: 30,

@@ -1,9 +1,11 @@
-import { memo } from "react"
+import { memo, useState } from "react"
 import type { AgentKind, FileRow, FileSessionLink } from "@meatfirewall/shared"
 import {
+  Button,
   Chip,
   DiffStats,
   Pill,
+  Popover,
   type ChipDotColor,
 } from "../../components"
 
@@ -20,6 +22,8 @@ export interface FileHeaderProps {
   chunkCount?: number
   activeChunkIndex?: number
   onAskWhy?: (ctx: AskWhyContext) => void
+  /** Shows only the files that this session touched. */
+  onShowSessionFiles?: (sessionId: string, label: string) => void
 }
 
 const AGENT_LABEL: Record<AgentKind, string> = {
@@ -47,6 +51,35 @@ function formatEditCount(edits: number, shellMentions: number): string {
   return "no edits"
 }
 
+const PROMPTS = 3
+
+const when = (at: number) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+
+/** What this session was asked when it changed the file. */
+function SessionDetails({ session, label, onShowFiles }: { session: FileSessionLink; label: string; onShowFiles?: () => void }) {
+  const prompts = [...new Set(session.touches.flatMap((t) => (t.prompt?.trim() ? [t.prompt.trim()] : [])))]
+  return (
+    <div className="mf-session">
+      <b>{label}</b>
+      <span className="mf-session__meta">
+        {formatEditCount(session.edits, session.shellMentions)} to this file{session.lastAt ? `, last on ${when(session.lastAt)}` : ""}
+      </span>
+      {prompts.length > 0 ? (
+        <>
+          <span className="mf-session__label">What it was asked</span>
+          <ul>
+            {prompts.slice(0, PROMPTS).map((p) => <li key={p}>{p}</li>)}
+          </ul>
+          {prompts.length > PROMPTS && <span className="mf-session__meta">and {prompts.length - PROMPTS} more</span>}
+        </>
+      ) : (
+        <span className="mf-session__meta">The session does not say what it was asked.</span>
+      )}
+      {onShowFiles && <Button size="sm" onClick={onShowFiles}>Show only its files</Button>}
+    </div>
+  )
+}
+
 export const FileHeader = memo(function FileHeader({
   file,
   sessions,
@@ -54,7 +87,13 @@ export const FileHeader = memo(function FileHeader({
   chunkCount = 0,
   activeChunkIndex = 0,
   onAskWhy,
+  onShowSessionFiles,
 }: FileHeaderProps) {
+  const [openId, setOpenId] = useState<string | null>(null)
+  const id = (s: FileSessionLink) => `${s.agent}:${s.sessionId}`
+  /** The id matters only to tell two sessions of the same agent apart. */
+  const name = (s: FileSessionLink) => `${AGENT_LABEL[s.agent]}${sessions.some((o) => o !== s && o.agent === s.agent) ? ` ${shortSessionId(s.sessionId)}` : ""}`
+  const opened = sessions.find((s) => id(s) === openId)
   return (
     <div className="file-head" data-testid="diff-file-header">
       <div className="top">
@@ -74,20 +113,42 @@ export const FileHeader = memo(function FileHeader({
       <div className="touched">
         {/* The sessions arrive a moment after the file; their number is known before. */}
         {sessions.length > 0 && <span>Edited by</span>}
+        {/* One panel for all of them, outside the chips, which may scroll sideways and would cut it off. */}
+        {sessions.length > 0 && (
+          <Popover
+            open={opened !== undefined}
+            onOpenChange={(open) => !open && setOpenId(null)}
+            aria-label={opened ? `${name(opened)} session` : undefined}
+            panelClassName="mf-session-panel"
+            trigger={() => (
+              <div className="chips">
+                {sessions.map((s) => (
+                  <button
+                    key={id(s)}
+                    type="button"
+                    className="mf-chip-btn"
+                    aria-haspopup="dialog"
+                    aria-expanded={openId === id(s)}
+                    title="What this session was asked"
+                    onClick={() => setOpenId(openId === id(s) ? null : id(s))}
+                  >
+                    <Chip dotColor={AGENT_DOT[s.agent]}>{name(s)}, {formatEditCount(s.edits, s.shellMentions)}</Chip>
+                  </button>
+                ))}
+              </div>
+            )}
+          >
+            {opened && (
+              <SessionDetails
+                session={opened}
+                label={name(opened)}
+                onShowFiles={onShowSessionFiles && (() => (setOpenId(null), onShowSessionFiles(opened.sessionId, name(opened))))}
+              />
+            )}
+          </Popover>
+        )}
         <div className="chips">
-          {sessions.length > 0 ? (
-            sessions.map((s) => (
-              <Chip
-                key={`${s.agent}:${s.sessionId}`}
-                dotColor={AGENT_DOT[s.agent]}
-                title={`${AGENT_LABEL[s.agent]} session ${s.sessionId}`}
-              >
-                {AGENT_LABEL[s.agent]}
-                {/* The id matters only to tell two sessions of the same agent apart. */}
-                {sessions.some((o) => o !== s && o.agent === s.agent) && ` ${shortSessionId(s.sessionId)}`}, {formatEditCount(s.edits, s.shellMentions)}
-              </Chip>
-            ))
-          ) : (
+          {sessions.length > 0 ? null : (
             <span className="mf-touched-empty">{file.sessionCount === 0 ? "No agent session was recorded for this file" : `Edited in ${file.sessionCount} agent ${file.sessionCount === 1 ? "session" : "sessions"}`}</span>
           )}
         </div>

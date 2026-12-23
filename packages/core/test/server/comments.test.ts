@@ -6,7 +6,7 @@ test("comments.*: save, reword, delete, and nothing about a posted one", async (
   const store = new FakeStore()
   store.prs.set("p", { id: "p" } as never)
   const events: string[] = []
-  const h = createCommentHandlers({ store: store as never, clock: { now: () => 5 }, events: { emit: (e: string) => void events.push(e) } as never, github: new FakeGitHub() })
+  const h = createCommentHandlers({ store: store as never, clock: { now: () => 5 }, events: { emit: (e: string) => void events.push(e) } as never, github: new FakeGitHub(), reviews: {} as never })
   const line = { prId: "p", path: "a.ts", side: "new" as const, line: 2, quote: "x" }
   const { comment } = await h["comments.save"]({ ...line, body: "  why?\n" })
   expect(comment).toMatchObject({ body: "why?", line: 2 })
@@ -31,7 +31,7 @@ test("comments.imported leaves out MeatFirewall's own context and empty ones", a
   const github = new FakeGitHub()
   const said = (id: string, ...bodies: string[]) => ({ id, path: null, side: "new" as const, line: null, resolved: false, outdated: false, comments: bodies.map((body) => ({ author: "ann", body, url: "", at: "" })) })
   github.threadList = [said("a", "Nice"), said("b", "<!-- meatfirewall:context v1 -->\nlong"), said("c", " "), said("d", "One", "", "Two")]
-  const h = createCommentHandlers({ store: store as never, clock: { now: () => 5 }, events: { emit: () => {} } as never, github })
+  const h = createCommentHandlers({ store: store as never, clock: { now: () => 5 }, events: { emit: () => {} } as never, github, reviews: {} as never })
   const { threads, stale } = await h["comments.imported"]({ prId: "p" })
   expect(stale).toBe(false)
   expect(threads.map((t) => [t.id, t.comments.length])).toEqual([["a", 1], ["d", 2]])

@@ -1,5 +1,6 @@
-import { Component, memo, useMemo, type ReactNode } from "react"
-import Markdown, { type Components } from "react-markdown"
+import { Component, Fragment, memo, useMemo, type ReactNode } from "react"
+import Markdown, { type Components, type Options } from "react-markdown"
+import remarkGfm from "remark-gfm"
 import { markHiddenUnicode } from "@meatfirewall/shared"
 import { findFileRefs, isSafeHttpsUrl, parseFileRef, type FileRef } from "../review/chat/fileRefs.ts"
 import { cx } from "./cx"
@@ -59,8 +60,10 @@ function linkFiles(node: MdNode) {
 }
 
 const remarkFileRefs = () => (tree: unknown) => linkFiles(tree as MdNode)
-const FILE_REF_PLUGINS = [remarkFileRefs]
-const DISALLOWED_ELEMENTS = ["script", "style", "iframe", "object", "embed", "form", "input"] as const
+// Tables, bare links, task lists and struck out text, as GitHub and GitLab show them.
+const PLUGINS: Options["remarkPlugins"] = [[remarkGfm, { singleTilde: false }]]
+const FILE_REF_PLUGINS: Options["remarkPlugins"] = [...PLUGINS, remarkFileRefs]
+const DISALLOWED_ELEMENTS = ["script", "style", "iframe", "object", "embed", "form"] as const
 
 const urlTransform = (url: string, key: string): string => {
   if (key === "src") return ""
@@ -129,6 +132,9 @@ export const MarkdownView = memo(function MarkdownView({
           }
         }
         const safeUrl = isSafeHttpsUrl(href)
+        // An address written out is its own text: nothing to warn of, and nothing to add.
+        const text = typeof children === "string" ? children : ""
+        if (!safeUrl && /^(?:https?:\/\/|www\.|[^\s@]+@)\S+$/.test(text)) return <>{children}</>
         if (!safeUrl) {
           return (
             <span className="mf-markdown__blocked-link" title="Blocked non-HTTPS link">
@@ -141,10 +147,23 @@ export const MarkdownView = memo(function MarkdownView({
         return (
           <button type="button" role="link" className="mf-markdown__link" title={safeUrl} onClick={() => onOpenExternalUrl?.(safeUrl)}>
             {children}
-            <span className="mf-markdown__host" aria-hidden="true"> ({host})</span>
+            {!text.startsWith(`https://${host}`) && <span className="mf-markdown__host" aria-hidden="true"> ({host})</span>}
           </button>
         )
       },
+      // A long path breaks after a slash, not inside a name.
+      code: ({ children, className }) => (
+        <code className={className}>
+          {typeof children === "string" && /^\S*\/\S*$/.test(children) ? children.split(/(?<=\/)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>) : children}
+        </code>
+      ),
+      // Raw HTML is skipped, so this is always the box of a task list.
+      input: ({ checked }) => <span className="mf-markdown__task" role="img" aria-label={checked ? "Done:" : "To do:"} data-done={checked || undefined} />,
+      table: ({ children }) => (
+        <div className="mf-markdown__table" role="region" aria-label="Table" tabIndex={0}>
+          <table>{children}</table>
+        </div>
+      ),
       img: ({ alt }) => (
         <span className="mf-markdown__blocked-img" role="note" aria-label="Blocked image">
           [image blocked{alt ? `: ${alt}` : ""}]
@@ -162,7 +181,7 @@ export const MarkdownView = memo(function MarkdownView({
         <Markdown
           skipHtml
           disallowedElements={DISALLOWED_ELEMENTS}
-          remarkPlugins={onOpenFile ? FILE_REF_PLUGINS : undefined}
+          remarkPlugins={onOpenFile ? FILE_REF_PLUGINS : PLUGINS}
           urlTransform={urlTransform}
           components={components}
         >

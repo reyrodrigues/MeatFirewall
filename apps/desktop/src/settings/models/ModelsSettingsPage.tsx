@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { toAppError, type Connection, type ModelInfo, type ModelRef, type Settings } from "@meatfirewall/shared"
+import { canChat, toAppError, type Connection, type ModelInfo, type ModelRef, type Settings } from "@meatfirewall/shared"
 import { useConnectionsAndModels } from "../../bridge/hooks.ts"
 import { useCore } from "../../bridge/index.tsx"
 import {
@@ -73,6 +73,11 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   }, [client])
 
   const reviewerModel = settings?.reviewerModel ?? null
+  const chatModel = settings?.chatModel ?? null
+  const chatHosts = useMemo(() => connections.filter(canChat), [connections])
+  const chatModels = useMemo(() => models.filter((m) => chatHosts.some((c) => c.id === m.connectionId)), [models, chatHosts])
+  /** Set while questions go to a coding agent, which cannot answer them. */
+  const silent = chatModel ? undefined : connections.find((c) => c.id === reviewerModel?.connectionId && !canChat(c))
   const selectedModelInfo: ModelInfo | undefined = useMemo(
     () =>
       reviewerModel
@@ -149,7 +154,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     <div className={cx("mf-models-page", className)}>
       <div className="page-head">
         <h1>Models</h1>
-        <p>The reviewer model writes the briefs and answers your questions. Keys stay in {KEY_STORE}.</p>
+        <p>The reviewer model writes the briefs. It also answers your questions, unless you choose another model to chat with. Keys stay in {KEY_STORE}.</p>
       </div>
 
       {settingsError && (
@@ -339,6 +344,26 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
           )}
         </FieldRow>
 
+        <FieldRow
+          label="Chat model"
+          help={silent ? `${silent.name} only writes briefs. Choose another model to turn on chat and voice.` : "Answers your questions."}
+        >
+          {settings ? (
+            <ModelPickerPopover
+              title="Chat model"
+              value={chatModel}
+              inherit={{ label: "Same as the reviewer model", onChoose: () => void update({ chatModel: null }) }}
+              connections={chatHosts}
+              models={chatModels}
+              placement="bottom"
+              align="end"
+              onChange={(next) => void update({ chatModel: next })}
+            />
+          ) : (
+            <span className="mf-muted-note">{settingsError ? "Not loaded" : "Loading…"}</span>
+          )}
+        </FieldRow>
+
         <div className="mf-divider" />
 
         <FieldRow
@@ -430,9 +455,12 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
         {deleteError && <ErrorBanner message={deleteError} />}
         {deletingConn && reviewerModel?.connectionId === deletingConn.id ? (
           <NoticeBanner variant="warn">
-            Your reviewer model runs on this host. Without it, no briefs or answers are written until you choose another
-            model.
+            {chatModel && chatModel.connectionId !== deletingConn.id
+              ? "Your reviewer model runs on this host. Without it, no briefs are written until you choose another model."
+              : "Your reviewer model runs on this host. Without it, no briefs or answers are written until you choose another model."}
           </NoticeBanner>
+        ) : deletingConn && chatModel?.connectionId === deletingConn.id ? (
+          <NoticeBanner variant="warn">Your chat model runs on this host. Without it, the reviewer model answers your questions.</NoticeBanner>
         ) : (
           <p className="mf-delete-copy">
             Briefs you already have are kept.

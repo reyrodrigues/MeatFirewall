@@ -18,7 +18,7 @@ export interface ChatPaneProps {
   chunkIndex?: number
   model?: ModelRef
   /** Why nothing can be asked. The messages stay readable; the text field goes. */
-  off?: string
+  off?: ReactNode
   onOpenFile?: (path: string, line?: number) => void
   /** Opens an https link outside the app. The Tauri shell must pass its opener. */
   onOpenLink?: (url: string) => void
@@ -26,6 +26,8 @@ export interface ChatPaneProps {
   onSend?: () => void
   /** Reports whether the chat composer has focus or holds text (e.g. to pause autopilot). */
   onBusyChange?: (busy: boolean) => void
+  /** Escape in the text field. Without it, that stops a running answer, as Escape does elsewhere in the pane. */
+  onLeave?: () => void
   /** Typed text goes here first. True when it was an instruction to the app, so nothing is sent. */
   onCommand?: (text: string) => boolean
   /** What the last instruction did, with one thing to do about it. */
@@ -73,7 +75,7 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, off, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onCommand, notice, handle, tools, caption, frame, hint }: ChatPaneProps) {
+export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, off, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onLeave, onCommand, notice, handle, tools, caption, frame, hint }: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
@@ -159,6 +161,7 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
         onSend={submit}
         onStop={stop}
         onBusyChange={onBusyChange}
+        onLeave={onLeave}
       /></>}
     </section>
   )

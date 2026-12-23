@@ -24,12 +24,14 @@ export interface ComposerProps {
   onStop: () => void
   /** Reports whether the composer currently has focus or non-whitespace text. */
   onBusyChange?: (busy: boolean) => void
+  /** Escape goes here instead of stopping a running answer. */
+  onLeave?: () => void
   handle?: Ref<ComposerHandle>
   /** Buttons beside Send. */
   tools?: ReactNode
 }
 
-export function Composer({ draftKey, drafts, pending, label, placeholder, running, hint, onSend, onStop, onBusyChange, handle, tools }: ComposerProps) {
+export function Composer({ draftKey, drafts, pending, label, placeholder, running, hint, onSend, onStop, onBusyChange, onLeave, handle, tools }: ComposerProps) {
   const field = useRef<TextFieldHandle>(null)
   const [hasText, setHasText] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -82,6 +84,10 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
         placeholder={placeholder}
         onSubmit={submit}
         onEscape={() => {
+          if (onLeave) {
+            onLeave()
+            return true
+          }
           if (!running) return false
           onStop()
           return true
@@ -95,7 +101,7 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
         {running ? <span className="mfc-hint">Enter queues</span> : hint ? <span className="mfc-hint">{hint}</span> : null}
         {tools}
         {running ? (
-          <button type="button" className="mfc-send mfc-stop" aria-label="Stop the reviewer" title="Stop (Esc)" onClick={() => { field.current?.focus(); onStop() }}>
+          <button type="button" className="mfc-send mfc-stop" aria-label="Stop the reviewer" title={onLeave ? "Stop" : "Stop (Esc)"} onClick={() => { field.current?.focus(); onStop() }}>
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="currentColor" /></svg>
           </button>
         ) : null}

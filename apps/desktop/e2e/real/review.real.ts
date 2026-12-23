@@ -28,7 +28,7 @@ test("from first run to the publish preview, and back after a restart of the win
     expect([...host.keychain.values()]).toEqual([KEY])
 
     // Add a real pull request; its briefs start by themselves.
-    await page.getByRole("button", { name: "Add a pull request" }).click()
+    await page.getByRole("button", { name: "Review a pull request by link" }).click()
     await page.keyboard.type(URL)
     await page.keyboard.press("Enter")
     await expect(approve(page)).toBeEnabled({ timeout: 30_000 })
@@ -55,7 +55,7 @@ test("from first run to the publish preview, and back after a restart of the win
     for (const f of files) expect(f).toMatchObject({ verdict: { verdict: "approved", diffHash: f.diffHash }, verdictStale: false })
 
     // The preview is built, and nothing is sent.
-    await page.getByRole("button", { name: "Submit review…" }).click()
+    await page.getByRole("button", { name: "Submit review" }).click()
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByRole("button", { name: "Publish approval" })).toBeEnabled({ timeout: 30_000 })
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/real-submit.png` })

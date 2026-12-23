@@ -23,6 +23,8 @@ export interface LeftPaneProps {
   /** Shared PR list owned by the parent (`usePrData`). */
   prs?: readonly PRSummary[]
   prsLoading?: boolean
+  /** GitHub is still being asked for the first ones. */
+  checking?: boolean
   prsError?: AppError
   selectedPrId: string | null
   onSelectPr: (prId: string | null) => void
@@ -36,6 +38,9 @@ export interface LeftPaneProps {
   order?: readonly string[]
   selectedFilePath: string | null
   onSelectFile: (path: string) => void
+  /** Only the files that this session touched. */
+  session?: { sessionId: string; label: string } | null
+  onClearSession?: () => void
   /** Overrides `prView.pr.autopilotPath` when autopilot state is managed by a parent. */
   autopilotPath?: string | null
   refreshing?: boolean
@@ -57,6 +62,7 @@ export interface LeftPaneProps {
 export const LeftPane = memo(function LeftPane({
   prs = EMPTY_PRS,
   prsLoading = false,
+  checking = false,
   prsError,
   selectedPrId,
   onSelectPr,
@@ -67,6 +73,8 @@ export const LeftPane = memo(function LeftPane({
   order,
   selectedFilePath,
   onSelectFile,
+  session,
+  onClearSession,
   autopilotPath: controlledAutopilotPath,
   refreshing = false,
   onAddPr,
@@ -146,7 +154,7 @@ export const LeftPane = memo(function LeftPane({
         activeCounts={activeCounts}
       />
 
-      {prsLoading && prs.length === 0 ? (
+      {(prsLoading || checking) && prs.length === 0 ? (
         <LeftPaneLoadingState label="Loading pull requests…" />
       ) : isListGhError && prs.length === 0 ? (
         <GhStatusState
@@ -205,6 +213,8 @@ export const LeftPane = memo(function LeftPane({
               selectedPath={selectedFilePath}
               autopilotPath={resolvedAutopilotPath}
               onSelectFile={onSelectFile}
+              session={session}
+              onClearSession={onClearSession}
               filterInputRef={filterInputRef}
             />
           ) : null}

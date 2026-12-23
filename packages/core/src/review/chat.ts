@@ -456,9 +456,11 @@ export function createChat(deps: ReviewDeps, wrap: Wrap) {
     // No await in this function: messages keep the order they were sent in.
     const pr = requirePR(deps, input.prId)
     if (!input.text.trim()) throw new AppError("invalid_input", "Write a message first.")
-    const model = resolveModel(deps, pr, input.model)
+    const chatModel = deps.store.getSettings().chatModel
+    const model = resolveModel(deps, pr, input.model ?? chatModel ?? undefined)
     if (!canChat(model.client.connection)) throw new AppError("invalid_input", `${model.client.connection.name} only writes briefs. Choose another model to chat.`)
-    if (input.model) deps.store.updatePR(pr.id, (p) => ({ ...p, reviewModel: input.model }))
+    // A model that is only for chat must not write this pull request's briefs.
+    if (input.model && !chatModel) deps.store.updatePR(pr.id, (p) => ({ ...p, reviewModel: input.model }))
     let thread = threads.get(pr.id)
     if (!thread) threads.set(pr.id, (thread = { queue: [] }))
     const busy = thread.active !== undefined

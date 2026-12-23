@@ -85,6 +85,7 @@ export {
   type SidebarNavItem,
 } from "./Navigation"
 export { Tooltip, Kbd, type TooltipProps, type KbdProps } from "./Tooltip"
+export { Clamp } from "./Clamp"
 export { MarkdownView, isSafeHttpsUrl, type MarkdownViewProps } from "./MarkdownView"
 export { Brick } from "./Brick.tsx"
 export { flareLogo, useFlares } from "./flare.ts"

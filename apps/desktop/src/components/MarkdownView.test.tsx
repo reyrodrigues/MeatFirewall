@@ -76,6 +76,22 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
     expect(screen.getByText("Proto-relative")).toBeTruthy()
   })
 
+  it("shows tables, task lists and bare addresses, and strikes out no address", () => {
+    const md = "| File | Why |\n| --- | --- |\n| `a.ts` | Types |\n\n- [x] Tested\n\nhttps://ok.example.com/a http://plain.example.com ann@example.com"
+    const { container } = render(<MarkdownView content={md} />)
+    expect(screen.getByRole("cell", { name: "Types" })).toBeTruthy()
+    expect(screen.getByRole("region", { name: "Table" }).tabIndex).toBe(0)
+    expect(screen.getByRole("img", { name: "Done:" })).toBeTruthy()
+    expect(container.querySelector("input, a, .mf-markdown__blocked-link")).toBeNull()
+    expect(screen.getByRole("link").textContent).toBe("https://ok.example.com/a")
+    expect(container.textContent).toContain("http://plain.example.com ann@example.com")
+  })
+
+  it("names the host of a link whose text is another address", () => {
+    render(<MarkdownView content="[https://good.example](https://evil.example/x)" />)
+    expect(screen.getByRole("link").textContent).toContain("(evil.example)")
+  })
+
   it("strips raw HTML such as script and iframe tags", () => {
     const md = `Hello <script>window.__pwned = true</script><iframe src="https://evil.example"></iframe><img src="x" onerror="alert(1)" /> world`
     const { container } = render(<MarkdownView content={md} />)

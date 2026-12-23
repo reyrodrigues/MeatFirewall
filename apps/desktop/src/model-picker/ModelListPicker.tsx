@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import type { Connection, ModelInfo, ModelRef } from "@meatfirewall/shared"
 import { Badge, NoticeBanner, SearchInput, SegmentedControl, cx } from "../components/index.ts"
 import {
@@ -33,6 +33,23 @@ export interface ModelListPickerProps {
   ariaLabel?: string
   className?: string
   maxListHeight?: number
+}
+
+/** What a model lacks, or what its host does not say. A question mark is "not known"; a line through is "no". */
+function Capability({ of, label, unknown }: { of: "context" | "tools"; label: string; unknown: boolean }) {
+  return (
+    <span className="mf-mp-cap" role="img" aria-label={label} title={label}>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {of === "context" ? (
+          <path d="M6 3h9l4 4v14H6zM9.5 10h6M9.5 14h6M9.5 18h3" />
+        ) : (
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z" />
+        )}
+        {!unknown && <path d="M3 3l18 18" />}
+      </svg>
+      {unknown && <span aria-hidden="true">?</span>}
+    </span>
+  )
 }
 
 export function ModelListPicker({
@@ -90,6 +107,12 @@ export function ModelListPicker({
       buttons?.[nextIndex]?.focus()
     }
   }
+
+  // The levels open below the row, which for the last one in view is out of sight.
+  const chosen = value ? `${value.connectionId}:${value.modelId}` : null
+  useEffect(() => {
+    listRef.current?.querySelector(".mf-mp-effort")?.scrollIntoView?.({ block: "nearest" })
+  }, [chosen])
 
   let flatIdx = -1
 
@@ -161,9 +184,9 @@ export function ModelListPicker({
                       <span className="mf-mp-info">
                         <span className="mf-mp-name">
                           <span>{model.name}</span>
-                          <Badge>{contextText === "Unknown" ? "Context unknown" : `${contextText} context`}</Badge>
+                          {contextText === "Unknown" ? <Capability of="context" label="Context unknown" unknown /> : <Badge>{contextText} context</Badge>}
                           {/* Most models have tools, so only the others say anything. */}
-                          {model.tools !== true && <Badge>{toolsText === "Unknown" ? "Tools unknown" : toolsText}</Badge>}
+                          {model.tools !== true && <Capability of="tools" label={toolsText === "Unknown" ? "Tools unknown" : toolsText} unknown={model.tools === null} />}
                         </span>
                         <span className="mf-mp-meta">{model.id}</span>
                       </span>

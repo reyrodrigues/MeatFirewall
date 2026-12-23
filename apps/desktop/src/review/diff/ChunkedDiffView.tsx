@@ -1,5 +1,5 @@
 import type { BriefStep, ChunkProgress, DiffChunk } from "@meatfirewall/shared"
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, type KeyboardEvent, type Ref } from "react"
 import { Button, cx, DiffStats } from "../../components"
 import type { DiffComments, DiffMover } from "./cursor"
 import type { LineSelection } from "./selection"
@@ -16,6 +16,8 @@ export interface ChunkedDiffViewProps {
   activeStep?: BriefStep | null
   onSelectChunk: (chunkIndex: number) => void
   onMarkChunkReviewed: (chunkIndex: number, nextChunkIndex?: number) => void
+  /** Does what the button of the current chunk does. */
+  markChunk?: Ref<() => void>
   mover?: Ref<DiffMover>
   comments?: DiffComments
   /** Told which lines are selected. */
@@ -40,6 +42,7 @@ export function ChunkedDiffView({
   activeStep,
   onSelectChunk,
   onMarkChunkReviewed,
+  markChunk,
   mover,
   comments,
   selection,
@@ -80,11 +83,14 @@ export function ChunkedDiffView({
       const nextUnreviewed = chunks.find((c) => c.index > index && !reviewedSet.has(c.index))
       const fallbackNext = index + 1 < chunks.length ? index + 1 : undefined
       const targetNext = nextUnreviewed?.index ?? fallbackNext
+      // From a chunk's title, the next press is about the next chunk.
+      if (targetNext !== undefined && document.activeElement === headerRefs.current.get(index)) headerRefs.current.get(targetNext)?.focus()
       onMarkChunkReviewed(index, targetNext)
       setExpandedChunks(targetNext !== undefined ? new Set([targetNext]) : new Set())
     },
     [chunks, onMarkChunkReviewed, reviewedSet],
   )
+  useImperativeHandle(markChunk, () => () => handleMarkReviewed(activeChunkIndex), [handleMarkReviewed, activeChunkIndex])
 
   const handleHeaderKeyDown = useCallback(
     (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -122,7 +128,7 @@ export function ChunkedDiffView({
             <div className="mf-chunk-progress__fill" style={{ width: `${pct}%` }} />
           </div>
         </div>
-        <span>↑ ↓ moves between chunks, R marks one reviewed</span>
+        <span>↑ ↓ moves between chunks, r marks one reviewed</span>
       </div>
 
       {chunks.map((chunk) => {

@@ -135,8 +135,19 @@
   gap: 6px;
 }
 
+/* Only this is a warning. What explains the change stays neutral, and what is selected is blue. */
+.mfb-concerns__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: 650;
+  color: var(--yellow);
+}
+
 .mfb-concern {
-  padding: 10px 12px 12px;
+  padding: 10px 12px;
   border-radius: 9px;
   border: 1px solid var(--yellow-border);
   background: var(--yellow-soft);
@@ -145,12 +156,21 @@
   color: var(--text-2);
 }
 
-.mfb-concern__label {
-  display: block;
-  margin-bottom: 2px;
+.mfb-concern--placed { cursor: pointer; }
+.mfb-concern--placed:hover, .mfb-concern--active { border-color: var(--yellow); }
+
+.mfb-concern__show {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--yellow);
+  font: inherit;
   font-weight: 600;
+  cursor: pointer;
 }
+.mfb-concern__show:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mfb-concern__show:focus-visible { outline: none; border-radius: 3px; box-shadow: var(--focus-ring); }
 
 .mfb-by {
   margin: 0;
@@ -195,7 +215,7 @@
 
 .mfb-step--active {
   background: var(--surface);
-  border-color: var(--accent-border);
+  border-color: var(--blue-border);
   color: var(--text);
 }
 
@@ -215,9 +235,9 @@
 }
 
 .mfb-step--active .mfb-step__num {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue);
 }
 
 .mfb-step--done .mfb-step__num {
@@ -399,3 +419,6 @@
   font-weight: 600;
   color: var(--text);
 }
+
+/* Before it is started there is no countdown to hold the end of the bar. */
+.mfb-autopilot__label:last-child { padding-right: 14px; }

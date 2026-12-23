@@ -27,7 +27,7 @@ describe("prs.get", () => {
     const view = await t.call("prs.get", PR)
     expect(view.viewer).toEqual({ login: "rey", isAuthor: true })
     expect(view.sessions).toEqual([{ agent: "claude-code", sessionId: "s1", touchedFiles: 1, evidence: ["mentions PR"], firstAsk: "please add it" }])
-    expect(row(view, "big.ts")).toMatchObject({ large: true, sessionCount: 1, lowTouch: false, progress: { current: 0, reviewed: [], total: 3 } })
+    expect(row(view, "big.ts")).toMatchObject({ large: true, sessionCount: 1, sessionIds: [expect.any(String)], lowTouch: false, progress: { current: 0, reviewed: [], total: 3 } })
     expect(row(view, "moved.ts")).toMatchObject({ pureRename: true, lowTouch: true, previousPath: "old.ts" })
     expect(row(view, "bun.lock").lowTouch).toBe(false)
     expect(row(view, "img.png")).toMatchObject({ hasDiff: false, lowTouch: false })
@@ -427,6 +427,21 @@ describe("the person's own list", () => {
     expect(t.host.asked).toBe(1)
     t.host.prs = [...t.host.prs, theirs(3)]
     expect(await t.later()).toEqual(["o-r-3", "o-r-2", "o-r-1"])
+  })
+
+  test("says that it is still looking while GitHub takes its time, and announces the end, also of a failure", async () => {
+    const t = own()
+    t.deps.listBudgetMs = 10
+    let fail = (_: unknown) => {}
+    t.deps.prSearch.mine = () => new Promise((_, reject) => (fail = reject))
+    const first = t.call("prs.list")
+    expect(await first).toEqual({ prs: [], checking: true })
+    const news = () => t.emitted.filter((e) => e.event === "prs.changed").length
+    const before = news()
+    fail(new AppError("offline", "Offline"))
+    await t.idle()
+    expect(news()).toBe(before + 1)
+    expect(await t.call("prs.list")).toEqual({ prs: [], checking: false })
   })
 
   test("a closed one stays closed and keeps its work until it is added again", async () => {

@@ -17,21 +17,24 @@ const DIFF: Keys = [
   ["Line 42", "42G"],
   ["Left, right", "h", "l"],
 ]
-const review = (chat: boolean): Keys => [
+const review = (chat: boolean, autopilot: boolean): Keys => [
   ["Next file to review, previous file", "J", "K"],
   ["Next, previous chunk", "]]", "[["],
+  ["Mark this chunk reviewed, go to the next", "r"],
   ["Next, previous step of the brief", "n", "N"],
-  ["Start or pause autopilot", "Space", "p"],
+  ...(autopilot ? ([["Start or pause autopilot", "Space", "p"]] satisfies Keys) : []),
   ["Show the brief, the comments, the chat", "b", "c", "t"],
-  ...(chat ? ([["Ask about this file", "i"], ["Talk, while you hold it", "v"], ["Send what you just said", "Enter"]] satisfies Keys) : []),
-  ["Leave a text field", "Esc"],
-  ["Search", "/"],
+  ...(chat ? ([["Ask about this file", "T", "i"], ["Talk, while you hold it", "v"], ["Send what you just said", "Enter"]] satisfies Keys) : []),
+  ["Back to the diff from a text field", "Esc"],
+  ["Search files, text and actions", "/", ":"],
   ["This list", "?"],
 ]
 const always = (own: boolean): Keys => [
   ["Search", "⌘K"],
   ["Filter the files", "⌘F"],
-  ["Add a pull request", "⌘N"],
+  ["Review a pull request by its link", "⌘N"],
+  ["Back to where you were", "⌘["],
+  ["Hide or show the files, the brief", "⌘B", "⇧⌘B"],
   [own ? "Looks good" : "Approve this file", "⇧⌘A"],
   [own ? "Flag this file" : "Request changes", "⇧⌘M"],
   ["Settings", "⌘,"],
@@ -54,7 +57,7 @@ function Group({ title, keys }: { title: string; keys: Keys }) {
   )
 }
 
-export function Shortcuts({ open, letters, own, chat, onClose }: { open: boolean; chat: boolean; letters: boolean; own: boolean; onClose(): void }) {
+export function Shortcuts({ open, letters, own, chat, autopilot, onClose }: { open: boolean; chat: boolean; autopilot: boolean; letters: boolean; own: boolean; onClose(): void }) {
   return (
     <Modal
       open={open}
@@ -65,7 +68,7 @@ export function Shortcuts({ open, letters, own, chat, onClose }: { open: boolean
     >
       <div className="app-keys">
         {letters && <Group title="In the diff" keys={DIFF} />}
-        {letters && <Group title="Around the review" keys={review(chat)} />}
+        {letters && <Group title="Around the review" keys={review(chat, autopilot)} />}
         <Group title="Anywhere" keys={always(own)} />
       </div>
     </Modal>

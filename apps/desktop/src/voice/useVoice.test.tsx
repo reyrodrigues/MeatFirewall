@@ -101,3 +101,29 @@ describe("useVoice words updates", () => {
     expect(result.current.error).toBeNull()
   })
 })
+
+describe("useVoice when the helper quits", () => {
+  const start = async (says: VoiceEvent[]) => {
+    let tell: (event: VoiceEvent) => void = () => {}
+    const { source } = makeSource()
+    source.start = async () => says.forEach((e) => tell(e))
+    source.on = (cb) => ((tell = cb), () => {})
+    vi.spyOn(document, "hasFocus").mockReturnValue(true)
+    const hook = renderHook(() =>
+      useVoice({ source, handsFree: true, onHandsFree: () => {}, microphone: null, onMicrophone: () => {}, allowed: true, words: [], onUtterance: () => {} }),
+    )
+    await act(async () => { await Promise.resolve() })
+    return hook.result
+  }
+
+  it("says nothing to someone who never turned the microphone on", async () => {
+    const result = await start([{ type: "ended" }])
+    expect(result.current.status).toBe("off")
+    expect(result.current.error).toBeNull()
+  })
+
+  it("says so when it was listening", async () => {
+    const result = await start([{ type: "state", state: "listening" }, { type: "ended" }])
+    expect(result.current.error).toContain("Listening stopped")
+  })
+})

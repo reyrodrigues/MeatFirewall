@@ -161,6 +161,7 @@ export function createPrHandlers(deps: ServerDeps): {
         deletions: f.deletions,
         hasDiff: Boolean(text),
         sessionCount: map && Object.hasOwn(map.byFile, f.path) ? map.byFile[f.path]!.length : 0,
+        sessionIds: map && Object.hasOwn(map.byFile, f.path) ? map.byFile[f.path]!.map((s) => s.sessionId) : [],
         large: isLargeFile(f),
         pureRename: isPureRename(f, text),
         lowTouch: reason !== undefined,
@@ -280,11 +281,16 @@ export function createPrHandlers(deps: ServerDeps): {
   let mine: { prs: Map<string, MyPR>; complete: boolean } | undefined
   let mineDue = 0
   const syncs = singleFlight()
+  /** GitHub is being asked, and whether an empty list went out meanwhile, saying so. */
+  let asking = false
+  let awaited = false
 
   /** Adds the pull requests that are theirs on GitHub. A closed one stays closed. */
   function syncMine(force = false): Promise<void> {
     if (!force && !syncs.has("mine") && clock.now() < mineDue) return Promise.resolve()
     return syncs.run("mine", async () => {
+      asking = true
+      let news = false
       try {
         const { prs, complete } = await deps.prSearch.mine()
         const known = store.listPRs()
@@ -304,10 +310,14 @@ export function createPrHandlers(deps: ServerDeps): {
         mine = { prs: next, complete }
         mineDue = clock.now() + MINE_TTL_MS
         // Listeners list again, so only news is announced.
-        if (JSON.stringify([...next]) !== before) events.emit("prs.changed", {})
+        news = JSON.stringify([...next]) !== before
       } catch (err) {
         mineDue = clock.now() + MINE_RETRY_MS
         logger.warn("listing the person's pull requests failed", errorInfo(err))
+      } finally {
+        asking = false
+        if (news || awaited) events.emit("prs.changed", {})
+        awaited = false
       }
     })
   }
@@ -317,7 +327,7 @@ export function createPrHandlers(deps: ServerDeps): {
     !pr.closedAt && (!pr.found || Boolean(pr.discoveredAt) || pr.sessions.length > 0 || !mine?.complete || mine.prs.has(pr.id))
   const listedPRs = () => store.listPRs().filter(isListed).sort((a, b) => b.createdAt - a.createdAt)
 
-  async function list(): Promise<PRSummary[]> {
+  async function list(): Promise<{ prs: PRSummary[]; checking: boolean }> {
     const sync = syncMine()
     track(sync)
     // With something to show, it is shown at once and what is new follows. An empty list waits a moment.
@@ -327,11 +337,13 @@ export function createPrHandlers(deps: ServerDeps): {
       clearTimeout(timer)
     }
     const prs = listedPRs()
+    const checking = !prs.length && asking
+    if (checking) awaited = true
     const found = await mapConcurrent(prs, 6, async (pr) => {
       const own = mine?.prs.get(pr.id)
       return own ? { ...own, changedFiles: own.files } : listDetails(pr)
     })
-    return prs.map((pr, i) => ({
+    const rows = prs.map((pr, i) => ({
       id: pr.id,
       url: pr.url,
       owner: pr.owner,
@@ -346,13 +358,16 @@ export function createPrHandlers(deps: ServerDeps): {
       deletions: found[i]?.deletions ?? null,
       createdAt: pr.createdAt,
       role: mine?.prs.get(pr.id)?.role ?? null,
+      decided: store.listFileStates(pr.id).filter((f) => f.verdict).length,
+      sentAt: pr.submittedReview?.at ?? null,
     }))
+    return { prs: rows, checking }
   }
 
   // -------------------------------------------------------------- handlers
 
   const handlers: Pick<Handlers, PrMethods> = {
-    "prs.list": async () => ({ prs: await list() }),
+    "prs.list": () => list(),
 
     "prs.get": async ({ prId }) => {
       const result = await view(prId, false)

@@ -40,6 +40,28 @@ describe("file briefs", () => {
     expect(promptOf(h.calls[0]!)).toContain("8| -c")
   })
 
+  test("blank lines the model left out join the nearest step, those within a missed change stay with it", async () => {
+    const steps = [{ title: "First", note: "n", rows: [[4, 4]] }, { title: "Second", note: "n", rows: [[7, 7]] }]
+    const h = harness({ script: () => say(reply({ steps })) })
+    const brief = async (...lines: string[]) => {
+      h.gh.diffs["a.ts"] = diffText("a.ts", hunk(1, ...lines))
+      await h.service.startBriefs({ prId: h.prId, force: true })
+      await until(() => h.of("briefs.progress").at(-1)?.status === "done")
+      return h.store.getBrief(h.prId, "a.ts")!.steps.map((s) => [s.title, s.rows])
+    }
+    // Rows 0 to 2 are the headers.
+    expect(await brief(" x", "+a", "+", " y", "+b", "+  ")).toEqual([["First", [[4, 5]]], ["Second", [[7, 8]]]])
+    expect(await brief(" x", "+a", " z", " y", "+b", " z", "+c", "+", "+d")).toEqual([["First", [[4, 4]]], ["Second", [[7, 7]]], ["Remaining changes", [[9, 11]]]])
+  })
+
+  test("a concern keeps the rows that exist, and is kept without any", async () => {
+    const concerns = [{ text: "Here", rows: [[4, 5], [90, 99]] }, "Plain", { text: "Odd", rows: "4-5" }]
+    const h = harness({ script: () => say(reply({ concerns })) })
+    h.gh.diffs["a.ts"] = twoHunks
+    await run(h)
+    expect(h.store.getBrief(h.prId, "a.ts")).toMatchObject({ concerns: ["Here", "Plain", "Odd"], concernRows: [[[4, 5]], [], []] })
+  })
+
   test("with no usable step there is one per hunk", async () => {
     const h = harness()
     h.gh.diffs["a.ts"] = twoHunks

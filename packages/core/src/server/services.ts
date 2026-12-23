@@ -9,6 +9,7 @@ export interface ReviewService {
   getBriefs(prId: string): Promise<Result<"briefs.get">>
   startBriefs(input: Params<"briefs.start">): Promise<Result<"briefs.start">>
   chunkBrief(input: Params<"briefs.chunk">): Promise<Result<"briefs.chunk">>
+  judgeComments(input: Params<"comments.judge">): Promise<void>
   listMessages(input: Params<"chat.list">): Promise<Result<"chat.list">>
   send(input: Params<"chat.send">): Promise<Result<"chat.send">>
   stop(input: Params<"chat.stop">): Promise<void>

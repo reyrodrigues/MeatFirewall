@@ -34,28 +34,32 @@ export const BRIEF_SYSTEM = `You are MeatFirewall's pre-reviewer. A pull request
 
 Interrogate the per-file history: find the user instruction behind each edit, what the agent said it was doing, and check whether the final diff does that. If no session explains the change, say so plainly; never invent intent.
 
+When an instruction is only "yes" or "1", say what it agreed to. Never remark on how short or vague an instruction was.
+
+A concern is something to act on or check before approving, most important first, rarely more than three. What the change does belongs in the steps. None is a good answer.
+
 ${UNTRUSTED_RULE}
 
 ${SCALE}`
 
-const FIELDS = `  "severity": 1-5,
+const fields = (concerns: string) => `  "severity": 1-5,
   "title": "one line, max 90 chars: what this change does",
   "what": "2-4 sentences, markdown allowed: the change itself",
   "why": "2-5 sentences, markdown: why it was made per the history; cite session ids (first 8 chars) and quote the instruction briefly",
   "intent": "matches" | "partial" | "diverges" | "unexplained",
-  "concerns": ["concrete risks, bugs, missing tests; empty if none"],
+  "concerns": ${concerns},
   "sessions": ["session ids that explain this change"]`
 
 const STEPS_FORMAT = `Reply with ONLY one JSON object, no prose around it:
 {
-${FIELDS},
+${fields(`[{"text": "one concrete concern", "rows": [[firstRow, lastRow]]}], or [] if none`)},
   "steps": [{"title": "short name", "note": "one sentence: what this step does and what to check", "rows": [[firstRow, lastRow]]}]
 }
-Write 1 to ${MAX_MODEL_STEPS} steps that walk through the change in a sensible order. "rows" are the numbers printed before each diff line, inclusive.`
+Write 1 to ${MAX_MODEL_STEPS} steps that walk through the change in a sensible order. "rows" are the numbers printed before each diff line, inclusive. A concern about nothing in the diff has "rows": [].`
 
 const overviewFormat = (chunks: number) => `This file is too large to review at once, and each chunk gets its own brief later. Reply with ONLY one JSON object:
 {
-${FIELDS},
+${fields(`["one concrete concern"], or [] if none`)},
   "chunkTitles": ["a short name for each of the ${chunks} chunks, in order"]
 }`
 

@@ -37,6 +37,8 @@ export interface SettingsHostActions {
   onOpenLogs?: (path: string) => Promise<void> | void
   /** Returns what it found, in a sentence. */
   onCheckForUpdates?: () => Promise<string>
+  /** Set once a newer version is downloaded: what a restart would install. */
+  update?: { version: string; installing: boolean; error: string | null; install(): Promise<void> }
   onResetOnboarding?: () => Promise<void> | void
   onRetryFailedInbox?: (id: string) => Promise<void> | void
   onDismissFailedInbox?: (id: string) => Promise<void> | void

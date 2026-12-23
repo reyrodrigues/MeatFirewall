@@ -247,12 +247,23 @@ export const HOST_THREADS: HostThread[] = [
   { id: "t4", path: null, side: "new", line: null, resolved: false, outdated: false, comments: [
     { author: "dana", body: "Looks good overall, two questions on the cache.", url: "https://github.com/acme/meatfirewall/pull/1#issuecomment-1", at: "2026-12-20T12:00:00Z" },
   ] },
+  { id: "t5", path: null, side: "new", line: null, resolved: false, outdated: false, comments: [
+    { author: "github-actions[bot]", body: "**Preview**\nhttps://preview-1.example.com/", url: "https://github.com/acme/meatfirewall/pull/1#issuecomment-2", at: "2026-12-20T12:01:00Z" },
+  ] },
+  { id: "t6", path: null, side: "new", line: null, resolved: false, outdated: false, comments: [
+    { author: "review-helper[bot]", body: `## Changes recommended\n\nThe cache is read before the session is checked.\n\n| File | Description |\n| --- | --- |\n${Array.from({ length: 40 }, (_, i) => `| \`src/components/Reports/section-${i + 1}/ReportHistory.tsx\` | Stricter history types. |`).join("\n")}`, url: "https://github.com/acme/meatfirewall/pull/1#issuecomment-3", at: "2026-12-20T12:02:00Z" },
+  ] },
+  { id: "t7", path: "src/prereview.ts", side: "new", line: 346, resolved: false, outdated: false, comments: [
+    { author: "coverage[bot]", body: "Coverage of this line is unchanged.", url: "https://github.com/acme/meatfirewall/pull/1#discussion_r5", at: "2026-12-20T12:03:00Z" },
+  ] },
 ]
+/** What the mock's reviewer model says of them. */
+export const JUDGED: Record<string, string> = { t5: "Link to a preview", t7: "Coverage without a problem" }
 
 export const MAIN_PR: MockPR = {
   id: "acme-meatfirewall-1", owner: "acme", repo: "meatfirewall", number: 1,
   title: "Session-aware PR review",
-  body: "Reviews each file with the authoring session as context.",
+  body: "Reviews each file with the authoring session as context.\n\n## How to test\n\n- [x] Open a pull request with a session\n- [ ] Change the model halfway\n\n| Part | What changes |\n| --- | --- |\n| `src/reviewer.ts` | Resuming checks the model |\n| `src/context.ts` | Reads what the author uploaded |",
   author: "sam", agent: "claude-code", headRef: "feat/session-review", baseRef: "main", directory: "/Users/sam/code/meatfirewall",
   sessions: [CLAUDE, OPENCODE].map((s) => ({ agent: s.agent, sessionId: s.sessionId, recordedAt: T0 - 5 * HOUR, firstAsk: s.ask, evidence: ["edited PR files", "on branch feat/session-review"] })),
   files: mainFiles,

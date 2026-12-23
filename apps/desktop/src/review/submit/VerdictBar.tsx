@@ -34,7 +34,7 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
   const readiness = useMemo(() => computeSubmitReadiness(files), [files])
   const canSubmit = !disabled && readiness.ready
 
-  // What is left, or that nothing is, is counted above the buttons already.
+  // Beside the button, not only in its tooltip: a grey button has to say what it waits for.
   let statusText: string | null = null
   let blocked: string | undefined
   if (readiness.ready) {
@@ -44,17 +44,32 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
   } else if (readiness.stale.length > 0) {
     statusText = blocked = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} to ${isSelfReview ? "check" : "review"} again`
   } else if (readiness.undecided.length > 0) {
-    blocked = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"}`
+    statusText = blocked = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"} first`
   } else {
     statusText = blocked = "No files to submit"
   }
 
+  // Sent already when it can be put away.
+  const finished = readiness.ready && !onClosePr
+  const count = readiness.required.length
   return (
     <div className={cx("mf-submit-bar", className)}>
+      {finished && (
+        <div className="mf-submit-bar__done" role="status">
+          <b>{count === 1 ? "The file is" : `All ${count} files are`} {isSelfReview ? "checked" : "reviewed"}</b>
+          <span>
+            {isSelfReview
+              ? "Upload the context, and your colleagues see on GitHub why each file changed and what you flagged."
+              : readiness.changesCount > 0
+                ? "Submit to request changes on GitHub, with your notes. You see it before it is sent."
+                : "Submit to approve it on GitHub. You see it before it is sent."}
+          </span>
+        </div>
+      )}
       {statusText && <span className="mf-submit-bar__status">{statusText}</span>}
       {onClosePr && (
         <Button size="sm" disabled={disabled} title="Take it out of your list. Nothing changes on GitHub." onClick={onClosePr}>
-          Close PR
+          Remove from list
         </Button>
       )}
       <Button
@@ -63,10 +78,10 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
         size="sm"
         data-voice="open-submit"
         disabled={!canSubmit}
-        title={canSubmit ? "Open submit preview" : blocked}
+        title={canSubmit ? "Opens a preview first" : blocked}
         onClick={onOpenSubmit}
       >
-        {isSelfReview ? "Upload context…" : "Submit review…"}
+        {isSelfReview ? "Upload context" : "Submit review"}
       </Button>
     </div>
   )

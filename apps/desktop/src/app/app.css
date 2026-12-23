@@ -1,7 +1,10 @@
 /* Window layout only; the panes bring their own styles. */
-.app-window .titlebar .title { pointer-events: none; }
+.app-window .titlebar button.title { padding: 3px 8px; border: 0; border-radius: 6px; background: none; font-family: inherit; }
+.app-window .titlebar button.title:hover:enabled { background: var(--surface-2); color: var(--text); }
+.app-description { max-height: min(60vh, 640px); overflow-y: auto; overflow-wrap: anywhere; }
+.app-description:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .app-window .review { position: relative; }
-.app-window { --left-w: clamp(240px, 21vw, 300px); --right-w: clamp(300px, 27vw, 392px); --blame-h: 32px; }
+.app-window { --left-w: clamp(220px, var(--left-user, clamp(240px, 21vw, 300px)), 34vw); --right-w: clamp(220px, var(--right-user, clamp(300px, 27vw, 392px)), 42vw); --blame-h: 32px; }
 
 .app-diff { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
@@ -11,6 +14,7 @@
 .app-diff .diff-scroll, .app-diff .chunk-stack { scroll-padding-bottom: 76px; }
 /* So the last lines can be scrolled clear of it. */
 .app-diff .diff-scroll, .app-diff .chunk-stack { padding-bottom: 76px; }
+[data-no-autopilot] .app-diff :is(.diff-scroll, .chunk-stack) { padding-bottom: 12px; scroll-padding-bottom: 12px; }
 
 .app-chat { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 /* The brief and the comments take turns; the field to ask in stays under both. */
@@ -143,3 +147,60 @@
 .app-keys dd { flex: none; margin: 0; }
 
 .app-update { white-space: nowrap; }
+
+/* ---------- side panels ---------- */
+.app-edge { position: absolute; top: 0; bottom: 0; width: 9px; z-index: 6; cursor: col-resize; touch-action: none; outline: none; }
+.app-edge[data-side="files"] { left: calc(var(--left-w) - 5px); }
+.app-edge[data-side="brief"] { right: calc(var(--right-w) - 5px); }
+.app-edge::after { content: ""; position: absolute; inset: 0 4px; background: transparent; transition: background 120ms ease; }
+.app-edge:is(:hover, :active)::after { background: var(--border-strong); }
+.app-edge:focus-visible::after { inset-inline: 3px; background: var(--accent); }
+@media (max-width: 899px) { .app-edge[data-side="brief"], .app-toggle[data-side="brief"] { display: none; } }
+@media (max-width: 619px) { .app-edge, .app-toggle { display: none; } }
+/* Where they do not take turns with the diff. */
+@media (min-width: 620px) {
+  .app-window[data-no-files] { --left-w: 0px; }
+  .app-window[data-no-files] .review > .review-left { display: none; }
+}
+@media (min-width: 900px) {
+  .app-window[data-no-brief] { --right-w: 0px; }
+  .app-window[data-no-brief] .review > .review-right { display: none; }
+}
+
+/* ---------- home ---------- */
+.review[hidden], .app-panes[hidden] { display: none; }
+.app-brand { display: flex; align-items: center; gap: 8px; margin: 0 0 0 -6px; padding: 3px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.app-brand:hover { background: var(--surface); }
+.app-brand:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.app-looking { flex: 1; display: grid; place-content: center; justify-items: center; color: var(--muted); }
+.app-home { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg-elev); }
+.app-home__page { display: flex; flex-direction: column; gap: 24px; width: min(780px, 100%); margin: 0 auto; padding: 32px 24px; }
+.app-home header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.app-home h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -0.015em; }
+.app-home h2 { margin: 0 0 6px; font-size: var(--fs-ui); font-weight: 600; color: var(--text-2); }
+.app-home h2 > span { color: var(--faint); font-weight: 500; }
+.app-home ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.app-home li { position: relative; }
+.app-home ul > li { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+.app-home__pr { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 12px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.app-home__pr:hover { background: var(--surface); }
+.app-home__pr:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.app-home__title { color: var(--text); font-size: var(--fs-body); font-weight: 550; overflow-wrap: anywhere; }
+.app-home__meta { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: var(--fs-small); }
+.app-home__progress { flex: none; color: var(--muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.app-home__progress[data-started] { color: var(--green); }
+.app-home form { display: flex; align-items: flex-start; gap: 8px; }
+.app-home form > :first-child { flex: 1; min-width: 0; }
+/* Level with the field, below its label. */
+.app-home form > .mf-btn { flex: none; margin-top: 25px; }
+.app-how { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 18px 20px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--panel); }
+.app-home .app-how h2 { margin: 0; font-size: var(--fs-title); color: var(--text); }
+.app-how ol { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-left: 20px; color: var(--text-2); font-size: var(--fs-body); line-height: 1.55; }
+.app-how li::marker { color: var(--muted); }
+.app-how b { color: var(--text); font-weight: 600; }
+.app-how__concern { color: var(--yellow); font-weight: 600; }
+.app-how__step { color: var(--blue); font-weight: 600; }
+@media (max-width: 619px) { .app-home ul > li { flex-wrap: wrap; gap: 0 8px; padding-bottom: 8px; } .app-home__pr { flex-basis: 100%; } .app-home__progress { margin-left: 8px; } }
+
+.app-back { gap: 5px; color: var(--text-2); }
+@media (max-width: 899px) { .app-back { font-size: 0; gap: 0; } }

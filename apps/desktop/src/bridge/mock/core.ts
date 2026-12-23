@@ -8,7 +8,7 @@ import {
 } from "@meatfirewall/shared"
 import { chunkDiff } from "./chunks.ts"
 import { countLines, hashText } from "./diff.ts"
-import { addedPR, BLAME, FOUND_PRS, HOST_THREADS, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
+import { addedPR, BLAME, FOUND_PRS, HOST_THREADS, JUDGED, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
 import { readOptions, type MockOptions, type Scenario } from "./scenarios.ts"
 
 export interface MockCore extends CoreClient {
@@ -42,6 +42,7 @@ interface PRData {
   comments: LineComment[]
   /** Already on GitHub. */
   threads: HostThread[]
+  judged?: boolean
   /** The review last posted from here: only a repeat of that one is a duplicate. */
   lastReview?: string
   job: { status: BriefsState["status"]; done: number; total: number; error: string | null }
@@ -96,6 +97,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   let settings: Settings = defaultSettings()
   settings.onboarded = !noModel
+  settings.introduced = scenario !== "first-run"
   settings.reviewerModel = noModel ? null : { ...MODEL }
 
   const connections = new Map<string, Connection>()
@@ -156,7 +158,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const chunks = chunksOf(f)
     return {
       v: 2, path: f.path, lowTouch: low, lowTouchReason: f.lowTouchReason, severity: low ? 0 : f.severity,
-      title: f.title, what: f.what, why: f.why, intent: f.intent, concerns: [...f.concerns], steps: structuredClone(f.steps),
+      title: f.title, what: f.what, why: f.why, intent: f.intent, concerns: [...f.concerns], concernRows: f.concerns.map(() => structuredClone(f.steps[0]?.rows ?? [])), steps: structuredClone(f.steps),
       chunkTitles: chunks.length ? chunks.map((c) => f.chunkNames?.[c.index % f.chunkNames.length] ?? `Part ${c.index + 1}`) : undefined,
       sessions: f.links.map((l) => l.sessionId),
       diffHash: diffHashOf(f),
@@ -187,7 +189,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   // ---------------------------------------------------------------- seeding
 
   const seed = () => {
-    if (scenario === "empty" || scenario === "new") return
+    if (scenario === "empty" || scenario === "new" || scenario === "checking") return
     const main = makePR(MAIN_PR, T0 - 3 * 3_600_000)
     const worker = makePR(WORKER_PR, T0 - 2 * 3_600_000)
     const list = scenario === "third-party" || scenario === "no-context" ? [worker, main] : [main, worker]
@@ -306,7 +308,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   const rowOf = (f: FileData): FileRow => ({
     path: f.path, previousPath: f.previousPath ?? null, status: f.status, ...counts(f),
-    hasDiff: f.diff !== null, sessionCount: scenario === "no-context" ? 0 : f.links.length, large: large(f),
+    hasDiff: f.diff !== null, sessionCount: scenario === "no-context" ? 0 : f.links.length, sessionIds: scenario === "no-context" ? [] : f.links.map((l) => l.sessionId), large: large(f),
     pureRename: isPureRename({ status: f.status, ...counts(f) }, f.diff ?? undefined),
     lowTouch: isLow(f), lowTouchReason: f.lowTouchReason ?? null, diffHash: diffHashOf(f),
     reviewed: f.state.reviewed && (f.state.reviewedHash ?? f.state.verdict?.diffHash ?? diffHashOf(f)) === diffHashOf(f), verdict: f.state.verdict ?? null, verdictStale: stale(f), progress: f.state.progress ?? null,
@@ -494,13 +496,15 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   // ---------------------------------------------------------------- methods
 
   const handlers: Handlers = {
-    "core.hello": () => ({ version: "0.2.0-mock", home: "~/.local/share/meatfirewall" }),
+    "core.hello": () => ({ version: "0.2.1-mock", home: "~/.local/share/meatfirewall" }),
 
     "prs.list": () => ({
+      checking: scenario === "checking",
       prs: [...prs.values()].filter((pr) => !pr.record.closedAt).map((pr) => ({
         id: pr.record.id, url: pr.record.url, owner: pr.record.owner, repo: pr.record.repo, number: pr.record.number,
         title: pr.source.title, author: pr.source.author, agent: pr.record.agent, sessionCount: pr.record.sessions.length,
         files: pr.files.size, ...totals(pr), createdAt: pr.record.createdAt,
+        decided: [...pr.files.values()].filter((f) => f.state.verdict).length, sentAt: pr.record.submittedReview?.at ?? null,
         role: pr.source.author === "sam" ? "author" as const : pr.record.number === 412 ? "assigned" as const : null,
       })),
     }),
@@ -642,7 +646,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "chat.send": ({ prId, path, text, chunkIndex, model: override, mayMove }) => {
       const pr = getPR(prId)
       getFile(pr, path)
-      const ref = requireModel(override ?? pr.record.reviewModel)
+      const ref = requireModel(override ?? settings.chatModel ?? pr.record.reviewModel)
       const host = connections.get(ref.connectionId)
       if (host && !canChat(host)) throw new AppError("invalid_input", `${host.name} only writes briefs. Choose another model to chat.`)
       const message: ChatMessage = {
@@ -682,7 +686,18 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       return { verdict: f.state.verdict ?? null }
     },
     "comments.list": ({ prId }) => ({ comments: getPR(prId).comments }),
-    "comments.imported": ({ prId }) => ({ threads: getPR(prId).threads, stale: scenario === "offline" }),
+    "comments.imported": ({ prId }) => {
+      const pr = getPR(prId)
+      return { threads: pr.threads, stale: scenario === "offline", unjudged: !pr.judged && pr.threads.length > 0 }
+    },
+    "comments.judge": ({ prId }) => {
+      const pr = getPR(prId)
+      requireModel()
+      pr.judged = true
+      pr.threads = pr.threads.map((t) => (JUDGED[t.id] ? { ...t, irrelevant: JUDGED[t.id] } : t))
+      emit("comments.changed", { prId })
+      return { ok: true }
+    },
     "comments.save": ({ prId, id, body, ...where }) => {
       const pr = getPR(prId)
       const old = id === undefined ? undefined : pr.comments.find((c) => c.id === id)
@@ -792,6 +807,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       getConnection(id)
       connections.delete(id)
       if (settings.reviewerModel?.connectionId === id) settings.reviewerModel = null
+      if (settings.chatModel?.connectionId === id) settings.chatModel = null
       emit("models.changed", {})
       return { ok: true }
     },

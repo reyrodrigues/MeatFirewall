@@ -47,6 +47,22 @@ test("chat", async ({ page }) => {
   await take(page, "chat")
 })
 
+test("comments", async ({ page }) => {
+  await open(page, "default")
+  await file(page, /src\/prereview\.ts/)
+  await tab(page, /^Comments/)
+  await page.getByText(/On the whole pull request/).click()
+  await page.locator(".mf-line-comments__fold").last().evaluate((e) => e.scrollIntoView({ block: "start" }))
+  await take(page, "comments")
+})
+
+test("description", async ({ page }) => {
+  await open(page, "default")
+  await page.getByRole("banner").getByRole("button", { name: /Session-aware PR review/ }).click()
+  await expect(page.getByRole("dialog", { name: "Session-aware PR review" })).toBeVisible()
+  await take(page, "description")
+})
+
 test("colleague", async ({ page }) => {
   await open(page, "third-party")
   await file(page, /src\/queue\.ts/)
@@ -71,7 +87,7 @@ test("upload", async ({ page }) => {
   await page.getByRole("textbox", { name: /Note for colleagues/ }).fill("Second pair of eyes on the stale session case, please.")
   await page.getByRole("button", { name: "Save flag" }).click()
   await settle(page)
-  await page.getByRole("button", { name: "Upload context…" }).click()
+  await page.getByRole("button", { name: "Upload context" }).click()
   await expect(page.getByRole("dialog").getByRole("button", { name: "Preview" })).toBeVisible()
   await take(page, "upload")
 })

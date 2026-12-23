@@ -13,6 +13,7 @@ export function createReviewRuntime(deps: ReviewDeps): ReviewRuntime {
       getBriefs: briefs.get,
       startBriefs: briefs.start,
       chunkBrief: briefs.chunk,
+      judgeComments: briefs.judge,
       listMessages: chat.list,
       send: chat.send,
       async stop(input) {

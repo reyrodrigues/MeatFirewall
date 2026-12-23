@@ -12,7 +12,7 @@
   flex-direction: column;
   gap: 3px;
   max-height: 320px;
-  overflow-y: auto;
+  overflow: hidden auto;
   padding-right: 2px;
 }
 
@@ -120,8 +120,33 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 10px 8px 44px;
+  padding: 4px 6px 8px;
   flex-wrap: wrap;
+}
+
+/* Many levels go onto a second line instead of out of the panel. */
+.mf-mp-effort .mf-seg {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.mf-mp-effort .mf-seg-item {
+  padding-inline: 7px;
+  white-space: nowrap;
+}
+
+.mf-mp-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.mf-mp-inherit {
+  flex: none;
+  justify-content: space-between;
 }
 
 .mf-mp-effort__label {
@@ -130,7 +155,7 @@
 }
 
 .mf-mp-popover-panel {
-  width: 380px;
+  width: 420px;
   max-width: calc(100vw - 24px);
   padding: 10px;
   display: flex;

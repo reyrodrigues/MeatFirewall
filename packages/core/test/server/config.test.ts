@@ -38,6 +38,15 @@ describe("connections", () => {
     expect(t.store.getSettings().reviewerModel).toBeNull()
   })
 
+  test("deleting the chat model's host goes back to the reviewer model, and leaves that alone", async () => {
+    const t = setup()
+    const chat = await save(t)
+    const reviewer = { connectionId: "other", modelId: "m" }
+    t.store.updateSettings({ reviewerModel: reviewer, chatModel: { connectionId: chat.id, modelId: "m" } })
+    await t.call("connections.delete", { id: chat.id })
+    expect(t.store.getSettings()).toMatchObject({ reviewerModel: reviewer, chatModel: null })
+  })
+
   test("test records the result", async () => {
     const t = setup()
     const c = await save(t)

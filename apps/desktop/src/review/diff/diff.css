@@ -421,3 +421,17 @@
   color: var(--muted);
   font-size: var(--fs-ui);
 }
+
+/* ---------- agent sessions ---------- */
+.mf-chip-btn { padding: 0; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mf-chip-btn:is(:hover, [aria-expanded="true"]) .mf-chip { border-color: var(--border-strong); color: var(--text); }
+.mf-chip-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mf-session-panel { width: min(360px, 80vw); white-space: normal; }
+.mf-session { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; color: var(--text-2); font-size: var(--fs-ui); line-height: 1.5; }
+.mf-session b { color: var(--text); font-weight: 600; }
+.mf-session__meta, .mf-session__label { color: var(--muted); font-size: var(--fs-small); }
+.mf-session__label { margin-top: 6px; }
+.mf-session ul { align-self: stretch; max-height: 220px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.mf-session li { padding: 6px 0; overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.mf-session li + li { border-top: 1px solid var(--border); }
+.mf-session .mf-btn { margin-top: 8px; }

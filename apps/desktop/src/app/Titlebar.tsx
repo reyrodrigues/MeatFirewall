@@ -4,6 +4,7 @@ import { useEvent } from "../bridge/index.tsx"
 import { Button, IconButton, Logo, Pill, useFlares } from "../components/index.ts"
 import { computeSubmitReadiness } from "../review/submit/index.ts"
 import { keyLabel } from "../platform.ts"
+import type { Side } from "./panels.tsx"
 import type { Updates } from "./updates.ts"
 
 /** Goes up by one when the last open file of the PR on screen gets its verdict. */
@@ -20,15 +21,60 @@ function useFinished(view: PRView | undefined): number {
   return times
 }
 
-export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, updates }: { view: PRView | undefined; reconnecting: boolean; model: ReactNode; onSearch(): void; onOpenSettings(): void; updates: Updates }) {
+export interface TitlebarProps {
+  view: PRView | undefined
+  reconnecting: boolean
+  model: ReactNode
+  onSearch(): void
+  onOpenSettings(): void
+  onKeys(): void
+  updates: Updates
+  /** The list of pull requests is on screen. Undefined when there is none to show. */
+  home?: boolean
+  onHome(): void
+  onDescription(): void
+  /** Which side panels show. Undefined while there is no review on screen. */
+  panels?: Record<Side, boolean>
+  onTogglePanel(side: Side): void
+  /** Where Back leads. Undefined when there is nowhere to go back to. */
+  backTo?: string
+  onBack(): void
+}
+
+function PanelToggle({ side, shown, onToggle }: { side: Side; shown: boolean; onToggle(side: Side): void }) {
+  const what = side === "files" ? "file list" : "brief"
+  const label = `${shown ? "Hide" : "Show"} the ${what}`
+  return (
+    <IconButton className="app-toggle" data-side={side} aria-label={label} title={`${label} (${keyLabel(side === "files" ? "⌘B" : "⇧⌘B")})`} onClick={() => onToggle(side)}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2.5" />
+        {side === "files" ? <path d="M9 4v16" /> : <path d="M15 4v16" />}
+        {shown && <rect x={side === "files" ? 3 : 15} y="4" width="6" height="16" rx="1.5" fill="currentColor" stroke="none" opacity=".55" />}
+      </svg>
+    </IconButton>
+  )
+}
+
+export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, onKeys, updates, home, onHome, onDescription, panels, onTogglePanel, backTo, onBack }: TitlebarProps) {
   const flare = useFinished(view) + useFlares()
   return (
     <header className="titlebar">
       <div className="brand">
-        <Logo flare={flare} />
-        MeatFirewall
+        <button type="button" className="app-brand" aria-label="Your pull requests" aria-pressed={home} disabled={home === undefined} title={home === undefined ? undefined : "Your pull requests"} onClick={onHome}>
+          <Logo flare={flare} />
+          MeatFirewall
+        </button>
+        {panels && <PanelToggle side="files" shown={panels.files} onToggle={onTogglePanel} />}
+        {panels && backTo && (
+          <Button size="sm" variant="ghost" className="app-back" aria-label={`Back to ${backTo}`} title={`Back to ${backTo} (${keyLabel("⌘[")})`} onClick={onBack}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5M11 6l-6 6 6 6" />
+            </svg>
+            Back
+          </Button>
+        )}
       </div>
-      {view && <div className="title">{view.pr.repo} #{view.pr.number} — {view.details?.title}</div>}
+      {view && !home && <button type="button" className="title" title="Read the description" disabled={!view.details} onClick={onDescription}>{view.pr.repo} #{view.pr.number} — {view.details?.title}</button>}
       <div className="titlebar-right">
         <span role="status" className="app-status">
           {reconnecting ? <Pill variant="warn">Reconnecting…</Pill> : view?.stale ? <Pill variant="warn">Offline, saved copy</Pill> : null}
@@ -51,6 +97,13 @@ export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSe
             <path d="m16 16 4.5 4.5" />
           </svg>
         </IconButton>
+        <IconButton aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={onKeys}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="2.5" y="6" width="19" height="12.5" rx="2.5" />
+            <path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14.5h8" />
+          </svg>
+        </IconButton>
+        {panels && <PanelToggle side="brief" shown={panels.brief} onToggle={onTogglePanel} />}
         <IconButton aria-label="Settings" title={`Settings (${keyLabel("⌘,")})`} onClick={onOpenSettings}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />

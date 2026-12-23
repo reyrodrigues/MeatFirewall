@@ -12,6 +12,7 @@ import { BlameBar } from "../review/blame/index.ts"
 import { createLineSelection, DiffPane, type AskWhyContext, type DiffMover, type LoadedDiff } from "../review/diff/index.ts"
 import { computeReviewOrder, LeftPane, usePrData, type LeftPaneHandle } from "../review/files/index.ts"
 import { SubmitDialog, VerdictBar } from "../review/submit/index.ts"
+import { Description } from "./Description.tsx"
 import { ModelPickerPopover } from "../model-picker/index.ts"
 import { createVoiceSource } from "./client.ts"
 import { useCommands } from "./commands.ts"
@@ -21,6 +22,8 @@ import { Shortcuts } from "./Shortcuts.tsx"
 import { destination, nextUndecided, nextUnwalked, parseCommand, type Place } from "./moves.ts"
 import { fileKey, initialReviewState, reviewReducer, shownFor } from "./reviewState.ts"
 import { isTextEntry } from "./textEntry.ts"
+import { HomeScreen } from "./HomeScreen.tsx"
+import { PanelEdge, usePanels, type Side } from "./panels.tsx"
 import { SearchPalette, type SearchAction } from "./SearchPalette.tsx"
 import { Titlebar, Toasts, type Toast } from "./Titlebar.tsx"
 import type { Updates } from "./updates.ts"
@@ -40,6 +43,10 @@ export interface ReviewWindowProps {
   onVoice(patch: Partial<Settings["voice"]>): void
   /** Settings, first run or the core-failed screen is on top. */
   covered: boolean
+  /** The settings are known, or could not be read. */
+  settled: boolean
+  /** The person has seen the list and how a review works. */
+  onIntroduced(): void
   reconnecting: boolean
   updates: Updates
 }
@@ -62,9 +69,19 @@ function Count({ count, flagged }: { count: number; flagged?: boolean }) {
   )
 }
 
-export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel, onVoice, covered, reconnecting, updates }: ReviewWindowProps) {
+/** A place to go back to. `top` is how far the diff was scrolled. */
+type Visited = { home: true } | { home?: false; prId: string; path: string; chunk?: number; top: number }
+const TRAIL_LENGTH = 50
+const DIFF_SCROLL = ".app-diff .diff-scroll, .app-diff .chunk-stack"
+
+export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel, onVoice, covered, settled, onIntroduced, reconnecting, updates }: ReviewWindowProps) {
   const core = useCore()
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState)
+  /** The list of pull requests is on screen, over the review. */
+  const [homeOpen, setHome] = useState(false)
+  // The first time, nothing opens by itself: it would send a pull request nobody chose to the model.
+  const [introducedNow, setIntroducedNow] = useState(false)
+  const introduce = Boolean(settings && !settings.introduced) && !introducedNow
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [composerOpen, setComposerOpen] = useState(false)
   const [submitOpen, setSubmitOpen] = useState(false)
@@ -75,38 +92,74 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const [keysOpen, setKeysOpen] = useState(false)
   const letters = settings?.keyboard.letters ?? false
   /** The line a search led to. Shown like a walkthrough step, until the person moves on. */
-  const [foundRow, setFoundRow] = useState<{ key: string; step: BriefStep } | null>(null)
+  const [foundRow, setFoundRow] = useState<{ key: string; step: BriefStep; concern?: number } | null>(null)
   /** Which pane shows when the window is too narrow for all three (app.css). */
   const [pane, setPane] = useState<Pane>("diff")
   const paneRef = useRef(pane)
   paneRef.current = pane
   // At once: what is focused next may be in a pane that is hidden until then. Skip when already shown.
+  const { panels, change: changePanel, style: panelStyle } = usePanels()
+  const panelsRef = useRef(panels)
+  panelsRef.current = panels
   const showPane = useCallback((next: Pane) => {
+    setHome(false)
+    if (next !== "diff" && panelsRef.current[next].hidden) flushSync(() => changePanel(next, { hidden: false }))
     if (paneRef.current === next) return
     paneRef.current = next
     flushSync(() => setPane(next))
-  }, [])
+  }, [changePanel])
+  const togglePanel = useCallback((side: Side) => changePanel(side, { hidden: !panelsRef.current[side].hidden }), [changePanel])
+  const reviewBox = useRef<HTMLDivElement>(null)
   const [chatBusy, setChatBusy] = useState(false)
+  const [described, setDescribed] = useState(false)
   const leftPane = useRef<LeftPaneHandle>(null)
   const model = settings?.reviewerModel ?? null
   const hosts = useConnectionsAndModels({ models: false, filterUnsaved: false })
-  const host = model ? hosts.connections.find((c) => c.id === model.connectionId) : undefined
-  /** Set while the reviewer model is a coding agent on this computer: no chat, and no voice either. */
+  const chatModel = settings?.chatModel ?? model
+  const host = chatModel ? hosts.connections.find((c) => c.id === chatModel.connectionId) : undefined
+  /** Set while the model to chat with is a coding agent on this computer: no chat, and no voice either. */
   const chatOff = host && !canChat(host) ? `${host.name} only writes briefs, so chat and voice are off.` : undefined
   // Not before it is known which it is: the microphone must not open for a moment first.
-  const voiceOff = Boolean(chatOff) || !settings || Boolean(model && !host && hosts.loading)
+  const voiceOff = Boolean(chatOff) || !settings || Boolean(chatModel && !host && hosts.loading)
 
   // ------------------------------------------------------------------ PR & briefs (single source of truth)
 
-  const selectPr = useCallback((next: string | null) => {
+  const introducedRef = useRef(() => {})
+  introducedRef.current = () => {
+    if (!introduce) return
+    setIntroducedNow(true)
+    onIntroduced()
+  }
+  const rememberRef = useRef(() => {})
+  const switchPr = useCallback((next: string | null) => {
     apRef.current?.pause()
     setComposerOpen(false)
     setSubmitOpen(false)
     dispatch({ type: "selectPr", prId: next })
   }, [])
+  /** Chosen by the person. */
+  const selectPr = useCallback((next: string | null) => {
+    if (next !== prIdRef.current) rememberRef.current()
+    switchPr(next)
+    if (next === null) return
+    setHome(false)
+    introducedRef.current()
+  }, [switchPr])
 
-  const prData = usePrData(state.prId, selectPr)
+  const prData = usePrData(state.prId, switchPr, !settled || introduce || homeOpen)
   const { prs, prId, view } = prData
+  const home = Boolean(prs?.length) && (homeOpen || (introduce && !prId))
+  const homeRef = useRef(home)
+  homeRef.current = home
+  const homeLink = useRef<HTMLInputElement>(null)
+  const goHome = useCallback(() => {
+    // Back to the review, if one is open.
+    if (homeRef.current) return void (prIdRef.current && setHome(false))
+    apRef.current?.pause()
+    setHome(true)
+  }, [])
+  const prIdRef = useRef(prId)
+  prIdRef.current = prId
   const briefsHook = useBriefs(prId)
   const briefs = briefsHook.state
 
@@ -136,6 +189,63 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const shown = shownFor(state, prId, path)
   // A pure rename has no diff to load: the old and new path on screen are the whole change.
   const diffHash = shown?.hash ?? (file?.pureRename ? file.diffHash : undefined)
+
+  // ------------------------------------------------------------------ going back
+
+  const [trail, setTrail] = useState<Visited[]>([])
+  /** Called before the person is taken somewhere else. */
+  rememberRef.current = () => {
+    if (!home && (!prId || !path)) return
+    const at: Visited = home ? { home: true } : { prId: prId!, path: path!, chunk: chunkIndex, top: document.querySelector(DIFF_SCROLL)?.scrollTop ?? 0 }
+    setTrail((before) => {
+      const last = before.at(-1)
+      // One jump may pass here twice.
+      const same = last && (at.home ? last.home : !last.home && last.prId === at.prId && last.path === at.path && last.chunk === at.chunk)
+      return [...(same ? before.slice(0, -1) : before), at].slice(-TRAIL_LENGTH)
+    })
+  }
+  // One may have left the list since, or the pull request may have lost the file.
+  const reachable = trail.filter((v) => v.home || (prs?.some((p) => p.id === v.prId) && (v.prId !== prId || files.some((f) => f.path === v.path))))
+  const backTo = reachable.at(-1)
+  const backLabel = !backTo ? undefined : backTo.home ? "your pull requests" : backTo.prId === prId ? backTo.path : (prs?.find((p) => p.id === backTo.prId)?.title ?? backTo.path)
+  const restore = useRef<{ key: string; top: number } | null>(null)
+  const goBack = () => {
+    if (!backTo || home) return
+    setTrail(reachable.slice(0, -1))
+    if (backTo.home) return goHome()
+    apRef.current?.pause()
+    setFoundRow(null)
+    restore.current = { key: fileKey(backTo.prId, backTo.path), top: backTo.top }
+    dispatch({ type: "selectFile", prId: backTo.prId, path: backTo.path })
+    if (backTo.chunk !== undefined) {
+      dispatch({ type: "setChunk", prId: backTo.prId, path: backTo.path, chunk: backTo.chunk })
+      void core.call("files.focus", { prId: backTo.prId, path: backTo.path, chunkIndex: backTo.chunk }).catch(() => {})
+    }
+    if (backTo.prId !== prId) switchPr(backTo.prId)
+    showPane("diff")
+  }
+  // Once the diff is there, and has scrolled to its first step as every newly opened one does.
+  useEffect(() => {
+    if (!shown || restore.current?.key !== key) return
+    const { top } = restore.current
+    const id = requestAnimationFrame(() => {
+      restore.current = null
+      const box = document.querySelector(DIFF_SCROLL)
+      if (box) box.scrollTop = top
+    })
+    return () => cancelAnimationFrame(id)
+  }, [shown, key, trail])
+
+  // ------------------------------------------------------------------ files of one session
+
+  const [onlySession, setOnlySession] = useState<{ prId: string; sessionId: string; label: string } | null>(null)
+  const sessionFilter = onlySession && onlySession.prId === prId ? onlySession : null
+  const showSessionFiles = useCallback((sessionId: string, label: string) => {
+    if (!prIdRef.current) return
+    showPane("files")
+    setOnlySession({ prId: prIdRef.current, sessionId, label })
+  }, [showPane])
+  const clearSession = useCallback(() => setOnlySession(null), [])
 
   // ------------------------------------------------------------------ briefs
 
@@ -199,7 +309,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     briefPending: chunkIndex !== undefined && chunkBrief.loading,
     chunks: shown?.chunks,
     config: settings?.autopilot,
-    pausedBy: { chat: chatBusy, changeRequest: composerOpen || Boolean(spoken.asking), submit: submitOpen, modelPicker: pickerOpen || searching || keysOpen || covered || reconnecting },
+    pausedBy: { chat: chatBusy, changeRequest: composerOpen || Boolean(spoken.asking), submit: submitOpen, modelPicker: pickerOpen || searching || keysOpen || described || covered || home || reconnecting },
     ...seen,
     onSelectFile: (p) => prId && dispatch({ type: "selectFile", prId, path: p }),
     onSelectChunk: (p, chunk) => {
@@ -212,6 +322,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       if (prId && left) dispatch({ type: "selectFile", prId, path: left })
     },
   })
+  const autopilotOn = settings?.autopilot.enabled !== false
   const playing = autopilot.state.status === "playing" || autopilot.state.status === "waiting"
 
   // Typing anywhere stops autopilot until the person starts it again: the file must not move under them.
@@ -227,17 +338,22 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     return () => events.forEach((name) => document.removeEventListener(name, onType, true))
   }, [])
 
+  useEffect(() => {
+    if (!autopilotOn) apRef.current?.pause()
+  }, [autopilotOn])
+
   const toggleAutopilot = useCallback(() => {
     const ap = apRef.current
-    if (!ap) return
+    if (!ap || !autopilotOn) return
     if (!ap.state.running) {
+      setFoundRow(null)
       if (isTextEntry(document.activeElement)) document.activeElement.blur()
       // On a file autopilot does not walk: go back to where it was.
       const at = ap.state.currentPath
       if (at && at !== pathRef.current) ap.selectFile(at)
     }
     ap.toggle()
-  }, [])
+  }, [autopilotOn])
 
   // ------------------------------------------------------------------ selection
 
@@ -246,6 +362,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       if (!prId) return
       const target = files.find((f) => f.path === next)
       if (target?.lowTouch || target?.pureRename) apRef.current?.pause()
+      if (next !== pathRef.current) rememberRef.current()
       dispatch({ type: "selectFile", prId, path: next })
     },
     [prId, files],
@@ -279,23 +396,23 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       const pr = prData.prs?.find((p) => p.id === id)
       try {
         const next = await prData.closePr(id)
-        if (id === prId) selectPr(next)
+        if (id === prId) switchPr(homeRef.current ? null : next)
       } catch (err) {
-        return setToast({ kind: "error", title: "Could not close it", description: toAppError(err).message })
+        return setToast({ kind: "error", title: "Could not remove it", description: toAppError(err).message })
       }
       if (pr) {
         const undo = () =>
-          void handleAddPr(pr.url).catch((err) => setToast({ kind: "error", title: "Could not bring it back", description: toAppError(err).message }))
-        setToast({ kind: "info", title: `Closed ${pr.repo} #${pr.number}`, description: "Only here. Nothing changed on GitHub.", action: { label: "Undo", run: undo } })
+          void (homeRef.current ? prData.addPr(pr.url) : handleAddPr(pr.url)).catch((err) => setToast({ kind: "error", title: "Could not bring it back", description: toAppError(err).message }))
+        setToast({ kind: "info", title: `Removed ${pr.repo} #${pr.number}`, description: "Only from your list. It is still open on GitHub.", action: { label: "Undo", run: undo } })
       }
     },
-    [prData.closePr, prId, selectPr, prData.prs, handleAddPr],
+    [prData.closePr, prId, switchPr, prData.prs, prData.addPr, handleAddPr],
   )
 
   const onAutopilotFile = autopilot.state.currentPath === path
   const stepIndex = onAutopilotFile ? autopilot.state.stepIndex : Math.min(state.steps[key] ?? 0, Math.max(0, (brief?.steps.length ?? 1) - 1))
-  const found = foundRow?.key === `${key}\u0000${chunkIndex ?? ""}` ? foundRow.step : null
-  const activeStep: BriefStep | null = found ?? brief?.steps[stepIndex] ?? null
+  const found = foundRow?.key === `${key}\u0000${chunkIndex ?? ""}` ? foundRow : null
+  const activeStep: BriefStep | null = found?.step ?? brief?.steps[stepIndex] ?? null
   const selectStep = useCallback(
     (index: number) => {
       setFoundRow(null)
@@ -303,6 +420,17 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       else if (prId && path) dispatch({ type: "setStep", prId, path, step: index })
     },
     [onAutopilotFile, prId, path],
+  )
+
+  const selectConcern = useCallback(
+    (concern: number, rows: BriefStep["rows"]) => {
+      apRef.current?.pause()
+      // A new title each time, so that the same lines are scrolled to again.
+      setFoundRow({ key: `${key}\u0000${chunkIndex ?? ""}`, step: { title: `concern ${Date.now()}`, note: "", rows }, concern })
+      // Not showPane: in a wide window nothing needs to change, and in a narrow one the diff has to come up.
+      setPane("diff")
+    },
+    [key, chunkIndex],
   )
 
   // ------------------------------------------------------------------ diff pane callbacks
@@ -347,6 +475,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     const next = nextUndecided(files, order, from)
     if (!next) return
     focusDiff.current = focusIsFree()
+    rememberRef.current()
     dispatch({ type: "selectFile", prId, path: next })
   }
   // Keyboard users continue from the new diff, not from a button that was disabled under them.
@@ -358,6 +487,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     return () => cancelAnimationFrame(id)
   }, [shown])
 
+  const empty = prs !== undefined && prs.length === 0 && !prId && !prData.checking
   /** When the diff on screen appeared. */
   const arrivedAt = useRef(0)
   useEffect(() => { arrivedAt.current = Date.now() }, [key, diffHash])
@@ -368,20 +498,27 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     onSearch: () => setSearching((open) => !open),
     onSettings: () => !submitOpen && !keysOpen && onOpenSettings(),
     onNewPr: () => {
+      if (home) return homeLink.current?.focus()
       showPane("files")
       leftPane.current?.openAddPr()
     },
+    onBack: goBack,
+    onTogglePanel: (side) => !home && !empty && togglePanel(side),
     onFind: () => {
+      if (home) return
       showPane("files")
       leftPane.current?.focusFilter()
     },
     onApprove: () => {
       // The next file takes this one's place: a second press must not decide on what nobody has seen.
-      if (pickerOpen || Date.now() - arrivedAt.current < SEEN_MS || document.querySelector(".mf-modal-backdrop")) return
+      if (home || pickerOpen || Date.now() - arrivedAt.current < SEEN_MS || document.querySelector(".mf-modal-backdrop")) return
       if (spoken.asking) spoken.cancel()
+      // It may ask about chunks that were not read, and that has to be on screen.
+      if (file?.large) showPane("files")
       document.querySelector<HTMLButtonElement>("button[data-voice=approve]")?.click()
     },
     onRequestChanges: () => {
+      if (home) return
       showPane("files")
       const buttons = document.querySelectorAll<HTMLButtonElement>(".mf-verdicts__btns button.mf-btn--danger")
       buttons[0]?.click()
@@ -394,6 +531,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const focusOn = (selector: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus())
   const openHit = (hit: SearchHit) => {
     if (!prId) return
+    // Also for a line of the file that is open: it scrolls away from what was being read.
+    rememberRef.current()
     goTo({ path: hit.path, chunk: hit.chunkIndex })
     if (hit.kind === "diff" && hit.row !== undefined) {
       // A new title each time, so that the same line is scrolled to again.
@@ -455,10 +594,12 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const goTo = (to: Place) => {
     if (!prId || !path) return
+    setHome(false)
     if (to.path !== path) selectFile(to.path)
     const large = files.find((f) => f.path === to.path)?.large
     if (large && to.chunk !== undefined) {
       const chunk = to.chunk
+      rememberRef.current()
       dispatch({ type: "setChunk", prId, path: to.path, chunk })
       void core.call("files.focus", { prId, path: to.path, chunkIndex: chunk }).catch(() => {})
     }
@@ -484,6 +625,17 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       showTab("comments")
     },
   })
+
+  // Once for what there is: what cannot be judged stays in view, and is not paid for again and again.
+  const judged = useRef(new Set<string>())
+  const { unjudged } = lineComments.imported
+  useEffect(() => {
+    if (!prId || !headSha || !unjudged || !model || !settings?.prereview.auto || view?.stale) return
+    const once = `${prId}\u0000${headSha}\u0000${lineComments.said}`
+    if (judged.current.has(once)) return
+    judged.current.add(once)
+    core.call("comments.judge", { prId }).catch((err) => console.warn("comments not judged", toAppError(err).code))
+  }, [core, prId, headSha, unjudged, lineComments.said, model, settings?.prereview.auto, view?.stale])
   const showLine = (item: LineItem) => {
     if (!prId || !path || item.row === undefined) return
     const row = item.row
@@ -506,6 +658,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const move = (m: ReviewMove) => {
     const say = (text: string) => setNotice({ key: here, text })
     if (!prId || !path) return
+    if (!autopilotOn && (m.action === "pause" || m.action === "play")) return say("Autopilot is turned off in Settings, under Review.")
     if (m.action === "pause") {
       autopilot.pause()
       return say("Autopilot is paused.")
@@ -576,39 +729,43 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   // Approving is left out on purpose: a list is too easy to run by accident.
   const searchActions = useMemo<SearchAction[]>(() => {
     const press = (selector: string) => () => document.querySelector<HTMLButtonElement>(selector)?.click()
-    const list: SearchAction[] = hasActiveFile
+    const list: SearchAction[] = hasActiveFile && !home
       ? [
+          { name: "Read the pull request's description", run: () => setDescribed(true) },
           { name: "Next file that needs a look", keys: letters ? "J" : undefined, run: () => latestMove.current({ action: "next_file" }) },
-          { name: isAutopilotRunning ? "Pause autopilot" : "Start autopilot", keys: letters ? "Space" : undefined, run: toggleAutopilot },
+          ...(autopilotOn ? [{ name: isAutopilotRunning ? "Pause autopilot" : "Start autopilot", keys: letters ? "Space" : undefined, run: toggleAutopilot }] : []),
           ...(isAuthor
             ? [
                 { name: "Flag this file for colleagues", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) },
-                { name: "Upload context…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) },
+                { name: "Upload context", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) },
               ]
             : [
                 { name: "Request changes on this file", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) },
-                { name: "Submit review…", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) },
+                { name: "Submit review", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) },
               ]),
           { name: "Comment on the current line", keys: letters ? "a" : undefined, run: () => (showPane("diff"), requestAnimationFrame(() => diffMover.current?.comment())) },
           { name: `Open this line on ${hostName}`, keys: letters ? "o" : undefined, run: () => latestOpenPage.current("line") },
           { name: `Open this file on ${hostName}`, keys: letters ? "O" : undefined, run: () => latestOpenPage.current("file") },
-          ...(chatOff ? [] : [{ name: "Ask about this file", keys: letters ? "i" : undefined, run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) }]),
+          ...(chunkIndex === undefined ? [] : [{ name: "Mark this chunk reviewed", keys: letters ? "r" : undefined, run: () => (showPane("diff"), markChunk.current?.()) }]),
+          ...(chatOff ? [] : [{ name: "Ask about this file", keys: letters ? "T" : undefined, run: () => (showPane("brief"), focusOn(".app-chat .mfc-input")) }]),
         ]
       : []
     list.push(
-      { name: "Add a pull request", keys: "⌘N", run: () => (showPane("files"), leftPane.current?.openAddPr()) },
+      { name: "Review a pull request by link", keys: "⌘N", run: () => (homeRef.current ? homeLink.current?.focus() : (showPane("files"), leftPane.current?.openAddPr())) },
+      { name: "All your pull requests", run: () => !homeRef.current && goHome() },
       { name: "Choose the reviewer model", run: () => onOpenSettingsRef.current("models") },
+      { name: "Choose the chat model", run: () => onOpenSettingsRef.current("models") },
       { name: "Keyboard shortcuts", keys: letters ? "?" : undefined, run: () => setKeysOpen(true) },
     )
     return list
-  }, [hasActiveFile, letters, isAutopilotRunning, isAuthor, toggleAutopilot, showPane, hostName, chatOff])
+  }, [hasActiveFile, home, letters, autopilotOn, isAutopilotRunning, isAuthor, toggleAutopilot, showPane, hostName, chatOff, goHome])
 
   useEvent("review.move", (e) => {
     // Only from the place it was asked in: the person may have gone elsewhere while waiting.
     if (e.prId !== prId || e.path !== path || e.chunkIndex !== chunkIndex) return
     const active = document.activeElement
     const typing = Boolean(document.querySelector<HTMLTextAreaElement>(".app-chat .mfc-input")?.value.trim()) || (isTextEntry(active) && !active.closest(".mfc-composer"))
-    if (!typing && !composerOpen && !submitOpen && !covered && !pickerOpen && !searching && !keysOpen && !spoken.asking) return move(e.move)
+    if (!typing && !composerOpen && !submitOpen && !covered && !home && !pickerOpen && !searching && !keysOpen && !spoken.asking) return move(e.move)
     setNotice({ key: here, text: "Ready to move when you are done here.", action: { label: "Go now", run: () => latestMove.current(e.move) } })
   })
   const onCommand = (text: string) => {
@@ -621,11 +778,17 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   // ------------------------------------------------------------------ keys without ⌘
 
   const diffMover = useRef<DiffMover>(null)
+  const markChunk = useRef<() => void>(null)
   const [selection] = useState(createLineSelection)
   const DIFF_LINES = ".app-diff .chunk-card.current .diff-scroll, .app-diff .diff-scroll, .app-diff .chunk-stack"
   const leaveField = () => {
     if (isTextEntry(document.activeElement)) document.activeElement.blur()
     document.querySelector<HTMLElement>(DIFF_LINES)?.focus({ preventScroll: true })
+  }
+  /** Also with the letter keys off, and where a narrow window shows the chat in place of the diff. */
+  const leaveChat = () => {
+    showPane("diff")
+    leaveField()
   }
   useLetterKeys({
     on: letters && !covered && !submitOpen && !searching && !pickerOpen && !keysOpen && !spoken.asking,
@@ -633,7 +796,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     onAction: (action) => {
       if (action.do === "help") return setKeysOpen(true)
       if (action.do === "search") return setSearching(true)
-      if (!prId || !path) return
+      if (!prId || !path || home) return
       if (action.do === "autopilot") return toggleAutopilot()
       if (action.do === "brief" || action.do === "comments" || action.do === "chat") {
         showPane("brief")
@@ -644,6 +807,11 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       if (action.do === "select") {
         showPane("diff")
         return diffMover.current?.select()
+      }
+      if (action.do === "markChunk") {
+        if (!markChunk.current) return
+        showPane("diff")
+        return markChunk.current()
       }
       if (action.do === "openLine") return openPage("line")
       if (action.do === "openFile") return openPage("file")
@@ -676,7 +844,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const [voiceSource] = useState(createVoiceSource)
   const chatPane = useRef<ChatHandle>(null)
   const names = useMemo(() => spokenNames(files), [files])
-  const mayListen = !voiceOff && Boolean(prId && path) && !covered && !pickerOpen && !searching && !keysOpen && (spoken.mode !== null || (!submitOpen && !composerOpen))
+  const mayListen = !voiceOff && Boolean(prId && path) && !covered && !home && !pickerOpen && !searching && !keysOpen && (spoken.mode !== null || (!submitOpen && !composerOpen))
   const heardByKey = useRef(false)
   const voice = useVoice({
     source: voiceSource,
@@ -744,7 +912,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     return () => clearTimeout(timer)
   }, [spoken.mode])
 
-  const empty = prs !== undefined && prs.length === 0 && !prId
+  const checking = prs?.length === 0 && prData.checking
 
   const briefProgress = useMemo(
     () => (briefs ? { done: briefs.done, total: briefs.total } : undefined),
@@ -769,10 +937,14 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const handleRetryView = useCallback(() => void prData.refetchView(), [prData.refetchView])
   const handleOpenSettingsRoot = useCallback(() => onOpenSettings(), [onOpenSettings])
   const handleOpenSearch = useCallback(() => setSearching(true), [])
+  const handleOpenKeys = useCallback(() => setKeysOpen(true), [])
+  const openDescription = useCallback(() => setDescribed(true), [])
+  const reviewing = !home && Boolean(file)
+  const shownPanels = useMemo(() => ({ files: !panels.files.hidden, brief: !panels.brief.hidden }), [panels])
 
   const flagged = Boolean(view?.remoteContext?.flags?.some((f) => f.path === path))
   const fromAuthor = (flagged ? 1 : 0) + (view?.remoteContext?.note ? 1 : 0)
-  const commentCount = fromAuthor + lineComments.items.length
+  const commentCount = fromAuthor + lineComments.items.filter((i) => !i.thread?.irrelevant).length
   const commentsTab = path && (
     <div className="mfc-list" role="region" aria-label="Comments on this file" tabIndex={0}>
       <div className="mfc-content">
@@ -794,7 +966,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
             setNotice({ key: here, text: `Deleted your comment on line ${item.line}.`, action: { label: "Undo", run: () => (setNotice(null), void lineComments.restore(deleted)) } })
           }}
         />
-        {commentCount === 0 && !lineComments.resolved.length && !lineComments.draft && <p className="mfc-state">No comments on this file. Click the + beside a line{letters ? ", or press a," : ""} to write one.</p>}
+        {fromAuthor + lineComments.items.length === 0 && !lineComments.resolved.length && !lineComments.draft && <p className="mfc-state">No comments on this file. Click the + beside a line{letters ? ", or press a," : ""} to write one.</p>}
       </div>
     </div>
   )
@@ -830,6 +1002,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         withoutContext={Boolean(view && view.sessions.length === 0 && !view.remoteContext)}
         activeStepIndex={stepIndex}
         onSelectStep={selectStep}
+        onSelectConcern={selectConcern}
+        activeConcern={found?.concern ?? null}
         onRebrief={handleRebrief}
         onRetry={handleBriefRetry}
         loading={briefsHook.loading && !briefs}
@@ -841,13 +1015,21 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   )
 
   return (
-    <div className="window app-window" inert={covered}>
+    <div className="window app-window" inert={covered} style={panelStyle} data-no-autopilot={!autopilotOn || undefined} data-no-files={panels.files.hidden || undefined} data-no-brief={panels.brief.hidden || undefined}>
       <Titlebar
         view={view}
         reconnecting={reconnecting}
         onOpenSettings={handleOpenSettingsRoot}
         updates={updates}
         onSearch={handleOpenSearch}
+        onKeys={handleOpenKeys}
+        home={prs?.length ? home : undefined}
+        onHome={goHome}
+        onDescription={openDescription}
+        panels={reviewing ? shownPanels : undefined}
+        onTogglePanel={togglePanel}
+        backTo={backLabel}
+        onBack={goBack}
         model={
           <ModelPickerPopover
             value={model}
@@ -860,19 +1042,38 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           />
         }
       />
-      <nav className="app-panes" aria-label="Panes">
+      {home && prs && (
+        <HomeScreen
+          prs={prs}
+          introduce={introduce}
+          onIntroduced={() => {
+            setHome(true)
+            introducedRef.current()
+          }}
+          hasModel={settings ? Boolean(model) : undefined}
+          letters={letters}
+          autopilot={autopilotOn}
+          onChooseModel={() => onSetup(2)}
+          onOpenPr={selectPr}
+          onAddPr={handleAddPr}
+          onRemovePr={(id) => void handleClosePr(id)}
+          linkRef={homeLink}
+        />
+      )}
+      <nav className="app-panes" aria-label="Panes" hidden={home}>
         {PANES.map(([id, label]) => (
           <button key={id} type="button" data-pane={id} aria-pressed={pane === id} onClick={() => setPane(id)}>
             {label}
           </button>
         ))}
       </nav>
-      <div className="review" data-pane={pane}>
+      <div className="review" data-pane={pane} hidden={home} ref={reviewBox}>
         <LeftPane
           ref={leftPane}
           shortcuts={false}
           prs={prs}
           prsLoading={prData.prsLoading}
+          checking={checking}
           prsError={prData.prsError}
           selectedPrId={prId}
           onSelectPr={selectPr}
@@ -883,7 +1084,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           order={order}
           selectedFilePath={path}
           onSelectFile={handleLeftSelectFile}
-          autopilotPath={autopilot.state.running ? autopilot.state.currentPath : (view?.pr.autopilotPath ?? null)}
+          session={sessionFilter}
+          onClearSession={clearSession}
+          autopilotPath={!autopilotOn ? null : autopilot.state.running ? autopilot.state.currentPath : (view?.pr.autopilotPath ?? null)}
           refreshing={prData.refreshing}
           onAddPr={handleAddPr}
           onRefreshPr={handleRefreshPr}
@@ -915,7 +1118,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           }
         />
 
-        {empty ? (
+        {checking ? (
+          <main className="review-middle app-looking" role="status">Looking for your pull requests on GitHub…</main>
+        ) : empty ? (
           <main className="review-middle app-welcome">
             <SetupWelcome
               model={settings ? model : undefined}
@@ -926,7 +1131,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
             />
           </main>
         ) : (
-          <div className="app-diff">
+          <div className="app-diff" data-mark={found?.concern !== undefined ? "concern" : undefined}>
             <DiffPane
               prId={path ? prId : null}
               file={file}
@@ -937,10 +1142,12 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
               onDiffError={onDiffError}
               onChunkChange={handleDiffChunkChange}
               onAskWhy={chatOff ? undefined : askWhy}
+              onShowSessionFiles={showSessionFiles}
               prUrl={view?.pr.url}
               headSha={headSha}
               onOpenExternalUrl={openExternal}
               mover={diffMover}
+              markChunk={markChunk}
               comments={lineComments.diff}
               selection={selection}
             />
@@ -948,14 +1155,14 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           </div>
         )}
 
-        {file && !empty && (
+        {autopilotOn && file && !empty && (
           <div className="app-autopilot">
             <AutopilotBar
               state={autopilot.state}
               clock={autopilot.clock}
               onToggle={toggleAutopilot}
-              onPrev={autopilot.prevStep}
-              onNext={autopilot.nextStep}
+              onPrev={() => (setFoundRow(null), autopilot.prevStep())}
+              onNext={() => (setFoundRow(null), autopilot.nextStep())}
               onRestart={autopilot.restartFile}
             />
           </div>
@@ -971,8 +1178,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                   prId={prId}
                   path={path}
                   chunkIndex={chunkIndex}
-                  model={model ?? undefined}
-                  off={chatOff}
+                  model={chatModel ?? undefined}
+                  off={chatOff && <>{chatOff} <button type="button" className="mfc-small" onClick={() => onOpenSettings("models")}>Choose a chat model</button></>}
                   onOpenFile={(p) => files.some((f) => f.path === p) && selectFile(p)}
                   onOpenLink={openExternal}
                   onSend={() => {
@@ -980,6 +1187,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                     showTab("chat")
                   }}
                   onBusyChange={setChatBusy}
+                  onLeave={leaveChat}
                   onCommand={onCommand}
                   handle={chatPane}
                   tools={<VoiceButtons voice={voice} holdKey={letters} />}
@@ -1009,6 +1217,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
             </>
           ) : null}
         </aside>
+        {reviewing && !panels.files.hidden && <PanelEdge side="files" box={reviewBox} onWidth={(width) => changePanel("files", { width })} />}
+        {reviewing && !panels.brief.hidden && <PanelEdge side="brief" box={reviewBox} onWidth={(width) => changePanel("brief", { width })} />}
       </div>
 
       {prId && (
@@ -1044,7 +1254,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           onOpenHit={openHit}
         />
       )}
-      <Shortcuts chat={!chatOff} open={keysOpen} letters={letters} own={Boolean(view?.viewer?.isAuthor)} onClose={() => setKeysOpen(false)} />
+      <Description view={view} host={hostName} open={described && !home} onClose={() => setDescribed(false)} onOpenExternalUrl={openExternal} />
+      <Shortcuts autopilot={autopilotOn} chat={!chatOff} open={keysOpen} letters={letters} own={Boolean(view?.viewer?.isAuthor)} onClose={() => setKeysOpen(false)} />
       <SpokenPrompt spoken={spoken} caption={voice.caption} />
       <Toasts notice={toast} />
     </div>

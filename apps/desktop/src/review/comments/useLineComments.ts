@@ -48,7 +48,9 @@ export interface LineCommentsState {
   /** What was said about the pull request as a whole. */
   general: HostThread[]
   /** The conversations on the pull request could not be read, or only from an earlier time. */
-  imported: { error: AppError | undefined; stale: boolean; retry(): void }
+  imported: { error: AppError | undefined; stale: boolean; unjudged: boolean; retry(): void }
+  /** How much was said there: changes with every new comment. */
+  said: number
   draft: LineDraft | null
   /** The one last opened or saved. */
   active: string | null
@@ -263,8 +265,10 @@ export function useLineComments({ core, prId, path, diff, context, drafts, onSta
   const forDiff = useMemo<DiffComments>(() => ({ lines: byRow, pins, onComment: start, onOpen: open }), [byRow, pins, start, open])
 
   const { error: unread, refetch: reread } = host
+  const said = useMemo(() => threads.reduce((n, t) => n + t.comments.length, 0), [threads])
   const stale = host.data?.stale ?? false
-  const imported = useMemo(() => ({ error: unread, stale, retry: () => void reread() }), [unread, stale, reread])
+  const unjudged = host.data?.unjudged ?? false
+  const imported = useMemo(() => ({ error: unread, stale, unjudged, retry: () => void reread() }), [unread, stale, unjudged, reread])
 
-  return { items, resolved, general, imported, draft, active, error, diff: forDiff, edit, save, cancel, remove, restore, setActive }
+  return { items, resolved, general, imported, said, draft, active, error, diff: forDiff, edit, save, cancel, remove, restore, setActive }
 }

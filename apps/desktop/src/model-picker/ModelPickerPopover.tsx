@@ -1,13 +1,17 @@
 import { type ReactNode } from "react"
 import type { Connection, ModelInfo, ModelRef } from "@meatfirewall/shared"
 import { useConnectionsAndModels } from "../bridge/hooks.ts"
-import { Button, Popover } from "../components/index.ts"
+import { Button, Popover, cx } from "../components/index.ts"
 import { ModelListPicker } from "./ModelListPicker.tsx"
 import { formatModelRefLabel } from "./modelUtils.ts"
 import "./model-picker.css"
 
 export interface ModelPickerPopoverProps {
   value: ModelRef | null
+  /** What the model is for. */
+  title?: string
+  /** Offers to follow another setting instead; null is then that choice. */
+  inherit?: { label: string; onChoose(): void }
   onChange: (next: ModelRef) => void
   /** Optional pre-loaded connections; when omitted, fetched via CoreClient. */
   connections?: readonly Connection[]
@@ -34,6 +38,8 @@ export interface ModelPickerPopoverProps {
 
 export function ModelPickerPopover({
   value,
+  title = "Reviewer model",
+  inherit,
   onChange,
   connections: providedConnections,
   models: providedModels,
@@ -60,7 +66,7 @@ export function ModelPickerPopover({
   const loading = fetched.loading
   const refreshing = fetched.refreshing
 
-  const label = formatModelRefLabel(value, models, connections)
+  const label = !value && inherit ? inherit.label : formatModelRefLabel(value, models, connections)
 
   const handleRefresh = fetched.refreshAll
 
@@ -70,7 +76,7 @@ export function ModelPickerPopover({
       onOpenChange={onOpenChange}
       placement={placement}
       align={align}
-      aria-label="Choose reviewer model"
+      aria-label={`Choose ${title.toLowerCase()}`}
       className={className}
       panelClassName="mf-mp-popover-panel"
       trigger={(triggerProps) =>
@@ -84,7 +90,7 @@ export function ModelPickerPopover({
             aria-expanded={triggerProps["aria-expanded"]}
             aria-controls={triggerProps["aria-controls"]}
             aria-haspopup={triggerProps["aria-haspopup"]}
-            aria-label={`Reviewer model: ${label}`}
+            aria-label={`${title}: ${label}`}
           >
             <span className={`mf-mp-trigger__dot${value ? "" : " mf-mp-trigger__dot--empty"}`} aria-hidden="true" />
             <span>{label}</span>
@@ -98,7 +104,7 @@ export function ModelPickerPopover({
       {({ close }) => (
         <>
           <div className="mf-mp-popover-head">
-            <span className="mf-mp-popover-title">Reviewer model</span>
+            <span className="mf-mp-popover-title">{title}</span>
             {shouldFetchModels && (
               <Button size="sm" variant="ghost" loading={refreshing} onClick={() => void handleRefresh()}>
                 Refresh
@@ -106,7 +112,23 @@ export function ModelPickerPopover({
             )}
           </div>
 
+          {inherit && (
+            <button
+              type="button"
+              className={cx("mf-mp-row mf-mp-inherit", !value && "is-selected")}
+              aria-pressed={!value}
+              onClick={() => {
+                inherit.onChoose()
+                close()
+              }}
+            >
+              <span className="mf-mp-name">{inherit.label}</span>
+              <span className="mf-mp-radio" aria-hidden="true" />
+            </button>
+          )}
+
           <ModelListPicker
+            ariaLabel={`${title}s`}
             models={models}
             connections={connections}
             value={value}

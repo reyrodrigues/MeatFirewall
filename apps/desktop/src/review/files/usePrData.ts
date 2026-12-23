@@ -5,6 +5,8 @@ import { useCore, useEvent, useQuery } from "../../bridge/index.tsx"
 export interface UsePrDataResult {
   prs: readonly PRSummary[] | undefined
   prsLoading: boolean
+  /** The list is empty so far, and GitHub is still being asked. */
+  checking: boolean
   prsError: AppError | undefined
   prId: string | null
   view: PRView | undefined
@@ -26,6 +28,8 @@ export interface UsePrDataResult {
 export function usePrData(
   wantedPrId: string | null,
   onFallbackPr?: (nextPrId: string | null) => void,
+  /** Opens nothing by itself while no pull request has been chosen. */
+  hold = false,
 ): UsePrDataResult {
   const core = useCore()
   const [refreshing, setRefreshing] = useState(false)
@@ -38,7 +42,7 @@ export function usePrData(
   // A PR missing from the list may only be newer than it, so ask once more before falling back.
   const [recheckedPr, setRecheckedPr] = useState<string | null>(null)
   const gone = wantedMissing && recheckedPr === wantedPrId && !prsQuery.loading
-  const prId = !listed ? (wantedPrId ?? null) : wantedPrId && !gone ? wantedPrId : (prs[0]?.id ?? null)
+  const prId = !listed ? (wantedPrId ?? null) : wantedPrId && !gone ? wantedPrId : hold ? null : (prs[0]?.id ?? null)
 
   useEffect(() => {
     if (!wantedMissing) {
@@ -133,6 +137,7 @@ export function usePrData(
   return {
     prs,
     prsLoading: prsQuery.loading,
+    checking: prsQuery.data?.checking ?? false,
     prsError: prsQuery.error,
     prId,
     view,

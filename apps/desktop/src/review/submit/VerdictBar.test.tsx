@@ -212,7 +212,8 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
       <SubmitReadinessButton files={[fileA, fileBUndecided, lowTouch]} onOpenSubmit={onOpenSubmit} />,
     )
     expect((screen.getByRole("button", { name: /submit review/i }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByRole("button", { name: /submit review/i }).title).toBe("1 file left to review")
+    expect(screen.getByRole("button", { name: /submit review/i }).title).toBe("1 file left to review first")
+    expect(screen.getByText("1 file left to review first")).toBeTruthy()
 
     // Case 3: all non-low-touch files have fresh verdicts (low-touch still undecided) -> Submit enabled
     const fileBFresh = makeFile({

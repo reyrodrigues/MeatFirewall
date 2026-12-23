@@ -5,6 +5,8 @@ import { computeFileCounts, filterFiles, getFileSeverity, isFileReviewed, orderR
 
 const EMPTY_BRIEFS: ReadonlyArray<Brief> = []
 
+const plural = (n: number) => `${n} ${n === 1 ? "file" : "files"}`
+
 export interface FileListProps {
   files: ReadonlyArray<FileRow>
   briefs?: ReadonlyArray<Brief>
@@ -17,6 +19,9 @@ export interface FileListProps {
   /** Optional controlled filter query. */
   filterQuery?: string
   onFilterQueryChange?: (query: string) => void
+  /** Only the files that this session touched. */
+  session?: { sessionId: string; label: string } | null
+  onClearSession?: () => void
 }
 
 const NeedsReviewRow = memo(function NeedsReviewRow({
@@ -180,6 +185,8 @@ export const FileList = memo(function FileList({
   filterInputRef,
   filterQuery: controlledQuery,
   onFilterQueryChange,
+  session = null,
+  onClearSession,
 }: FileListProps) {
   const [uncontrolledQuery, setUncontrolledQuery] = useState("")
   const query = controlledQuery ?? uncontrolledQuery
@@ -206,13 +213,16 @@ export const FileList = memo(function FileList({
   // When no file has a session, saying so on every row is noise. The file header still does.
   const anySession = useMemo(() => files.some((f) => f.sessionCount > 0), [files])
 
-  const filtered = useMemo(() => filterFiles(files, query), [files, query])
+  const filtered = useMemo(
+    () => filterFiles(session ? files.filter((f) => f.sessionIds?.includes(session.sessionId)) : files, query),
+    [files, query, session],
+  )
   const { needsReview, movedFiles, lowTouchFiles } = useMemo(
     () => orderReviewFiles(filtered, briefsByPath, order),
     [filtered, briefsByPath, order],
   )
 
-  const isFiltering = query.trim().length > 0
+  const isFiltering = query.trim().length > 0 || session !== null
   const showMovedItems = movedExpanded || (isFiltering && movedFiles.length > 0)
   const showLowTouchItems = lowTouchExpanded || (isFiltering && lowTouchFiles.length > 0)
 
@@ -267,6 +277,12 @@ export const FileList = memo(function FileList({
           aria-label="Filter files"
           shortcut="⌘F"
         />
+        {session && (
+          <div className="mf-files-session" role="status">
+            <span>Edited by {session.label}: {plural(filtered.length)}</span>
+            <Button variant="ghost" size="sm" onClick={onClearSession}>Show all</Button>
+          </div>
+        )}
       </div>
 
       <div
@@ -278,8 +294,8 @@ export const FileList = memo(function FileList({
       >
         {isFiltering && filtered.length === 0 ? (
           <div className="mf-filter-empty" role="status">
-            <span>No files match &ldquo;{query.trim()}&rdquo;</span>
-            <Button variant="ghost" size="sm" onClick={() => setQuery("")}>
+            <span>{query.trim() ? <>No files match &ldquo;{query.trim()}&rdquo;</> : "No files"}</span>
+            <Button variant="ghost" size="sm" onClick={() => (setQuery(""), onClearSession?.())}>
               Clear filter
             </Button>
           </div>
@@ -288,7 +304,7 @@ export const FileList = memo(function FileList({
             {needsReview.length > 0 && (
               <>
                 <div className="section-label">
-                  <span>{counts.needsReviewCount} to review</span>
+                  <span>{session ? needsReview.length : counts.needsReviewCount} to review</span>
                   <span className="count">Least severe first</span>
                 </div>
 

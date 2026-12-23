@@ -233,9 +233,9 @@ describe("LeftPane (WP 2A)", () => {
 
     // Close the newly added PR
     await user.click(screen.getByRole("button", { name: "Select pull request" }))
-    await user.click(screen.getByRole("button", { name: "Close demo #42" }))
+    await user.click(screen.getByRole("button", { name: "Remove demo #42 from the list" }))
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "Close demo #42" })).toBeNull()
+      expect(screen.queryByRole("button", { name: "Remove demo #42 from the list" })).toBeNull()
       expect(screen.getByRole("button", { name: "Select pull request" }).textContent).not.toContain("#42")
     })
   })

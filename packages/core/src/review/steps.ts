@@ -52,6 +52,31 @@ export function toRanges(rows: number[]): [number, number][] {
   return out
 }
 
+const isBlank = (line: string | undefined) => /^[+-][ \t\r]*$/.test(line ?? "")
+
+/**
+ * Models leave out the blank lines between the parts they describe. Those join the nearest step, so that
+ * nobody is sent to look at nothing. Returns the changed rows that are still in no step.
+ */
+function absorbBlank(steps: BriefStep[], scope: DiffScope, covered: ReadonlySet<number>): number[] {
+  const missing = scope.changed.filter((i) => !covered.has(i))
+  // A blank line within a change that no step covers belongs to that change.
+  const left = toRanges(missing).filter(([from, to]) => scope.lines.slice(from, to + 1).some((l) => !isBlank(l)))
+  const stays = (i: number) => left.some(([from, to]) => i >= from && i <= to)
+  for (const row of missing.filter((i) => !stays(i))) {
+    const distance = (s: BriefStep) => Math.min(...s.rows.map(([from, to]) => (row < from ? from - row : row - to)))
+    const nearest = steps.reduce((a, b) => (distance(b) < distance(a) ? b : a))
+    nearest.rows = toRanges([...nearest.rows, [row, row] as [number, number]].flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i)).sort((a, b) => a - b))
+  }
+  return missing.filter(stays)
+}
+
+/** The rows of a concern that exist and that the model saw. */
+export function concernRanges(rows: [number, number][], scope: DiffScope, shown?: ReadonlySet<number>): [number, number][] {
+  const inside = [...scope.rows].filter((i) => (!shown || shown.has(i)) && rows.some(([from, to]) => i >= from && i <= to))
+  return toRanges(inside.sort((a, b) => a - b))
+}
+
 /** `shown` are the rows the model saw: its steps cannot reach past them. */
 export function normalizeSteps(raw: RawStep[], scope: DiffScope, shown?: ReadonlySet<number>): BriefStep[] {
   const changed = new Set(scope.changed)
@@ -79,7 +104,7 @@ export function normalizeSteps(raw: RawStep[], scope: DiffScope, shown?: Readonl
   }
   const covered = new Set<number>()
   for (const s of steps) for (const [from, to] of s.rows) for (let i = from; i <= to; i++) covered.add(i)
-  const missing = scope.changed.filter((i) => !covered.has(i))
+  const missing = absorbBlank(steps, scope, covered)
   if (missing.length) steps.push({ title: "Remaining changes", note: "Changes the walkthrough above does not cover.", rows: toRanges(missing) })
   return steps
 }
@@ -96,24 +121,30 @@ export function chunkRows(diff: string, chunk: Pick<DiffChunk, "ranges">): numbe
     .sort((a, b) => a - b)
 }
 
+export const rangesToChunk = (ranges: [number, number][], rows: number[]): [number, number][] =>
+  ranges.flatMap(([from, to]): [number, number][] => {
+    const first = rows.findIndex((r) => r >= from)
+    const last = rows.findLastIndex((r) => r <= to)
+    return first >= 0 && last >= first ? [[first, last]] : []
+  })
+
+export const rangesFromChunk = (ranges: [number, number][], rows: number[]): [number, number][] =>
+  ranges.flatMap(([from, to]): [number, number][] => {
+    const a = rows[from]
+    const b = rows[to]
+    return a === undefined || b === undefined ? [] : [[a, b]]
+  })
+
 export function toChunkRelative(steps: BriefStep[], rows: number[]): BriefStep[] {
   return steps.flatMap((s) => {
-    const rel = s.rows.flatMap(([from, to]): [number, number][] => {
-      const first = rows.findIndex((r) => r >= from)
-      const last = rows.findLastIndex((r) => r <= to)
-      return first >= 0 && last >= first ? [[first, last]] : []
-    })
+    const rel = rangesToChunk(s.rows, rows)
     return rel.length ? [{ ...s, rows: rel }] : []
   })
 }
 
 export function fromChunkRelative(steps: BriefStep[], rows: number[]): BriefStep[] {
   return steps.flatMap((s) => {
-    const abs = s.rows.flatMap(([from, to]): [number, number][] => {
-      const a = rows[from]
-      const b = rows[to]
-      return a === undefined || b === undefined ? [] : [[a, b]]
-    })
+    const abs = rangesFromChunk(s.rows, rows)
     return abs.length ? [{ ...s, rows: abs }] : []
   })
 }

@@ -42,7 +42,7 @@ async function approveTheRest(page: Page) {
     const before = await header(page).textContent()
     const next = await verdicts(page).locator(".mf-verdicts__next").count()
     const decided = async () =>
-      next ? (await header(page).textContent()) !== before : (await verdicts(page).getByRole("button", { name: /^(Upload context|Submit review)…$/ }).isEnabled())
+      next ? (await header(page).textContent()) !== before : (await verdicts(page).getByRole("button", { name: /^(Upload context|Submit review)$/ }).isEnabled())
     await approve(page).click()
     await expect.poll(async () => (await anyway.count()) > 0 || (await decided())).toBe(true)
     if (await anyway.count()) {
@@ -89,7 +89,7 @@ test("open a PR, read the brief, ask, request changes, approve the rest, preview
 
   await expect(verdicts(page)).toContainText("1 flagged")
   // It is the person's own PR: what they flagged goes to colleagues with the context.
-  await page.getByRole("button", { name: "Upload context…" }).click()
+  await page.getByRole("button", { name: "Upload context" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText("Keep the old fallback.")
   await page.keyboard.press("Escape")
@@ -99,7 +99,7 @@ test("open a PR, read the brief, ask, request changes, approve the rest, preview
 
 test("an approved self-review previews the context it would publish", async ({ page }) => {
   await page.goto("/?mock=self&latency=0")
-  await page.getByRole("button", { name: "Upload context…" }).click()
+  await page.getByRole("button", { name: "Upload context" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("checkbox", { name: /cloud/i })).toHaveCount(0)
   await expect(dialog.getByRole("button", { name: "Sign in" })).toHaveCount(0)
@@ -434,7 +434,7 @@ test("voice: publishing is opened, read, and confirmed", async ({ page }) => {
   await expect(dialog).toHaveCount(0)
 
   // One opened by hand closes the microphone, as before.
-  await page.getByRole("button", { name: "Upload context…" }).click()
+  await page.getByRole("button", { name: "Upload context" }).click()
   await expect(dialog).toBeVisible()
   await expect.poll(running).toBe(false)
 })
@@ -601,7 +601,7 @@ test("a new user is taken from the empty window through GitHub, then the model",
   const middle = page.getByRole("main")
   const setup = page.getByRole("dialog", { name: "Setup" })
   await expect(middle.getByRole("heading", { name: "Two steps to your first review" })).toBeVisible()
-  await expect(middle.getByRole("button", { name: "Add a pull request" })).toHaveCount(0)
+  await expect(middle.getByRole("button", { name: "Review a pull request by link" })).toHaveCount(0)
 
   // 1. GitHub. The first look finds it signed out, the next one, after the terminal, signed in.
   await middle.getByRole("button", { name: "Connect GitHub or GitLab" }).click()
@@ -623,7 +623,7 @@ test("a new user is taken from the empty window through GitHub, then the model",
   await expect(setup).toHaveCount(0)
   await expect(middle.getByRole("heading", { name: "Ready for your first pull request" })).toBeVisible()
   await expect(middle).toContainText("claude-opus-5-6")
-  await middle.getByRole("button", { name: "Add a pull request" }).click()
+  await middle.getByRole("button", { name: "Review a pull request by link" }).click()
   await expect(page.getByRole("textbox", { name: "Pull request URL" })).toBeFocused()
 })
 
@@ -641,7 +641,7 @@ test("without a model a review still works, and offers the setup's second step",
 
 test("empty, offline and failed states", async ({ page }) => {
   await page.goto("/?mock=empty&latency=0")
-  await page.getByRole("button", { name: "Add a pull request" }).click()
+  await page.getByRole("button", { name: "Review a pull request by link" }).click()
   await expect(page.getByRole("textbox", { name: "Pull request URL" })).toBeFocused()
 
   await page.goto("/?mock=offline&latency=0")
@@ -655,7 +655,7 @@ test("empty, offline and failed states", async ({ page }) => {
 
 test("text pasted right after the add-PR field opens is kept", async ({ page }) => {
   await page.goto("/?mock=empty&latency=0")
-  await page.getByRole("button", { name: "Add a pull request" }).click()
+  await page.getByRole("button", { name: "Review a pull request by link" }).click()
   await page.keyboard.type("https://github.com/acme/x/pull/5")
   await expect(page.getByRole("textbox", { name: "Pull request URL" })).toHaveValue("https://github.com/acme/x/pull/5")
 })
@@ -900,6 +900,12 @@ test("vim keys move through the lines, the files and the steps, and stay out of 
   await expect(header(page)).toContainText("src/prereview.ts")
   await press("Escape")
   await expect(page.locator(".app-diff .diff-scroll")).toBeFocused()
+  await press("Shift+T")
+  await expect(chat(page)).toBeFocused()
+  // The T itself is not typed, and what was typed is still there.
+  await expect(chat(page)).toHaveValue("jump Jp?/")
+  await press("Escape")
+  await expect(page.locator(".app-diff .diff-scroll")).toBeFocused()
 
   // The list of keys, over which none of them work.
   await press("?")
@@ -1055,17 +1061,24 @@ test("a downloaded update waits for the person, and says when it cannot be insta
   await page.getByRole("button", { name: "General" }).click()
   await page.getByRole("button", { name: "Check now" }).click()
   await expect(page.getByText("Version 0.2.0 is downloaded")).toBeVisible()
+  if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/l.png`, scale: "css" })
   await page.getByRole("button", { name: /Back to review/ }).click()
   expect(await page.evaluate(() => (window as any).__mfInstalled)).toBeUndefined()
-  await update.click()
+  await expect(update).toBeVisible()
+  // Beside "Check now" too.
+  await page.keyboard.press("Meta+,")
+  await page.getByRole("button", { name: "General" }).click()
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Restart to update" }).click()
   await expect.poll(() => page.evaluate(() => (window as any).__mfInstalled)).toBe("0.2.0")
 
   await open(page, "&update=fails")
   await page.keyboard.press("Meta+,")
   await page.getByRole("button", { name: "General" }).click()
   await page.getByRole("button", { name: "Check now" }).click()
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Restart to update" }).click()
+  await expect(page.getByText("The update could not be installed.")).toBeVisible()
+  if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/m.png`, scale: "css" })
   await page.getByRole("button", { name: /Back to review/ }).click()
-  await update.click()
   await expect(page.getByRole("button", { name: "Update failed. Try again" })).toBeEnabled()
 })
 
@@ -1081,11 +1094,12 @@ test("closing a PR takes it off the list, and Undo brings it back as it was", as
   const list = page.getByRole("dialog", { name: "Pull requests" })
   await expect(list).toContainText("Assigned to you")
   await expect(list).toContainText("Opened by you")
-  await list.getByRole("button", { name: "Close worker #412" }).click()
+  await list.getByRole("button", { name: "Remove worker #412 from the list" }).click()
   await expect(list.getByRole("option", { name: /^Handle retries/ })).toHaveCount(0)
   await page.keyboard.press("Escape")
 
-  await page.getByRole("button", { name: "Close PR", exact: true }).click()
+  await page.getByRole("button", { name: "More" }).click()
+  await page.getByRole("button", { name: /^Remove this one from the list/ }).click()
   // That was the last one.
   await expect(verdicts(page)).toHaveCount(0)
   await page.locator(".app-toast").getByRole("button", { name: "Undo" }).click()
@@ -1096,10 +1110,311 @@ test("closing a PR takes it off the list, and Undo brings it back as it was", as
 test("once the context is uploaded, the footer offers to close the PR", async ({ page }) => {
   await open(page)
   await approveTheRest(page)
-  await expect(verdicts(page).getByRole("button", { name: "Close PR" })).toHaveCount(0)
-  await page.getByRole("button", { name: "Upload context…" }).click()
+  await expect(verdicts(page).getByRole("button", { name: "Remove from list" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Upload context" }).click()
   await page.getByRole("dialog").getByRole("button", { name: /^(Upload|Update) context$/ }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  await verdicts(page).getByRole("button", { name: "Close PR" }).click()
+  await verdicts(page).getByRole("button", { name: "Remove from list" }).click()
   await expect(page.locator(".titlebar .title")).not.toContainText("meatfirewall #1")
+})
+
+test("the first time, the list opens with how a review works, and nothing is opened unasked", async ({ page }) => {
+  await page.goto("/?mock=first-run&latency=0")
+  const home = page.getByRole("main", { name: "Your pull requests" })
+  await expect(home.getByRole("region", { name: "How a review works" })).toBeVisible()
+  await expect(verdicts(page)).toHaveCount(0)
+  await home.getByRole("button", { name: "Got it" }).click()
+  await expect(home.getByRole("region", { name: "How a review works" })).toHaveCount(0)
+  await expect(verdicts(page)).toHaveCount(0)
+
+  await home.getByRole("button", { name: /^Session-aware/ }).click()
+  await expect(home).toHaveCount(0)
+  await expect(approve(page)).toBeEnabled()
+
+  // The logo leads back, and to the review again. Keys for the review do nothing meanwhile.
+  const logo = page.getByRole("button", { name: "Your pull requests", exact: true })
+  const before = await header(page).textContent()
+  await logo.click()
+  await expect(home).toBeVisible()
+  await page.keyboard.press("n")
+  await page.keyboard.press("Space")
+  await logo.click()
+  await expect(home).toHaveCount(0)
+  await expect(header(page)).toHaveText(before!)
+  await expect(autopilot(page).getByRole("button", { name: "Play autopilot" })).toBeVisible()
+})
+
+test("a pull request can be removed from the home list, also the open one", async ({ page }) => {
+  await open(page)
+  await page.getByRole("button", { name: "Your pull requests" }).click()
+  const home = page.getByRole("main", { name: "Your pull requests" })
+  await home.getByRole("button", { name: "Remove meatfirewall #1 from the list" }).click()
+  await expect(home.getByRole("button", { name: /^Session-aware/ })).toHaveCount(0)
+  await expect(home.getByRole("button", { name: /^Handle retries/ })).toBeVisible()
+  await page.locator(".app-toast").getByRole("button", { name: "Undo" }).click()
+  await expect(home.getByRole("button", { name: /^Session-aware/ })).toBeVisible()
+})
+
+test("the side panels hide, come back when needed, and keep their width", async ({ page }) => {
+  await open(page)
+  const files = page.locator(".review-left"), brief = page.locator(".review-right")
+  await page.getByRole("button", { name: "Hide the file list" }).click()
+  await expect(files).toBeHidden()
+  await page.keyboard.press("Shift+Meta+b")
+  await expect(brief).toBeHidden()
+  // Asking needs the chat, which is in the brief.
+  await page.keyboard.press("i")
+  await expect(brief).toBeVisible()
+  await expect(chat(page)).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Meta+b")
+  await expect(files).toBeVisible()
+
+  const edge = page.getByRole("separator", { name: "Width of the file list" })
+  const width = async () => Math.round((await files.boundingBox())!.width)
+  const normal = await width()
+  await edge.press("ArrowRight")
+  await expect.poll(width).toBe(normal + 16)
+  const at = (await edge.boundingBox())!
+  await page.mouse.move(at.x + 4, 300)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 54, 300, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(width).toBeGreaterThan(normal + 55)
+  const wide = await width()
+  await page.reload()
+  await expect(approve(page)).toBeEnabled()
+  expect(await width()).toBe(wide)
+  await edge.dblclick()
+  await expect.poll(width).toBe(normal)
+})
+
+test("a concern leads to its lines, until the walkthrough goes on", async ({ page }) => {
+  await open(page)
+  await row(page, "src/reviewer.ts").click()
+  const diff = page.locator(".app-diff")
+  await page.getByRole("button", { name: "Show concern 1 in the diff" }).click()
+  await expect(diff).toHaveAttribute("data-mark", "concern")
+  await expect(diff.locator('[data-highlighted="true"]').first()).toBeInViewport()
+  await autopilot(page).getByRole("button", { name: "Next step" }).click()
+  await expect(diff).not.toHaveAttribute("data-mark", "concern")
+})
+
+test("while GitHub is still being asked, the window says so and does not start the setup", async ({ page }) => {
+  await page.goto("/?mock=checking&latency=0")
+  await expect(page.getByText("Looking for your pull requests on GitHub…")).toBeVisible()
+  await expect(page.getByRole("heading", { name: /first review|first pull request/ })).toHaveCount(0)
+})
+
+test("Back returns from a search to the same lines, and across pull requests", async ({ page }) => {
+  await open(page)
+  const back = page.locator(".app-back")
+  await expect(back).toHaveCount(0)
+  await row(page, "gui/state.ts").click()
+  await expect(header(page)).toContainText("gui/state.ts")
+  const scroll = page.locator(".app-diff .diff-scroll").first()
+  await expect(approve(page)).toBeEnabled()
+  await scroll.evaluate((el) => (el.scrollTop = 900))
+  const top = await scroll.evaluate((el) => el.scrollTop)
+  expect(top).toBeGreaterThan(200)
+
+  const search = async (text: string) => {
+    await page.keyboard.press("Meta+k")
+    await page.keyboard.type(text)
+  }
+  await search("tokenize(command)")
+  await page.getByRole("dialog").getByRole("option", { name: /tokenize/ }).first().click()
+  await expect(header(page)).toContainText("src/detect.ts")
+  await page.getByRole("button", { name: "Back to gui/state.ts" }).click()
+  await expect(header(page)).toContainText("gui/state.ts")
+  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(top)
+
+  await search("Handle retries")
+  await page.getByRole("dialog").getByRole("option", { name: /Handle retries/ }).first().click()
+  await expect(page.locator(".titlebar .title")).toContainText("worker #412")
+  await page.keyboard.press("Meta+[")
+  await expect(page.locator(".titlebar .title")).toContainText("meatfirewall #1")
+  await expect(header(page)).toContainText("gui/state.ts")
+})
+
+test("an agent's chip says what it was asked, and narrows the list to its files", async ({ page }) => {
+  await open(page)
+  await row(page, "src/reviewer.ts").click()
+  const all = await page.getByRole("option").count()
+  await page.getByRole("button", { name: /^OpenCode, 1 edit/ }).click()
+  const details = page.getByRole("dialog", { name: "OpenCode session" })
+  await expect(details).toContainText("review large files diff by diff")
+  await expect(details).toBeInViewport({ ratio: 1 })
+  await details.getByRole("button", { name: "Show only its files" }).click()
+  await expect(details).toHaveCount(0)
+  await expect(page.getByText(/^Edited by OpenCode: \d+ files$/)).toBeVisible()
+  await expect(row(page, "src/reviewer.ts")).toBeVisible()
+  await expect(row(page, "gui/state.ts")).toHaveCount(0)
+  await page.getByRole("button", { name: "Show all" }).click()
+  await expect(page.getByRole("option")).toHaveCount(all)
+})
+
+test("autopilot shows no countdown before it is started, and the last file says what comes next", async ({ page }) => {
+  await open(page)
+  await expect(autopilot(page)).toContainText("Scrolls you through the changes")
+  await expect(autopilot(page).getByRole("progressbar")).toHaveCount(0)
+  await autopilot(page).getByRole("button", { name: "Play autopilot" }).click()
+  await expect(autopilot(page).getByRole("progressbar")).toBeVisible()
+  await page.keyboard.press("Space")
+  await expect(verdicts(page)).not.toContainText("files are checked")
+  await approveTheRest(page)
+  await expect(verdicts(page)).toContainText("All 7 files are checked")
+  await expect(verdicts(page)).toContainText("Upload the context")
+})
+
+test("a link can be added from the menu, straight into the field", async ({ page }) => {
+  await open(page)
+  await page.getByRole("button", { name: "More" }).click()
+  await page.getByRole("button", { name: /^Review another by link/ }).click()
+  await expect(page.getByRole("textbox", { name: "Pull request URL" })).toBeFocused()
+})
+
+/** Changes settings the way another part of the app would, and has the window read them again. */
+const configure = (page: Page, patch: Record<string, unknown>) =>
+  page.evaluate(async (patch) => {
+    const mock = (window as any).__mfMock
+    await mock.call("connections.save", { name: "Claude Code", kind: "cli", presetId: "claude-code", baseUrl: "" })
+    const { connections } = await mock.call("connections.list", {})
+    const agent = { connectionId: connections.at(-1).id, modelId: "opus" }
+    await mock.call("settings.update", { patch: JSON.parse(JSON.stringify(patch).replaceAll('"AGENT"', JSON.stringify(agent))) })
+    await mock.call("connections.save", { name: "Again", kind: "openai-compatible", presetId: "custom", baseUrl: "http://127.0.0.1:1/v1" })
+  }, patch)
+
+test("one model writes the briefs and another one answers", async ({ page }) => {
+  const errors = await open(page)
+  await configure(page, { reviewerModel: "AGENT" })
+  await expect(page.getByText("Claude Code only writes briefs, so chat and voice are off.")).toBeVisible()
+  await expect(chat(page)).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Choose a chat model" }).click()
+  await page.getByRole("button", { name: "Chat model: Same as the reviewer model" }).click()
+  const picker = page.getByRole("dialog", { name: "Choose chat model" })
+  await expect(picker.getByRole("radio", { name: /DeepSeek/ }).first()).toBeVisible()
+  await expect(picker.getByText("Claude Code")).toHaveCount(0)
+  await picker.getByRole("radio", { name: /DeepSeek/ }).first().click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: /^Chat model: DeepSeek/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Reviewer model: Claude Opus/ }).last()).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await chat(page).fill("Why?")
+  await chat(page).press("Enter")
+  await expect(page.getByRole("tab", { name: /^Chat/, selected: true })).toBeVisible()
+  const used = await page.evaluate(async (prId) => (await (window as any).__mfMock.call("prs.get", { prId })).pr.reviewModel?.modelId, PR)
+  expect(used).not.toMatch(/deepseek/i)
+  expect(errors).toEqual([])
+})
+
+test("autopilot can be turned off in the settings", async ({ page }) => {
+  const errors = await open(page)
+  await expect(autopilot(page)).toBeVisible()
+  await page.getByRole("button", { name: "Settings", exact: true }).click()
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Review", exact: true }).click()
+  await page.getByRole("switch", { name: "Use autopilot" }).click()
+  await expect(page.getByText("Base time per file")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(autopilot(page)).toHaveCount(0)
+  await chat(page).fill("start autopilot")
+  await chat(page).press("Enter")
+  await expect(page.getByText("Autopilot is turned off in Settings, under Review.")).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("a very long note leaves the file list and the buttons in the window", async ({ page }) => {
+  await open(page)
+  await verdicts(page).getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ }).click()
+  await verdicts(page).getByRole("textbox").fill("This part needs another look. ".repeat(200) + "x".repeat(500))
+  const path = await header(page).locator(".path").textContent()
+  await verdicts(page).getByRole("textbox").press("Enter")
+  await expect(verdicts(page).getByRole("textbox")).toHaveCount(0)
+  await row(page, path!.trim()).click()
+  await expect(verdicts(page).getByRole("button", { name: "Edit" })).toBeVisible()
+  await expect(verdicts(page).locator(".mf-verdicts__note-text")).toBeInViewport({ ratio: 1 })
+  expect((await verdicts(page).boundingBox())!.height).toBeLessThan(300)
+  await expect(verdicts(page).locator("[data-voice=open-submit]")).toBeInViewport({ ratio: 1 })
+})
+
+test("nothing in the model list is wider than the list", async ({ page }) => {
+  await open(page)
+  await page.getByRole("button", { name: /^Reviewer model:/ }).click()
+  const list = page.locator(".mf-mp-scroll")
+  await expect(list.getByRole("radiogroup", { name: /^Effort level/ })).toBeVisible()
+  expect(await list.evaluate((el) => [el, ...el.querySelectorAll(".mf-seg")].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true)
+  const [box, effort] = [await list.boundingBox(), await list.locator(".mf-seg").boundingBox()]
+  expect(effort!.x + effort!.width).toBeLessThanOrEqual(box!.x + box!.width)
+})
+
+test("a warning with buttons keeps its text readable in the narrow pane", async ({ page }) => {
+  await page.goto("/?mock=large&latency=0")
+  await approve(page).click()
+  const banner = verdicts(page).locator(".mf-banner").filter({ hasText: "unread" })
+  await expect(banner.getByRole("button", { name: /anyway$/ })).toBeInViewport({ ratio: 1 })
+  const [text, buttons, box] = await Promise.all([banner.locator(".mf-banner__body"), banner.locator(".mf-banner__actions"), banner].map((l) => l.boundingBox()))
+  expect(text!.width).toBeGreaterThan(180)
+  expect(buttons!.y).toBeGreaterThanOrEqual(text!.y + text!.height)
+  expect(box!.height).toBeLessThan(150)
+  if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/n.png`, scale: "css" })
+})
+
+test("Escape in the chat field goes to the diff while an answer runs, and with the letter keys off", async ({ page }) => {
+  await page.goto("/?mock=default&latency=60")
+  const diffLines = page.locator(".app-diff .diff-scroll")
+  await expect(diffLines).toBeVisible()
+  await chat(page).fill("Why this change?")
+  await page.keyboard.press("Enter")
+  const stop = page.getByRole("button", { name: "Stop the reviewer" })
+  await expect(stop).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(diffLines).toBeFocused()
+  await expect(stop).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.getByText("Stopped", { exact: true })).toHaveCount(0)
+
+  // A narrow window shows the chat in place of the diff.
+  await page.setViewportSize({ width: 960, height: 600 })
+  await page.keyboard.press("Shift+T")
+  await expect(chat(page)).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(diffLines).toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await page.keyboard.press("Meta+,")
+  await page.getByRole("button", { name: "General" }).click()
+  await page.getByRole("switch", { name: "Single-letter shortcuts" }).click()
+  await page.getByRole("button", { name: /Back to review/ }).click()
+  await chat(page).click()
+  await page.keyboard.press("Escape")
+  await expect(diffLines).toBeFocused()
+  await page.keyboard.press("Shift+T")
+  await expect(chat(page)).not.toBeFocused()
+})
+
+test("r marks the chunk on screen reviewed and goes to the next", async ({ page }) => {
+  await page.goto("/?mock=large&latency=0")
+  const card = (n: number) => page.getByTestId(`chunk-card-${n - 1}`)
+  await expect(card(4)).toHaveClass(/current/)
+  await page.keyboard.press("r")
+  await expect(card(4)).toHaveAttribute("data-reviewed", "true")
+  await expect(card(5)).toHaveClass(/current/)
+  // Typed in the chat, it is a letter.
+  await page.keyboard.press("Shift+T")
+  await page.keyboard.type("r")
+  await expect(chat(page)).toHaveValue("r")
+  await page.keyboard.press("Escape")
+  await expect(card(5)).toHaveAttribute("data-reviewed", "false")
+  await page.keyboard.press("r")
+  await expect(card(5)).toHaveAttribute("data-reviewed", "true")
+  // From a title too, where the focus goes along.
+  await card(6).getByRole("button", { name: /^Chunk 6/ }).focus()
+  await page.keyboard.press("r")
+  await expect(card(7).getByRole("button", { name: /^Chunk 7/ })).toBeFocused()
+  await page.keyboard.press("r")
+  await page.keyboard.press("r")
+  await expect(page.getByText("8 of 8 chunks reviewed")).toBeVisible()
+  // The file itself is still the person's to decide.
+  await expect(approve(page)).toHaveAttribute("aria-pressed", "false")
 })

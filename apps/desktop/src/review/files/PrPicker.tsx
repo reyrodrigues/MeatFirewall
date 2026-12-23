@@ -152,44 +152,46 @@ export function PrPicker({
       <div className="brand-row">
         <span className="name">Pull requests</span>
         <span className="spacer" />
-        {selectedPrId && (
-          <IconButton
-            aria-label="Refresh"
-            title="Refresh from GitHub"
-            aria-busy={refreshing || undefined}
-            disabled={refreshing}
-            onClick={() => void onRefreshPr()}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6" />
-            </svg>
-          </IconButton>
-        )}
-        {selectedSummary && (
-          <IconButton
-            aria-label="Close PR"
-            title="Close this pull request: take it out of your list. Nothing changes on GitHub."
-            disabled={closingId === selectedSummary.id}
-            onClick={() => void handleClose(selectedSummary.id)}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </IconButton>
-        )}
-        <IconButton
-          aria-label="Add PR"
-          title={`Add a pull request (${keyLabel("⌘N")})`}
-          aria-expanded={addOpen}
-          onClick={() => {
-            setAddError(null)
-            onAddOpenChange(!addOpen)
-          }}
+        {refreshing && <span className="mf-left-busy" role="status">Refreshing…</span>}
+        {/* In words: three small icons did not say which of them was safe to press. */}
+        <Popover
+          align="end"
+          aria-label="Pull request actions"
+          panelClassName="mf-pr-actions"
+          trigger={({ toggle, open: _open, ...aria }) => (
+            <IconButton aria-label="More" title="More" onClick={toggle} {...aria}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
+              </svg>
+            </IconButton>
+          )}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </IconButton>
+          {({ close }) => (
+            <>
+              {selectedPrId && (
+                <button type="button" disabled={refreshing} onClick={() => (close(), void onRefreshPr())}>
+                  Refresh from GitHub
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  close()
+                  setAddError(null)
+                  onAddOpenChange(true)
+                }}
+              >
+                Review another by link <kbd>{keyLabel("⌘N")}</kbd>
+              </button>
+              {selectedSummary && (
+                <button type="button" disabled={closingId === selectedSummary.id} onClick={() => (close(), void handleClose(selectedSummary.id))}>
+                  Remove this one from the list
+                  <small>It stays open on GitHub, and you can undo it.</small>
+                </button>
+              )}
+            </>
+          )}
+        </Popover>
       </div>
 
       {prs.length > 0 && (
@@ -280,8 +282,8 @@ export function PrPicker({
                       <IconButton
                         size="sm"
                         subtle
-                        aria-label={`Close ${pr.repo} #${pr.number}`}
-                        title="Close: take it out of this list. Nothing changes on GitHub."
+                        aria-label={`Remove ${pr.repo} #${pr.number} from the list`}
+                        title="Remove from your list. The pull request stays open on GitHub."
                         disabled={closingId === pr.id}
                         onClick={(e) => {
                           e.stopPropagation()
@@ -315,6 +317,7 @@ export function PrPicker({
               if (addError) setAddError(null)
             }}
             onKeyDown={handleUrlKeyDown}
+            help="It joins your list here. Nothing changes on GitHub."
             error={addError ?? undefined}
             disabled={adding}
           />

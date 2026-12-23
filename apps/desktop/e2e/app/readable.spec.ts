@@ -37,21 +37,24 @@ test("the rows of the file list do not overlap in the smallest window", async ({
   expect(cut).toBe(0)
 })
 
-test("the panels in the settings are as wide as the window lets them", async ({ page }) => {
+test("the panels in the settings use the window up to a readable width, and are centered", async ({ page }) => {
   for (const [width, height] of [[1680, 1000], [960, 600]] as const) {
     await page.setViewportSize({ width, height })
     for (const section of ["models", "review", "agents", "account", "privacy", "general"]) {
       await page.goto(`/?mock=default&latency=0#/settings/${section}`)
       const panels = page.locator(".settings-main .block")
       await expect(panels.first()).toBeVisible()
-      const unused = await panels.evaluateAll((els) =>
+      const off = await panels.evaluateAll((els) =>
         els.map((el) => {
           const main = el.closest(".settings-main")!
           const s = getComputedStyle(main)
-          return Math.round(main.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - el.getBoundingClientRect().width)
+          const left = main.getBoundingClientRect().left + parseFloat(s.paddingLeft)
+          const room = main.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+          const box = el.getBoundingClientRect()
+          return [Math.min(room, 820) - box.width, left + (room - box.width) / 2 - box.left].map((n) => Math.round(Math.abs(n)))
         }),
       )
-      expect(unused.every((n) => n === 0), `${section} at ${width}: ${unused}`).toBe(true)
+      expect(off.flat().every((n) => n <= 1), `${section} at ${width}: ${JSON.stringify(off)}`).toBe(true)
       expect(await page.locator(".settings-main").evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0)
     }
   }

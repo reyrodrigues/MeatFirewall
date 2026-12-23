@@ -4,7 +4,7 @@ import { currentZoom, nextZoom } from "./zoom.ts"
 
 function setup(blocked = false) {
   let time = 1000
-  const options: CommandOptions = { onNewPr: vi.fn(), onFind: vi.fn(), onSearch: vi.fn(), onApprove: vi.fn(), onRequestChanges: vi.fn(), onSettings: vi.fn(), blocked, now: () => time }
+  const options: CommandOptions = { onTogglePanel: vi.fn(), onBack: vi.fn(), onNewPr: vi.fn(), onFind: vi.fn(), onSearch: vi.fn(), onApprove: vi.fn(), onRequestChanges: vi.fn(), onSettings: vi.fn(), blocked, now: () => time }
   const router = createCommandRouter(() => options)
   window.addEventListener("keydown", router.keydown, true)
   cleanup = () => window.removeEventListener("keydown", router.keydown, true)

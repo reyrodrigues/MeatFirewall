@@ -199,6 +199,17 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
                     Check now
                   </Button>
                 )}
+                {hostActions?.update && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={hostActions.update.installing}
+                    title={`Version ${hostActions.update.version} is ready. Your reviews stay as they are.`}
+                    onClick={() => void hostActions.update!.install()}
+                  >
+                    {hostActions.update.error ? "Try again" : "Restart to update"}
+                  </Button>
+                )}
                 <Toggle
                   aria-label="Automatic updates"
                   checked={general.autoUpdate}
@@ -207,6 +218,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
               </div>
             </FieldRow>
           )}
+          {hostActions?.update?.error && <ErrorBanner title="Could not update" message={hostActions.update.error} />}
         </div>
       )}
 

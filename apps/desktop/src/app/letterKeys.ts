@@ -10,7 +10,7 @@ import { isTextEntry } from "./textEntry.ts"
 export type LetterAction =
   | { do: "diff"; move: DiffMove }
   | { do: "review"; move: ReviewMove }
-  | { do: "autopilot" | "ask" | "brief" | "comments" | "chat" | "comment" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
+  | { do: "autopilot" | "ask" | "brief" | "comments" | "chat" | "comment" | "markChunk" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
   | { do: "pin"; by: 1 | -1 }
 
 type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "repeat"> & { shiftKey?: boolean }
@@ -28,15 +28,19 @@ const SINGLE: Record<string, LetterAction> = {
   " ": { do: "autopilot" },
   p: { do: "autopilot" },
   a: { do: "comment" },
+  r: { do: "markChunk" },
   o: { do: "openLine" },
   O: { do: "openFile" },
   V: { do: "select" },
   Escape: { do: "unselect" },
   i: { do: "ask" },
+  T: { do: "ask" },
   b: { do: "brief" },
   c: { do: "comments" },
   t: { do: "chat" },
   "/": { do: "search" },
+  // Where vim takes a command.
+  ":": { do: "search" },
   "?": { do: "help" },
 }
 const DOUBLE: Record<string, LetterAction> = {

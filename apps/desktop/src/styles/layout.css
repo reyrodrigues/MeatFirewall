@@ -231,8 +231,11 @@
 .dline.del { background: rgba(226, 118, 106, 0.085); }
 .dline.del .sign { color: var(--red); }
 .dline.del .code { color: #e4cbc7; }
-.dline.hl { box-shadow: 3px 0 0 var(--accent) inset; background: rgba(226, 153, 91, 0.1); }
-.dline.hl .code { color: #f2e4d7; }
+/* The step being read is blue. Yellow is for a concern. */
+.dline.hl { box-shadow: 3px 0 0 var(--blue) inset; background: rgba(121, 174, 232, 0.11); }
+.dline.hl .code { color: #e3ebf4; }
+[data-mark="concern"] .dline.hl { box-shadow: 3px 0 0 var(--yellow) inset; background: rgba(217, 178, 95, 0.13); }
+[data-mark="concern"] .dline.hl .code { color: #f3ead6; }
 .tok-k { color: #d9a06a; }
 .tok-s { color: #a8c78a; }
 .tok-c { color: var(--faint); font-style: italic; }
@@ -265,6 +268,7 @@
   gap: 16px;
   background: var(--bg-elev);
 }
+.settings-main > * { width: 100%; max-width: 820px; margin-inline: auto; }
 .settings-main .page-head h1 { margin: 0 0 3px; font-size: var(--fs-page); font-weight: 650; letter-spacing: -0.02em; }
 .settings-main .page-head p { margin: 0; max-width: 72ch; text-wrap: pretty; color: var(--muted); font-size: var(--fs-body); }
 

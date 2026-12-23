@@ -78,7 +78,7 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
       {connected && (
         <div className="mf-setup-first">
           <Button variant={ready ? "primary" : "outline"} onClick={onAddPr}>
-            Add a pull request
+            Review a pull request by link
           </Button>
           <p>
             Or let them arrive by themselves when an agent opens one.{" "}

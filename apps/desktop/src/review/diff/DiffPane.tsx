@@ -49,6 +49,8 @@ export interface DiffPaneProps {
   onChunkChange?: (chunkIndex: number, progress: ChunkProgress | null, path: string) => void
   /** Called when the user clicks "Ask why" in the Touched-by header (§6 #8). */
   onAskWhy?: (ctx: AskWhyContext) => void
+  /** Shows only the files that this session touched. */
+  onShowSessionFiles?: (sessionId: string, label: string) => void
   /** Optional PR URL (e.g. https://github.com/owner/repo/pull/1) for linking to GitHub when no diff is returned. */
   prUrl?: string
   /** Optional head commit SHA to build a address of the file for binary/oversized files. */
@@ -58,6 +60,8 @@ export interface DiffPaneProps {
   className?: string
   /** Moves the line cursor. Null while no lines are on screen. */
   mover?: Ref<DiffMover>
+  /** Marks the chunk on screen reviewed and goes to the next. Null for a file without chunks. */
+  markChunk?: Ref<() => void>
   /** Pins on lines, and starting one. */
   comments?: DiffComments
   /** Told which lines are selected. */
@@ -74,11 +78,13 @@ export const DiffPane = memo(function DiffPane({
   onDiffError,
   onChunkChange,
   onAskWhy,
+  onShowSessionFiles,
   prUrl,
   headSha,
   onOpenExternalUrl,
   className,
   mover,
+  markChunk,
   comments,
   selection,
 }: DiffPaneProps) {
@@ -288,6 +294,7 @@ export const DiffPane = memo(function DiffPane({
         chunkCount={diffData?.chunks.length ?? 0}
         activeChunkIndex={activeChunk}
         onAskWhy={onAskWhy}
+        onShowSessionFiles={onShowSessionFiles}
       />
 
       <div className="mf-diff-pane__body">
@@ -374,6 +381,7 @@ export const DiffPane = memo(function DiffPane({
             onSelectChunk={handleSelectChunk}
             onMarkChunkReviewed={handleMarkChunkReviewed}
             mover={mover}
+            markChunk={markChunk}
             comments={comments}
             selection={selection}
           />

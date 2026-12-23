@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react"
 import type { HostThread } from "@meatfirewall/shared"
-import { Button, MarkdownView, cx, isSafeHttpsUrl } from "../../components/index.ts"
+import { Button, Clamp, MarkdownView, cx, isSafeHttpsUrl } from "../../components/index.ts"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat/index.ts"
 import { where, type LineDraft, type LineItem, type LineCommentsState } from "./useLineComments.ts"
 import "./comments.css"
@@ -22,39 +22,83 @@ export interface LineCommentsProps {
 
 const lineName = (at: Pick<LineItem, "side" | "line">) => where(at.side, at.line).replace(/^./, (c) => c.toUpperCase())
 
-/** What was said on GitHub or GitLab, by anyone: shown as formatted text without pictures or HTML. */
-function Said({ thread, host, onOpenExternalUrl }: { thread: HostThread; host: string; onOpenExternalUrl(url: string): void }) {
+/** A bot says so once, beside its name. */
+function Who({ name }: { name: string }) {
+  const bot = name.endsWith("[bot]")
+  return <span className="mf-line-comment__who">@{bot ? name.slice(0, -5) : name}{bot && <span className="mf-line-comment__bot"> bot</span>}</span>
+}
+
+/** A comment's first words, without its formatting. */
+export function gist(body: string): string {
+  const text = body.replace(/<!--[\s\S]*?-->|<[^>]*>/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+  const line = text.split("\n").map((l) => l.replace(/^[\s#>*+|-]+|[*`|]/g, " ").replace(/\s+/g, " ").trim()).find((l) => /[\p{L}\p{N}]/u.test(l))
+  return (line ?? "").slice(0, 160)
+}
+
+interface Outside { host: string; onOpenExternalUrl(url: string): void }
+
+function OnHost({ thread, host, onOpenExternalUrl }: { thread: HostThread } & Outside) {
   const url = isSafeHttpsUrl(thread.comments[0]!.url)
+  if (!url) return null
+  const what = thread.path === null ? "Open" : "Reply"
+  return <button type="button" role="link" className="mf-line-comment__link" aria-label={`${what} on ${host}`} title={`${what} on ${host}`} onClick={() => onOpenExternalUrl(url)}>{what}</button>
+}
+
+/** What was said on GitHub or GitLab, by anyone: shown as formatted text without pictures or HTML. */
+function Said({ thread, onOpenExternalUrl }: { thread: HostThread } & Pick<Outside, "onOpenExternalUrl">) {
+  return thread.comments.map((c, i) => (
+    <div key={i} className={cx("mf-line-comment__said", i > 0 && "mf-line-comment__said--reply")}>
+      {i > 0 && <div className="mf-line-comment__head"><Who name={c.author} /></div>}
+      <Clamp what="comment"><MarkdownView className="mf-line-comment__body" content={c.body} onOpenExternalUrl={onOpenExternalUrl} /></Clamp>
+    </div>
+  ))
+}
+
+/** One the reviewer model found nothing in for a reviewer: a line that says what it is, and opens. */
+function Quiet({ thread, startOpen = false, children, ...props }: { thread: HostThread; startOpen?: boolean; children: ReactNode } & HTMLAttributes<HTMLElement>) {
+  const [open, setOpen] = useState(startOpen)
+  // Its pin in the diff was clicked.
+  useEffect(() => { if (startOpen) setOpen(true) }, [startOpen])
   return (
-    <>
-      {thread.comments.map((c, i) => (
-        <div key={i} className={cx("mf-line-comment__said", i > 0 && "mf-line-comment__said--reply")}>
-          {i > 0 && <div className="mf-line-comment__head"><span>@{c.author}</span></div>}
-          <MarkdownView className="mf-line-comment__body" content={c.body} onOpenExternalUrl={onOpenExternalUrl} />
-        </div>
-      ))}
-      {url && <button type="button" role="link" className="mf-line-comment__link" title={url} onClick={() => onOpenExternalUrl(url)}>{thread.path === null ? `Open on ${host}` : `Reply on ${host}`}</button>}
-    </>
+    <article {...props} className={cx("mf-line-comment mf-line-comment--quiet", startOpen && "is-active")}>
+      <button type="button" className="mf-line-comment__quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="mf-line-comment__quiet-top">
+          <Who name={thread.comments[0]!.author} />
+          <span className="mf-line-comment__gist">{gist(thread.comments[0]!.body)}</span>
+        </span>
+        <span className="mf-line-comment__why">Hidden: {thread.irrelevant}</span>
+      </button>
+      {open && children}
+    </article>
   )
 }
 
 /** Conversations out of the way until asked for. */
-function Fold({ label, threads, ...said }: { label: string; threads: HostThread[]; host: string; onOpenExternalUrl(url: string): void }) {
+function Fold({ label, threads, ...outside }: { label: string; threads: HostThread[] } & Outside) {
+  // Not before it is open: there may be hundreds.
+  const [open, setOpen] = useState(false)
   if (!threads.length) return null
+  // The hidden ones come last.
+  const sorted = [...threads].sort((a, b) => Number(Boolean(a.irrelevant)) - Number(Boolean(b.irrelevant)))
+  const hidden = threads.filter((t) => t.irrelevant).length
   return (
-    <details className="mf-line-comments__fold">
-      <summary>{label} ({threads.length})</summary>
-      <div className="mf-line-comments__list">
-        {threads.map((t) => (
-          <article key={t.id} className="mf-line-comment">
-            <div className="mf-line-comment__head">
-              {t.path !== null && <span className="mf-line-comment__where">{lineName(t)}</span>}
-              <span>@{t.comments[0]!.author}</span>
-            </div>
-            <Said thread={t} {...said} />
-          </article>
-        ))}
-      </div>
+    <details className="mf-line-comments__fold" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{label} ({hidden ? `${threads.length}, ${hidden} hidden` : threads.length})</summary>
+      {open && (
+        <div className="mf-line-comments__list">
+          {sorted.map((t) => {
+            const head = (
+              <div className="mf-line-comment__head">
+                {t.path !== null && <span className="mf-line-comment__where">{lineName(t)}</span>}
+                {!t.irrelevant && <Who name={t.comments[0]!.author} />}
+                <OnHost thread={t} {...outside} />
+              </div>
+            )
+            const said = <>{head}<Said thread={t} onOpenExternalUrl={outside.onOpenExternalUrl} /></>
+            return t.irrelevant ? <Quiet key={t.id} thread={t}>{said}</Quiet> : <article key={t.id} className="mf-line-comment">{said}</article>
+          })}
+        </div>
+      )}
     </details>
   )
 }
@@ -123,15 +167,16 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
   const cards = items.map((item) => {
     if (draft?.editing && draft.editing.id === item.own?.id) return editor
     const open = Boolean(item.own && !item.own.sentAt)
-    return (
-      <article key={item.key} data-comment={item.key} className={cx("mf-line-comment", item.key === active && "is-active")} aria-label={`Comment ${item.n}`}>
+    const content = (
+      <>
         <div className="mf-line-comment__head">
           <span className={cx("mf-line-comment__n", !open && "mf-line-comment__n--fixed")} aria-hidden="true">{item.n}</span>
           {item.row === undefined
             ? <span className="mf-line-comment__where">{lineName(item)}</span>
             : <button type="button" className="mf-line-comment__where" title="Show it in the diff" onClick={() => onShow(item)}>{lineName(item)}</button>}
-          {item.by && <span>@{item.by}</span>}
+          {item.by && !item.thread?.irrelevant && <Who name={item.by} />}
           {item.own?.sentAt && <span>Posted</span>}
+          {item.thread && <OnHost thread={item.thread} host={host} onOpenExternalUrl={onOpenExternalUrl} />}
           {open && (
             <span className="mf-line-comment__actions">
               <Button variant="ghost" size="sm" aria-label={`Edit comment ${item.n}`} onClick={() => state.edit(item)}>Edit</Button>
@@ -139,13 +184,18 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
             </span>
           )}
         </div>
-        {item.quote?.trim() && <code className="mf-line-comment__quote">{item.quote.trim()}</code>}
+        {/* A lone bracket says nothing about where it is. */}
+        {item.quote && /[\p{L}\p{N}]/u.test(item.quote) && <code className="mf-line-comment__quote">{item.quote.trim()}</code>}
         {item.thread
-          ? <Said thread={item.thread} host={host} onOpenExternalUrl={onOpenExternalUrl} />
-          : <div className="mfc-plain mf-line-comment__body">{item.body}</div>}
+          ? <Said thread={item.thread} onOpenExternalUrl={onOpenExternalUrl} />
+          : <Clamp what="comment"><div className="mfc-plain mf-line-comment__body">{item.body}</div></Clamp>}
         {item.row === undefined && item.line !== null && <div className="mf-line-comment__hint">{item.thread && !item.thread.outdated ? "This line is not in the diff on screen" : "This code has changed since"}{open && !own ? ". The comment goes into the text of your review" : ""}.</div>}
-      </article>
+      </>
     )
+    const card = { "data-comment": item.key, "aria-label": `Comment ${item.n}` }
+    return item.thread?.irrelevant
+      ? <Quiet key={item.key} {...card} thread={item.thread} startOpen={item.key === active}>{content}</Quiet>
+      : <article key={item.key} {...card} className={cx("mf-line-comment", item.key === active && "is-active")}>{content}</article>
   })
   if (before >= 0) cards.splice(before, 0, editor!)
   return (

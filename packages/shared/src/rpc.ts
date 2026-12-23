@@ -19,6 +19,10 @@ export const prSummary = z.object({
   createdAt: z.number(),
   /** Open on GitHub, and theirs: they opened it, or were assigned or asked to review it. */
   role: z.enum(["author", "assigned"]).nullable(),
+  /** Files with a verdict, also one given on an older diff. */
+  decided: z.number().optional(),
+  /** When the review or the context was sent to GitHub. */
+  sentAt: z.number().nullable().optional(),
 })
 export type PRSummary = z.infer<typeof prSummary>
 
@@ -39,6 +43,8 @@ export const fileRow = z.object({
   progress: chunkProgress.nullable(),
   /** Set on a file that needs a verdict although there is nothing to show: why not. */
   noDiffReason: z.string().nullable().optional(),
+  /** The sessions that touched it. */
+  sessionIds: z.array(z.string()).optional(),
 })
 export type FileRow = z.infer<typeof fileRow>
 
@@ -142,7 +148,8 @@ const m = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({ 
 export const methods = {
   "core.hello": m(z.object({}), z.object({ version: z.string(), home: z.string() })),
 
-  "prs.list": m(z.object({}), z.object({ prs: z.array(prSummary) })),
+  /** `checking`: nothing to show yet, and GitHub is still being asked. `prs.changed` follows. */
+  "prs.list": m(z.object({}), z.object({ prs: z.array(prSummary), checking: z.boolean().optional() })),
   "prs.get": m(pr, prView),
   /** Searches the repositories the person can use on GitHub. Without a query: the open ones, latest first. */
   "prs.find": m(z.object({ query: z.string().max(200) }), z.object({ prs: z.array(foundPR), more: z.boolean() })),
@@ -184,7 +191,10 @@ export const methods = {
   /** The person's own comments on lines. Nothing leaves this computer before submit.review or submit.context. */
   "comments.list": m(pr, z.object({ comments: z.array(lineComment) })),
   /** What is on the pull request already, from GitHub or GitLab. `stale`: it could not be reached, so this may be old. */
-  "comments.imported": m(pr, z.object({ threads: z.array(hostThread), stale: z.boolean() })),
+  /** `unjudged`: there are some that `comments.judge` has not looked at. */
+  "comments.imported": m(pr, z.object({ threads: z.array(hostThread), stale: z.boolean(), unjudged: z.boolean() })),
+  /** Has the reviewer model mark the irrelevant ones. Asks nothing when all were judged. */
+  "comments.judge": m(pr, ok),
   /** With an id: rewords that comment. */
   "comments.save": m(prPath.extend({ id: z.string().optional(), side: lineComment.shape.side, line: lineComment.shape.line, quote: z.string().max(10_000), body: z.string().max(20_000) }), z.object({ comment: lineComment })),
   "comments.delete": m(pr.extend({ id: z.string() }), ok),

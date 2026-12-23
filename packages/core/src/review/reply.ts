@@ -5,17 +5,24 @@ import type { RawStep } from "./steps.ts"
 
 const text = (max: number) => z.string().transform((s) => s.trim().slice(0, max))
 
+const rows = z.array(z.tuple([z.number().int(), z.number().int()])).max(100)
+/** Rows are a help, not a condition: a concern without usable ones is still a concern. */
+const rawConcern = z.union([
+  text(600).transform((said) => ({ text: said, rows: [] as [number, number][] })),
+  z.object({ text: text(600), rows: rows.catch([]).default([]) }),
+])
+
 const common = {
   severity: z.number().int().min(1).max(5),
   title: text(140).pipe(z.string().min(1)),
   what: text(4000),
   why: text(4000),
   intent: z.enum(["matches", "partial", "diverges", "unexplained"]),
-  concerns: z.array(text(600)).transform((a) => a.filter(Boolean).slice(0, 8)),
+  concerns: z.array(rawConcern).transform((a) => a.filter((c) => c.text).slice(0, 8)),
   sessions: z.array(z.string()).transform((a) => a.slice(0, 16)),
 }
 
-const rawStep = z.object({ title: text(120), note: text(1200), rows: z.array(z.tuple([z.number().int(), z.number().int()])).max(100) })
+const rawStep = z.object({ title: text(120), note: text(1200), rows })
 
 export const stepsReply = z.object({
   ...common,
