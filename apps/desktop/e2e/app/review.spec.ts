@@ -1418,3 +1418,19 @@ test("r marks the chunk on screen reviewed and goes to the next", async ({ page 
   // The file itself is still the person's to decide.
   await expect(approve(page)).toHaveAttribute("aria-pressed", "false")
 })
+
+test("a long path stays inside its box in Settings", async ({ page }) => {
+  await open(page)
+  await page.keyboard.press("Meta+,")
+  await page.getByRole("button", { name: "General" }).click()
+  const card = page.locator('[data-tool="claude"]')
+  const long = `/Users/sam/${"averylongfoldername/".repeat(6)}node_modules/.bin/claude`
+  await card.locator("code").evaluate((e, text) => (e.textContent = text), long)
+  const logs = page.locator(".mf-field-row__help", { hasText: "with secrets removed" })
+  await logs.evaluate((e, text) => (e.textContent = `${text.repeat(3)}, with secrets removed`), long)
+  for (const el of [card.locator("code"), logs]) {
+    const fits = await el.evaluate((e) => e.getBoundingClientRect().right <= e.closest(".settings-item-card, .mf-field-row")!.getBoundingClientRect().right)
+    expect(fits).toBe(true)
+  }
+  if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/o.png`, scale: "css" })
+})

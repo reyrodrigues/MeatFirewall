@@ -349,6 +349,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   color: var(--text);
 }
 .mf-field-row__help {
+  overflow-wrap: anywhere;
   font-size: var(--fs-small);
   color: var(--muted);
   margin-top: 1px;
