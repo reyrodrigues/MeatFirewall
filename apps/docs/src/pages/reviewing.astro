@@ -79,6 +79,14 @@ import Screenshot from "../components/Screenshot.astro"
     description, commit messages, and diff to infer the PR's goals &mdash; and explicitly calls out claims the diff
     contradicts or changes nobody mentioned. It is clearly marked as the model's inference, not the author's words.
   </p>
+  <p>
+    It also ranks the files, and the list changes to <strong>Most important first</strong>. Files with nothing to
+    review, such as generated code or import order, move to <strong>No review needed</strong>: autopilot passes them
+    and they need no verdict. This takes two looks. The file's own brief must be of low severity, match the stated
+    purpose and raise no concern. Dependencies, CI, scripts, migrations, deleted files and files without a diff
+    always stay in the review. A push puts every file back until the model has read the new version. If you decide on
+    such a file anyway, it counts as reviewed, and the review you publish says how many files were left out.
+  </p>
 
   <Screenshot
     src="/images/no-context.jpg"

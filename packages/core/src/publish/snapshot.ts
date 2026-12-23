@@ -1,5 +1,6 @@
 /** The PR as it is now, with each file's diff hash, verdict and whether it needs one. */
 import { AppError, type FileState, type PRDetails, type PRFile, type PRRecord, type Verdict } from "@meatfirewall/shared"
+import { triage } from "../review/triage.ts"
 import { lowTouchReason } from "../server/lowtouch.ts"
 import type { PublishDeps } from "./deps.ts"
 
@@ -8,6 +9,8 @@ export interface FileView {
   diff: string | undefined
   hash: string
   lowTouch: boolean
+  /** Low touch because the model found nothing to review, so perhaps nobody opened it. */
+  skipped: boolean
   /** Only when it was given for the current diff. */
   verdict?: Verdict
   stale: boolean
@@ -33,6 +36,8 @@ export interface Decision {
   changes: { path: string; note: string }[]
   stale: string[]
   lowTouch: number
+  /** How many of those the model left out. */
+  skipped: number
   ready: boolean
 }
 
@@ -56,16 +61,18 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
   if ((await deps.github.headSha(pr)) !== headSha || details.data.headSha !== headSha) throw new AppError("head_moved", "The PR changed while it was being read")
 
   const states = new Map<string, FileState>(deps.store.listFileStates(pr.id).map((s) => [s.path, s]))
-  const briefs = new Map(deps.store.listBriefs(pr.id).map((b) => [b.path, b]))
+  const ranked = triage(deps.store, pr, details.data)
   const patterns = deps.store.getSettings().lowTouchPatterns
   const views = files.data.map((file): FileView => {
     const diff = deps.diff.fileDiff(file, diffs.data)
     const hash = deps.diff.diffHash(file, diff)
-    // Only lowTouchReason decides low-touch; stored/legacy briefs cannot excuse a file from verdicts.
-    const lowTouch = lowTouchReason(file, diff, patterns) !== undefined
+    // Only these two excuse a file from a verdict, as in the file list. A stored brief alone never does.
+    const byRule = lowTouchReason(file, diff, patterns) !== undefined
+    const skipped = !byRule && ranked.skipReason(file, diff, hash) !== undefined
+    const lowTouch = byRule || skipped
     const verdict = states.get(file.path)?.verdict
     const current = verdict?.diffHash === hash
-    return { file, diff, hash, lowTouch, verdict: current ? verdict : undefined, stale: Boolean(verdict) && !current, staleChange: !current && verdict?.verdict === "changes" }
+    return { file, diff, hash, lowTouch, skipped, verdict: current ? verdict : undefined, stale: Boolean(verdict) && !current, staleChange: !current && verdict?.verdict === "changes" }
   })
   return { pr, details: details.data, headSha, files: views }
 }
@@ -97,6 +104,7 @@ export function decide(s: Snapshot): Decision {
     changes,
     stale: [...needed.filter((f) => f.stale), ...open].map((f) => f.file.path),
     lowTouch: s.files.length - needed.length,
+    skipped: s.files.filter((f) => f.skipped).length,
     ready: s.files.length > 0 && decided === needed.length && open.length === 0,
   }
 }

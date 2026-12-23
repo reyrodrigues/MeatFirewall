@@ -145,7 +145,13 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const rank = (f: FileData) => (isLow(f) ? 100 : (f.brief?.severity ?? 3))
-  const orderOf = (pr: PRData) => [...pr.files.values()].sort((a, b) => rank(a) - rank(b)).map((f) => f.path)
+  /** What the model found nothing to review in, once it has read everything. */
+  const skipped = (pr: PRData, f: FileData) => ranked(pr) && !isLow(f) && !f.state.verdict && Object.hasOwn(WRITTEN_CONTEXT.skip!, f.path)
+  const ranked = (pr: PRData) => noContext(pr) && pr.job.status === "done"
+  const orderOf = (pr: PRData) => {
+    const place = (f: FileData) => (isLow(f) || skipped(pr, f) ? 100 : ranked(pr) ? WRITTEN_CONTEXT.order!.indexOf(f.path) : rank(f))
+    return [...pr.files.values()].sort((a, b) => place(a) - place(b)).map((f) => f.path)
+  }
 
   const chunksOf = (f: FileData): DiffChunk[] => (f.diff !== null && large(f) ? chunkDiff(f.diff).chunks : [])
 
@@ -306,11 +312,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     emit("pr.updated", { prId: pr.record.id })
   }
 
-  const rowOf = (f: FileData): FileRow => ({
+  const rowOf = (pr: PRData, f: FileData): FileRow => ({
     path: f.path, previousPath: f.previousPath ?? null, status: f.status, ...counts(f),
     hasDiff: f.diff !== null, sessionCount: scenario === "no-context" ? 0 : f.links.length, sessionIds: scenario === "no-context" ? [] : f.links.map((l) => l.sessionId), large: large(f),
     pureRename: isPureRename({ status: f.status, ...counts(f) }, f.diff ?? undefined),
-    lowTouch: isLow(f), lowTouchReason: f.lowTouchReason ?? null, diffHash: diffHashOf(f),
+    lowTouch: isLow(f) || skipped(pr, f), lowTouchReason: skipped(pr, f) ? `${WRITTEN_CONTEXT.skip![f.path]}, says your model` : (f.lowTouchReason ?? null), skipped: skipped(pr, f), diffHash: diffHashOf(f),
     reviewed: f.state.reviewed && (f.state.reviewedHash ?? f.state.verdict?.diffHash ?? diffHashOf(f)) === diffHashOf(f), verdict: f.state.verdict ?? null, verdictStale: stale(f), progress: f.state.progress ?? null,
   })
 
@@ -328,7 +334,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
         title: s.title, body: s.body, state: "OPEN", headRef: s.headRef, baseRef: s.baseRef, headSha: pr.headSha,
         baseSha: hashText(`${s.id}-base`).repeat(5), author: s.author, ...totals(pr), changedFiles: files.length,
       },
-      files: files.map(rowOf),
+      files: files.map((f) => rowOf(pr, f)),
       order: orderOf(pr),
       sessions: alone ? [] : s.sessions.map((x) => ({
         agent: x.agent, sessionId: x.sessionId, evidence: x.evidence ?? [], firstAsk: x.firstAsk,
@@ -357,7 +363,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     })
 
   const plan = (pr: PRData, summary?: string, keep?: string[]): SubmitPlan => {
-    const required = [...pr.files.values()].filter((f) => !isLow(f))
+    const required = [...pr.files.values()].filter((f) => !isLow(f) && !skipped(pr, f))
     const decided = required.filter((f) => f.state.verdict && !stale(f))
     const approved = decided.filter((f) => f.state.verdict!.verdict === "approved").map((f) => f.path)
     const changes = decided.filter((f) => f.state.verdict!.verdict === "changes").map((f) => ({ path: f.path, note: f.state.verdict!.note ?? "" }))

@@ -1,7 +1,8 @@
 import "./setup.ts"
 import { describe, expect, test } from "bun:test"
-import { AppError } from "@meatfirewall/shared"
+import { AppError, type WrittenContext } from "@meatfirewall/shared"
 import { parseContextComment } from "../../src/publish/import.ts"
+import { saveWritten, writtenKey } from "../../src/review/written.ts"
 import { HEAD, World } from "./fakes.ts"
 import { FAKE } from "../../../../fixtures/5A/secrets.ts"
 
@@ -48,6 +49,23 @@ describe("plan", () => {
     expect(await w.publish.plan(w.input)).toMatchObject({ total: 2, decided: 1, ready: false })
     w.verdict("bun.lock", "approved")
     expect(await w.publish.plan(w.input)).toMatchObject({ total: 2, decided: 2, ready: true })
+  })
+
+  test("a file the model found nothing in needs no verdict, and the review says it was left out", async () => {
+    const w = other()
+    w.addFile("src/imports.ts")
+    w.brief("src/imports.ts", { severity: 1, concerns: [] })
+    w.store.pr.sessions = []
+    const details = (await w.github.details()).data
+    const context: WrittenContext = { summary: "s", goals: [], unannounced: [], unsupported: [], questions: [], files: {}, order: [], skip: { "src/imports.ts": "Only import order" }, commits: 1, model: "m", createdAt: 1 }
+    saveWritten(w.deps.store, w.store.pr.id, writtenKey({ details, files: [], diffs: {} }), context)
+    const plan = await w.publish.plan(w.input)
+    expect(plan).toMatchObject({ total: 1, decided: 1, ready: true })
+    expect(plan.summary).toContain("1 file left out, where the reviewer model found nothing to review")
+    expect(plan.summary).not.toContain("glanced over")
+    // A push makes the ranking out of date.
+    w.github.head = "f".repeat(40)
+    expect(await w.publish.plan(w.input)).toMatchObject({ total: 2, ready: false })
   })
 
   test("a change request on a low-touch file still counts", async () => {

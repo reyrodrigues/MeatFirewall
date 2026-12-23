@@ -210,6 +210,7 @@ export const LeftPane = memo(function LeftPane({
               files={prView.files}
               briefs={briefs}
               order={order && order.length > 0 ? order : prView.order}
+              ranked={Boolean(prView.writtenContext?.order?.length)}
               selectedPath={selectedFilePath}
               autopilotPath={resolvedAutopilotPath}
               onSelectFile={onSelectFile}

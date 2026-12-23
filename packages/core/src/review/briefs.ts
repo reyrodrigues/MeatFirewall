@@ -18,9 +18,10 @@ import { resolveModel, type Model } from "./models.ts"
 import { BRIEF_SYSTEM, briefBudgets, briefPrefix, chunkBriefPrompt, fileBriefPrompt, overviewPrompt, repairRequest, type BriefContext, type Budgets } from "./prompts.ts"
 import { overviewReply, parseReply, stepsReply } from "./reply.ts"
 import { chunkRows, concernRanges, diffScope, fromChunkRelative, normalizeSteps, rangesFromChunk, rangesToChunk, toChunkRelative } from "./steps.ts"
+import { namesForSkipping, triage } from "./triage.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
-import { CONTEXT_SYSTEM, contextPrompt, contextReply, lacksContext, purposes, readWritten, saveWritten, writtenKey } from "./written.ts"
+import { CONTEXT_SYSTEM, contextPrompt, contextReply, lacksContext, purposes, ranking, readWritten, saveWritten, writtenKey } from "./written.ts"
 
 const MAX_ROUNDS = 3
 const MAX_OUTPUT_UNKNOWN = 128_000
@@ -376,7 +377,9 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     if (!data.details || !lacksContext(deps.store, pr)) return false
     const key = writtenKey(data)
     if (!run.force && noContextFor.get(pr.id) === key) return false
-    if (run.force ? run.wroteContext === key : readWritten(deps.store, pr.id)?.key === key) return false
+    const known = readWritten(deps.store, pr.id)
+    // Without an order it was written before files were ranked.
+    if (run.force ? run.wroteContext === key : known?.key === key && known.context.order) return false
     // Sessions may be found under another name than the record's.
     const history = existingHistory ?? (await loadHistory(deps, pr, data.files, data.details))
     if (history.origin === "recorded") return false
@@ -389,7 +392,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       })
       const { data: r } = await askJSON(model, (b) => ({ system: CONTEXT_SYSTEM, ...contextPrompt(wrap, { pr, data, commits, shown }, b) }), contextReply, signal)
       if (!live(run)) return false
-      saveWritten(deps.store, pr.id, key, { ...r, files: purposes(r.files, data.files), commits: commits.length, model: model.ref.modelId, createdAt: deps.clock.now() })
+      saveWritten(deps.store, pr.id, key, { ...r, files: purposes(r.files, data.files), ...ranking(r, data.files), commits: commits.length, model: model.ref.modelId, createdAt: deps.clock.now() })
       run.wroteContext = key
       deps.events.emit("pr.updated", { prId: pr.id })
       return true
@@ -444,6 +447,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     run.written.add(`${item.file.path}\0${item.hash}`)
     run.done++
     deps.events.emit("brief.updated", { prId: pr.id, brief })
+    // The brief settles whether the file can be left out, so the list is read again.
+    if (namesForSkipping(readWritten(deps.store, pr.id)?.context, item.file.path)) deps.events.emit("pr.updated", { prId: pr.id })
     emitProgress(pr.id, running(run))
   }
 
@@ -597,12 +602,14 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       const hashes = new Map(fileInfo.map((f) => [f.file.path, f.hash]))
       briefs = briefs.filter((b) => hashes.get(b.path) === b.diffHash)
     }
+    const ranked = triage(deps.store, pr, data?.details)
     const order = fileInfo
       ? orderFiles(
           fileInfo.map(({ file: f, diff, hash }) => ({
-            path: f.path, additions: f.additions, deletions: f.deletions, diffHash: hash, lowTouch: lowTouchReason(f, diff) !== undefined,
+            path: f.path, additions: f.additions, deletions: f.deletions, diffHash: hash, lowTouch: (lowTouchReason(f, diff) ?? ranked.skipReason(f, diff, hash)) !== undefined,
           })),
           briefs,
+          ranked.order,
         )
       : [...briefs].sort((a, b) => (a.lowTouch ? 100 : a.severity) - (b.lowTouch ? 100 : b.severity)).map((b) => b.path)
     const total = data ? data.files.length : briefs.length

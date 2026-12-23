@@ -170,6 +170,10 @@ export const writtenContext = z.object({
   questions: z.array(z.string()),
   /** Path → what its change is for. */
   files: z.record(z.string(), z.string()),
+  /** Paths, most important to review first. Missing in what older versions wrote. */
+  order: z.array(z.string()).optional(),
+  /** Path → what it is, for files with nothing to review. A proposal: the core decides whether it holds. */
+  skip: z.record(z.string(), z.string()).optional(),
   commits: z.number(),
   model: z.string(),
   createdAt: z.number(),

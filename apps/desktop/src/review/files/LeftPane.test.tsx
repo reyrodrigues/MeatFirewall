@@ -80,6 +80,16 @@ function renderLeftPane(client: CoreClient, props: Partial<LeftPaneProps> = {}) 
 }
 
 describe("LeftPane (WP 2A)", () => {
+  it("lists a pull request without context by importance, and folds away what the model found nothing in", async () => {
+    render(<CoreProvider client={createMockCore({ scenario: "no-context", latencyMs: 0 })}><ConnectedLeftPane /></CoreProvider>)
+    expect(await screen.findByText("Most important first")).toBeTruthy()
+    const paths = () => screen.getAllByRole("option").map((o) => o.getAttribute("data-file-path"))
+    expect(paths()).toEqual(["src/queue.ts", "src/retry.ts", "src/retry.test.ts"])
+    const group = within(screen.getByTestId("low-touch-group"))
+    fireEvent.click(group.getByRole("button"))
+    expect(group.getByRole("option").textContent).toContain("README.mdOnly rewraps the text, says your model")
+  })
+
   it("renders files ordered by reviewOrder (least severe first, low-touch last), real counts, the file without a session, Severity 3 Moderate, autopilot pointer, and stale verdict", async () => {
     const mock = createMockCore({ latencyMs: 0 })
     renderLeftPane(mock)

@@ -166,12 +166,13 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   // ------------------------------------------------------------------ file and chunk
 
   const files = view?.files ?? []
+  const priority = view?.writtenContext?.order
   const order = useMemo(() => {
     if (files.length > 0 && (!briefsHook.orderSynced || !briefs?.order.length)) {
-      return computeReviewOrder(files, briefsHook.briefsByPath)
+      return computeReviewOrder(files, briefsHook.briefsByPath, priority)
     }
     return briefs?.order.length ? briefs.order : (view?.order ?? [])
-  }, [files, briefsHook.orderSynced, briefsHook.briefsByPath, briefs?.order, view?.order])
+  }, [files, briefsHook.orderSynced, briefsHook.briefsByPath, briefs?.order, view?.order, priority])
   const stored = prId ? state.paths[prId] : undefined
   const has = (p: string | undefined) => (p && files.some((f) => f.path === p) ? p : undefined)
   const path = view ? (has(stored) ?? has(view.pr.autopilotPath) ?? has(order[0]) ?? files[0]?.path ?? null) : null

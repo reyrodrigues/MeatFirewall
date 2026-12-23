@@ -9,6 +9,7 @@ import { errorInfo, safeError } from "./errors.ts"
 import type { Fetched, MyPR } from "../ports.ts"
 import { lowTouchReason } from "./lowtouch.ts"
 import { orderFiles } from "./order.ts"
+import { triage } from "../review/triage.ts"
 import { lacksContext, readWritten, writtenKey } from "../review/written.ts"
 
 type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set" | "search.pr">
@@ -150,12 +151,15 @@ export function createPrHandlers(deps: ServerDeps): {
     const diffText = byFile.ok ? byFile.data : {}
     const unverifiable = !byFile.ok && UNREACHABLE.has(byFile.error.code)
 
+    const ranked = triage(store, record, info.ok ? info.data : undefined)
+
     const rows = fileList.map((f) => {
       const text = diffTools.fileDiff(f, diffText)
       const hash = diffTools.diffHash(f, text)
       if (!unverifiable) listed.set(fileKey(prId, f.path), hash)
       const state = states.get(f.path)
-      const reason = lowTouchReason(f, text, patterns)
+      const rule = lowTouchReason(f, text, patterns)
+      const reason = rule ?? (unverifiable ? undefined : ranked.skipReason(f, text, hash))
       const chunks = chunksOf(f, text)
       return {
         path: f.path,
@@ -170,6 +174,7 @@ export function createPrHandlers(deps: ServerDeps): {
         pureRename: isPureRename(f, text),
         lowTouch: reason !== undefined,
         lowTouchReason: reason ?? null,
+        skipped: rule === undefined && reason !== undefined,
         noDiffReason: !text && reason === undefined ? "GitHub gave no diff" : null,
         diffHash: hash,
         // Marked for another diff is not marked. States from before hashes were kept go by the verdict's.
@@ -217,7 +222,7 @@ export function createPrHandlers(deps: ServerDeps): {
       pr: record,
       details: info.ok ? info.data : null,
       files: rows,
-      order: orderFiles(rows, briefs),
+      order: orderFiles(rows, briefs, ranked.order),
       sessions: record.sessions.map((s) => ({
         agent: s.agent,
         sessionId: s.sessionId,

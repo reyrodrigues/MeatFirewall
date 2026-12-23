@@ -39,6 +39,8 @@ export const fileRow = z.object({
   additions: z.number(), deletions: z.number(), hasDiff: z.boolean(),
   sessionCount: z.number(), large: z.boolean(), pureRename: z.boolean(),
   lowTouch: z.boolean(), lowTouchReason: z.string().nullable(),
+  /** Low touch because the model found nothing to review in it, not by a rule. */
+  skipped: z.boolean().optional(),
   diffHash: z.string(), reviewed: z.boolean(), verdict: verdict.nullable(), verdictStale: z.boolean(),
   progress: chunkProgress.nullable(),
   /** Set on a file that needs a verdict although there is nothing to show: why not. */
@@ -62,7 +64,7 @@ export const prView = z.object({
   pr: prRecord,
   details: prDetails.nullable(),
   files: z.array(fileRow),
-  /** Review order: least severe first, low touch last. */
+  /** Review order: least severe first, or most important first where the model ranked them. Low touch last. */
   order: z.array(z.string()),
   sessions: z.array(z.object({ agent: agentKind, sessionId: z.string(), touchedFiles: z.number(), evidence: z.array(z.string()), firstAsk: z.string().nullable() })),
   viewer: z.object({ login: z.string(), isAuthor: z.boolean() }).nullable(),

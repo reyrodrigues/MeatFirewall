@@ -45,7 +45,10 @@ export function eventFor(self: boolean, d: Decision): PlanEvent {
 const code = (path: string) => (path.includes("`") ? `\`\` ${path} \`\`` : `\`${path}\``)
 
 export function summaryLine(d: Decision): string {
-  return `Reviewed ${d.decided} of ${d.total} file${d.total === 1 ? "" : "s"} (${d.approved.length} approved${d.changes.length ? `, ${d.changes.length} with changes requested` : ""})${d.lowTouch ? `; ${d.lowTouch} low-touch file${d.lowTouch === 1 ? "" : "s"} glanced over` : ""}.`
+  const glanced = d.lowTouch - d.skipped
+  // Whoever reads the review must not take these for reviewed.
+  const left = d.skipped ? `; ${d.skipped} file${d.skipped === 1 ? "" : "s"} left out, where the reviewer model found nothing to review` : ""
+  return `Reviewed ${d.decided} of ${d.total} file${d.total === 1 ? "" : "s"} (${d.approved.length} approved${d.changes.length ? `, ${d.changes.length} with changes requested` : ""})${glanced ? `; ${glanced} low-touch file${glanced === 1 ? "" : "s"} glanced over` : ""}${left}.`
 }
 
 export const scrubFor = (deps: PublishDeps, s: Snapshot): ((text: string) => string) =>

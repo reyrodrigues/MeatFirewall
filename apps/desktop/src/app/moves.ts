@@ -12,14 +12,14 @@ export function nextUndecided(files: readonly FileRow[], order: readonly string[
   }) ?? null
 }
 
-/** The next file autopilot leaves to the person (low touch, a pure rename, no diff) that is not reviewed yet. */
+/** The next file autopilot leaves to the person (low touch, a pure rename, no diff) that is not reviewed yet. Not one the model found nothing in. */
 export function nextUnwalked(files: readonly FileRow[], order: readonly string[], path: string): string | null {
   const all = [...order, ...files.map((f) => f.path).filter((p) => !order.includes(p))]
   const at = all.indexOf(path)
   const byPath = new Map(files.map((f) => [f.path, f]))
   return [...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))].find((p) => {
     const f = byPath.get(p)
-    return f && (f.lowTouch || f.pureRename || !f.hasDiff) && ((!f.reviewed && !f.verdict) || f.verdictStale)
+    return f && !f.skipped && (f.lowTouch || f.pureRename || !f.hasDiff) && ((!f.reviewed && !f.verdict) || f.verdictStale)
   }) ?? null
 }
 

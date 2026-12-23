@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import {
   AppError, defaultSettings,
-  type Brief, type ChatMessage, type Connection, type EventName, type LlmEvent, type LlmRequest, type ModelInfo,
+  type Brief, type ChatMessage, type Connection, type EventName, type FileState, type LlmEvent, type LlmRequest, type ModelInfo,
   type PRDetails, type PRFile, type PRRecord, type Settings,
 } from "@meatfirewall/shared"
 import type { DiffTools, GitHub, Llm, Store, ToolRunner } from "../../src/ports.ts"
@@ -77,6 +77,8 @@ export class MemoryStore {
   deleteBriefsExcept(pr: string, paths: string[]) {
     for (const k of this.briefs.keys()) if (k.startsWith(`${pr}\0`) && !paths.includes(k.split("\0")[1]!)) this.briefs.delete(k)
   }
+  states: FileState[] = []
+  listFileStates = (_pr: string) => this.states
   getRemoteContext = (_pr: string): { url: string; author: string; updatedAt: string; context: unknown } | undefined => undefined
   listMessages = (pr: string, p?: string) => [...this.messages.values()].filter((m) => m.prId === pr && (p === undefined || m.path === p)).map((m) => ({ ...m }))
   putMessage = (m: ChatMessage) => {

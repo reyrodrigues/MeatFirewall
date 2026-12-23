@@ -1,6 +1,6 @@
 import type { FileRow } from "@meatfirewall/shared"
 import { describe, expect, it } from "vitest"
-import { destination, parseCommand, type MoveContext } from "./moves.ts"
+import { destination, nextUnwalked, parseCommand, type MoveContext } from "./moves.ts"
 
 const row = (path: string, over: Partial<FileRow> = {}) => ({ path, lowTouch: false, pureRename: false, verdict: null, verdictStale: false, ...over }) as FileRow
 const files = [row("src/a.ts"), row("src/b.ts"), row("lib/b.ts"), row("src/Big.ts", { large: true }), row("moved.ts", { pureRename: true })]
@@ -21,6 +21,14 @@ describe("parseCommand", () => {
 
   it.each(["why did it skip the file?", "next, explain the retry", "continue", "go on", "skip this file and explain the next one", "open b.ts", "show me why", "stop", "approve", "does chunk 3 handle this?"])(
     "leaves %j to the model", (text) => expect(parseCommand(text, files)).toBeNull())
+})
+
+describe("nextUnwalked", () => {
+  it("opens what autopilot leaves to the person, but not what the model found nothing in", () => {
+    const rest = [row("a.ts", { hasDiff: true, reviewed: true }), row("imports.ts", { lowTouch: true, skipped: true, hasDiff: true }), row("bun.lock", { lowTouch: true, hasDiff: true })]
+    expect(nextUnwalked(rest, rest.map((f) => f.path), "a.ts")).toBe("bun.lock")
+    expect(nextUnwalked(rest.slice(0, 2), ["a.ts", "imports.ts"], "a.ts")).toBeNull()
+  })
 })
 
 describe("destination", () => {

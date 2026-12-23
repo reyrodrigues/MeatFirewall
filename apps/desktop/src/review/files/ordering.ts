@@ -50,13 +50,18 @@ export function isFileReviewed(file: FileRow): boolean {
  * Computes live review order matching `packages/core/src/server/order.ts`:
  * least severe first, unbriefed/stale-hash files in the middle (2.5), low-touch/pureRename last (100).
  * Ties: smaller change first (`additions + deletions`), then original PR file order.
+ * `priority` replaces severity where the model ranked the files: most important first.
  */
 export function computeReviewOrder(
   files: ReadonlyArray<FileRow>,
   briefsByPath: ReadonlyMap<string, Brief>,
+  priority: readonly string[] = [],
 ): string[] {
+  const place = new Map(priority.map((p, i) => [p, i]))
+  const last = Math.max(100, place.size + 1)
   const rankOf = (f: FileRow): number => {
-    if (f.pureRename || f.lowTouch) return 100
+    if (f.pureRename || f.lowTouch) return last
+    if (place.size) return place.get(f.path) ?? place.size
     const b = briefsByPath.get(f.path)
     if (!b || b.error || b.diffHash !== f.diffHash) return 2.5
     return b.lowTouch ? 100 : b.severity

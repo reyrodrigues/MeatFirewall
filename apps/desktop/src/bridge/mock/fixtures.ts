@@ -338,6 +338,8 @@ export const WRITTEN_CONTEXT: WrittenContext = {
   unannounced: ["src/queue.ts also raises the number of jobs handled at once from 4 to 16."],
   questions: ["Can a delivery that timed out still have arrived? If so, it is now sent twice."],
   files: { "src/retry.ts": "Replaces the fixed delay with backoff." },
+  order: ["src/queue.ts", "src/retry.ts", "src/retry.test.ts", "README.md"],
+  skip: { "README.md": "Only rewraps the text" },
   commits: 3, model: "glm-5.4", createdAt: T0,
 }
 

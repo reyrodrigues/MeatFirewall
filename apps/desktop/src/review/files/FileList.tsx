@@ -12,6 +12,8 @@ export interface FileListProps {
   briefs?: ReadonlyArray<Brief>
   /** Review order from core (`briefs.get` or `prs.get`): least severe first, low-touch last. */
   order?: ReadonlyArray<string>
+  /** The model ranked the files, so `order` goes by importance instead of severity. */
+  ranked?: boolean
   selectedPath: string | null
   autopilotPath?: string | null
   onSelectFile: (path: string) => void
@@ -179,6 +181,7 @@ export const FileList = memo(function FileList({
   files,
   briefs = EMPTY_BRIEFS,
   order,
+  ranked = false,
   selectedPath,
   autopilotPath = null,
   onSelectFile,
@@ -305,7 +308,7 @@ export const FileList = memo(function FileList({
               <>
                 <div className="section-label">
                   <span>{session ? needsReview.length : counts.needsReviewCount} to review</span>
-                  <span className="count">Least severe first</span>
+                  <span className="count">{ranked ? "Most important first" : "Least severe first"}</span>
                 </div>
 
                 {needsReview.map((file) => (

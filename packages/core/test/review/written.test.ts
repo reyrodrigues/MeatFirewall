@@ -154,6 +154,48 @@ describe("a pull request without context", () => {
     expect((await t.h.service.getBriefs(t.h.prId)).status).toBe("error")
   })
 
+  test("ranks the files, and leaves out one that its own brief finds nothing in either", async () => {
+    const t = setup({ files: [prFile("a.ts"), prFile("b.ts"), prFile("c.ts"), prFile("package.json")], context: () => say(contextJSON({
+      unannounced: [], order: ["c.ts", "nope.ts", 3, "a.ts", "c.ts", "b.ts"],
+      skip: [{ path: "b.ts", reason: "Only import order" }, { path: "package.json", reason: "Nothing" }, { path: "nope.ts", reason: "x" }, { path: "a.ts" }],
+    })) })
+    await t.open()
+    expect(t.saved()).toMatchObject({ order: ["c.ts", "a.ts", "b.ts"], skip: { "b.ts": "Only import order", "package.json": "Nothing" } })
+    // One it left out comes after those it ranked, and what is skipped is last.
+    expect((await t.h.service.getBriefs(t.h.prId)).order).toEqual(["c.ts", "a.ts", "package.json", "b.ts"])
+  })
+
+  test("the list is told again when the brief that settles it arrives after the ranking", async () => {
+    const slow = gate()
+    const h = harness({
+      files: [prFile("a.ts")], deps: { sessions: none },
+      script: (r) => (isContext(r) ? say(contextJSON({ unannounced: [], skip: [{ path: "a.ts", reason: "Only comments" }] })) : (async function* () { await slow.wait; yield* say(reply()) })()),
+    })
+    ;(h.deps.github as { commits?: unknown }).commits = async () => COMMITS
+    const run = h.service.startBriefs({ prId: h.prId }).then(() => h.runtime.idle())
+    await until(() => h.of("pr.updated").length === 1)
+    slow.open()
+    await run
+    expect(h.of("pr.updated")).toHaveLength(2)
+  })
+
+  test("a ranking that makes no sense does not lose the rest", async () => {
+    const t = setup({ context: () => say(contextJSON({ order: "a.ts", skip: { "a.ts": "x" } })) })
+    await t.open()
+    expect(t.saved()).toMatchObject({ summary: "Adds a retry queue.", order: [], skip: {} })
+  })
+
+  test("what was written before files were ranked is written once more", async () => {
+    const t = setup()
+    await t.open()
+    const row = t.h.store.getCache(t.h.prId, "written-context")!.data as { context: { order?: string[] } }
+    delete row.context.order
+    await t.open()
+    expect(t.written()).toHaveLength(2)
+    await t.open()
+    expect(t.written()).toHaveLength(2)
+  })
+
   test("a long history keeps every commit", () => {
     const text = commitText([{ sha: "a".repeat(40), message: "x".repeat(50_000) }, { sha: "b".repeat(40), message: "short one" }], 1000)
     expect(text).toContain("short one")
