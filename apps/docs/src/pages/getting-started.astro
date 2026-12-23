@@ -35,8 +35,14 @@ import Screenshot from "../components/Screenshot.astro"
     </div>
   </div>
 
+  <h2>Download</h2>
+  <p>
+    There are builds for Macs with Apple silicon and for Windows (x64) on the
+    <a href="https://www.meatfirewall.com/download/">download page</a>. On a Mac with an Intel processor, build it from source.
+  </p>
+
   <h2>Build and run from source</h2>
-  <p>There are no signed pre-built downloads yet. Clone the repository and install dependencies:</p>
+  <p>Clone <a href="https://github.com/reyrodrigues/MeatFirewall">the repository</a> and install dependencies:</p>
   <pre><code>bun install</code></pre>
 
   <p>Run the desktop app in development mode:</p>
@@ -80,7 +86,7 @@ import Screenshot from "../components/Screenshot.astro"
   <Screenshot
     src="/images/models.jpg"
     alt="Settings > Models showing three connected hosts and default reviewer model configuration"
-    caption="Keep multiple hosts connected side by side and choose one default reviewer model, effort level, and concurrency."
+    caption="Keep multiple hosts connected side by side and choose the reviewer model, and another for chat if you like."
   />
 
   <h2>Connect your coding agents</h2>

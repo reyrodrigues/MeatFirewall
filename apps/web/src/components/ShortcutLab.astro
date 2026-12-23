@@ -5,6 +5,8 @@ const keys = [
   { id: "j", label: "j", desc: "Move down a line (or 5j)" },
   { id: "k", label: "k", desc: "Move up a line" },
   { id: "a", label: "a", desc: "Pin a comment on this line" },
+  { id: "r", label: "r", desc: "Mark a chunk reviewed, open the next" },
+  { id: "chat", label: "⇧T", desc: "Ask in chat (Esc goes back)" },
   { id: "p", label: "Space", desc: "Toggle Autopilot walkthrough" },
   { id: "cmdk", label: "⌘K", desc: "Search files, briefs & GitHub PRs" },
   { id: "approve", label: "⇧⌘A", desc: "Approve / Looks good (human gate)" },
@@ -66,7 +68,7 @@ const keys = [
           <div class="klab-palette-input">⌘K  Search files, code, briefs, PRs (e.g. author:dana)...</div>
           <div class="klab-palette-item is-hi">PR #418 · feat: rotate refresh tokens</div>
           <div class="klab-palette-item">src/auth/session.ts · HIGH · ◆2</div>
-          <div class="klab-palette-item">Action · Upload context…</div>
+          <div class="klab-palette-item">Action · Upload context</div>
         </div>
       </div>
     </div>
@@ -132,6 +134,12 @@ const keys = [
             ? `a → Pinned local comment #1 on line ${18 + cursor}. Stays on your computer until you publish.`
             : `a → Removed preview pin on line ${18 + cursor}.`;
         }
+      } else if (action === "r") {
+        stopAutopilot();
+        if (banner) banner.textContent = "r → Chunk marked reviewed, next one opened. The file still waits for your verdict.";
+      } else if (action === "chat") {
+        stopAutopilot();
+        if (banner) banner.textContent = "⇧T → Typing in the chat field. Esc takes you back to the diff.";
       } else if (action === "p") {
         if (autopilotTimer !== null) {
           stopAutopilot();
@@ -179,6 +187,8 @@ const keys = [
         if (e.key === "j") { e.preventDefault(); trigger("j"); }
         else if (e.key === "k") { e.preventDefault(); trigger("k"); }
         else if (e.key === "a") { e.preventDefault(); trigger("a"); }
+        else if (e.key === "r") { e.preventDefault(); trigger("r"); }
+        else if (e.key === "T") { e.preventDefault(); trigger("chat"); }
         else if ((e.key === " " && e.target === lab) || e.key === "p") { e.preventDefault(); trigger("p"); }
         else if (e.key === "Escape" && palette && !palette.hidden) {
           palette.hidden = true;

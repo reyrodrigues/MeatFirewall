@@ -514,3 +514,11 @@ tr:last-child td {
     text-align: left;
   }
 }
+
+/* On a phone the name, Download and Menu are what fits. */
+@media (max-width: 520px) {
+  .brand-tag,
+  .header-right a[href*="github.com"] {
+    display: none;
+  }
+}

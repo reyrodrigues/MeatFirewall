@@ -16,7 +16,7 @@ import Screenshot from "../components/Screenshot.astro"
 
   <h2>Universal search (<kbd>&#8984;K</kbd>)</h2>
   <p>
-    Press <kbd>&#8984;K</kbd> (or <kbd>/</kbd> in Vim mode) to search everything in one list: files, code lines in
+    Press <kbd>&#8984;K</kbd> (or <kbd>/</kbd> or <kbd>:</kbd> in Vim mode) to search everything in one list: files, code lines in
     the diff, briefs, comments, pull requests, actions, and settings. Selecting a result jumps directly to that
     line, message, or setting.
   </p>
@@ -43,7 +43,9 @@ import Screenshot from "../components/Screenshot.astro"
       <tbody>
         <tr><td><kbd>&#8984;K</kbd></td><td>Search files, code, briefs, comments, PRs, actions, and settings</td></tr>
         <tr><td><kbd>&#8984;F</kbd></td><td>Filter the file list</td></tr>
-        <tr><td><kbd>&#8984;N</kbd></td><td>Add a pull request by URL</td></tr>
+        <tr><td><kbd>&#8984;N</kbd></td><td>Review a pull request by its link</td></tr>
+        <tr><td><kbd>&#8984;B</kbd> <kbd>&#8679;&#8984;B</kbd></td><td>Hide or show the file list, the brief</td></tr>
+        <tr><td><kbd>&#8984;[</kbd></td><td>Back to where you were before a search or another jump</td></tr>
         <tr><td><kbd>&#8679;&#8984;A</kbd></td><td>Approve this file (colleague) or mark Looks good (author)</td></tr>
         <tr><td><kbd>&#8679;&#8984;M</kbd></td><td>Request changes (colleague) or Flag with note (author)</td></tr>
         <tr><td><kbd>&#8984;,</kbd></td><td>Open Settings</td></tr>
@@ -76,13 +78,14 @@ import Screenshot from "../components/Screenshot.astro"
         <tr><td><kbd>]a</kbd> <kbd>[a</kbd></td><td>Jump to next, previous line comment</td></tr>
         <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>Next file to review, previous file</td></tr>
         <tr><td><kbd>]]</kbd> <kbd>[[</kbd></td><td>Next chunk, previous chunk (large files)</td></tr>
+        <tr><td><kbd>r</kbd></td><td>Mark this chunk reviewed and go to the next (large files)</td></tr>
         <tr><td><kbd>n</kbd> <kbd>N</kbd></td><td>Next step, previous step of the brief</td></tr>
         <tr><td><kbd>Space</kbd>, <kbd>p</kbd></td><td>Start or pause Autopilot</td></tr>
         <tr><td><kbd>b</kbd> <kbd>c</kbd> <kbd>t</kbd></td><td>Switch to Brief tab, Comments tab, Chat tab</td></tr>
-        <tr><td><kbd>i</kbd>, <kbd>Esc</kbd></td><td>Focus the chat input; leave the input field</td></tr>
+        <tr><td><kbd>T</kbd> or <kbd>i</kbd>, <kbd>Esc</kbd></td><td>Go to the chat field; back to the diff</td></tr>
         <tr><td><kbd>v</kbd> (held)</td><td>Hold to talk; release when finished</td></tr>
         <tr><td><kbd>Enter</kbd> (right after <kbd>v</kbd>)</td><td>Send what you just dictated</td></tr>
-        <tr><td><kbd>/</kbd></td><td>Open search</td></tr>
+        <tr><td><kbd>/</kbd> <kbd>:</kbd></td><td>Open search</td></tr>
         <tr><td><kbd>?</kbd></td><td>Show the full shortcut cheat sheet</td></tr>
       </tbody>
     </table>

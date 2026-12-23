@@ -31,8 +31,15 @@ import Screenshot from "../components/Screenshot.astro"
   <Screenshot
     src="/images/models.jpg"
     alt="Settings > Models showing connected hosts, default reviewer model, effort, and concurrency settings"
-    caption="Configure your default reviewer model, reasoning effort, parallel file limit, token budget, and auto-brief toggle."
+    caption="Choose the reviewer model, the chat model, reasoning effort, parallel file limit, token budget, and auto-brief toggle."
   />
+
+  <h2 id="chat-model">One model for briefs, another for chat</h2>
+  <p>
+    The reviewer model writes the briefs and also answers in chat. To have another model answer, choose it under
+    <strong>Settings &gt; Models &gt; Chat model</strong>. For example, Claude Code can write the briefs while DeepSeek answers
+    your questions. <strong>Same as the reviewer model</strong> goes back to one model for both.
+  </p>
 
   <h2 id="agents">Claude Code, Antigravity, and Codex</h2>
   <p>
@@ -40,7 +47,7 @@ import Screenshot from "../components/Screenshot.astro"
     your computer once per brief and never sees its credentials.
   </p>
   <ul>
-    <li><strong>Briefs only:</strong> chat and voice are off while one of them is the reviewer model. Verdicts, line comments, and autopilot work as usual.</li>
+    <li><strong>Briefs only:</strong> one of them can be the reviewer model, but it cannot chat. Under <strong>Settings &gt; Models &gt; Chat model</strong>, choose another model, such as DeepSeek, to answer your questions. Until you do, chat and voice are off.</li>
     <li><strong>Your plan's limits:</strong> briefs count against the same allowance you code with. The token budget per brief is not enforced by these programs.</li>
     <li><strong>Terms:</strong> it is not clear that every plan allows this, so MeatFirewall shows a warning before connecting.</li>
     <li><strong>Limited tools:</strong> each run starts in an empty folder and may not read your files or run commands. Antigravity can still search the web, which cannot be turned off.</li>
@@ -64,8 +71,8 @@ import Screenshot from "../components/Screenshot.astro"
       </thead>
       <tbody>
         <tr>
-          <td><strong>Your chosen model host</strong></td>
-          <td>Diffs, read-only repo snippets the model looks up, and the agent session history of the files under review.</td>
+          <td><strong>The hosts of your reviewer and chat models</strong></td>
+          <td>Diffs, the pull request's description and comments, read-only repo snippets the model looks up, and the agent session history of the files under review.</td>
         </tr>
         <tr>
           <td><strong>GitHub</strong></td>

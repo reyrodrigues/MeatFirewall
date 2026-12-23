@@ -20,28 +20,37 @@ import Screenshot from "../components/Screenshot.astro"
     caption="Files ordered from least to most severe, with the focused file's diff and brief side by side."
   />
 
+  <p>
+    Drag the edge of a side panel to resize it, or double-click it for the normal width. The buttons in the title bar,
+    <kbd>&#8984;B</kbd> and <kbd>&#8679;&#8984;B</kbd> hide the file list and the brief.
+  </p>
+
   <h2 id="your-list">Your list</h2>
+  <p>
+    The first time, the window opens on your list, with a short explanation of how a review works. Nothing goes to a
+    model until you open a pull request. Click the logo to come back to the list.
+  </p>
   <p>
     Every open pull request on GitHub that you opened, are assigned to, or are asked to review is listed by itself.
     You can add any other by URL. The list is checked again when you come back to the window, at most every two
     minutes, and when you press refresh.
   </p>
   <p>
-    <strong>Close PR</strong> takes a pull request off the list when you are done with it. Nothing changes on GitHub,
+    <strong>Remove from list</strong> takes a pull request off the list when you are done with it. Nothing changes on GitHub,
     and your decisions, comments and chat are kept: adding it again brings it back as it was. One that you never
     opened here leaves by itself when it is merged or closed on GitHub.
   </p>
 
   <Screenshot
     src="/images/list.jpg"
-    alt="The open pull request list, grouped into Assigned to you and Opened by you, with a button to close each one"
-    caption="Your open pull requests, grouped by why they are listed. The &times; closes one here, not on GitHub."
+    alt="The open pull request list, grouped into Assigned to you and Opened by you, with a button to remove each one"
+    caption="Your open pull requests, grouped by why they are listed. Removing one here changes nothing on GitHub."
   />
 
   <h2>File list &amp; severity order</h2>
   <ul>
     <li><strong>Severity ordering:</strong> Files are ranked from trivial to critical and ordered from least to most severe so you build context before reaching the riskiest changes.</li>
-    <li><strong>Low-touch files:</strong> Lockfiles, generated files, and pure renames/moves are grouped separately and require no verdict.</li>
+    <li><strong>Low-touch files:</strong> Pure renames and moves, and files that match your patterns under <strong>Settings &gt; Review &gt; Files to skip</strong>, are grouped separately and require no verdict. One button there adds the usual lockfiles, snapshots and generated files.</li>
     <li><strong>No agent session:</strong> A file marked this way was edited by none of the captured sessions &mdash; an unexplained change worth checking carefully. For the others, the line above the diff names the agents that edited the file and how often.</li>
     <li><strong>Stale verdicts:</strong> If someone pushes new commits to a file after you decided on it, MeatFirewall flags the verdict as stale and asks you to review the updated diff.</li>
   </ul>
@@ -56,8 +65,13 @@ import Screenshot from "../components/Screenshot.astro"
   <ul>
     <li><strong>What &amp; why it changed</strong> in terms of what the agent was asked to do, naming the authoring session.</li>
     <li><strong>Intent check:</strong> whether the diff matches what was asked (as asked, partly, not as asked, or unexplained).</li>
-    <li><strong>Concerns &amp; walkthrough steps:</strong> specific risks to verify, followed by clickable steps that scroll the diff directly to the relevant lines.</li>
+    <li><strong>Concerns &amp; walkthrough steps:</strong> specific risks to verify, in yellow, followed by neutral steps that explain the change in order. Click a step, or a concern that has a place in the diff, to go to its lines: blue for a step, yellow for a concern.</li>
   </ul>
+
+  <p>
+    To read what the author wrote about the whole pull request, click its title at the top of the window. See
+    <a href="/comments-and-chat/#description">the description</a>.
+  </p>
 
   <h2>PRs without agent context</h2>
   <p>
@@ -72,20 +86,27 @@ import Screenshot from "../components/Screenshot.astro"
     caption="When no author sessions are attached, MeatFirewall reconstructs intent from commits and diffs and highlights contradictions."
   />
 
+  <h2>Which agent, and what it was asked</h2>
+  <p>
+    Click an agent next to <strong>Edited by</strong> to read the prompts behind its edits to the file.
+    <strong>Show only its files</strong> narrows the list to what that session touched.
+  </p>
+
   <h2>Autopilot</h2>
   <p>
     Press <kbd>Space</kbd> or <kbd>p</kbd> (or click the Play button) to start <strong>Autopilot</strong>. Autopilot walks through each
     file step by step, scrolling the diff to each step of the brief and pausing longer on larger changes. At the end of a file it goes on to the next one, and when it has walked
     them all it opens the first file it leaves to you, such as a lockfile.
     Typing, searching, or opening a picker pauses Autopilot immediately so nothing ever moves while you are reading
-    or typing.
+    or typing. If you don't want it, turn it off under <strong>Settings &gt; Review</strong>.
   </p>
 
   <h2>Large files &amp; chunks</h2>
   <p>
     Files with more than 1,000 changed lines are automatically split into reviewable chunks. Removed lines stay
     paired next to the lines that replaced them, and each chunk gets its own brief and progress indicator.
-    Move between chunks with <kbd>]]</kbd> and <kbd>[[</kbd>, and MeatFirewall remembers your exact file and chunk
+    Press <kbd>r</kbd> to mark the chunk reviewed and go to the next one, or move between chunks with <kbd>]]</kbd> and
+    <kbd>[[</kbd>. You still decide on the file itself at the end. MeatFirewall remembers your exact file and chunk
     when you close and reopen the window.
   </p>
 

@@ -106,13 +106,14 @@ import { DOCS_LINKS } from "../data/site";
           <h2>Severity-sorted queues and sane handling of 1,000+ line monsters.</h2>
           <p>
             Files are ordered by severity so your freshest brain cells go to real logic changes.
-            Lockfiles, generated code, and pure file moves are automatically grouped at the bottom
-            and require <strong>no verdict</strong>.
+            Pure file moves, and the lockfiles and generated code you choose to skip, are grouped at the
+            bottom and require <strong>no verdict</strong>.
           </p>
           <p>
             When an agent refactors a huge file (over 1,000 changed lines), MeatFirewall breaks it
             into focused chunks you can step through with <kbd>]]</kbd> and <kbd>[[</kbd>—with an
-            individual brief per chunk instead of one useless wall of text.
+            individual brief per chunk instead of one useless wall of text. Done with one? Press
+            <kbd>r</kbd> to mark it reviewed and open the next.
           </p>
           <a class="doc-link" href={DOCS_LINKS.reviewing} target="_blank" rel="noopener noreferrer">
             See how file grouping and chunks work →
@@ -122,14 +123,58 @@ import { DOCS_LINKS } from "../data/site";
     </div>
   </section>
 
-  <!-- 3. Interactive Vim & Keyboard Shortcut Lab -->
+  <!-- 3. Comments -->
+  <section class="section section-border">
+    <div class="container">
+      <div class="feature-split">
+        <div>
+          <p class="eyebrow">03 · Comments &amp; Chat</p>
+          <h2>Your colleagues' comments, minus the bot confetti.</h2>
+          <p>
+            Comments already on GitHub sit at their lines, with their replies. When you open a PR,
+            your reviewer model picks out the ones with nothing for a reviewer, like preview links and
+            coverage reports without a problem. Each shrinks to an entry that says why, and
+            opens with a click. Nothing is deleted.
+          </p>
+          <p>
+            Want the author's own words? Click the PR's title to read its description. Have a
+            question? Press <kbd>Shift+T</kbd> and ask. One model can write the briefs while
+            another answers in chat.
+          </p>
+          <a class="doc-link" href={DOCS_LINKS.commentsAndChat} target="_blank" rel="noopener noreferrer">
+            Read about comments and chat →
+          </a>
+        </div>
+
+        <div class="window-frame">
+          <div class="window-bar">
+            <div class="window-dots" aria-hidden="true">
+              <span class="window-dot red"></span>
+              <span class="window-dot amber"></span>
+              <span class="window-dot green"></span>
+            </div>
+            <span>Comments from GitHub, sorted out</span>
+            <span class="badge">c</span>
+          </div>
+          <img
+            src="/images/comments.jpg"
+            alt="The Comments tab with a long bot report cut short and a hidden comment that says why"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Interactive Vim & Keyboard Shortcut Lab -->
   <section class="section section-border">
     <div class="container">
       <div class="section-header">
-        <p class="eyebrow">03 · Keyboard &amp; Vim Lab</p>
+        <p class="eyebrow">04 · Keyboard &amp; Vim Lab</p>
         <h2>Keep your hands on the home row.</h2>
         <p class="lead">
-          Navigate diffs with vim motions, pin comments with <kbd>a</kbd>, toggle Autopilot with
+          Navigate diffs with vim motions, pin comments with <kbd>a</kbd>, jump to the chat with <kbd>Shift+T</kbd>, toggle Autopilot with
           <kbd>Space</kbd>, and search every PR you can access with <kbd>⌘K</kbd>. Try the live lab
           below.
         </p>
@@ -145,12 +190,12 @@ import { DOCS_LINKS } from "../data/site";
     </div>
   </section>
 
-  <!-- 4. On-Device Voice Review -->
+  <!-- 5. On-Device Voice Review -->
   <section class="section section-border">
     <div class="container">
       <div class="feature-split">
         <div>
-          <p class="eyebrow">04 · On-Device Voice Review</p>
+          <p class="eyebrow">05 · On-Device Voice Review</p>
           <h2>Review hands-free—without shipping your voice to the cloud.</h2>
           <p>
             On macOS 26+, speech recognition runs <strong>entirely on your Mac</strong>; audio
@@ -205,7 +250,7 @@ import { DOCS_LINKS } from "../data/site";
     </div>
   </section>
 
-  <!-- 5. Pre-Flight Secret Redaction & Publish Gate -->
+  <!-- 6. Pre-Flight Secret Redaction & Publish Gate -->
   <section class="section section-border">
     <div class="container">
       <div class="feature-split reverse">
@@ -228,11 +273,11 @@ import { DOCS_LINKS } from "../data/site";
         </div>
 
         <div>
-          <p class="eyebrow">05 · Publish Gate &amp; Redaction</p>
+          <p class="eyebrow">06 · Publish Gate &amp; Redaction</p>
           <h2>See every byte before it touches GitHub.</h2>
           <p>
             Line comments, flags, and verdicts stay local on your machine until you press
-            <strong>Upload context…</strong> or <strong>Submit review…</strong>.
+            <strong>Upload context</strong> or <strong>Submit review</strong>.
           </p>
           <p>
             Before anything posts through your <code>gh</code> CLI, MeatFirewall shows the exact

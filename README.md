@@ -12,14 +12,14 @@ An app for macOS and Windows for reviewing pull requests written by coding agent
 
 1. Open the PR. It appears by itself after `gh pr create`.
 2. Go through the files. Each one gets **Looks good**, or **Flag** with a note for your colleagues.
-3. Press **Upload context…**. One comment goes on the PR, already resolved so it stays out of the way. It holds your agent sessions, the briefs, your questions and your flags.
+3. Press **Upload context**. One comment goes on the PR, already resolved so it stays out of the way. It holds your agent sessions, the briefs, your questions and your flags.
 
 **You review a colleague's PR.**
 
 1. Add the PR by its URL. Your app finds the author's context and starts from the same briefs, notes and flags. If the author left none, your model works out what the PR is for from its commit messages and diff, and points out claims the diff contradicts.
 2. Give each file **Approve** or **Request changes**.
    Press `a` to comment on the line you are on.
-3. Press **Submit review…**, check what will be sent, and publish.
+3. Press **Submit review**, check what will be sent, and publish.
 
 ## Download
 
@@ -65,7 +65,7 @@ With no pull requests yet, the window shows two steps and what is left of them.
 ![Step 1 of 2: GitHub is signed out, and the command to sign in](docs/images/setup.jpg)
 
 1. **Connect GitHub.** The app uses the sign-in of the GitHub CLI and never asks for a token. If the CLI is missing or signed out, the step shows the commands to run and looks again when you come back. GitLab is listed there, but does not work yet.
-2. **Choose the reviewer model**, after connecting the host it runs on. Claude, OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek and Moonshot are listed, and so are Ollama, LM Studio and any OpenAI-compatible address. Claude Code, Antigravity and Codex can write the briefs too, with their own sign-in. Chat and voice are off while one of them is the reviewer model, and because the terms of their plans leave this use unclear, the app asks before connecting them. Coding plans work too: Qwen Token Plan, Kimi Coding Plan, Mistral Vibe and Z.ai Coding Plan. The terms of the Qwen and Z.ai plans may not allow this app, so it asks before connecting them. Keys go into the macOS Keychain, or on Windows into a file that only your Windows account can decrypt. You can review without a model, but then there are no briefs.
+2. **Choose the reviewer model**, after connecting the host it runs on. Claude, OpenAI, Gemini, Azure OpenAI, Fireworks, Cerebras, DeepInfra, Groq, Together AI, OpenRouter, Mistral, Z.ai, Qwen, DeepSeek and Moonshot are listed, and so are Ollama, LM Studio and any OpenAI-compatible address. Claude Code, Antigravity and Codex can write the briefs too, with their own sign-in. They cannot chat: choose a second model for that in Settings > Models, or chat and voice stay off. Because the terms of their plans leave this use unclear, the app asks before connecting them. Coding plans work too: Qwen Token Plan, Kimi Coding Plan, Mistral Vibe and Z.ai Coding Plan. The terms of the Qwen and Z.ai plans may not allow this app, so it asks before connecting them. Keys go into the macOS Keychain, or on Windows into a file that only your Windows account can decrypt. You can review without a model, but then there are no briefs.
 
 Your open pull requests are then listed by themselves. Press ⌘K to find another, or add one by its URL. Connect **your agents** in Settings > Agents: Claude Code, OpenCode and Antigravity. This installs a small hook that notices `gh pr create`. Restart the agent afterwards.
 
@@ -73,14 +73,14 @@ Capturing a PR costs nothing. Opening one sends each file to your model, which y
 
 ## Use
 
-- **Files** are listed from least to most severe. Lockfiles, generated files and pure moves sit in their own groups and need no verdict. "No agent session" means no captured session edited the file, so nobody recorded why it changed.
-- **Autopilot** walks you through the files and scrolls to each step. At the end of a file it goes on to the next one, and at the end it opens the first file it leaves to you, such as a lockfile. Space starts and pauses it, and typing pauses it too.
+- **Files** are listed from least to most severe. Pure moves, and files that match your patterns in Settings, sit in their own group and need no verdict. "No agent session" means no captured session edited the file, so nobody recorded why it changed.
+- **Autopilot** walks you through the files and scrolls to each step. At the end of a file it goes on to the next one, and at the end it opens the first file it leaves to you, such as a lockfile. Space starts and pauses it, and typing pauses it too. You can turn it off in Settings > Review.
 - **Large files** (over 1,000 changed lines) are reviewed in chunks.
-- **Brief, Comments and Chat** are three tabs. The number on Comments counts the open comments on the file, and turns orange when the author flagged it. Comments that are on GitHub already are at their lines too, with their replies; resolved ones are folded away, and so are those about the whole pull request. Refresh to read them again.
+- **Brief, Comments and Chat** are three tabs. The number on Comments counts the open comments on the file, and turns orange when the author flagged it. Comments that are on GitHub already are at their lines too, with their replies; resolved ones are folded away, and so are those about the whole pull request. Refresh to read them again. Long comments are folded, and the reviewer model hides those with nothing for a reviewer, each behind a line that opens it. Click the title of the pull request to read its description.
 - **Comments on lines:** press `a`, or click the + beside a line, type, and press Enter. The line gets a numbered pin, the comment a card with the same number, and you are back in the code. They stay on your computer until you submit your review, or upload the context of your own PR. Both post them on their lines on GitHub. If a line has changed since, its comment goes into the review text, or stays in the context.
 - **Asking** works from every tab, and the answer comes in Chat. The model's reasoning is shown while it thinks, where its host sends it, and then folds into one line you can open. The model answers from the diff, the repo and the agent's history. It can read or search files up to 40 times for one answer. You can also tell it where to go: "skip", "next chunk", "open queue.ts", "go back".
 - **Blame:** the bar under the diff names the commit that last changed the selected lines. Click a line, Shift-click or drag for more, and click the commit to open it.
-- **Your list:** every open pull request you opened, are assigned to, or are asked to review is listed by itself, along with those you add. **Close PR** takes one off the list once you are done with it. Nothing changes on GitHub, your work on it is kept, and adding it again brings it back.
+- **Your list:** every open pull request you opened, are assigned to, or are asked to review is listed by itself, along with those you add. **Remove from list** takes one off the list once you are done with it. Nothing changes on GitHub, your work on it is kept, and adding it again brings it back.
 - **Finding pull requests:** ⌘K lists the latest open ones from GitHub and searches the rest as you type, merged and closed ones included. It covers the repositories you own, your organizations' repositories, those you collaborate on, and pull requests elsewhere that involve you. A repository's name, a number and GitHub's own words such as `author:dana` work too. Picking one adds it to the app.
 - **Stale verdicts:** when a file changes after you decided, it asks again.
 
@@ -90,7 +90,9 @@ On Windows, press Ctrl where it says ⌘ and Shift where it says ⇧.
 |---|---|
 | ⌘K | Search files, code, briefs, comments, actions, settings, and your PRs on GitHub |
 | ⌘F | Filter the file list |
-| ⌘N | Add a pull request |
+| ⌘N | Review a pull request by its link |
+| ⌘B, ⇧⌘B | Hide or show the file list, the brief |
+| ⌘[ | Back to where you were before a search or another jump |
 | ⇧⌘A | Approve this file, or mark it as looking good |
 | ⇧⌘M | Request changes, or flag, on this file |
 | ⌘, | Settings |
@@ -111,10 +113,11 @@ While you are not typing, these work as in vim:
 | o O | Open this line, this file on GitHub or GitLab |
 | J K | Next file to review, previous file |
 | ]] [[ | Next, previous chunk |
+| r | Mark this chunk reviewed, go to the next |
 | n N | Next, previous step of the brief |
 | Space, p | Start or pause autopilot |
 | b c t | Show the brief, the comments, the chat |
-| i, Esc | Ask about the file; leave the field |
+| T or i, Esc | Go to the chat field; back to the diff |
 | v, held down | Talk; let go when you are done |
 | Enter, right after v | Send what you said |
 | / | Search |
@@ -139,7 +142,7 @@ Only your voice or your hand can do these. The model cannot, and neither can tex
 
 ## What leaves your computer
 
-- **To the model host you chose:** diffs, the parts of the repo it looks up, and the agent history of the files under review.
+- **To the model host you chose:** diffs, the pull request's description and comments, the parts of the repo it looks up, and the agent history of the files under review.
 - **To GitHub:** reading PRs through your own `gh`, and what you publish. The dialog shows the exact text first. Anything that looks like a key or token is replaced unless you tick it.
 - **To GitHub, for updates:** released versions ask for the newest version every six hours. Turn this off in Settings > General. Apps you build yourself do not ask.
 - **To us:** nothing. There is no account and no telemetry.

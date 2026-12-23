@@ -7,11 +7,15 @@ on:
     branches: [main]
     paths:
       - "apps/docs/**"
+      # The manual shows its version.
+      - "apps/desktop/package.json"
       - "bun.lock"
       - ".github/workflows/deploy-docs.yml"
   pull_request:
     paths:
       - "apps/docs/**"
+      # The manual shows its version.
+      - "apps/desktop/package.json"
       - "bun.lock"
       - ".github/workflows/deploy-docs.yml"
   workflow_dispatch:

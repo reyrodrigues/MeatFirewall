@@ -42,11 +42,38 @@ import Screenshot from "../components/Screenshot.astro"
     and a link to answer on GitHub. Resolved conversations and comments about the whole pull request are folded at
     the end. They are only shown, never posted again. Refresh the pull request to read them again.
   </p>
-
-  <h2>Asking the reviewer model</h2>
   <p>
-    You can ask questions from any tab, and the answer appears in Chat &mdash; press <kbd>i</kbd> to focus the input field and <kbd>Esc</kbd> to
-    return to the diff. The model answers using:
+    Long comments show their first lines and a <strong>Show all</strong> button. When you open a pull request, the
+    reviewer model also looks for comments that have nothing for a reviewer, such as links to a preview or coverage reports
+    without a problem. Each of those becomes a short entry that says why it is hidden; click it to read the comment. A new
+    reply brings it back into view. This happens only while files are briefed automatically.
+  </p>
+
+  <Screenshot
+    src="/images/comments.jpg"
+    alt="The Comments tab with comments on lines, a long bot report cut short with a Show all button, and a hidden comment with the reason"
+    caption="A long report shows its first lines. A comment with nothing for a reviewer shrinks to an entry that says why."
+  />
+
+  <h2 id="description">The pull request's description</h2>
+  <p>
+    Click the title at the top of the window to read what the author wrote, or press <kbd>&#8984;K</kbd> and search for
+    &ldquo;description&rdquo;.
+  </p>
+
+  <Screenshot
+    src="/images/description.jpg"
+    alt="The pull request's description in a window over the review, with a list of steps to test and a table"
+    caption="The author's description, with its lists and tables, without leaving the review."
+  />
+
+  <h2>Asking the model</h2>
+  <p>
+    You can ask questions from any tab, and the answer appears in Chat &mdash; press <kbd>Shift+T</kbd> or <kbd>i</kbd> to focus the input field and <kbd>Esc</kbd> to
+    return to the diff. What you typed stays, and an answer that is being written goes on; the Stop button ends it.
+  </p>
+  <p>
+    The reviewer model answers, unless you <a href="/models-and-privacy/#chat-model">chose another model for chat</a>. It uses:
   </p>
   <ul>
     <li>The current file's diff and brief</li>
