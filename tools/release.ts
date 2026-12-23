@@ -1,6 +1,6 @@
 /**
  * Builds, signs and notarizes MeatFirewall for Macs with Apple silicon, with what the updater needs, and adds
- * a Windows installer that was built on Windows.
+ * a Windows installer that was built on Windows. A build for Intel Macs can join the release later.
  * docs/releasing.md explains the one-time setup.
  *
  *   bun tools/release.ts                 # the Mac app, into dist-release/<version>
@@ -8,6 +8,8 @@
  *   bun tools/release.ts windows <setup.exe>     # the same, once the Mac app is in dist-release/<version>
  *   bun tools/release.ts --draft         # and put it all in a draft release on GitHub
  *   bun tools/release.ts draft           # only that, with what is in dist-release/<version>
+ *   bun tools/release.ts --arch x64      # the app for Intel Macs instead, best on one
+ *   bun tools/release.ts intel           # add that one to the release on GitHub, draft or published
  *   bun tools/release.ts version 0.2.0   # set the version everywhere
  *   bun tools/release.ts key             # make the key that signs updates, once
  *
@@ -28,7 +30,11 @@ const PROFILE = "meatfirewall"
 const REPO = "reyrodrigues/MeatFirewall"
 
 /** `platform` is the updater's name for it. */
-const MAC = { triple: "aarch64-apple-darwin", platform: "darwin-aarch64", file: "aarch64" } as const
+const MACS = {
+  arm64: { triple: "aarch64-apple-darwin", platform: "darwin-aarch64", file: "aarch64" },
+  x64: { triple: "x86_64-apple-darwin", platform: "darwin-x86_64", file: "x64" },
+} as const
+type Mac = (typeof MACS)[keyof typeof MACS]
 const WINDOWS = "windows-x86_64"
 
 function die(message: string): never {
@@ -60,6 +66,7 @@ const attempt = (cmd: string[]) => {
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    arch: { type: "string", default: "arm64" },
     draft: { type: "boolean", default: false },
     windows: { type: "string" },
     "skip-notarize": { type: "boolean", default: false },
@@ -120,7 +127,7 @@ async function notarize(file: string) {
 }
 
 const baseConfig = () => JSON.parse(readFileSync(join(tauri, "tauri.conf.json"), "utf8")) as { version: string; productName: string }
-const macNames = (product: string, version: string) => ["dmg", "app.tar.gz"].map((end) => `${product}_${version}_${MAC.file}.${end}`)
+const macNames = (product: string, version: string, mac: Mac) => ["dmg", "app.tar.gz"].map((end) => `${product}_${version}_${mac.file}.${end}`)
 
 /** Tauri's own name for it. */
 const setupName = (product: string, version: string) => `${product}_${version}_x64-setup.exe`
@@ -166,16 +173,48 @@ async function addWindows(given: string | undefined, out: string) {
 async function draft(out: string) {
   const { version, productName } = baseConfig()
   await checkDraft(version)
-  const files = [...macNames(productName, version), setupName(productName, version), "latest.json"].map((f) => join(out, f))
+  const files = [...macNames(productName, version, MACS.arm64), setupName(productName, version), "latest.json"].map((f) => join(out, f))
   for (const file of files) if (!existsSync(file)) die(`${file} is missing`)
   const latest = JSON.parse(readFileSync(join(out, "latest.json"), "utf8")) as { version: string; platforms: Record<string, unknown> }
   if (latest.version !== version) die("latest.json is for another version")
-  for (const platform of [MAC.platform, WINDOWS]) if (!latest.platforms[platform]) die(`latest.json has nothing for ${platform}`)
+  for (const platform of [MACS.arm64.platform, WINDOWS]) if (!latest.platforms[platform]) die(`latest.json has nothing for ${platform}`)
   const link = await run(["gh", "release", "create", `v${version}`, "--repo", REPO, "--draft", "--generate-notes", "--title", `${productName} ${version}`, "--target", attempt(["git", "rev-parse", "HEAD"])!, ...files])
   say(`draft: ${link}\nInstalled apps see it once you publish it there.`)
 }
 
+/** Adds the Intel app to a release that did not wait for it. It may be published by now. */
+async function addIntel(out: string) {
+  const { version, productName } = baseConfig()
+  const { platform } = MACS.x64
+  type Latest = { version: string; platforms: Record<string, unknown> }
+  const read = (path: string) => (existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Latest) : die(`${path} is missing`))
+  const files = macNames(productName, version, MACS.x64).map((f) => join(out, f))
+  for (const file of files) if (!existsSync(file)) die(`${file} is missing`)
+  const built = read(join(out, "latest.json"))
+  if (built.version !== version || !built.platforms[platform]) die(`latest.json has nothing for ${platform} ${version}`)
+
+  const tag = `v${version}`
+  const { targetCommitish } = JSON.parse(await run(["gh", "release", "view", tag, "--repo", REPO, "--json", "targetCommitish"])) as { targetCommitish: string }
+  if (targetCommitish !== attempt(["git", "rev-parse", "HEAD"])) die(`${tag} is from another commit`)
+  const work = mkdtempSync(join(tmpdir(), "mf-intel-"))
+  try {
+    await run(["gh", "release", "download", tag, "--repo", REPO, "--pattern", "latest.json", "--dir", work])
+    const path = join(work, "latest.json")
+    const latest = read(path)
+    if (latest.version !== version) die("the release's latest.json is for another version")
+    latest.platforms[platform] = built.platforms[platform]
+    writeFileSync(path, `${JSON.stringify(latest, null, 2)}\n`)
+    // latest.json last: installed apps must not be sent to a file that is not there yet.
+    await run(["gh", "release", "upload", tag, "--repo", REPO, "--clobber", ...files])
+    await run(["gh", "release", "upload", tag, "--repo", REPO, "--clobber", path])
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+  say(`the Intel app is in ${tag}`)
+}
+
 async function release() {
+  const mac: Mac = Object.hasOwn(MACS, opt.arch) ? MACS[opt.arch as keyof typeof MACS] : die("--arch is arm64 or x64")
   const configPath = resolve(opt.config)
   const config = JSON.parse(readFileSync(configPath, "utf8")) as { version?: string; productName?: string; plugins: { updater: { pubkey: string } } }
   const base = baseConfig()
@@ -191,7 +230,7 @@ async function release() {
   const identity = attempt(["security", "find-identity", "-v", "-p", "codesigning"])?.match(/"(Developer ID Application: [^"]+)"/)?.[1] ?? die("no Developer ID Application certificate in the keychain")
   if (notarizing && attempt(["xcrun", "notarytool", "history", ...login()]) === null) die(`the Apple login is not there or does not work. See docs/releasing.md, step 2.`)
   if (opt.draft) {
-    if (!notarizing || !setup || configPath !== join(tauri, "release.conf.json")) die("a draft needs the Mac app, notarized, and Windows, with the real config")
+    if (mac !== MACS.arm64 || !notarizing || !setup || configPath !== join(tauri, "release.conf.json")) die("a draft needs the Mac app for Apple silicon, notarized, and Windows, with the real config")
     await checkDraft(version)
   }
 
@@ -200,16 +239,16 @@ async function release() {
   const work = mkdtempSync(join(tmpdir(), "mf-release-"))
 
   try {
-    say(`building ${version}`)
-    await run([process.execPath, "run", "tauri", "build", "--target", MAC.triple, "--bundles", "app", "--config", configPath], {
+    say(`building ${version} for ${mac.triple}`)
+    await run([process.execPath, "run", "tauri", "build", "--target", mac.triple, "--bundles", "app", "--config", configPath], {
       cwd: desktop,
       env: { APPLE_SIGNING_IDENTITY: identity },
       show: true,
     })
-    const app = join(tauri, "target", MAC.triple, "release/bundle/macos", `${product}.app`)
+    const app = join(tauri, "target", mac.triple, "release/bundle/macos", `${product}.app`)
     await run(["codesign", "--verify", "--deep", "--strict", app])
 
-    const name = `${product}_${version}_${MAC.file}`
+    const name = `${product}_${version}_${mac.file}`
     if (notarizing) {
       const zip = join(work, `${name}.zip`)
       await run(["ditto", "-c", "-k", "--keepParent", app, zip])
@@ -221,7 +260,7 @@ async function release() {
     const archive = join(out, `${name}.app.tar.gz`)
     // Without COPYFILE_DISABLE, tar adds ._ files that would break the app's signature.
     await run(["tar", "-czf", archive, "-C", resolve(app, ".."), basename(app)], { env: { COPYFILE_DISABLE: "1" } })
-    const platforms: Record<string, { signature: string; url: string }> = { [MAC.platform]: await sign(archive, version) }
+    const platforms: Record<string, { signature: string; url: string }> = { [mac.platform]: await sign(archive, version) }
 
     const disk = join(work, name)
     mkdirSync(disk)
@@ -252,5 +291,6 @@ if (command === "version") await setVersion(positionals[1])
 else if (command === "key") await makeKey()
 else if (command === "windows") await addWindows(positionals[1], resolve(opt.out ?? join(root, "dist-release", baseConfig().version)))
 else if (command === "draft") await draft(resolve(opt.out ?? join(root, "dist-release", baseConfig().version)))
+else if (command === "intel") await addIntel(resolve(opt.out ?? join(root, "dist-release", baseConfig().version)))
 else if (command) die(`unknown command ${command}`)
 else await release()

@@ -1,6 +1,6 @@
 # Releasing
 
-A release holds a disk image for Macs with Apple silicon, an installer for Windows, and the files that installed apps update from. GitHub builds it: the **Release** workflow. You can also build it on your own Mac.
+A release holds a disk image for Macs with Apple silicon, an installer for Windows, and the files that installed apps update from. An app for Intel Macs joins it when that build succeeds. GitHub builds it: the **Release** workflow. You can also build it on your own Mac.
 
 Every push to `main` also runs the **Build** workflow, which tests the code and keeps unsigned apps for seven days.
 
@@ -122,6 +122,8 @@ If macOS asks whether `codesign` may use your key, choose Always Allow.
    ```sh
    gh workflow run release.yml
    ```
+
+   The app for Intel Macs is built at the same time, and nothing waits for it. When it is done, the workflow adds it to the release, also if that is published by then. If it fails, or GitHub has no Intel Mac free, the release has none. To give up on one that waits, cancel the run once the draft is there.
 
 3. Install the app from the draft and try it. Then publish the draft on GitHub. Installed apps find it within six hours.
 

@@ -1,5 +1,6 @@
 # Actions > Release > Run workflow. Builds the version in tauri.conf.json for Windows and for Macs with Apple silicon,
 # signs it, has Apple notarize the Mac app, tries both, and leaves a draft release. docs/releasing.md lists the secrets it needs.
+# The app for Intel Macs is built beside them and joins the release when it is done. Nothing waits for it.
 # The jobs with the signing keys cannot write to the repository, and the job that can has no keys.
 name: Release
 
@@ -14,10 +15,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: release
-  cancel-in-progress: false
 
 jobs:
   # Has no keys: the "sign" job signs the installer for the updater. It carries no Microsoft signature.
@@ -60,7 +57,8 @@ jobs:
       - if: inputs.mac == 'mine'
         run: '[ "$(bun --version)" = 1.4.2 ] || { echo "::error::This Mac needs Bun 1.4.2, it has $(bun --version)."; exit 1; }'
       - run: bun install --frozen-lockfile
-      - name: Put the keys in files
+      - &keys
+        name: Put the keys in files
         env:
           NOTARY_KEY: ${{ secrets.APPLE_API_KEY_P8 }}
           UPDATER_KEY: ${{ secrets.UPDATER_KEY }}
@@ -72,8 +70,9 @@ jobs:
           printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
           printf '%s' "$UPDATER_KEY" > "$RUNNER_TEMP/updater.key"
       # The owner's Mac has the certificate in its own keychain. A second copy would make it ambiguous.
-      - name: Put the certificate in a keychain of its own
-        if: inputs.mac != 'mine'
+      - &certificate
+        name: Put the certificate in a keychain of its own
+        if: inputs.mac != 'mine' || github.job == 'intel'
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -106,7 +105,8 @@ jobs:
       - name: Try it on this Mac
         if: inputs.mac == 'mine'
         run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_aarch64.dmg --notarized
-      - name: Remove the keys
+      - &remove-keys
+        name: Remove the keys
         if: always()
         run: |
           rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/certificate.pem" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/updater.key"
@@ -117,6 +117,44 @@ jobs:
           path: dist-release/files
           retention-days: 3
           if-no-files-found: error
+
+  # Optional: GitHub has few Intel Macs. Whether this fails or waits for hours, the rest goes on without it.
+  intel:
+    name: Build for Intel Macs (optional)
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26-intel
+    continue-on-error: true
+    timeout-minutes: 120
+    outputs:
+      # A job that may fail always counts as a success, so it says itself whether it was one.
+      done: ${{ steps.done.outputs.done }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - *keys
+      - *certificate
+      - name: Build
+        env:
+          NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: bun tools/release.ts --arch x64 --key "$RUNNER_TEMP/updater.key" --out dist-release/files
+      - *remove-keys
+      # Here, not in a job of its own, which would wait for a second Intel Mac.
+      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_x64.dmg --launch --notarized
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel
+          path: dist-release/files
+          retention-days: 3
+          if-no-files-found: error
+      - id: done
+        run: echo "done=true" >> "$GITHUB_OUTPUT"
 
   # Apart from the builds, so that they run at the same time.
   sign:
@@ -190,6 +228,10 @@ jobs:
     needs: try
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Not the whole workflow: an Intel build that waits must not hold up the next release.
+    concurrency:
+      group: release-draft
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -205,5 +247,28 @@ jobs:
           name: release
           path: dist-release/files
       - run: bun tools/release.ts draft --out dist-release/files
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  add-intel:
+    name: Add the Intel app to the release
+    needs: [intel, draft]
+    if: needs.intel.outputs.done == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: intel
+          path: dist-release/files
+      - run: bun tools/release.ts intel --out dist-release/files
         env:
           GH_TOKEN: ${{ github.token }}
