@@ -1,5 +1,6 @@
 ---
 import "../styles/site.css";
+import BeefWall from "../components/BeefWall.astro";
 import { SITE, DOCS_LINKS, NAV_LINKS } from "../data/site";
 
 export interface Props {
@@ -40,10 +41,11 @@ const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
     <meta name="twitter:image" content={ogImage} />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand" href="/">
-          <img src="/logo.png" alt="MeatFirewall burning ground-beef wall logo" width="32" height="32" />
+          <img src="/logo-96.webp" alt="" width="32" height="32" />
           <span>{SITE.name}</span>
           <span class="brand-version">v{SITE.version}</span>
         </a>
@@ -92,7 +94,7 @@ const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
       </div>
     </header>
 
-    <div class="mobile-drawer" id="mobile-drawer" aria-label="Mobile navigation">
+    <nav class="mobile-drawer" id="mobile-drawer" aria-label="Menu">
       {NAV_LINKS.map((item) => (
         <a
           class="nav-link"
@@ -111,28 +113,30 @@ const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
           GitHub Repository ↗
         </a>
       </div>
-    </div>
+    </nav>
 
-    <main>
+    <main id="main" tabindex="-1">
       <slot />
     </main>
+
+    <BeefWall courses={2} />
 
     <footer class="site-footer">
       <div class="container">
         <div class="footer-grid">
           <div class="footer-brand">
             <a class="brand" href="/">
-              <img src="/logo.png" alt="" width="28" height="28" />
+              <img src="/logo-96.webp" alt="" width="28" height="28" />
               <span>{SITE.name}</span>
             </a>
-            <p style="margin-top: 12px; font-size: 14px; max-width: 34ch;">
+            <p class="footer-pitch">
               A local-first desktop app for reviewing pull requests written by coding agents.
               You decide on every file. Nothing reaches GitHub until you say so.
             </p>
           </div>
 
           <div class="footer-col">
-            <h4>Product</h4>
+            <h2>Product</h2>
             <ul class="footer-links">
               <li><a href="/">Home</a></li>
               <li><a href="/how-it-works/">How It Works</a></li>
@@ -142,7 +146,7 @@ const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
           </div>
 
           <div class="footer-col">
-            <h4>Manual</h4>
+            <h2>Manual</h2>
             <ul class="footer-links">
               <li><a href={DOCS_LINKS.gettingStarted} target="_blank" rel="noopener noreferrer">Getting Started ↗</a></li>
               <li><a href={DOCS_LINKS.reviewing} target="_blank" rel="noopener noreferrer">Reviewing PRs ↗</a></li>
@@ -152,7 +156,7 @@ const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
           </div>
 
           <div class="footer-col">
-            <h4>Open Source</h4>
+            <h2>Open Source</h2>
             <ul class="footer-links">
               <li><a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a></li>
               <li><a href={SITE.releasesUrl} target="_blank" rel="noopener noreferrer">All Releases ↗</a></li>
@@ -179,6 +183,8 @@ const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
           document.body.classList.toggle("mobile-nav-open", open);
           btn?.setAttribute("aria-expanded", String(open));
           if (btn) btn.textContent = open ? "Close" : "Menu";
+          // the page behind the menu must not take focus
+          document.querySelectorAll<HTMLElement>("main, .site-footer").forEach((el) => (el.inert = open));
         }
 
         btn.addEventListener("click", () => {
@@ -192,7 +198,13 @@ const ogImage = new URL("/images/social-preview.png", SITE.url).toString();
         window.addEventListener("keydown", (e) => {
           if (e.key === "Escape" && document.body.classList.contains("mobile-nav-open")) {
             setOpen(false);
+            btn.focus();
           }
+        });
+
+        // a window made wider than the menu's breakpoint would stay locked
+        window.matchMedia("(min-width: 821px)").addEventListener("change", (e) => {
+          if (e.matches) setOpen(false);
         });
       })();
     </script>

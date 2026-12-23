@@ -1,6 +1,6 @@
 ---
 // Interactive Vim & Keyboard Shortcut Lab for /how-it-works/
-// Visitors can click keys or press j, k, a, p, ⌘K (or /) while focused on the lab.
+// Visitors can click keys or press j, k, a, r, ⇧T, Space or ⌘K while focused on the lab.
 const keys = [
   { id: "j", label: "j", desc: "Move down a line (or 5j)" },
   { id: "k", label: "k", desc: "Move up a line" },
@@ -13,14 +13,9 @@ const keys = [
 ];
 ---
 
-<div class="klab window-frame" id="shortcut-lab" tabindex="0" aria-label="Interactive keyboard shortcut lab">
+<div class="klab window-frame" id="shortcut-lab" tabindex="0" role="group" aria-label="Interactive keyboard shortcut lab">
   <div class="window-bar">
-    <div class="window-dots" aria-hidden="true">
-      <span class="window-dot red"></span>
-      <span class="window-dot amber"></span>
-      <span class="window-dot green"></span>
-    </div>
-    <span>Shortcut Lab — click any key below, or click here and press <kbd>j</kbd> <kbd>k</kbd> <kbd>a</kbd> <kbd>Space</kbd> <kbd>⌘K</kbd></span>
+    <span class="klab-how">Click any key below<span class="klab-press">, or click here and press <kbd>j</kbd> <kbd>k</kbd> <kbd>a</kbd> <kbd>Space</kbd> <kbd>⌘K</kbd></span></span>
     <span class="klab-status" id="klab-autopilot">Autopilot: paused</span>
   </div>
 
@@ -41,11 +36,13 @@ const keys = [
     </div>
 
     <div class="klab-viewport">
-      <div class="klab-action-banner" id="klab-banner">
+      <div class="klab-action-banner" id="klab-banner" role="status">
         Press a key to see MeatFirewall react.
       </div>
 
-      <div class="klab-code" id="klab-code">
+      <div class="klab-code" id="klab-code" tabindex="0" role="region" aria-label="Diff">
+        <div class="klab-rows">
+        <span class="klab-cursor" aria-hidden="true"></span>
         <div class="klab-line is-cursor" data-line="0">
           <span class="ln">18</span><span>  const token = await verifyJwt(req.headers.authorization);</span>
         </div>
@@ -60,6 +57,7 @@ const keys = [
         </div>
         <div class="klab-line" data-line="4">
           <span class="ln">22</span><span>  return next();</span>
+        </div>
         </div>
       </div>
 
@@ -86,12 +84,15 @@ const keys = [
     const palette = lab.querySelector<HTMLElement>("#klab-palette");
     const keyBtns = Array.from(lab.querySelectorAll<HTMLButtonElement>(".klab-key-btn"));
 
+    const rows = lab.querySelector<HTMLElement>(".klab-rows");
+    let pins: number[] = [];
     let cursor = 0;
     let autopilotTimer: number | null = null;
 
     function highlightLine(next: number) {
       cursor = Math.max(0, Math.min(lines.length - 1, next));
       lines.forEach((l, i) => l.classList.toggle("is-cursor", i === cursor));
+      rows?.style.setProperty("--cursor", String(cursor));
     }
 
     function flashKey(id: string) {
@@ -126,12 +127,16 @@ const keys = [
         if (banner) banner.textContent = `k → Moved cursor to line ${18 + cursor}.`;
       } else if (action === "a") {
         stopAutopilot();
-        const line = lines[cursor];
-        line.classList.toggle("has-pin");
-        const pinned = line.classList.contains("has-pin");
+        const pinned = !pins.includes(cursor);
+        pins = pinned ? [...pins, cursor] : pins.filter((l) => l !== cursor);
+        // numbered in the order they were pinned
+        lines.forEach((line, i) => {
+          line.classList.toggle("has-pin", pins.includes(i));
+          line.dataset.pin = `#${pins.indexOf(i) + 1}`;
+        });
         if (banner) {
           banner.textContent = pinned
-            ? `a → Pinned local comment #1 on line ${18 + cursor}. Stays on your computer until you publish.`
+            ? `a → Pinned local comment #${pins.length} on line ${18 + cursor}. Stays on your computer until you publish.`
             : `a → Removed preview pin on line ${18 + cursor}.`;
         }
       } else if (action === "r") {
@@ -150,8 +155,12 @@ const keys = [
             autopilotEl.classList.add("is-running");
           }
           if (banner) banner.textContent = "Space → Autopilot started: stepping through the diff and brief automatically.";
+          if (cursor === lines.length - 1) highlightLine(0);
           autopilotTimer = window.setInterval(() => {
-            highlightLine((cursor + 1) % lines.length);
+            highlightLine(cursor + 1);
+            if (cursor < lines.length - 1) return;
+            stopAutopilot();
+            if (banner) banner.textContent = "Autopilot reached the last line. The verdict is still yours.";
           }, 950);
         }
       } else if (action === "cmdk") {
@@ -189,7 +198,7 @@ const keys = [
         else if (e.key === "a") { e.preventDefault(); trigger("a"); }
         else if (e.key === "r") { e.preventDefault(); trigger("r"); }
         else if (e.key === "T") { e.preventDefault(); trigger("chat"); }
-        else if ((e.key === " " && e.target === lab) || e.key === "p") { e.preventDefault(); trigger("p"); }
+        else if ((e.key === " " && !(e.target instanceof HTMLButtonElement)) || e.key === "p") { e.preventDefault(); trigger("p"); }
         else if (e.key === "Escape" && palette && !palette.hidden) {
           palette.hidden = true;
         }
@@ -199,12 +208,24 @@ const keys = [
 </script>
 
 <style>
-  .klab:focus {
+  .klab:focus-visible {
     outline: 2px solid var(--accent-soft);
     outline-offset: 2px;
   }
 
+  .klab-how {
+    line-height: 2;
+  }
+
+  /* no keyboard to press on a touch screen */
+  @media (hover: none) {
+    .klab-press {
+      display: none;
+    }
+  }
+
   .klab-status {
+    flex-shrink: 0;
     color: var(--ink-dim);
   }
 
@@ -215,12 +236,12 @@ const keys = [
 
   .klab-grid {
     display: grid;
-    grid-template-columns: 1fr 1.15fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   }
 
   @media (max-width: 820px) {
     .klab-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
@@ -260,22 +281,43 @@ const keys = [
     background: var(--bg-card);
     color: var(--ink-soft);
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: 14px;
     line-height: 1.35;
     cursor: pointer;
-    transition: border-color 0.12s ease, background 0.12s ease, transform 0.1s ease;
+    transition: border-color 0.12s ease, background 0.12s ease;
   }
 
-  .klab-key-btn:hover,
-  .klab-key-btn.is-pressed {
+  .klab-key-btn kbd {
+    font-size: 15px;
+    padding: 7px 10px;
+    border-bottom-width: 4px;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+
+  .klab-key-btn:hover {
     border-color: var(--accent-soft);
-    background: var(--accent-bg);
     color: var(--ink);
-    transform: translateY(-1px);
+  }
+
+  .klab-key-btn.is-pressed kbd,
+  .klab-key-btn:active kbd {
+    background: var(--accent-bright);
+    border-color: var(--accent-bright);
+    color: var(--on-accent);
+  }
+
+  /* the cap goes down, as a key does */
+  @media (prefers-reduced-motion: no-preference) {
+    .klab-key-btn.is-pressed kbd,
+    .klab-key-btn:active kbd {
+      transform: translateY(3px);
+      border-bottom-width: 1px;
+      margin-bottom: 3px;
+    }
   }
 
   .klab-safety {
-    font-size: 12.5px;
+    font-size: 14px;
     color: var(--ink-dim);
     margin: 0;
   }
@@ -295,7 +337,9 @@ const keys = [
 
   .klab-action-banner {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 60px;
     color: var(--accent-soft);
     background: var(--accent-bg);
     border: 1px solid rgba(239, 91, 60, 0.3);
@@ -305,36 +349,67 @@ const keys = [
 
   .klab-code {
     font-family: var(--font-mono);
-    font-size: 12.5px;
-    line-height: 1.75;
+    font-size: 14px;
+    line-height: 28px;
     overflow-x: auto;
+  }
+
+  .klab-rows {
+    position: relative;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  /* one bar that travels, so the eye can follow it from line to line */
+  .klab-cursor {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 32px;
+    border-radius: 6px;
+    background: rgba(239, 91, 60, 0.2);
+    border: 1px solid var(--accent);
+    transform: translateY(calc(var(--cursor, 0) * 32px));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .klab-cursor {
+      transition: transform 0.16s var(--ease-out);
+    }
   }
 
   .klab-line {
     display: flex;
     align-items: center;
+    position: relative;
+    height: 32px;
     padding: 2px 10px;
-    border-radius: 6px;
     color: var(--ink-soft);
     white-space: pre;
-    border-left: 2px solid transparent;
+  }
+
+  .klab-line .ln {
+    width: 34px;
+    flex-shrink: 0;
+    color: var(--ink-dim);
   }
 
   .klab-line.is-cursor {
-    background: rgba(239, 91, 60, 0.14);
-    border-left-color: var(--accent);
     color: var(--ink);
   }
 
   .klab-line.has-pin::after {
-    content: "#1";
+    content: attr(data-pin);
+    /* stays in sight when the line is longer than the pane */
+    position: sticky;
+    right: 8px;
     margin-left: auto;
+    line-height: 1.4;
     padding: 1px 6px;
     border-radius: 999px;
-    background: var(--amber-bg);
+    background: #2a2013;
     border: 1px solid rgba(245, 185, 82, 0.45);
     color: var(--amber);
-    font-size: 10.5px;
+    font-size: 12px;
     font-weight: 700;
   }
 
@@ -342,12 +417,18 @@ const keys = [
     position: absolute;
     inset: 14px;
     background: rgba(12, 10, 9, 0.88);
-    backdrop-filter: blur(4px);
+    animation: palette-in 0.16s ease-out;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 14px;
     border-radius: 10px;
+  }
+
+  @keyframes palette-in {
+    from {
+      opacity: 0;
+    }
   }
 
   .klab-overlay[hidden] {

@@ -1,6 +1,7 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
 import InteractiveFirewall from "../components/InteractiveFirewall.astro";
+import BeefWall from "../components/BeefWall.astro";
 import AppShowcase from "../components/AppShowcase.astro";
 import { SITE, DOCS_LINKS } from "../data/site";
 ---
@@ -11,25 +12,18 @@ import { SITE, DOCS_LINKS } from "../data/site";
   currentPath="/"
 >
   <!-- Hero -->
-  <section class="hero brick-backdrop">
-    <div class="container">
-      <div class="hero-top">
-        <div class="hero-copy">
-          <p class="eyebrow eyebrow-pill">
-            <span>macOS &amp; Windows</span>
-            <span aria-hidden="true">·</span>
-            <span>Local-first</span>
-            <span aria-hidden="true">·</span>
-            <span>{SITE.license}</span>
-          </p>
-          <h1>Stop being a meat proxy for your coding agents.</h1>
-          <p class="lead">
-            Your agents can open 1,400-line pull requests faster than you can read the PR title—yet
-            you're still the one carrying the pager. MeatFirewall reads the agent sessions that
-            produced a PR, checks every file against what was actually asked, and never lets a
-            model click Approve for you.
-          </p>
+  <section class="hero">
+    <div class="container page-hero">
+      <h1>Stop being a meat proxy for your coding agents.</h1>
+      <div class="hero-row">
+        <p class="lead">
+          Your agents can open 1,400-line pull requests faster than you can read the PR title—yet
+          you're still the one carrying the pager. MeatFirewall reads the agent sessions that
+          produced a PR, checks every file against what was actually asked, and never lets a
+          model click Approve for you.
+        </p>
 
+        <div>
           <div class="btn-row hero-ctas">
             <a class="btn btn-primary" href="/download/">
               Download for macOS &amp; Windows
@@ -42,47 +36,39 @@ import { SITE, DOCS_LINKS } from "../data/site";
             </a>
           </div>
 
-          <div class="hero-meta">
-            <span class="badge">Uses your <code>gh</code> CLI</span>
-            <span class="badge">Zero telemetry</span>
-            <span class="badge">BYO model or Ollama</span>
-            <span class="badge badge-ghost">◆0 Ghost detection</span>
-          </div>
-        </div>
-
-        <div class="hero-emblem" aria-hidden="true">
-          <div class="emblem-glow"></div>
-          <img
-            src="/logo.png"
-            alt="The MeatFirewall logo: a burning wall built of ground beef"
-            width="210"
-            height="210"
-          />
-          <div class="emblem-caption">
-            <span class="badge badge-flame">HUMAN GATE ACTIVE</span>
-          </div>
+          <ul class="hero-facts">
+            <li>macOS &amp; Windows</li>
+            <li>Local-first</li>
+            <li>{SITE.license}</li>
+            <li>Uses your <code>gh</code> CLI</li>
+            <li>Zero telemetry</li>
+            <li>BYO model or Ollama</li>
+            <li><code>◆0</code> Ghost detection</li>
+          </ul>
         </div>
       </div>
 
-      <!-- Interactive Usability Simulator -->
-      <div class="hero-sim-wrap">
-        <div class="sim-intro">
-          <span class="eyebrow">Try it right here</span>
-          <p>
-            Click through three files from a real-feeling agent PR—including a <code>◆0</code> ghost
-            edit—and try pressing the <strong>Ask AI to auto-approve</strong> button.
-          </p>
-        </div>
+      <div class="sim-intro">
+        <h2>Try it right here</h2>
+        <p>
+          Click through three files from a real-feeling agent PR—including a <code>◆0</code> ghost
+          edit—and try pressing the <strong>Ask AI to auto-approve</strong> button.
+        </p>
+      </div>
+    </div>
+
+    <div class="hero-stage">
+      <BeefWall courses={5} />
+      <div class="container">
         <InteractiveFirewall />
       </div>
     </div>
   </section>
 
   <!-- Meat Proxy vs MeatFirewall -->
-  <section class="section section-border">
+  <section class="section">
     <div class="container">
       <div class="section-header">
-        <p class="eyebrow">The problem</p>
         <h2>Rubber-stamping agent PRs is a terrible job.</h2>
         <p class="lead">
           Coding agents are great at producing plausible diffs. They are also great at sneaking a
@@ -90,13 +76,10 @@ import { SITE, DOCS_LINKS } from "../data/site";
         </p>
       </div>
 
-      <div class="grid-2 vs-grid">
-        <div class="card vs-card vs-proxy">
-          <div class="vs-head">
-            <span class="badge">Before</span>
-            <h3>The Meat Proxy Workflow</h3>
-          </div>
-          <ul class="vs-list">
+      <div class="vs-diff">
+        <div class="vs-side vs-del">
+          <h3>The Meat Proxy Workflow</h3>
+          <ul role="list">
             <li>Agent opens a 1,400-line PR with a serene, confident description.</li>
             <li>You scroll past 900 lines of <code>package-lock.json</code> and squint at the rest.</li>
             <li>Nobody knows which prompt caused the random edit in <code>billing/retry.ts</code>.</li>
@@ -105,12 +88,9 @@ import { SITE, DOCS_LINKS } from "../data/site";
           </ul>
         </div>
 
-        <div class="card card-flame vs-card vs-wall">
-          <div class="vs-head">
-            <span class="badge badge-flame">After</span>
-            <h3>The MeatFirewall Workflow</h3>
-          </div>
-          <ul class="vs-list">
+        <div class="vs-side vs-add">
+          <h3>The MeatFirewall Workflow</h3>
+          <ul role="list">
             <li>Files arrive sorted by severity; lockfiles and generated files sit out of your way.</li>
             <li>Your chosen model briefs each file against the <em>actual</em> agent session that wrote it.</li>
             <li>Edits no session claims (<code>◆0</code>) are called out in the file list—so stray changes never hide.</li>
@@ -124,24 +104,20 @@ import { SITE, DOCS_LINKS } from "../data/site";
   </section>
 
   <!-- Two roles, one set of facts -->
-  <section class="section section-border">
+  <section class="section">
     <div class="container">
       <div class="section-header">
-        <p class="eyebrow">Two roles, one set of facts</p>
-        <h2>Built for the author who ran the agent—and the colleague who has to merge it.</h2>
+        <h2>Built for the author who ran the agent&#8288;—and the colleague who has to merge it.</h2>
         <p class="lead">
           Your first pass doesn't vanish when you push. Upload your sessions, briefs, and flags
           once so your reviewer starts from facts instead of archaeology.
         </p>
       </div>
 
-      <div class="grid-2">
-        <div class="card role-card">
-          <div class="role-badge-row">
-            <span class="badge badge-flame">Role 1 · Author Pass</span>
-            <span class="role-sub">First pass, not an approval</span>
-          </div>
+      <div class="roles">
+        <div class="role role-author">
           <h3>You wrote the PR (your agent did)</h3>
+          <p class="role-sub">Author pass. First pass, not an approval.</p>
           <ol class="step-list">
             <li>
               <strong>Your open PRs are already there.</strong>
@@ -152,19 +128,16 @@ import { SITE, DOCS_LINKS } from "../data/site";
               Mark each file <strong>Looks good</strong>, or <strong>Flag</strong> it with a note for your team.
             </li>
             <li>
-              <strong>Press Upload context</strong>
+              <strong>Press Upload context.</strong>
               One already-resolved comment lands on the PR holding your agent sessions, briefs,
               questions, and flags—redacted for secrets first. Your line comments land on their lines in the diff.
             </li>
           </ol>
         </div>
 
-        <div class="card role-card">
-          <div class="role-badge-row">
-            <span class="badge badge-green">Role 2 · Colleague Review</span>
-            <span class="role-sub">No archaeology required</span>
-          </div>
+        <div class="role role-colleague">
           <h3>You review a colleague's PR</h3>
+          <p class="role-sub">Colleague review. No archaeology required.</p>
           <ol class="step-list">
             <li>
               <strong>Pick it from your list.</strong>
@@ -178,7 +151,7 @@ import { SITE, DOCS_LINKS } from "../data/site";
               <kbd>a</kbd> to pin a comment to any line, right beside the comments already on GitHub.
             </li>
             <li>
-              <strong>Press Submit review</strong>
+              <strong>Press Submit review.</strong>
               Inspect the exact review text and line comments, verify redactions, and publish.
             </li>
           </ol>
@@ -188,10 +161,9 @@ import { SITE, DOCS_LINKS } from "../data/site";
   </section>
 
   <!-- Real App Showcase -->
-  <section class="section section-border">
+  <section class="section">
     <div class="container">
       <div class="section-header">
-        <p class="eyebrow">Inside the desktop app</p>
         <h2>Real screenshots. No Dribbble vaporware.</h2>
         <p class="lead">
           Native Tauri + React desktop speed on macOS and Windows. Click any tab to switch views,
@@ -199,8 +171,13 @@ import { SITE, DOCS_LINKS } from "../data/site";
         </p>
       </div>
 
-      <AppShowcase />
+    </div>
 
+    <div class="container container-wide">
+      <AppShowcase />
+    </div>
+
+    <div class="container">
       <div class="showcase-footer-link">
         <a class="btn btn-secondary" href="/how-it-works/">
           Explore keyboard shortcuts, voice &amp; chunking →
@@ -210,250 +187,380 @@ import { SITE, DOCS_LINKS } from "../data/site";
   </section>
 
   <!-- Privacy & BYO Model Strip -->
-  <section class="section section-border">
+  <section class="section">
     <div class="container">
       <div class="section-header">
-        <p class="eyebrow">Privacy &amp; models</p>
         <h2>Your machine. Your <code>gh</code> login. Your model bill.</h2>
         <p class="lead">
           MeatFirewall is a local desktop app—not a cloud proxy that hoards your source code.
         </p>
       </div>
 
-      <div class="grid-3">
-        <div class="card">
-          <span class="badge badge-green" style="margin-bottom: 12px;">Zero telemetry</span>
-          <h3>Nothing sent to us</h3>
-          <p>
+      <dl class="terms">
+        <div>
+          <dt>Nothing sent to us <span class="badge badge-green">Zero telemetry</span></dt>
+          <dd>
             No account, no MeatFirewall server, no analytics phone-home. Reviews live locally in
             <code>~/.local/share/meatfirewall</code>.
-          </p>
+          </dd>
         </div>
 
-        <div class="card">
-          <span class="badge badge-flame" style="margin-bottom: 12px;">15+ hosts &amp; local</span>
-          <h3>Bring any model</h3>
-          <p>
+        <div>
+          <dt>Uses your <code>gh</code> CLI</dt>
+          <dd>
+            Never asks for a GitHub PAT. Reads and publishes through your existing
+            <code>gh auth login</code>, with pre-flight secret redaction before anything leaves.
+          </dd>
+        </div>
+
+        <div>
+          <dt>Bring any model <span class="badge badge-flame">15+ hosts &amp; local</span></dt>
+          <dd>
             Claude, OpenAI, Gemini, DeepSeek, Groq, Fireworks, OpenRouter, Mistral, Ollama, LM
             Studio, or any OpenAI-compatible endpoint. Let Claude Code write the briefs and DeepSeek
             answer your questions, if you like. Keys stay in your OS Keychain.
-          </p>
+          </dd>
         </div>
-
-        <div class="card">
-          <span class="badge badge-amber" style="margin-bottom: 12px;">{SITE.license}</span>
-          <h3>Uses your <code>gh</code> CLI</h3>
-          <p>
-            Never asks for a GitHub PAT. Reads and publishes through your existing
-            <code>gh auth login</code>, with pre-flight secret redaction before anything leaves.
-          </p>
-        </div>
-      </div>
+      </dl>
     </div>
   </section>
 
   <!-- Final Download CTA -->
-  <section class="section section-border">
+  <section class="section cta">
     <div class="container">
-      <div class="cta-banner card card-flame">
-        <div class="cta-banner-copy">
-          <p class="eyebrow">Ready to reclaim your review queue?</p>
-          <h2>Put a firewall between your agents and <code>main</code>.</h2>
-          <p class="lead">
-            Free, open source under {SITE.license}, and ready for macOS (Apple Silicon)
-            and Windows (x64).
-          </p>
-        </div>
-        <div class="btn-row">
-          <a class="btn btn-primary" href="/download/">Download MeatFirewall</a>
-          <a class="btn btn-secondary" href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">
-            View on GitHub ↗
-          </a>
-          <a class="btn btn-ghost" href={DOCS_LINKS.gettingStarted} target="_blank" rel="noopener noreferrer">
-            Read the Manual ↗
-          </a>
-        </div>
+      <div>
+        <h2>Put a firewall between your agents and <code>main</code>.</h2>
+        <p class="lead">
+          Free, open source under {SITE.license}, and ready for macOS (Apple Silicon)
+          and Windows (x64).
+        </p>
+      </div>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="/download/">Download MeatFirewall</a>
+        <a class="btn btn-secondary" href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">
+          View on GitHub ↗
+        </a>
+        <a class="btn btn-ghost" href={DOCS_LINKS.gettingStarted} target="_blank" rel="noopener noreferrer">
+          Read the Manual ↗
+        </a>
       </div>
     </div>
   </section>
 </SiteLayout>
 
 <style>
-  .hero {
-    padding: clamp(44px, 6vw, 78px) 0 clamp(56px, 7vw, 88px);
-  }
-
-  .hero-top {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) auto;
-    align-items: center;
-    gap: 36px;
-  }
-
-  @media (max-width: 860px) {
-    .hero-top {
-      grid-template-columns: 1fr;
-    }
-
-    .hero-emblem {
-      display: none;
-    }
-  }
-
-  .hero-copy h1 {
-    margin-bottom: 18px;
-  }
-
-  .hero-ctas {
-    margin-top: 26px;
-  }
-
-  .hero-meta {
-    margin-top: 20px;
+  .hero-facts {
+    margin: 24px 0 0;
+    padding: 0;
+    list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 4px 20px;
+    font-size: 14px;
+    color: var(--ink-dim);
   }
 
-  .hero-emblem {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    padding: 18px;
-  }
-
-  .emblem-glow {
-    position: absolute;
-    inset: 10px;
-    background: radial-gradient(circle, rgba(239, 91, 60, 0.34) 0%, transparent 68%);
-    filter: blur(18px);
-    z-index: 0;
-  }
-
-  .hero-emblem img {
-    position: relative;
-    z-index: 1;
-    border-radius: 26px;
-    border: 1px solid rgba(255, 140, 105, 0.32);
-    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6);
-  }
-
-  .emblem-caption {
-    position: relative;
-    z-index: 1;
-  }
-
-  .hero-sim-wrap {
-    margin-top: 48px;
+  .hero > .page-hero {
+    padding-bottom: 0;
   }
 
   .sim-intro {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: end;
+    gap: 6px clamp(28px, 5vw, 72px);
+    margin-top: clamp(44px, 5vw, 72px);
+  }
+
+  .sim-intro h2 {
+    margin: 0;
+    font-size: clamp(24px, 2.6vw, 32px);
+    letter-spacing: -0.025em;
   }
 
   .sim-intro p {
     margin: 0;
-    font-size: 14.5px;
-    color: var(--ink-soft);
+    font-size: 15px;
   }
 
   .sim-intro strong {
     color: var(--ink);
   }
 
-  /* Comparison */
-  .vs-head {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-    margin-bottom: 16px;
+  /* The demo stands in front of the wall, and the wall runs on past both sides of it */
+  .hero-stage {
+    position: relative;
+    padding-bottom: clamp(24px, 4vw, 56px);
   }
 
-  .vs-list {
+  .hero-stage > :global(.beef-wall) {
+    margin-bottom: -210px;
+  }
+
+  .hero-stage > .container {
+    position: relative;
+  }
+
+  @media (max-width: 860px) {
+    .sim-intro {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 699px) {
+    .hero-stage > :global(.beef-wall) {
+      margin-bottom: -150px;
+    }
+  }
+
+  /* Two workflows, shown as the diff between them */
+  .vs-diff {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: var(--bg-code);
+  }
+
+  .vs-side h3 {
     margin: 0;
-    padding-left: 20px;
+    padding: 20px 24px;
+    font-size: clamp(20px, 2.2vw, 26px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .vs-side {
     display: flex;
     flex-direction: column;
-    gap: 11px;
+  }
+
+  /* the gutter and the tint run the full height, however many lines a side has */
+  .vs-side ul {
+    flex: 1;
+    list-style: none;
+    margin: 0;
+    background: linear-gradient(90deg, var(--gutter) 40px, var(--tint) 40px);
+    padding: 12px 0;
+  }
+
+  .vs-side li {
+    position: relative;
+    padding: 11px 24px 11px 60px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .vs-side li::before {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 40px;
+    padding-top: 11px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-weight: 700;
+  }
+
+  .vs-del {
+    --gutter: rgba(255, 107, 107, 0.17);
+    --tint: rgba(255, 107, 107, 0.07);
+    border-right: 1px solid var(--border-strong);
+  }
+
+  .vs-del h3 {
     color: var(--ink-soft);
-    font-size: 15px;
   }
 
-  .vs-proxy .vs-list li::marker {
-    color: var(--ink-dim);
+  .vs-del li {
+    color: #dcb3ad;
   }
 
-  .vs-wall .vs-list li::marker {
-    color: var(--accent-soft);
+  .vs-del li::before {
+    content: "−" / "";
+    color: var(--red);
   }
 
-  .vs-wall strong {
+  .vs-add {
+    --gutter: rgba(106, 209, 140, 0.2);
+    --tint: rgba(106, 209, 140, 0.09);
+  }
+
+  .vs-add li {
+    color: #d5ecdc;
+  }
+
+  .vs-add li::before {
+    content: "+" / "";
+    color: var(--green);
+  }
+
+  .vs-side strong {
     color: var(--ink);
   }
 
-  /* Roles */
-  .role-badge-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
+  @media (max-width: 860px) {
+    .vs-diff {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .vs-del {
+      border-right: 0;
+      border-bottom: 1px solid var(--border-strong);
+    }
+
+    .vs-side li {
+      padding-left: 54px;
+      padding-right: 18px;
+    }
+  }
+
+  /* Roles: the author's last step is what the colleague starts from */
+  .roles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 48px clamp(32px, 6vw, 88px);
+  }
+
+  .role {
+    border-top: 4px solid var(--accent);
+    padding-top: 22px;
+  }
+
+  .role-colleague {
+    border-top-color: var(--green);
+  }
+
+  .role h3 {
+    font-size: clamp(22px, 2.6vw, 30px);
+    letter-spacing: -0.03em;
   }
 
   .role-sub {
-    font-family: var(--font-mono);
-    font-size: 12px;
+    margin-bottom: 26px;
     color: var(--ink-dim);
-  }
-
-  .step-list {
-    margin: 16px 0 0;
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 13px;
-    color: var(--ink-soft);
     font-size: 15px;
   }
 
-  .step-list li::marker {
+  .step-list {
+    list-style: none;
+    counter-reset: step;
+    margin: 0;
+    padding: 0;
+  }
+
+  .step-list li {
+    counter-increment: step;
+    position: relative;
+    padding: 0 0 22px 52px;
+    color: var(--ink-soft);
+  }
+
+  .step-list li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: -5px;
+    font-size: 38px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
     color: var(--accent-soft);
-    font-weight: 700;
+  }
+
+  .role-colleague .step-list li::before {
+    color: var(--green);
   }
 
   .step-list strong {
     color: var(--ink);
   }
 
-  .showcase-footer-link {
-    margin-top: 24px;
-    display: flex;
-    justify-content: flex-end;
+  .step-list li > strong:first-child {
+    display: block;
+    font-size: 18px;
+    letter-spacing: -0.015em;
+    margin-bottom: 3px;
   }
 
-  /* Final CTA */
-  .cta-banner {
+  @media (max-width: 860px) {
+    .roles {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .container-wide {
+    max-width: 1360px;
+  }
+
+  .showcase-footer-link {
+    margin-top: 28px;
+  }
+
+  @media (max-width: 420px) {
+    .showcase-footer-link .btn {
+      white-space: normal;
+      line-height: 1.3;
+    }
+  }
+
+  /* Your machine, your login, your bill: one row for each, in the heading's order */
+  .terms {
+    margin: 0;
+    border-bottom: 1px solid var(--border-strong);
+  }
+
+  .terms > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 10px clamp(28px, 5vw, 72px);
+    padding: 28px 0;
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .terms dt {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 28px;
-    padding: clamp(28px, 4vw, 44px);
+    align-self: start;
+    gap: 6px 10px;
+    font-size: clamp(20px, 2.4vw, 28px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+    color: var(--ink);
   }
 
-  .cta-banner-copy {
-    max-width: 56ch;
+  .terms .badge {
+    letter-spacing: 0;
   }
 
-  .cta-banner-copy p:last-child {
-    margin-bottom: 0;
+  .terms dd {
+    margin: 0;
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 860px) {
+    .terms > div {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 22px 0;
+    }
+  }
+
+  /* Last call stands on the wall that ends every page */
+  .cta {
+    padding-bottom: 28px;
+  }
+
+  .cta h2 {
+    max-width: 15ch;
+    font-size: clamp(38px, 7vw, 84px);
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .cta .btn-row {
+    margin-top: 28px;
   }
 </style>

@@ -66,6 +66,9 @@ const slides: ShowcaseSlide[] = [
       <button
         type="button"
         role="tab"
+        id={`showcase-tab-${slide.id}`}
+        aria-controls={`showcase-panel-${slide.id}`}
+        tabindex={idx === 0 ? 0 : -1}
         class={`showcase-tab ${idx === 0 ? "is-active" : ""}`}
         aria-selected={idx === 0 ? "true" : "false"}
         data-slide={slide.id}
@@ -77,23 +80,14 @@ const slides: ShowcaseSlide[] = [
   </div>
 
   <div class="window-frame showcase-stage">
-    <div class="window-bar">
-      <div class="window-dots" aria-hidden="true">
-        <span class="window-dot red"></span>
-        <span class="window-dot amber"></span>
-        <span class="window-dot green"></span>
-      </div>
-      <span id="showcase-caption-bar">{slides[0].label} — click image to zoom</span>
-      <button type="button" class="showcase-zoom-btn" id="showcase-zoom-btn">
-        Expand ⤢
-      </button>
-    </div>
-
     <div class="showcase-viewport">
       {slides.map((slide, idx) => (
         <figure
           class={`showcase-figure ${idx === 0 ? "is-active" : ""}`}
           data-figure={slide.id}
+          id={`showcase-panel-${slide.id}`}
+          role="tabpanel"
+          aria-labelledby={`showcase-tab-${slide.id}`}
         >
           <button
             type="button"
@@ -106,38 +100,47 @@ const slides: ShowcaseSlide[] = [
             <img
               src={slide.src}
               alt={slide.alt}
-              loading={idx === 0 ? "eager" : "lazy"}
+              width="2040"
+              height="1275"
+              loading="lazy"
               decoding="async"
             />
           </button>
-          <figcaption>{slide.caption}</figcaption>
+          <figcaption>
+            <span>{slide.caption}</span>
+            <button type="button" class="showcase-zoom-btn">
+              Expand <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5l-5 5M6.5 13.5h-4v-4M2.5 13.5l5-5" /></svg>
+            </button>
+          </figcaption>
         </figure>
       ))}
     </div>
   </div>
 
   <dialog class="lightbox-dialog" id="showcase-lightbox" aria-label="Expanded screenshot">
-    <div class="lightbox-inner">
+    <div>
       <div class="lightbox-head">
         <span id="lightbox-caption"></span>
         <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">
           Close <kbd>Esc</kbd>
         </button>
       </div>
-      <img id="lightbox-img" src="" alt="" />
+      <div class="lightbox-scroll" tabindex="0" role="region" aria-label="Screenshot, scrolls on small screens">
+        <img id="lightbox-img" alt="" width="2040" height="1275" />
+      </div>
     </div>
   </dialog>
 </div>
 
 <script>
+  import { wireTabs } from "../scripts/tabs";
+
   (() => {
     const root = document.getElementById("app-showcase");
     if (!root) return;
 
     const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>(".showcase-tab"));
     const figures = Array.from(root.querySelectorAll<HTMLElement>(".showcase-figure"));
-    const captionBar = root.querySelector<HTMLElement>("#showcase-caption-bar");
-    const zoomBtn = root.querySelector<HTMLButtonElement>("#showcase-zoom-btn");
     const dialog = root.querySelector<HTMLDialogElement>("#showcase-lightbox");
     const lbImg = root.querySelector<HTMLImageElement>("#lightbox-img");
     const lbCaption = root.querySelector<HTMLElement>("#lightbox-caption");
@@ -151,19 +154,8 @@ const slides: ShowcaseSlide[] = [
       dialog.showModal();
     }
 
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const id = tab.dataset.slide;
-        if (!id) return;
-        tabs.forEach((t) => {
-          const active = t === tab;
-          t.classList.toggle("is-active", active);
-          t.setAttribute("aria-selected", String(active));
-        });
-        figures.forEach((f) => f.classList.toggle("is-active", f.dataset.figure === id));
-        const label = tab.querySelector(".showcase-tab-label")?.textContent ?? "";
-        if (captionBar) captionBar.textContent = `${label} — click image to zoom`;
-      });
+    wireTabs(tabs, (tab) => {
+      figures.forEach((f) => f.classList.toggle("is-active", f.dataset.figure === tab.dataset.slide));
     });
 
     root.querySelectorAll<HTMLButtonElement>(".showcase-img-btn").forEach((btn) => {
@@ -176,9 +168,11 @@ const slides: ShowcaseSlide[] = [
       });
     });
 
-    zoomBtn?.addEventListener("click", () => {
-      const activeBtn = root.querySelector<HTMLButtonElement>(".showcase-figure.is-active .showcase-img-btn");
-      if (activeBtn) activeBtn.click();
+    // A child of the figure, so it opens the picture it sits under
+    root.querySelectorAll<HTMLButtonElement>(".showcase-zoom-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        btn.closest(".showcase-figure")?.querySelector<HTMLButtonElement>(".showcase-img-btn")?.click();
+      });
     });
 
     lbClose?.addEventListener("click", () => dialog?.close());
@@ -220,14 +214,13 @@ const slides: ShowcaseSlide[] = [
 
   .showcase-tab.is-active {
     background: var(--bg-card);
-    border-color: var(--accent);
+    border-color: var(--accent-bright);
     color: var(--ink);
-    box-shadow: 0 0 0 1px rgba(239, 91, 60, 0.25);
   }
 
   .showcase-tab-badge {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--ink-dim);
     background: var(--bg);
@@ -244,14 +237,18 @@ const slides: ShowcaseSlide[] = [
 
   .showcase-zoom-btn {
     appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
     background: var(--bg-card);
     border: 1px solid var(--border);
     color: var(--ink-soft);
     border-radius: 6px;
-    padding: 4px 9px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
+    padding: 7px 12px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
     cursor: pointer;
   }
 
@@ -267,6 +264,16 @@ const slides: ShowcaseSlide[] = [
 
   .showcase-figure.is-active {
     display: block;
+  }
+
+  .showcase-figure.is-active img {
+    animation: picture-in 0.24s ease-out;
+  }
+
+  @keyframes picture-in {
+    from {
+      opacity: 0.2;
+    }
   }
 
   .showcase-img-btn {
@@ -285,8 +292,12 @@ const slides: ShowcaseSlide[] = [
   }
 
   .showcase-figure figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
     padding: 14px 18px;
-    font-size: 14px;
+    font-size: 15px;
     color: var(--ink-soft);
     background: #151211;
     border-top: 1px solid var(--border);
@@ -304,8 +315,31 @@ const slides: ShowcaseSlide[] = [
   }
 
   .lightbox-dialog::backdrop {
-    background: rgba(8, 7, 6, 0.84);
-    backdrop-filter: blur(6px);
+    background: rgba(8, 7, 6, 0.88);
+  }
+
+  .lightbox-dialog[open],
+  .lightbox-dialog[open]::backdrop {
+    animation: lightbox-in 0.22s ease-out;
+  }
+
+  @keyframes lightbox-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lightbox-dialog[open] {
+      animation: lightbox-grow 0.32s var(--ease-out);
+    }
+  }
+
+  @keyframes lightbox-grow {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
   }
 
   .lightbox-head {
@@ -336,9 +370,49 @@ const slides: ShowcaseSlide[] = [
     flex-shrink: 0;
   }
 
-  .lightbox-inner img {
+  @media (hover: none) {
+    .lightbox-close kbd {
+      display: none;
+    }
+  }
+
+  .lightbox-scroll {
+    overflow: auto;
+    max-height: 80vh;
+  }
+
+  .lightbox-scroll:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .lightbox-scroll img {
     display: block;
     width: 100%;
     height: auto;
+  }
+
+  @media (max-width: 700px) {
+    /* one swipeable row instead of six stacked buttons */
+    .showcase-tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-inline: calc(-1 * clamp(18px, 4vw, 32px));
+      padding: 4px clamp(18px, 4vw, 32px);
+    }
+
+    .showcase-tab {
+      flex-shrink: 0;
+    }
+
+    .showcase-figure figcaption {
+      align-items: flex-start;
+    }
+
+    /* at phone width the whole window is unreadable, so expanding shows it large and lets you pan */
+    .lightbox-scroll img {
+      width: 1100px;
+      max-width: none;
+    }
   }
 </style>

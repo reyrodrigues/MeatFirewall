@@ -8,15 +8,18 @@ import { DOCS_LINKS } from "../data/site";
   description="No agent session claims this URL. Return to MeatFirewall."
   currentPath="/404/"
 >
-  <section class="section brick-backdrop not-found-section">
+  <section class="page-hero not-found">
     <div class="container">
-      <div class="card card-flame not-found-card">
-        <div class="not-found-badges">
-          <span class="badge badge-flame">HTTP 404</span>
-          <span class="badge badge-ghost">◆0 GHOST ROUTE</span>
-        </div>
+      <h1>Blocked at the MeatFirewall.</h1>
 
-        <h1>Blocked at the MeatFirewall.</h1>
+      <!-- the address that got nobody anywhere, as the review window would list it -->
+      <p class="ghost-route">
+        <span class="badge badge-flame">HTTP 404</span>
+        <code id="ghost-path">this URL</code>
+        <span class="badge badge-ghost">◆0 GHOST ROUTE</span>
+      </p>
+
+      <div class="hero-row">
         <p class="lead">
           <code>◆0</code> No agent session claims this URL. Either a coding agent hallucinated the
           path, or the page was moved without asking a human first.
@@ -34,32 +37,35 @@ import { DOCS_LINKS } from "../data/site";
   </section>
 </SiteLayout>
 
+<script>
+  const path = document.getElementById("ghost-path");
+  if (path) path.textContent = location.pathname;
+</script>
+
 <style>
-  .not-found-section {
-    min-height: 68vh;
-    display: flex;
-    align-items: center;
+  .not-found {
+    min-height: 56vh;
   }
 
-  .not-found-card {
-    max-width: 660px;
-    margin: 0 auto;
-    padding: clamp(28px, 5vw, 48px);
-  }
-
-  .not-found-badges {
+  .ghost-route {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 16px;
+    align-items: center;
+    gap: 10px 14px;
+    margin-bottom: clamp(24px, 3vw, 36px);
+    padding: 14px 18px;
+    border: 1px solid var(--amber);
+    border-radius: var(--radius);
+    background: #2a2013;
   }
 
-  .not-found-card h1 {
-    font-size: clamp(30px, 4.5vw, 46px);
-    margin-bottom: 14px;
-  }
-
-  .not-found-card .lead {
-    margin-bottom: 28px;
+  .ghost-route code {
+    flex: 1 1 200px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 17px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
   }
 </style>

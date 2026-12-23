@@ -1,0 +1,122 @@
+---
+// The wall from the logo, on fire, as wide as the page. Drawn from the logo's own bricks.
+interface Props {
+  courses?: number
+}
+
+const { courses = 2 } = Astro.props
+---
+
+<div class="beef-wall" data-beef-wall aria-hidden="true" style={`--courses: ${courses}`}>
+  <div class="flame flame-back"></div>
+  <div class="flame flame-front"></div>
+  <div class="flame flame-core"></div>
+  <div class="bricks"></div>
+</div>
+
+<script>
+  // The fire moves for a few seconds each time it comes into view, then rests.
+  // It never loops for ever next to text someone is reading.
+  const walls = document.querySelectorAll<HTMLElement>("[data-beef-wall]")
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) e.target.classList.toggle("is-lit", e.isIntersecting)
+  })
+  walls.forEach((wall) => seen.observe(wall))
+
+  // The demo sends this when it turns the model away. The fire answers.
+  document.addEventListener("firewall:blocked", () => {
+    const flames = document.querySelector("[data-beef-wall]")?.querySelectorAll<HTMLElement>(".flame")
+    if (!flames || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    flames.forEach((flame, i) => {
+      flame.animate([{ scale: "1 1" }, { scale: "1 1.42", offset: 0.25 }, { scale: "1 1" }], {
+        duration: 760,
+        delay: i * 45,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+      })
+    })
+  })
+</script>
+
+<style>
+  .beef-wall {
+    /* the logo is drawn in units of 219 x 110 a brick; --s turns them into pixels */
+    --s: 0.36;
+    position: relative;
+    height: calc((var(--courses) * 110px + 330px) * var(--s));
+    overflow: clip;
+    pointer-events: none;
+  }
+
+  @media (min-width: 700px) {
+    .beef-wall {
+      --s: 0.5;
+    }
+  }
+
+  .bricks,
+  .flame {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+
+  .bricks {
+    bottom: 0;
+    height: calc(var(--courses) * 110px * var(--s));
+    background: #1d0b09 url("/images/beef-wall.webp") 50% 0 / calc(1095px * var(--s)) auto;
+  }
+
+  .flame {
+    bottom: calc((var(--courses) * 110px - 20px) * var(--s));
+    height: calc(360px * var(--s));
+    background: 50% 100% / calc(657px * var(--s)) 100% repeat-x;
+    transform-origin: 50% 100%;
+    /* the tile's last row bleeds into its first when scaled */
+    clip-path: inset(2px 0 0);
+  }
+
+  .flame-back {
+    background-image: url("/images/flames-back.svg");
+    background-position-x: calc(50% + 270px * var(--s));
+  }
+
+  .flame-front {
+    background-image: url("/images/flames.svg");
+    transform: scaleY(0.86);
+  }
+
+  .flame-core {
+    background-image: url("/images/flames-core.svg");
+    transform: scaleY(0.86);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .is-lit .flame-back {
+      animation: lick 1.5s ease-in-out 3 alternate;
+      --rest: 1;
+    }
+
+    .is-lit .flame-front {
+      animation: lick 1.1s ease-in-out 4 alternate;
+      --rest: 0.86;
+    }
+
+    .is-lit .flame-core {
+      animation: lick 0.7s ease-in-out 6 alternate;
+      --rest: 0.86;
+    }
+  }
+
+  @keyframes lick {
+    0%,
+    100% {
+      transform: scaleY(var(--rest)) skewX(0deg);
+    }
+    35% {
+      transform: scaleY(calc(var(--rest) * 0.9)) skewX(-2deg);
+    }
+    70% {
+      transform: scaleY(calc(var(--rest) * 1.07)) skewX(1.5deg);
+    }
+  }
+</style>

@@ -2,6 +2,7 @@
 // Interactive mini-simulator of the MeatFirewall review experience.
 // Lets visitors click between 3 realistic agent-written files, inspect the AI brief vs diff,
 // hit the "Ask AI to auto-approve" brick-wall gag button, cast human verdicts, and toggle hints.
+// Keys match the app: J and K change file, a comments, and a verdict always needs a chord.
 ---
 
 <div class="fw-sim window-frame" id="interactive-firewall" data-active-file="session">
@@ -24,23 +25,22 @@
 
   <div class="fw-body">
     <!-- Left pane: Files sorted by severity -->
-    <aside class="fw-files" aria-label="Files in pull request">
+    <div class="fw-files" role="group" aria-label="Files in pull request">
       <div class="fw-pane-head">
         <span>Files · sorted by severity</span>
         <span class="fw-progress" id="fw-progress">0/2 reviewed</span>
       </div>
 
-      <div class="fw-file-list" role="tablist" aria-label="Pull request files">
+      <div class="fw-file-list">
         <button
           type="button"
           class="fw-file-item is-active"
-          role="tab"
-          aria-selected="true"
+          aria-current="true"
           data-file="session"
         >
           <div class="fw-file-top">
             <span class="fw-file-name">src/auth/session.ts</span>
-            <span class="fw-verdict-dot" data-verdict-dot="session" title="Pending"></span>
+            <span class="fw-verdict-dot" data-verdict-dot="session"><span class="sr-only">Pending</span></span>
           </div>
           <div class="fw-file-meta">
             <span class="badge badge-flame">HIGH</span>
@@ -52,13 +52,11 @@
         <button
           type="button"
           class="fw-file-item"
-          role="tab"
-          aria-selected="false"
           data-file="retry"
         >
           <div class="fw-file-top">
             <span class="fw-file-name">src/billing/retry.ts</span>
-            <span class="fw-verdict-dot" data-verdict-dot="retry" title="Pending"></span>
+            <span class="fw-verdict-dot" data-verdict-dot="retry"><span class="sr-only">Pending</span></span>
           </div>
           <div class="fw-file-meta">
             <span class="badge badge-ghost" title="No captured agent session claims this edit">◆0 GHOST</span>
@@ -71,8 +69,6 @@
         <button
           type="button"
           class="fw-file-item is-muted"
-          role="tab"
-          aria-selected="false"
           data-file="lockfile"
         >
           <div class="fw-file-top">
@@ -85,16 +81,16 @@
           </div>
         </button>
       </div>
-    </aside>
+    </div>
 
     <!-- Center pane: Diff -->
-    <section class="fw-diff" aria-label="Diff viewer">
+    <div class="fw-diff">
       <div class="fw-pane-head">
         <span id="fw-diff-path">src/auth/session.ts</span>
         <span class="fw-blame" id="fw-blame">Session: Claude Code · "Rotate refresh tokens on use"</span>
       </div>
 
-      <div class="fw-diff-code" id="fw-diff-code" tabindex="0">
+      <div class="fw-diff-code" id="fw-diff-code" tabindex="0" role="region" aria-label="Diff">
         <!-- Populated cleanly via template panels so it works even with minimal JS -->
         <div class="fw-panel is-active" data-panel="session">
           <div class="diff-line diff-hunk">@@ -41,9 +41,14 @@ export function issueSessionCookie(res, token) &#123;</div>
@@ -129,18 +125,18 @@
           <div class="diff-line diff-note">  — Auto-grouped lockfile. You shouldn't burn human eyeballs on 2,296 lines of SHA-512 hashes.</div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- Right pane: AI Brief + Human Verdict Gate -->
-    <aside class="fw-brief" aria-label="AI brief and verdict controls">
-      <div class="fw-pane-head fw-brief-tabs">
-        <button type="button" class="fw-tab is-active" data-right-tab="brief">Brief</button>
-        <button type="button" class="fw-tab" data-right-tab="comments">
+    <div class="fw-brief" role="group" aria-label="AI brief and verdict controls">
+      <div class="fw-pane-head fw-brief-tabs" role="tablist" aria-label="Brief and comments">
+        <button type="button" class="fw-tab is-active" role="tab" id="fw-tab-brief" aria-controls="fw-right-brief" aria-selected="true" data-right-tab="brief">Brief</button>
+        <button type="button" class="fw-tab" role="tab" id="fw-tab-comments" aria-controls="fw-right-comments" aria-selected="false" tabindex="-1" data-right-tab="comments">
           Comments <span class="fw-comment-count" id="fw-comment-count">1</span>
         </button>
       </div>
 
-      <div class="fw-brief-body" id="fw-right-brief">
+      <div class="fw-brief-body" id="fw-right-brief" role="tabpanel" aria-labelledby="fw-tab-brief">
         <div class="fw-panel is-active" data-brief="session">
           <div class="fw-brief-kicker">What was asked vs. what changed</div>
           <p class="fw-brief-text">
@@ -179,8 +175,9 @@
         </div>
       </div>
 
-      <div class="fw-brief-body is-hidden" id="fw-right-comments">
-        <div class="fw-comment-card">
+      <div class="fw-brief-body is-hidden" id="fw-right-comments" role="tabpanel" aria-labelledby="fw-tab-comments">
+        <p class="fw-comment-tip" id="fw-no-comments" hidden>No comments on this file.</p>
+        <div class="fw-comment-card" id="fw-comment-card">
           <div class="fw-comment-head">
             <span class="badge badge-amber">Line 43 · Author flag</span>
             <span class="fw-comment-who">you (first pass)</span>
@@ -194,41 +191,57 @@
 
       <!-- Verdict controls -->
       <div class="fw-controls">
-        <div class="fw-verdict-status" id="fw-verdict-status">
-          Verdict: <strong>Pending your review</strong>
+        <div class="fw-verdict-status" role="status">
+          <span id="fw-verdict-status">Verdict: <strong>Pending your review</strong></span>
+          <span class="fw-remark" id="fw-remark"></span>
         </div>
 
         <div class="fw-action-row" id="fw-human-actions">
           <button type="button" class="fw-btn fw-btn-approve" id="fw-btn-approve">
-            ✓ Approve <kbd>⇧⌘A</kbd>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" /></svg> Approve <kbd>⇧⌘A</kbd>
           </button>
           <button type="button" class="fw-btn fw-btn-flag" id="fw-btn-flag">
-            ⚑ Flag <kbd>⇧⌘M</kbd>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14V2.5h8L10 5.5l2 3H4" /></svg> Flag <kbd>⇧⌘M</kbd>
           </button>
         </div>
 
         <button type="button" class="fw-btn fw-btn-gag" id="fw-btn-gag">
-          ✨ Ask AI to auto-approve
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.5 1.5M10.5 10.5 12 12M12 4l-1.5 1.5M5.5 10.5 4 12" /></svg> Ask AI to auto-approve
         </button>
 
-        <div class="fw-wall-toast" id="fw-wall-toast" role="status" aria-live="polite" hidden>
-          <div class="fw-wall-stamp">BLOCKED AT THE MEATFIREWALL</div>
-          <p id="fw-wall-msg">Denied. Only your hand or voice can approve. The model cannot.</p>
+      </div>
+
+      <!-- One course of the wall is always there. Each attempt by the model lays another. -->
+      <div class="fw-wall">
+        <div role="status">
+          <div id="fw-wall-text" hidden>
+            <div class="fw-wall-stamp">BLOCKED AT THE MEATFIREWALL</div>
+            <p id="fw-wall-msg">Denied. Only your hand or voice can approve. The model cannot.</p>
+          </div>
+        </div>
+        <div class="fw-courses" aria-hidden="true">
+          <span class="fw-course is-laid"></span>
+          <span class="fw-course"></span>
+          <span class="fw-course"></span>
+          <span class="fw-course"></span>
         </div>
       </div>
-    </aside>
+    </div>
   </div>
 
   <!-- Optional Vim / Voice hints bar -->
   <div class="fw-hints-bar" id="fw-hints-bar" hidden>
-    <span><kbd>j</kbd>/<kbd>k</kbd> switch files</span>
-    <span><kbd>a</kbd> approve</span>
-    <span><kbd>f</kbd> flag</span>
+    <span><kbd>J</kbd>/<kbd>K</kbd> switch files</span>
+    <span><kbd>a</kbd> comment</span>
+    <span><kbd>⇧⌘A</kbd> approve</span>
+    <span><kbd>⇧⌘M</kbd> flag</span>
     <span class="fw-voice-hint">Voice: hold <kbd>V</kbd> → <em>"looks good"</em> → <em>"confirm"</em></span>
   </div>
 </div>
 
 <script>
+  import { wireTabs } from "../scripts/tabs";
+
   (() => {
     const rootEl = document.getElementById("interactive-firewall");
     if (!rootEl) return;
@@ -259,6 +272,18 @@
       "The burning ground-beef wall holds firm. Click Approve or Flag yourself.",
     ];
 
+    // What a colleague would say, had they been standing behind you
+    const remarks: Record<string, { approved: string; flagged: string }> = {
+      session: {
+        approved: "httpOnly: false and all. Your call, your pager.",
+        flagged: "Line 43 now has to explain itself before the merge.",
+      },
+      retry: {
+        approved: "50 attempts, no backoff, and still nobody knows why.",
+        flagged: "Somebody now has to say how 3 became 50.",
+      },
+    };
+
     const verdicts: Record<string, "approved" | "flagged" | null> = {
       session: null,
       retry: null,
@@ -279,7 +304,12 @@
     const approveBtn = root.querySelector<HTMLButtonElement>("#fw-btn-approve");
     const flagBtn = root.querySelector<HTMLButtonElement>("#fw-btn-flag");
     const gagBtn = root.querySelector<HTMLButtonElement>("#fw-btn-gag");
-    const wallToast = root.querySelector<HTMLElement>("#fw-wall-toast");
+    const remarkEl = root.querySelector<HTMLElement>("#fw-remark");
+    const wallText = root.querySelector<HTMLElement>("#fw-wall-text");
+    const courses = Array.from(root.querySelectorAll<HTMLElement>(".fw-course"));
+    const commentCard = root.querySelector<HTMLElement>("#fw-comment-card");
+    const noComments = root.querySelector<HTMLElement>("#fw-no-comments");
+    const commentCount = root.querySelector<HTMLElement>("#fw-comment-count");
     const wallMsg = root.querySelector<HTMLElement>("#fw-wall-msg");
     const hintToggle = root.querySelector<HTMLButtonElement>("#fw-hint-toggle");
     const hintsBar = root.querySelector<HTMLElement>("#fw-hints-bar");
@@ -299,26 +329,23 @@
       for (const key of ["session", "retry"]) {
         const dot = root.querySelector<HTMLElement>(`[data-verdict-dot="${key}"]`);
         if (!dot) continue;
-        dot.classList.remove("is-approved", "is-flagged");
-        if (verdicts[key] === "approved") {
-          dot.classList.add("is-approved");
-          dot.title = "Approved";
-        } else if (verdicts[key] === "flagged") {
-          dot.classList.add("is-flagged");
-          dot.title = "Flagged";
-        } else {
-          dot.title = "Pending";
-        }
+        dot.classList.toggle("is-approved", verdicts[key] === "approved");
+        dot.classList.toggle("is-flagged", verdicts[key] === "flagged");
+        const label = dot.querySelector(".sr-only");
+        if (label) label.textContent = verdicts[key] === "approved" ? "Approved" : verdicts[key] === "flagged" ? "Flagged" : "Pending";
+      }
+
+      if (remarkEl) {
+        const done = verdicts.session && verdicts.retry;
+        remarkEl.textContent = v ? `${remarks[activeFile][v]}${done ? " Both files decided, by a person." : ""}` : "";
       }
 
       if (!statusEl || !humanActions) return;
       if (!meta.needsVerdict) {
         statusEl.innerHTML = 'Verdict: <strong>Not needed (auto-grouped)</strong>';
-        humanActions.style.opacity = "0.45";
         if (approveBtn) approveBtn.disabled = true;
         if (flagBtn) flagBtn.disabled = true;
       } else {
-        humanActions.style.opacity = "1";
         if (approveBtn) approveBtn.disabled = false;
         if (flagBtn) flagBtn.disabled = false;
         if (v === "approved") {
@@ -339,7 +366,8 @@
       fileButtons.forEach((btn) => {
         const isCurrent = btn.dataset.file === fileKey;
         btn.classList.toggle("is-active", isCurrent);
-        btn.setAttribute("aria-selected", String(isCurrent));
+        if (isCurrent) btn.setAttribute("aria-current", "true");
+        else btn.removeAttribute("aria-current");
       });
 
       diffPanels.forEach((p) => p.classList.toggle("is-active", p.dataset.panel === fileKey));
@@ -347,6 +375,12 @@
 
       if (diffPath) diffPath.textContent = fileMeta[fileKey].path;
       if (blameEl) blameEl.textContent = fileMeta[fileKey].blame;
+
+      // the only comment in this PR is on the session file
+      const hasComment = fileKey === "session";
+      if (commentCard) commentCard.hidden = !hasComment;
+      if (noComments) noComments.hidden = hasComment;
+      if (commentCount) commentCount.textContent = hasComment ? "1" : "0";
 
       updateVerdictUI();
     }
@@ -357,39 +391,57 @@
       });
     });
 
-    rightTabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const target = tab.dataset.rightTab;
-        rightTabs.forEach((t) => t.classList.toggle("is-active", t === tab));
-        if (rightBrief && rightComments) {
-          rightBrief.classList.toggle("is-hidden", target !== "brief");
-          rightComments.classList.toggle("is-hidden", target !== "comments");
-        }
-      });
+    const selectRightTab = wireTabs(rightTabs, (tab) => {
+      const target = tab.dataset.rightTab;
+      rightBrief?.classList.toggle("is-hidden", target !== "brief");
+      rightComments?.classList.toggle("is-hidden", target !== "comments");
     });
 
-    approveBtn?.addEventListener("click", () => {
+    function decide(verdict: "approved" | "flagged") {
       if (!fileMeta[activeFile].needsVerdict) return;
-      verdicts[activeFile] = "approved";
-      if (wallToast) wallToast.hidden = true;
+      verdicts[activeFile] = verdict;
+      if (wallText) wallText.hidden = true;
       updateVerdictUI();
-    });
+    }
 
-    flagBtn?.addEventListener("click", () => {
-      if (!fileMeta[activeFile].needsVerdict) return;
-      verdicts[activeFile] = "flagged";
-      if (wallToast) wallToast.hidden = true;
-      updateVerdictUI();
-    });
+    approveBtn?.addEventListener("click", () => decide("approved"));
+    flagBtn?.addEventListener("click", () => decide("flagged"));
+
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     gagBtn?.addEventListener("click", () => {
-      if (!wallToast || !wallMsg) return;
+      if (!wallText || !wallMsg) return;
       wallMsg.textContent = gagMessages[gagClicks % gagMessages.length];
       gagClicks += 1;
-      wallToast.hidden = false;
-      wallToast.classList.remove("is-slam");
-      void wallToast.offsetWidth;
-      wallToast.classList.add("is-slam");
+      wallText.hidden = false;
+
+      const next = courses[gagClicks];
+      if (next) next.classList.add("is-laid");
+      // Once the wall is full it cannot grow, so the top course takes the hit instead
+      const top = next ?? courses[courses.length - 1];
+      top.getAnimations().forEach((a) => a.cancel());
+      top.animate(
+        calm.matches
+          ? [{ opacity: 0.3 }, { opacity: 1 }]
+          : next
+            ? [
+                { transform: "translateY(-110px)", opacity: 0 },
+                { transform: "translateY(-80px)", opacity: 1, offset: 0.2 },
+                { transform: "translateY(0)", opacity: 1 },
+              ]
+            : [{ transform: "translateY(0)" }, { transform: "translateY(3px)" }, { transform: "translateY(0)" }],
+        { duration: calm.matches ? 200 : next ? 260 : 160, easing: "cubic-bezier(0.55, 0, 0.9, 0.5)" }
+      );
+
+      // the stamp comes down as the bricks land
+      wallText.getAnimations().forEach((a) => a.cancel());
+      wallText.animate(
+        calm.matches
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [{ opacity: 0, transform: "scale(1.18)" }, { opacity: 1, transform: "scale(1)" }],
+        { duration: 240, delay: calm.matches ? 0 : 200, fill: "backwards", easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+      );
+      document.dispatchEvent(new CustomEvent("firewall:blocked"));
     });
 
     hintToggle?.addEventListener("click", () => {
@@ -403,20 +455,20 @@
     // Lightweight keyboard navigation when simulator is focused
     const order = ["session", "retry", "lockfile"];
     root.addEventListener("keydown", (e) => {
+      const key = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (key === "a" || key === "m")) {
+        e.preventDefault();
+        decide(key === "a" ? "approved" : "flagged");
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const idx = order.indexOf(activeFile);
-      if (e.key === "j") {
+      if (e.key === "J" || e.key === "K") {
         e.preventDefault();
-        selectFile(order[(idx + 1) % order.length]);
-      } else if (e.key === "k") {
-        e.preventDefault();
-        selectFile(order[(idx - 1 + order.length) % order.length]);
-      } else if (e.key === "a" && fileMeta[activeFile].needsVerdict) {
-        verdicts[activeFile] = "approved";
-        updateVerdictUI();
-      } else if (e.key === "f" && fileMeta[activeFile].needsVerdict) {
-        verdicts[activeFile] = "flagged";
-        updateVerdictUI();
+        selectFile(order[(idx + (e.key === "J" ? 1 : -1) + order.length) % order.length]);
+      } else if (e.key === "a") {
+        const comments = rightTabs.find((t) => t.dataset.rightTab === "comments");
+        if (comments) selectRightTab(comments);
       }
     });
 
@@ -425,10 +477,6 @@
 </script>
 
 <style>
-  .fw-sim {
-    margin-top: 24px;
-  }
-
   .fw-title {
     display: flex;
     align-items: center;
@@ -452,7 +500,7 @@
     border-radius: 6px;
     padding: 4px 9px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
@@ -467,13 +515,12 @@
 
   .fw-body {
     display: grid;
-    grid-template-columns: 235px minmax(0, 1.35fr) 295px;
-    min-height: 390px;
+    grid-template-columns: 240px minmax(0, 1.3fr) 316px;
   }
 
   @media (max-width: 960px) {
     .fw-body {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
@@ -486,7 +533,7 @@
     background: #141110;
     border-bottom: 1px solid var(--border);
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-dim);
   }
 
@@ -541,7 +588,7 @@
   }
 
   .fw-file-item.is-muted {
-    opacity: 0.72;
+    color: var(--ink-soft);
   }
 
   .fw-file-top {
@@ -567,21 +614,20 @@
     border-radius: 999px;
     background: var(--border-strong);
     flex-shrink: 0;
+    transition: background 0.2s ease;
   }
 
   .fw-verdict-dot.is-approved {
     background: var(--green);
-    box-shadow: 0 0 8px rgba(106, 209, 140, 0.6);
   }
 
   .fw-verdict-dot.is-flagged {
     background: var(--amber);
-    box-shadow: 0 0 8px rgba(245, 185, 82, 0.6);
   }
 
   .fw-skip-tag {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--ink-dim);
   }
 
@@ -593,14 +639,14 @@
   }
 
   .fw-file-meta .badge {
-    font-size: 10.5px;
+    font-size: 12px;
     padding: 2px 6px;
   }
 
   .fw-diff-stat {
     margin-left: auto;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .stat-add { color: var(--green); }
@@ -608,9 +654,7 @@
 
   .fw-group-label {
     font-family: var(--font-mono);
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-size: 12px;
     color: var(--ink-dim);
     padding: 10px 6px 2px;
   }
@@ -641,8 +685,8 @@
   .fw-diff-code {
     padding: 12px 0;
     font-family: var(--font-mono);
-    font-size: 12.5px;
-    line-height: 1.65;
+    font-size: 13.5px;
+    line-height: 2;
     overflow-x: auto;
     flex: 1;
   }
@@ -653,6 +697,19 @@
 
   .fw-panel.is-active {
     display: block;
+    animation: panel-in 0.16s ease-out;
+  }
+
+  /* a tint must run as far as its longest line when the diff scrolls sideways */
+  .fw-diff-code .fw-panel.is-active {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  @keyframes panel-in {
+    from {
+      opacity: 0.25;
+    }
   }
 
   .diff-line {
@@ -718,7 +775,7 @@
     border: 1px solid transparent;
     color: var(--ink-dim);
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     padding: 4px 10px;
     border-radius: 6px;
@@ -740,24 +797,23 @@
     border: 1px solid rgba(245, 185, 82, 0.4);
     border-radius: 999px;
     padding: 0 6px;
-    font-size: 10.5px;
+    font-size: 12px;
   }
 
   .fw-brief-body {
     padding: 14px;
-    flex: 1;
+    min-height: 236px;
   }
 
+  .fw-comment-card[hidden],
   .fw-brief-body.is-hidden {
     display: none;
   }
 
   .fw-brief-kicker {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     color: var(--accent-soft);
     margin-bottom: 8px;
   }
@@ -811,7 +867,7 @@
 
   .fw-comment-who {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-dim);
   }
 
@@ -831,7 +887,6 @@
   .fw-controls {
     padding: 12px 14px 14px;
     border-top: 1px solid var(--border);
-    background: #120f0e;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -839,8 +894,18 @@
 
   .fw-verdict-status {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-dim);
+  }
+
+  .fw-remark {
+    display: block;
+    min-height: 38px;
+    margin-top: 2px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--ink-soft);
   }
 
   .fw-verdict-status strong {
@@ -868,15 +933,24 @@
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
-    transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .fw-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
   }
 
   .fw-btn:disabled {
     cursor: not-allowed;
+    color: var(--ink-dim);
+    border-color: var(--border);
+    background: transparent;
   }
 
   .fw-btn kbd {
-    font-size: 10px;
+    font-size: 11px;
     padding: 2px 4px;
     min-width: auto;
   }
@@ -907,47 +981,63 @@
     color: #fff;
   }
 
-  .fw-wall-toast {
-    margin-top: 2px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--accent);
-    background:
-      repeating-linear-gradient(
-        0deg,
-        rgba(239, 91, 60, 0.14) 0,
-        rgba(239, 91, 60, 0.14) 1px,
-        rgba(28, 15, 13, 0.92) 1px,
-        rgba(28, 15, 13, 0.92) 12px
-      );
+  /* Fixed height: the button you keep pressing must not move while the wall grows */
+  .fw-wall {
+    height: 156px;
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 8px;
+    overflow: hidden;
   }
 
-  .fw-wall-toast.is-slam {
-    animation: wall-shake 0.3s ease;
+  #fw-wall-text {
+    padding: 0 14px;
   }
 
   .fw-wall-stamp {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 13px;
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.02em;
     color: var(--accent-soft);
-    margin-bottom: 3px;
+    margin-bottom: 2px;
   }
 
-  .fw-wall-toast p {
+  .fw-wall p {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 1.4;
     color: var(--ink);
   }
 
-  @keyframes wall-shake {
-    0%, 100% { transform: translateX(0); }
-    20% { transform: translateX(-5px); }
-    40% { transform: translateX(5px); }
-    60% { transform: translateX(-3px); }
-    80% { transform: translateX(3px); }
+  .fw-courses {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  /* a brick is 219 x 110 in the artwork: 40 x 20 here */
+  .fw-course {
+    display: none;
+    height: 20px;
+    background: #1d0b09 url("/images/beef-wall.webp") 0 0 / 200px auto;
+  }
+
+  .fw-course:nth-child(even) {
+    background-position-y: -20px;
+  }
+
+  .fw-course:nth-child(3) {
+    background-position-y: -40px;
+  }
+
+  .fw-course:nth-child(4) {
+    background-position-y: -60px;
+  }
+
+  .fw-course.is-laid {
+    display: block;
   }
 
   .fw-hints-bar {
@@ -959,12 +1049,34 @@
     background: #171312;
     border-top: 1px solid var(--border);
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-soft);
+  }
+
+  .fw-hints-bar[hidden] {
+    display: none;
   }
 
   .fw-voice-hint {
     margin-left: auto;
     color: var(--amber);
+  }
+
+  @media (max-width: 700px) {
+    .fw-pane-head {
+      flex-wrap: wrap;
+    }
+
+    .fw-blame {
+      white-space: normal;
+    }
+
+    .fw-voice-hint {
+      margin-left: 0;
+    }
+
+    .fw-hint-toggle {
+      white-space: nowrap;
+    }
   }
 </style>

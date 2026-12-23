@@ -8,11 +8,10 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
   description="Download MeatFirewall for macOS (Apple Silicon) and Windows (x64), or build from source. Free and open source under AGPL-3.0."
   currentPath="/download/"
 >
-  <section class="section brick-backdrop">
+  <section class="page-hero">
     <div class="container">
-      <div class="section-header">
-        <p class="eyebrow eyebrow-pill">Download · v{SITE.version} · {SITE.license}</p>
-        <h1>Get MeatFirewall on your machine.</h1>
+      <h1>Get MeatFirewall on your machine.</h1>
+      <div class="hero-row">
         <p class="lead">
           Native desktop builds for macOS and Windows via GitHub Releases—or compile it yourself in
           two commands. No account, no telemetry, no cloud lock-in.
@@ -20,17 +19,15 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
       </div>
 
       <!-- Platform Download Cards -->
-      <div class="grid-2 download-grid">
+      <div class="download-grid">
         {DOWNLOAD_TARGETS.map((target) => (
-          <div class={`card dl-card ${target.recommended ? "card-flame" : ""}`}>
+          <div class={`card dl-card ${target.recommended ? "card-flame" : ""}`} data-target={target.id}>
             <div class="dl-head">
               <div>
-                <div class="dl-platform">{target.platform}</div>
-                <h2 class="dl-arch">{target.arch}</h2>
+                <h2 class="dl-platform">{target.platform}</h2>
+                <p class="dl-arch">{target.arch}</p>
               </div>
-              {target.recommended && (
-                <span class="badge badge-flame">Recommended</span>
-              )}
+              <span class="badge badge-flame dl-pick" hidden={!target.recommended}>Recommended</span>
             </div>
 
             <div class="dl-meta">
@@ -53,6 +50,8 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
       </div>
 
       <div class="dl-sublinks">
+        <span>v{SITE.version} · {SITE.license}</span>
+        <span aria-hidden="true">·</span>
         <a href={SITE.releasesUrl} target="_blank" rel="noopener noreferrer">
           Browse all GitHub Releases &amp; checksums ↗
         </a>
@@ -65,12 +64,12 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
   </section>
 
   <!-- State of Things -->
-  <section class="section-tight section-border">
+  <section class="section-tight">
     <div class="container">
-      <div class="callout callout-amber state-box">
+      <div class="state-box">
         <div class="state-head">
+          <h2>State of Things (v{SITE.version})</h2>
           <span class="badge badge-amber">Honest Disclosure</span>
-          <h3>State of Things (v{SITE.version})</h3>
         </div>
         <p>
           We'd rather tell you what's rough before you install than waste your afternoon:
@@ -87,11 +86,10 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
   </section>
 
   <!-- Build from Source -->
-  <section class="section-tight section-border">
+  <section class="section-tight">
     <div class="container">
-      <div class="build-box card">
+      <div class="build-box">
         <div>
-          <p class="eyebrow">Prefer to compile it yourself?</p>
           <h2>Build from source</h2>
           <p>
             Requires <a href="https://bun.sh" target="_blank" rel="noopener noreferrer">Bun</a>,
@@ -103,21 +101,24 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS } from "../data/site";
         </div>
 
         <div class="code-copy-wrap">
-          <pre><code id="build-cmd">git clone {SITE.repoUrl}.git
+          <div class="code-head">
+            <span>Terminal</span>
+            <button type="button" class="copy-btn" id="copy-build-btn">Copy</button>
+          </div>
+          <pre tabindex="0" role="region" aria-label="Build commands"><code id="build-cmd">git clone {SITE.repoUrl}.git
 cd MeatFirewall
 bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
-          <button type="button" class="copy-btn" id="copy-build-btn">Copy</button>
+          <span class="sr-only" role="status" id="copy-status"></span>
         </div>
       </div>
     </div>
   </section>
 
   <!-- 3-step First Launch Checklist -->
-  <section class="section section-border">
+  <section class="section">
     <div class="container">
       <div class="first-launch-grid">
         <div>
-          <p class="eyebrow">First launch checklist</p>
           <h2>From zero to your first reviewed PR in three steps.</h2>
 
           <ol class="checklist">
@@ -151,23 +152,22 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
           </ol>
         </div>
 
-        <div class="window-frame">
-          <div class="window-bar">
-            <div class="window-dots" aria-hidden="true">
-              <span class="window-dot red"></span>
-              <span class="window-dot amber"></span>
-              <span class="window-dot green"></span>
-            </div>
-            <span>First launch · Step 1 of 2</span>
-            <span class="badge">gh auth login</span>
+        <figure class="shot">
+          <div class="shot-crop" style="--w: 0.5; --x: 0.25; --y: 0.17; --ratio: 1 / 1">
+            <img
+              src="/images/setup.jpg"
+              alt="MeatFirewall first start screen showing GitHub CLI connection status and setup command"
+              width="2040"
+              height="1275"
+              loading="lazy"
+              decoding="async"
+            />
           </div>
-          <img
-            src="/images/setup.jpg"
-            alt="MeatFirewall first start screen showing GitHub CLI connection status and setup command"
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
+          <figcaption>
+            <span>First launch · Step 1 of 2</span>
+            <code>gh auth login</code>
+          </figcaption>
+        </figure>
       </div>
     </div>
   </section>
@@ -175,33 +175,58 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
 
 <script>
   (() => {
+    // A visitor on Windows should not have the Mac build pushed at them
+    if (/Windows/.test(navigator.userAgent)) {
+      document.querySelectorAll<HTMLElement>(".dl-card").forEach((card) => {
+        const pick = card.dataset.target === "windows-x64";
+        card.classList.toggle("card-flame", pick);
+        const btn = card.querySelector(".dl-btn");
+        btn?.classList.toggle("btn-primary", pick);
+        btn?.classList.toggle("btn-secondary", !pick);
+        const badge = card.querySelector<HTMLElement>(".dl-pick");
+        if (badge) badge.hidden = !pick;
+      });
+    }
+
     const btn = document.getElementById("copy-build-btn");
     const code = document.getElementById("build-cmd");
-    if (!btn || !code) return;
+    const status = document.getElementById("copy-status");
+    if (!btn || !code || !status) return;
 
+    let reset = 0;
     btn.addEventListener("click", async () => {
+      window.clearTimeout(reset);
       try {
         await navigator.clipboard.writeText(code.textContent ?? "");
         btn.textContent = "Copied";
-        window.setTimeout(() => {
-          btn.textContent = "Copy";
-        }, 1600);
+        status.textContent = "Build commands copied";
       } catch {
-        btn.textContent = "Select & copy";
+        // no clipboard access: select the text so one key press finishes the job
+        window.getSelection()?.selectAllChildren(code);
+        btn.textContent = "Selected";
+        status.textContent = "Could not copy. The commands are selected, copy them with the keyboard.";
       }
+      reset = window.setTimeout(() => {
+        btn.textContent = "Copy";
+        status.textContent = "";
+      }, 2400);
     });
   })();
 </script>
 
 <style>
   .download-grid {
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: clamp(32px, 4vw, 52px);
   }
 
   .dl-card {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 16px;
+    padding: clamp(22px, 3vw, 36px);
   }
 
   .dl-head {
@@ -211,19 +236,22 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
     gap: 10px;
   }
 
+  .dl-pick[hidden] {
+    display: none;
+  }
+
   .dl-platform {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--accent-soft);
-    margin-bottom: 4px;
+    margin: 0;
+    font-size: clamp(38px, 5.4vw, 68px);
+    letter-spacing: -0.04em;
+    line-height: 1;
   }
 
   .dl-arch {
-    font-size: 22px;
-    margin: 0;
+    margin: 8px 0 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink);
   }
 
   .dl-meta {
@@ -233,14 +261,15 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
   }
 
   .dl-note {
-    font-size: 14px;
+    font-size: 15px;
     margin: 0;
     flex: 1;
   }
 
   .dl-btn {
     width: 100%;
-    margin-top: 6px;
+    padding-block: 17px;
+    font-size: 16px;
   }
 
   .dl-sublinks {
@@ -248,36 +277,51 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    font-size: 14px;
+    gap: 6px 12px;
+    font-size: 15px;
     color: var(--ink-dim);
   }
 
+  @media (max-width: 700px) {
+    .dl-sublinks > [aria-hidden] {
+      display: none;
+    }
+  }
+
+  .dl-sublinks a {
+    padding: 4px 0;
+  }
+
   .state-box {
+    padding: clamp(24px, 4vw, 48px);
+    border: 1px solid rgba(245, 185, 82, 0.45);
     border-radius: var(--radius-lg);
-    padding: 24px 26px;
+    background: #231b10;
   }
 
   .state-head {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px 16px;
     flex-wrap: wrap;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
   }
 
-  .state-head h3 {
+  .state-head h2 {
     margin: 0;
   }
 
   .state-list {
-    margin: 10px 0 0;
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    color: var(--ink-soft);
-    font-size: 14.5px;
+    margin: 26px 0 0;
+    padding: 0;
+    list-style: none;
+    color: #d3c3b0;
+  }
+
+  .state-list li {
+    padding: 14px 0;
+    border-top: 1px solid rgba(245, 185, 82, 0.22);
+    max-width: 92ch;
   }
 
   .state-list strong {
@@ -286,15 +330,9 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
 
   .build-box {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
     align-items: center;
-    gap: 28px;
-  }
-
-  @media (max-width: 860px) {
-    .build-box {
-      grid-template-columns: minmax(0, 1fr);
-    }
+    gap: clamp(28px, 5vw, 64px);
   }
 
   .build-box p:last-child {
@@ -304,70 +342,97 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
   .code-copy-wrap {
     position: relative;
     min-width: 0;
-    max-width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    overflow: hidden;
   }
 
   .code-copy-wrap pre {
-    max-width: 100%;
-    padding-right: 76px;
+    border: 0;
+    border-radius: 0;
+    padding: 20px;
+  }
+
+  .code-copy-wrap pre:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px 8px 20px;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--ink-dim);
   }
 
   .copy-btn {
-    position: absolute;
-    top: 10px;
-    right: 10px;
     appearance: none;
+    min-width: 84px;
     background: var(--bg-card);
-    color: var(--ink-soft);
+    color: var(--ink);
     border: 1px solid var(--border-strong);
     border-radius: 7px;
-    padding: 5px 10px;
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    font-weight: 700;
+    padding: 7px 12px;
+    font: 700 13px/1 var(--font-sans);
     cursor: pointer;
   }
 
   .copy-btn:hover {
-    color: var(--ink);
     border-color: var(--accent-soft);
   }
 
   .first-launch-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     align-items: center;
-    gap: clamp(28px, 5vw, 52px);
+    gap: clamp(32px, 6vw, 80px);
   }
 
   @media (max-width: 860px) {
+    .download-grid,
+    .build-box,
     .first-launch-grid {
       grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .checklist {
-    margin: 22px 0 0;
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
+    list-style: none;
+    counter-reset: step;
+    margin: 32px 0 0;
+    padding: 0;
   }
 
-  .checklist li::marker {
-    color: var(--accent-soft);
+  .checklist li {
+    counter-increment: step;
+    position: relative;
+    padding: 0 0 24px 52px;
+  }
+
+  .checklist li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: -5px;
+    font-size: 38px;
     font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    color: var(--accent-soft);
   }
 
   .checklist strong {
     display: block;
     color: var(--ink);
-    font-size: 16px;
+    font-size: 18px;
+    letter-spacing: -0.015em;
     margin-bottom: 4px;
   }
 
   .checklist p {
     margin: 0;
-    font-size: 14.5px;
   }
 </style>
