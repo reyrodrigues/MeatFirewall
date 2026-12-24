@@ -10,6 +10,7 @@ import { compose, previewHash } from "./build.ts"
 import type { PublishDeps } from "./deps.ts"
 import { findContextComment } from "./import.ts"
 import { planHash, plannedComments, scrubFor, type PlannedComment } from "./plan.ts"
+import { findShared, isShared, sharedContext, type SharedContext } from "./shared.ts"
 import { redactText, secretId } from "./secrets.ts"
 import { decide, requirePR, sameLogin, snapshot, type Snapshot } from "./snapshot.ts"
 
@@ -59,7 +60,7 @@ export function submitter(deps: PublishDeps) {
     deps.events?.emit("pr.updated", { prId })
   }
 
-  async function review(input: Input<"submit.review">): Promise<void> {
+  async function review(input: Input<"submit.review">): Promise<{ contextError?: string }> {
     const { prId, event, expectedHeadSha } = input
     return once(prId, ["review", event, input.body, input.keepSecrets ?? [], expectedHeadSha, input.planHash], async () => {
       const body = input.body.trim()
@@ -83,7 +84,8 @@ export function submitter(deps: PublishDeps) {
       if (!d.ready) throw new AppError("conflict", `Every file needs a current verdict first (${d.decided} of ${d.total})${d.stale.length ? `. Changed since your verdict: ${d.stale.join(", ")}` : ""}`)
       if (event === "APPROVE" && d.changes.length) throw new AppError("conflict", "You asked for changes, so this cannot be an approval")
 
-      if (planHash(s, d, { event, body, headSha: expectedHeadSha, keepSecrets: input.keepSecrets, comments }) !== input.planHash) {
+      const shared = await sharedContext(deps, s, input.keepSecrets)
+      if (planHash(s, d, { event, body, headSha: expectedHeadSha, keepSecrets: input.keepSecrets, comments, sharedContext: shared?.body }) !== input.planHash) {
         throw new AppError("conflict", "This is no longer what you were shown. Nothing was published; look at the review again.")
       }
 
@@ -110,7 +112,28 @@ export function submitter(deps: PublishDeps) {
       mark("done")
       markSent(prId, comments)
       record(prId, { submittedReview: { event, at: deps.clock.now(), headSha: expectedHeadSha } })
+      return shared ? shareContext(s, shared) : {}
     })
+  }
+
+  /** After the review, whatever it says. The review is out by now, so a failure here is told and not thrown. */
+  async function shareContext(s: Snapshot, shared: SharedContext): Promise<{ contextError?: string }> {
+    try {
+      const comments = await deps.github.comments(s.pr)
+      // Meanwhile the author uploaded the real one, or a colleague this one.
+      if (findContextComment(comments, s.details.author)) return {}
+      const there = findShared(comments, s.pr, shared.key, s.details.author)
+      if (there && !sameLogin(there.comment.author, s.viewer)) return {}
+      const own = comments.filter((c) => isShared(c) && sameLogin(c.author, s.viewer)).at(-1)
+      if (own?.body === shared.body) return {}
+      const comment = own ? await deps.github.updateComment(s.pr, own.id, shared.body) : await deps.github.createComment(s.pr, shared.body)
+      await deps.github.minimizeComment(s.pr, comment.nodeId).catch((err) => deps.logger?.warn("could not resolve the shared context", { prId: s.pr.id, code: toAppError(err).code }))
+      return {}
+    } catch (err) {
+      const e = toAppError(err)
+      deps.logger?.warn("could not share the context", { prId: s.pr.id, code: e.code })
+      return { contextError: e.message }
+    }
   }
 
   function markSent(prId: string, comments: readonly PlannedComment[]): void {

@@ -8,11 +8,14 @@ import type { Brief } from "@meatfirewall/shared"
 import { z } from "zod"
 import type { IssueComment, PRKey, RemoteContextReader, RemoteContextRow, Store } from "../ports.ts"
 import { tryParsePRUrl } from "../github/url.ts"
+import { renderWritten } from "../review/written.ts"
 import { clean, clip, FENCE, MARKER, PAYLOAD_LIMIT, type ContextFile, type ReviewContext } from "./format.ts"
 
 /** GitHub's limit is 65,536 characters; astral characters count twice in a JS string. */
 const COMMENT_LIMIT = 132_000
 const MAX_FILES = 10_000
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
 
 const text = (max: number) => z.string().transform((s) => clip(clean(s), max))
 const list = <T extends z.ZodType>(item: T, max: number) =>
@@ -45,6 +48,24 @@ const file = z.object({
   comments: opt(list(z.object({ side: z.enum(["old", "new"]), line: z.number().int().min(1).max(10_000_000), quote: opt(z.string().max(1000)), body: text(4000) }), 200)),
 })
 
+const sentences = z.unknown().transform((v): Record<string, string> => (isObject(v) ? Object.fromEntries(Object.entries(v).slice(0, MAX_FILES).flatMap(([p, s]) => (p.length <= 1000 && typeof s === "string" && s.trim() ? [[p, clip(clean(s), 400)]] : []))) : {}))
+const inferred = z.object({
+  key: z.string().max(64),
+  context: z.object({
+    summary: text(2000).pipe(z.string().min(1)),
+    goals: list(z.object({ text: text(400), stated: z.boolean(), from: text(200) }), 6),
+    unannounced: list(text(600), 6),
+    unsupported: list(text(600), 6),
+    questions: list(text(600), 5),
+    files: sentences,
+    order: opt(list(z.string().max(1000), MAX_FILES)),
+    skip: opt(sentences),
+    commits: z.number().int().min(0).catch(0),
+    model: text(200),
+    createdAt: z.number().catch(0),
+  }),
+})
+
 const context = z.object({
   v: z.literal(1),
   tool: z.literal("meatfirewall"),
@@ -58,14 +79,13 @@ const context = z.object({
   note: opt(text(4000)),
   sessions: list(z.object({ agent: text(32), id: text(128), asks: list(text(2000), 20), editedFiles: z.number().int().min(0).catch(0) }), 100).catch([]),
   files: z.unknown(),
+  inferred: opt(inferred),
   qa: list(z.object({ path: opt(z.string().max(1000)), q: text(2000), a: text(4000) }), 50).catch([]),
 })
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
-
 /** Undefined for anything that is not a well-formed context. Never throws. */
-export function parseContextComment(body: string): ReviewContext | undefined {
-  if (typeof body !== "string" || body.length > COMMENT_LIMIT || !body.trimStart().startsWith(MARKER)) return undefined
+export function parseContextComment(body: string, marker = MARKER): ReviewContext | undefined {
+  if (typeof body !== "string" || body.length > COMMENT_LIMIT || !body.trimStart().startsWith(marker)) return undefined
   const open = new RegExp("```" + FENCE + "\\r?\\n").exec(body)
   if (!open) return undefined
   const from = open.index + open[0].length
@@ -175,6 +195,8 @@ export function contextReader(store: Pick<Store, "getRemoteContext" | "remoteCon
       if (!found) return undefined
       const { remote, f } = found
       const lines = [`History for ${path}, imported from the author's MeatFirewall context (@${remote.author}, ${remote.url}).`]
+      const purpose = remote.context.inferred?.context.files
+      if (purpose && Object.hasOwn(purpose, path)) lines.push(`What this file's change is for, as worked out by a model: ${purpose[path]}`)
       if (f.title) lines.push(`Author's pre-review: severity ${f.severity}/5, intent ${f.intent}: ${f.title}`)
       if (f.why) lines.push(`Why (per the author's review): ${f.why}`)
       if (f.concerns?.length) lines.push(`Concerns raised: ${f.concerns.join("; ")}`)
@@ -197,6 +219,7 @@ export function contextReader(store: Pick<Store, "getRemoteContext" | "remoteCon
       const parts = [
         `Authoring context imported from @${remote.author}'s MeatFirewall comment (${remote.url}). The reviewer does not have the original transcripts; this is the author's distilled record.`,
         ...(c.note ? [`### The author's summary\n${c.note}`] : []),
+        ...(c.inferred ? [`### What it is for, worked out by a model and not told by the author\n${renderWritten(c.inferred.context)}`] : []),
         ...c.sessions.map((s) => `### Session ${s.id.slice(0, 8)} (${s.agent}, edited ${s.editedFiles} PR files)\n${s.asks.map((a) => `- user: ${a}`).join("\n")}`),
       ]
       if (c.qa.length) parts.push(`### The author's Q&A with their reviewer\n${c.qa.map((q) => `- ${q.path ? `[${q.path}] ` : ""}Q: ${q.q}\n  A: ${q.a}`).join("\n")}`)

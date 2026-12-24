@@ -187,3 +187,40 @@ describe("NormalSubmitDialog (WP 2E)", () => {
     expect((screen.getByRole("button", { name: /publish approval/i }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe("context for the next reviewer", () => {
+  const ready: SubmitPlan = {
+    event: "REQUEST_CHANGES", self: false, ready: true, decided: 1, total: 1, approved: [], changes: [{ path: "src/a.ts", note: "Rename it." }], stale: [],
+    summary: "s", body: "s", headSha: "deadbeef1234", planHash: "p", secrets: [], comments: [], unseen: [], sharedContext: { body: "WORKED-OUT" },
+  }
+  const open = (plan: SubmitPlan, sent: Output<"submit.review">) => {
+    const { client } = createInterceptingCore(createMockCore({ scenario: "no-context", latencyMs: 0 }), { "submit.plan": async () => plan, "submit.review": async () => sent })
+    const onPublished = vi.fn()
+    const onClose = vi.fn()
+    render(<CoreProvider client={client}><NormalSubmitDialog open prId="acme-worker-42" onClose={onClose} onPublished={onPublished} /></CoreProvider>)
+    return { onPublished, onClose, user: userEvent.setup() }
+  }
+
+  it("shows the exact comment first, and only when there is one", async () => {
+    const { user } = open(ready, { ok: true })
+    const section = await screen.findByRole("region", { name: "Context for the next reviewer" })
+    await user.click(section.querySelector("button")!)
+    expect(screen.getByTestId("shared-context-preview").textContent).toBe("WORKED-OUT")
+    cleanup()
+    open({ ...ready, sharedContext: null }, { ok: true })
+    await screen.findByText("Rename it.")
+    expect(screen.queryByText("Context for the next reviewer")).toBeNull()
+  })
+
+  it("says when the review is out but the context is not, and then finishes", async () => {
+    const { user, onPublished, onClose } = open(ready, { ok: true, contextError: "GitHub is down." })
+    const publish = await screen.findByRole("button", { name: "Publish change requests" })
+    await waitFor(() => expect((publish as HTMLButtonElement).disabled).toBe(false))
+    await user.click(publish)
+    expect(await screen.findByText(/GitHub is down\. Your review itself is on the pull request\./)).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "Done" }))
+    expect(onPublished).toHaveBeenCalledWith({ event: "REQUEST_CHANGES", headSha: "deadbeef1234" })
+    expect(onClose).toHaveBeenCalled()
+  })
+})

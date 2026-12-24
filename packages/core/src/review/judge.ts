@@ -5,7 +5,7 @@ import { createHash } from "node:crypto"
 import type { HostThread, PRRecord } from "@meatfirewall/shared"
 import { z } from "zod"
 import type { Store } from "../ports.ts"
-import { MARKER } from "../publish/format.ts"
+import { MARKER, SHARED_MARKER } from "../publish/format.ts"
 import type { PRData } from "./data.ts"
 import { cut, prHeader, type Budgets } from "./prompts.ts"
 import { UNTRUSTED_RULE, type Wrap } from "./untrusted.ts"
@@ -24,7 +24,7 @@ const hashOf = (t: HostThread): string => createHash("sha1").update(JSON.stringi
 /** Without the context MeatFirewall uploads, which is shown in its own places, and without empty ones. */
 export const readable = (threads: HostThread[]): HostThread[] =>
   threads.flatMap((t) => {
-    const comments = t.comments.filter((c) => c.body.trim() && !c.body.trimStart().startsWith(MARKER))
+    const comments = t.comments.filter((c) => c.body.trim() && ![MARKER, SHARED_MARKER].some((m) => c.body.trimStart().startsWith(m)))
     return comments.length ? [{ ...t, comments }] : []
   })
 

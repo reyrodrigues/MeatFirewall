@@ -66,9 +66,9 @@ export class FakeGitHub implements GitHub {
     return { data: structuredClone(this.threadList), stale: false }
   }
   async comments() { return structuredClone(this.commentList) }
-  addComment(author: string, body: string, updatedAt = "2026-12-01T00:00:00Z"): IssueComment {
+  addComment(author: string, body: string, updatedAt = "2026-12-01T00:00:00Z", association = "MEMBER"): IssueComment {
     const id = this.nextId++
-    const c = { id, nodeId: `node${id}`, author, body, url: `https://github.com/acme/app/pull/7#issuecomment-${id}`, createdAt: updatedAt, updatedAt }
+    const c = { id, nodeId: `node${id}`, author, body, url: `https://github.com/acme/app/pull/7#issuecomment-${id}`, createdAt: updatedAt, updatedAt, association }
     this.commentList.push(c)
     return c
   }

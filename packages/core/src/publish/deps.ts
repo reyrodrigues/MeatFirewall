@@ -13,4 +13,4 @@ export interface PublishDeps {
   machine?: Machine
 }
 
-export type RemoteContextDeps = Pick<PublishDeps, "store" | "github" | "diff">
+export type RemoteContextDeps = Pick<PublishDeps, "store" | "github" | "diff" | "events">

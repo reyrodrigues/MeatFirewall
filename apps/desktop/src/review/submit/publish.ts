@@ -63,6 +63,7 @@ export function describePlanChanges(before: SubmitPlan, after: SubmitPlan): stri
     ...(before.total === after.total ? [] : [`Files needing a verdict: ${before.total} before, ${after.total} now`]),
   ]
   if (JSON.stringify(before.comments) !== JSON.stringify(after.comments)) lines.push("Your comments on lines changed")
+  if (before.sharedContext?.body !== after.sharedContext?.body) lines.push("The context for the next reviewer changed")
   if (!lines.length && before.body !== after.body) lines.push("The review text changed")
   return lines
 }

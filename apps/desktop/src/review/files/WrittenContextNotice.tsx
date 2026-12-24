@@ -17,18 +17,20 @@ function List({ title, items }: { title: string; items: string[] }) {
 }
 
 /** For a pull request that came without context: what the reviewer model worked out in its place. */
-export function WrittenContextNotice({ context }: { context: Written }) {
+export function WrittenContextNotice({ context, described = false, fromAuthor = false }: { context: Written; /** The pull request has a description. */ described?: boolean; /** It came with what the author uploaded. */ fromAuthor?: boolean }) {
   const [open, setOpen] = useState(false)
-  const from = context.commits > 0 ? `${count(context.commits, "commit", "commits")} and the diff` : "the description and the diff"
+  const read = [...(described ? ["the description"] : []), ...(context.commits > 0 ? [count(context.commits, "commit", "commits")] : [])]
+  const from = read.length ? `${read.join(", ")} and the diff` : "the diff"
+  const whose = context.sharedBy ? `@${context.sharedBy}'s` : "Your"
   const doubts = context.unsupported.length
   return (
     <>
       <NoticeBanner
         variant="info"
         className="mf-left-banner mf-left-banner--inline"
-        title="No context from the author"
+        title={fromAuthor ? "No agent session to go by" : "No context from the author"}
       >
-        Your model worked it out from {from}.
+        {whose} model worked it out from {from}.
         {doubts > 0 && ` ${count(doubts, "claim does", "claims do")} not match the diff.`}
         <Button size="sm" className="mf-written-open" onClick={() => setOpen(true)} aria-haspopup="dialog">Read it</Button>
       </NoticeBanner>
@@ -37,7 +39,7 @@ export function WrittenContextNotice({ context }: { context: Written }) {
         onClose={() => setOpen(false)}
         size="wide"
         title="What this pull request is for"
-        description={`Worked out by ${context.model} from ${from}. The author has not confirmed it.`}
+        description={`Worked out by ${context.model} from ${from}. ${fromAuthor ? "The author uploaded it." : "The author has not confirmed it."}`}
       >
         <div className="mf-written">
           <p>{context.summary}</p>

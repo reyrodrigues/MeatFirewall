@@ -54,11 +54,11 @@ const rawBlame = z.object({ data: z.object({ repository: z.object({ object: z.ob
 const BLAME = "query($owner: String!, $name: String!, $commit: GitObjectID!, $path: String!) { repository(owner: $owner, name: $name) { object(oid: $commit) { ... on Commit { blame(path: $path) { ranges { startingLine endingLine commit { oid url messageHeadline authoredDate author { name user { login } } } } } } } } }"
 const rawComment = z.object({
   id: z.number(), node_id: z.string(), user: z.object({ login: z.string() }).nullish(), body: z.string().nullish(),
-  html_url: z.string().nullish(), created_at: z.string().nullish(), updated_at: z.string().nullish(),
+  html_url: z.string().nullish(), created_at: z.string().nullish(), updated_at: z.string().nullish(), author_association: z.string().nullish(),
 })
 const toComment = (c: z.infer<typeof rawComment>): IssueComment => ({
   id: c.id, nodeId: c.node_id, author: c.user?.login ?? "", body: c.body ?? "", url: c.html_url ?? "",
-  createdAt: c.created_at ?? "", updatedAt: c.updated_at ?? "",
+  createdAt: c.created_at ?? "", updatedAt: c.updated_at ?? "", ...(c.author_association ? { association: c.author_association } : {}),
 })
 
 const cursor = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() })

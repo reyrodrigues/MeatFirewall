@@ -4,6 +4,7 @@ import { codeHostOf, diffLines, placeComment, type Input, type Output, type Revi
 import type { PublishDeps } from "./deps.ts"
 import { clean } from "./format.ts"
 import { scrubber, thisMachine } from "./scrub.ts"
+import { sharedContext } from "./shared.ts"
 import { redactText, type SecretFinding } from "./secrets.ts"
 import { decide, snapshot, type Decision, type Snapshot } from "./snapshot.ts"
 
@@ -12,9 +13,9 @@ export type PlanEvent = ReviewEvent | "CONTEXT"
 export const unseenFiles = (s: Snapshot): string[] => s.files.filter((f) => !f.diff && !f.verdict).map((f) => f.file.path)
 
 /** Everything a plan shows and a review sends. A self-review's CONTEXT can only be posted as a comment. */
-export function planHash(s: Snapshot, d: Decision, shown: { event: PlanEvent; body: string; headSha: string; keepSecrets?: readonly string[]; comments: readonly PlannedComment[] }): string {
+export function planHash(s: Snapshot, d: Decision, shown: { event: PlanEvent; body: string; headSha: string; keepSecrets?: readonly string[]; comments: readonly PlannedComment[]; sharedContext?: string }): string {
   const event = shown.event === "CONTEXT" ? "COMMENT" : shown.event
-  const all = [event, shown.body.trim(), summaryLine(d), shown.headSha, [...(shown.keepSecrets ?? [])].sort(), d.approved, d.changes, d.stale, unseenFiles(s), d.total, shown.comments]
+  const all = [event, shown.body.trim(), summaryLine(d), shown.headSha, [...(shown.keepSecrets ?? [])].sort(), d.approved, d.changes, d.stale, unseenFiles(s), d.total, shown.comments, shown.sharedContext ?? ""]
   return createHash("sha256").update(JSON.stringify(all)).digest("hex")
 }
 
@@ -82,6 +83,7 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
   const event = eventFor(s.self, d)
   // An author's comments go with their context instead.
   const { comments, secrets } = s.self ? { comments: [], secrets: [] } : plannedComments(deps, s, input.keepSecrets)
+  const shared = await sharedContext(deps, s, input.keepSecrets)
   const review = reviewBody(deps, s, d, input.summary?.trim() || summary, input.keepSecrets, comments)
   return {
     event,
@@ -94,10 +96,11 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
     stale: d.stale,
     summary,
     ...review,
-    secrets: [...new Map([...review.secrets, ...secrets].map((f) => [f.id, f])).values()],
+    secrets: [...new Map([...review.secrets, ...secrets, ...(shared?.secrets ?? [])].map((f) => [f.id, f])).values()],
     comments,
+    sharedContext: shared ? { body: shared.body } : null,
     unseen: unseenFiles(s),
     headSha: s.headSha,
-    planHash: planHash(s, d, { event, body: review.body, headSha: s.headSha, keepSecrets: input.keepSecrets, comments }),
+    planHash: planHash(s, d, { event, body: review.body, headSha: s.headSha, keepSecrets: input.keepSecrets, comments, sharedContext: shared?.body }),
   }
 }

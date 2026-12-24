@@ -350,7 +350,7 @@ export function PrPicker({
           {formatPosted(activeView.remoteContext.updatedAt)}
         </NoticeBanner>
       )}
-      {activeView?.writtenContext && <WrittenContextNotice key={activeView.pr.id} context={activeView.writtenContext} />}
+      {activeView?.writtenContext && <WrittenContextNotice key={activeView.pr.id} context={activeView.writtenContext} described={Boolean(activeView.details?.body?.trim())} fromAuthor={Boolean(activeView.remoteContext)} />}
     </div>
   )
 }

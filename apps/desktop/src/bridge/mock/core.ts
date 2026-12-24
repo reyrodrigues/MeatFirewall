@@ -353,7 +353,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const planHash = (p: Omit<SubmitPlan, "planHash">, body: string, event: string, headSha: string, keep: string[] = []) =>
-    hashText(JSON.stringify([event === "CONTEXT" ? "COMMENT" : event, body.trim(), headSha, [...keep].sort(), p.approved, p.changes, p.stale, p.unseen, p.total, p.comments]))
+    hashText(JSON.stringify([event === "CONTEXT" ? "COMMENT" : event, body.trim(), headSha, [...keep].sort(), p.approved, p.changes, p.stale, p.unseen, p.total, p.comments, p.sharedContext?.body]))
 
   /** Comments not posted yet, on the lines they belong to now. */
   const unsent = (pr: PRData): SubmitPlan["comments"] =>
@@ -374,6 +374,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
     const comments = self ? [] : unsent(pr)
     const shown: Omit<SubmitPlan, "planHash"> = {
+      sharedContext: noContext(pr) && pr.job.status === "done" ? { body: ["<!-- meatfirewall:inferred-context v1 -->", "## What this pull request is for", "", WRITTEN_CONTEXT.summary].join("\n") } : null,
       comments,
       event, self, ready, decided: decided.length, total: required.length, approved, changes,
       stale: [...required.filter(stale), ...open].map((f) => f.path), summary: text,

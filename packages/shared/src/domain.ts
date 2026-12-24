@@ -177,6 +177,8 @@ export const writtenContext = z.object({
   commits: z.number(),
   model: z.string(),
   createdAt: z.number(),
+  /** Whose app worked it out and uploaded it. Missing when it was worked out here. */
+  sharedBy: z.string().optional(),
 })
 export type WrittenContext = z.infer<typeof writtenContext>
 

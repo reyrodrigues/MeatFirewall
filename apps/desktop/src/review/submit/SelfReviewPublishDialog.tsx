@@ -367,6 +367,7 @@ export function SelfReviewPublishDialog({
 
                 <dl className="mf-contents" aria-label="What goes with it">
                   <div><dt>Agent sessions</dt><dd>{count(preview.counts.sessions, "session")} with {count(preview.counts.prompts, "prompt")}</dd></div>
+                  {preview.inferred && <div><dt>What it is for</dt><dd>worked out by your model, and marked as such</dd></div>}
                   <div><dt>Briefs</dt><dd>{count(preview.counts.briefs, "file")}</dd></div>
                   <div><dt>Edits</dt><dd>{count(preview.counts.edits, "edit")}, each with its reason</dd></div>
                   <div><dt>Your decisions</dt><dd>{count(preview.counts.verdicts, "file")}</dd></div>

@@ -56,6 +56,9 @@ export function NormalSubmitDialog({
   const summaryRef = useRef<TextFieldHandle>(null)
   const draftKey = `submit-summary:${prId}`
   const [submitting, setSubmitting] = useState(false)
+  const [contextExpanded, setContextExpanded] = useState(false)
+  /** The review is posted, but the context for the next reviewer is not. */
+  const [unshared, setUnshared] = useState<{ message: string; event: ReviewEvent; headSha: string } | null>(null)
   const busy = useRef(false)
   const { headMoved, expected, report } = useHeadGuard(core, prId, open, shownHeadSha, shownFiles)
 
@@ -65,6 +68,11 @@ export function NormalSubmitDialog({
     prId,
     draftStore,
     draftKey,
+    paused: Boolean(unshared),
+    onReset: () => {
+      setUnshared(null)
+      setContextExpanded(false)
+    },
     restartMessage: "MeatFirewall's core restarted, and this review is different now.",
     fetch: ({ text, keep }) =>
       core.call("submit.plan", {
@@ -96,7 +104,7 @@ export function NormalSubmitDialog({
     state.setInterrupted(null)
     const event: ReviewEvent = currentPlan.event === "CONTEXT" ? "COMMENT" : currentPlan.event
     try {
-      await publishOnce(core, () =>
+      const sent = await publishOnce(core, () =>
         core.call("submit.review", {
           prId,
           event,
@@ -109,6 +117,7 @@ export function NormalSubmitDialog({
       summaryRef.current?.clear()
       draftStore.remove(draftKey)
       flareLogo()
+      if (sent.contextError) return setUnshared({ message: sent.contextError, event, headSha: currentPlan.headSha })
       onPublished?.({ event, headSha: currentPlan.headSha })
       onClose()
     } catch (err) {
@@ -129,7 +138,26 @@ export function NormalSubmitDialog({
     plan && plan.ready && plan.stale.length === 0 && !state.outOfDate && !state.loading && !submitting && !headMoved,
   )
   const close = () => {
-    if (!busy.current) onClose()
+    if (busy.current) return
+    if (unshared) onPublished?.({ event: unshared.event, headSha: unshared.headSha })
+    onClose()
+  }
+
+  if (unshared) {
+    return (
+      <Modal
+        open={open}
+        onClose={close}
+        title="Review published, context not uploaded"
+        footer={
+          <Button variant="primary" onClick={close}>
+            Done
+          </Button>
+        }
+      >
+        <ErrorBanner title="The next reviewer does not get this context" message={`${unshared.message} Your review itself is on the pull request.`} />
+      </Modal>
+    )
   }
 
   return (
@@ -254,6 +282,25 @@ export function NormalSubmitDialog({
               body={plan.body}
               testId="normal-review-preview"
             />
+
+            {plan.sharedContext && (
+              <section className="mf-submit-section" aria-label="Context for the next reviewer">
+                <div className="mf-submit-section__head">
+                  <span>Context for the next reviewer</span>
+                </div>
+                <p className="mf-submit-section__desc">
+                  This pull request came without context, so what your model worked out goes along as one comment, already resolved. Your notes and chat are not in it.
+                </p>
+                <PreviewDisclosure
+                  label="The exact comment"
+                  outOfDate={state.outOfDate}
+                  expanded={contextExpanded}
+                  onToggle={() => setContextExpanded((v) => !v)}
+                  body={plan.sharedContext.body}
+                  testId="shared-context-preview"
+                />
+              </section>
+            )}
           </>
         )}
       </div>

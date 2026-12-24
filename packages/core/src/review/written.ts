@@ -29,6 +29,17 @@ export function readWritten(store: Pick<Store, "getCache">, prId: string, expect
 export const saveWritten = (store: Pick<Store, "putCache">, prId: string, key: string, context: WrittenContext): void =>
   store.putCache(prId, WRITTEN_CONTEXT, { key, context })
 
+const uploaded = z.object({ inferred: saved })
+/** What stands in for missing context: worked out here, by a colleague, or by an author whose agents left no sessions. */
+export function writtenFor(store: Pick<Store, "getCache" | "getRemoteContext">, pr: PRRecord, key?: string): WrittenContext | undefined {
+  if (pr.sessions.length) return undefined
+  const remote = store.getRemoteContext(pr.id)
+  if (!remote) return readWritten(store, pr.id, key)?.context
+  const row = uploaded.safeParse(remote.context)
+  if (!row.success || (key !== undefined && row.data.inferred.key !== key)) return undefined
+  return { ...row.data.inferred.context, sharedBy: remote.author }
+}
+
 /** Real context always wins: a session that was found, or what the author uploaded. */
 export const lacksContext = (store: Pick<Store, "getRemoteContext">, pr: PRRecord): boolean => pr.sessions.length === 0 && !store.getRemoteContext(pr.id)
 

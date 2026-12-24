@@ -108,7 +108,7 @@ export interface ToolRunner {
   }): Promise<{ stdout: string; stderr: string; code?: number | null }>
 }
 
-export interface IssueComment { id: number; nodeId: string; author: string; body: string; url: string; createdAt: string; updatedAt: string }
+export interface IssueComment { id: number; nodeId: string; author: string; body: string; url: string; createdAt: string; updatedAt: string; /** The writer's role in the repository, as GitHub names it. */ association?: string }
 export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
 
 /** `cause` says why a stale cached copy was served. */

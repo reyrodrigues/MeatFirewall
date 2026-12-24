@@ -9,6 +9,7 @@ import { BODY_LIMIT, clean, clip, renderContextComment, unescapeInline, type Con
 import { storedContext } from "./import.ts"
 import { scrubFor } from "./plan.ts"
 import { Redactor, secretId } from "./secrets.ts"
+import { writtenFor, writtenKey } from "../review/written.ts"
 import { stepRanges } from "./steps.ts"
 import type { FileView, Snapshot } from "./snapshot.ts"
 
@@ -107,6 +108,12 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
   }
   if (context.sessions.length === 0 && remote) context.sessions = remote.sessions.map((s) => ({ ...s, asks: s.asks.map((a) => uncut(a)!) }))
 
+  if (context.sessions.length === 0) {
+    const key = writtenKey({ details: s.details, files: [], diffs: {} })
+    const inferred = writtenFor(deps.store, s.pr, key)
+    if (inferred) context.inferred = { key, context: { ...inferred, sharedBy: undefined } }
+  }
+
   const entries = s.files.map((view): [string, ContextFile] => {
     const path = view.file.path
     const brief = briefs.get(path)
@@ -134,6 +141,12 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
   return { context, envEdits }
 }
 
+/** For the next reviewer: what the model worked out, and nothing the person said or decided. */
+const inferredDraft = (s: Snapshot, inferred: NonNullable<ReviewContext["inferred"]>): Draft => ({
+  context: { v: 1, tool: "meatfirewall", pr: s.pr.url, createdAt: 0, by: s.viewer, sessions: [], files: {}, qa: [], inferred: structuredClone(inferred) },
+  envEdits: new Set(),
+})
+
 type Transform = (value: string, where: string) => string
 
 /** Applies `f` to every free-text string of the context. When `mutate` is false, visits read-only without copying. */
@@ -148,6 +161,26 @@ function mapStrings({ context: c }: Draft, f: Transform, path: Transform, mutate
   opt(c, "base", "branch name")
   opt(c, "model", "model name")
   opt(c, "note", "your summary")
+  const w = c.inferred?.context
+  if (w) {
+    const where = "what the model worked out"
+    opt(w, "summary", where)
+    opt(w, "model", "model name")
+    for (const g of w.goals) {
+      opt(g, "text", where)
+      opt(g, "from", where)
+    }
+    for (const k of ["unannounced", "unsupported", "questions"] as const) {
+      const next = w[k].map((x) => f(x, where))
+      if (mutate) w[k] = next
+    }
+    const order = w.order?.map((p) => path(p, "file path"))
+    if (mutate && order) w.order = order
+    for (const k of ["files", "skip"] as const) {
+      const next = w[k] && Object.fromEntries(Object.entries(w[k]).map(([p, said]) => [path(p, "file path"), f(said, where)]))
+      if (mutate && next) w[k] = next
+    }
+  }
   for (const s of c.sessions) {
     opt(s, "agent", "session agent")
     const id = f(s.id, "session id")
@@ -239,9 +272,9 @@ export interface Composed {
 export async function compose(
   deps: PublishDeps,
   s: Snapshot,
-  opts: { note?: string; keepSecrets?: string[]; updatesExisting: boolean; createdAt: (signature: string) => number },
+  opts: { note?: string; /** Only this, for the next reviewer. */ inferred?: ReviewContext["inferred"]; keepSecrets?: string[]; updatesExisting: boolean; createdAt: (signature: string) => number },
 ): Promise<Composed> {
-  const base = await draft(deps, s, opts.note)
+  const base = opts.inferred ? inferredDraft(s, opts.inferred) : await draft(deps, s, opts.note)
   const signature = secretId(JSON.stringify(base.context))
   const createdAt = opts.createdAt(signature)
   base.context.createdAt = createdAt
@@ -271,7 +304,7 @@ export async function compose(
 
   // Check the finished text too: shortening and assembly must not have left anything behind.
   for (let pass = 0; ; pass++) {
-    const rendered = renderContextComment(base.context)
+    const rendered = renderContextComment(base.context, BODY_LIMIT, Boolean(opts.inferred))
     const readable = unescapeInline(rendered.body.slice(0, rendered.body.indexOf("<details>")))
     const strings: string[] = [readable]
     mapStrings({ context: rendered.context, envEdits: new Set() }, (t) => (strings.push(t), t), (t) => (strings.push(t), t), false)
@@ -299,6 +332,7 @@ function toPreview(r: ReturnType<typeof renderContextComment>, redactor: Redacto
       verdicts: entries.filter((f) => f.verdict).length,
       qa: c.qa.length,
     },
+    ...(c.inferred ? { inferred: true } : {}),
     secrets: redactor.findings(),
     updatesExisting,
   }

@@ -50,8 +50,8 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
     ...createDataHandlers(deps),
     "submit.plan": (input) => publishing(input.prId, () => publish.plan(input)),
     "submit.review": async (input) => {
-      await publishing(input.prId, () => publish.submitReview(input))
-      return { ok: true }
+      const sent = await publishing(input.prId, () => publish.submitReview(input))
+      return { ok: true, ...sent }
     },
     "submit.contextPreview": (input) => publishing(input.prId, () => publish.contextPreview(input)),
     "submit.context": (input) => publishing(input.prId, () => publish.publishContext(input)),

@@ -3,9 +3,11 @@
  * so the marker, fence, encoding, field names and severity words must not change.
  */
 import { gzipSync } from "node:zlib"
-import { HIDDEN_UNICODE_RE } from "@meatfirewall/shared"
+import { HIDDEN_UNICODE_RE, type WrittenContext } from "@meatfirewall/shared"
 
 export const MARKER = "<!-- meatfirewall:context v1 -->"
+/** What a reviewer's model worked out. Another marker, so that nothing takes it for the author's own context. */
+export const SHARED_MARKER = "<!-- meatfirewall:inferred-context v1 -->"
 export const FENCE = "meatfirewall-context"
 /** GitHub rejects comment bodies over 65,536 characters. */
 export const BODY_LIMIT = 64_000
@@ -54,6 +56,8 @@ export interface ReviewContext {
   sessions: { agent: string; id: string; asks: string[]; editedFiles: number }[]
   files: Record<string, ContextFile>
   qa: { path?: string; q: string; a: string }[]
+  /** Worked out by a model, where no session tells. `key` says from which version of the pull request. */
+  inferred?: { key: string; context: WrittenContext }
 }
 
 export const clip = (s: string | null | undefined, n: number): string => {
@@ -94,7 +98,35 @@ function payloadOf(json: string): string {
   return json.length < 40_000 ? json : `gz:${gzipSync(json).toString("base64")}`
 }
 
-export function summaryOf(c: ReviewContext): string {
+const modelName = (model: string) => `\`${clean(model).replace(/[`\r\n<>]/g, "").slice(0, 100)}\``
+const login = (by: string | undefined) => (by && /^[A-Za-z0-9-]+(\[bot\])?$/.test(by) ? `@${by}` : undefined)
+
+function inferredLines(w: WrittenContext): string[] {
+  const list = (title: string, items: string[]) => (items.length ? [`**${title}**`, "", ...items.map((i) => `- ${escapeInline(i)}`), ""] : [])
+  return [
+    escapeInline(w.summary),
+    "",
+    ...list("Claimed, but the diff says otherwise", w.unsupported),
+    ...list("In the diff, but not mentioned", w.unannounced),
+    ...list("Questions for the author", w.questions),
+    ...list("Goals", w.goals.map((g) => `${g.text} (${g.stated ? "stated in" : "guessed from"} ${g.from})`)),
+  ]
+}
+
+function sharedSummary(c: ReviewContext, w: WrittenContext): string {
+  return [
+    SHARED_MARKER,
+    "## What this pull request is for",
+    "",
+    `It came without its authoring history, so ${modelName(w.model)} worked this out from the description, the commits and the diff${login(c.by) ? ` for ${login(c.by)}'s review` : ""}. The author has not confirmed it.`,
+    "",
+    ...inferredLines(w),
+    "Reviewers using MeatFirewall start from this automatically, until the pull request changes.",
+  ].join("\n")
+}
+
+export function summaryOf(c: ReviewContext, shared = false): string {
+  if (shared && c.inferred) return sharedSummary(c, c.inferred.context)
   const entries = Object.entries(c.files)
   const reviewed = entries.filter(([, f]) => !f.lowTouch)
   const counts = [5, 4, 3, 2, 1]
@@ -108,8 +140,8 @@ export function summaryOf(c: ReviewContext): string {
     .map(([p, f]) => `| ${pathCell(p)} | ${f.severity ? PUBLISHED_SEVERITY[f.severity] : "–"} | ${f.intent ? escapeInline(f.intent) : "–"} | ${escapeInline(clip(f.title, 140))} |`)
   const flagged = entries.filter(([, f]) => f.verdict === "changes")
   const onLines = entries.flatMap(([p, f]) => (f.comments ?? []).map((x) => [p, x] as const))
-  const by = c.by && /^[A-Za-z0-9-]+(\[bot\])?$/.test(c.by) ? ` by @${c.by}` : ""
-  const model = c.model ? ` with \`${clean(c.model).replace(/[`\r\n<>]/g, "").slice(0, 100)}\`` : ""
+  const by = login(c.by) ? ` by ${login(c.by)}` : ""
+  const model = c.model ? ` with ${modelName(c.model)}` : ""
   return [
     MARKER,
     "## MeatFirewall review context",
@@ -117,6 +149,9 @@ export function summaryOf(c: ReviewContext): string {
     `Self-reviewed${by}${model}: ${reviewed.length} file${reviewed.length === 1 ? "" : "s"} reviewed${counts ? ` (${counts})` : ""}, ${entries.length - reviewed.length} low-touch. ${c.sessions.length} authoring session${c.sessions.length === 1 ? "" : "s"}.`,
     "",
     ...(c.note ? [c.note.split(/\r?\n/).map((l) => `> ${escapeInline(l)}`).join("\n"), ""] : []),
+    ...(c.inferred
+      ? ["### What it is for", "", `No agent session was found, so ${modelName(c.inferred.context.model)} worked this out from the description, the commits and the diff.`, "", ...inferredLines(c.inferred.context)]
+      : []),
     ...(flagged.length
       ? ["**Flagged by the author:**", "", ...flagged.slice(0, 40).map(([p, f]) => `- ${pathCell(p)}${f.note ? `: ${escapeInline(clip(f.note, 300))}` : ""}`), ...(flagged.length > 40 ? [`- and ${flagged.length - 40} more`] : []), ""]
       : []),
@@ -129,8 +164,8 @@ export function summaryOf(c: ReviewContext): string {
   ].join("\n")
 }
 
-const assemble = (c: ReviewContext, json: string): string =>
-  `${summaryOf(c)}\n\n<details><summary>Machine-readable context (for MeatFirewall)</summary>\n\n\`\`\`${FENCE}\n${payloadOf(json)}\n\`\`\`\n\n</details>\n`
+const assemble = (c: ReviewContext, json: string, shared: boolean): string =>
+  `${summaryOf(c, shared)}\n\n<details><summary>Machine-readable context (for MeatFirewall)</summary>\n\n\`\`\`${FENCE}\n${payloadOf(json)}\n\`\`\`\n\n</details>\n`
 
 export interface Rendered { body: string; context: ReviewContext; dropped: string[] }
 
@@ -159,22 +194,23 @@ const SHRINKERS: [label: string, apply: (c: ReviewContext) => void][] = [
   })],
   ["The ends of long comments on lines", (c) => files(c).forEach((f) => f.comments?.forEach((x) => (x.body = clip(x.body, 300))))],
   ["Reasons and intent", (c) => files(c).forEach((f) => (delete f.why, delete f.intent))],
+  ["What each file's change is for", (c) => c.inferred && (c.inferred.context.files = {})],
   ["Entries for low-touch files", (c) => (c.files = Object.fromEntries(Object.entries(c.files).filter(([, f]) => !f.lowTouch)))],
 ]
 
 /** A readable summary, then the machine-readable context. Shrinks until it fits, and says what went. */
-export function renderContextComment(input: ReviewContext, limit = BODY_LIMIT): Rendered {
+export function renderContextComment(input: ReviewContext, limit = BODY_LIMIT, shared = false): Rendered {
   const c: ReviewContext = { ...structuredClone({ ...input, files: {} }), files: Object.fromEntries(Object.entries(input.files).map(([p, f]) => [p, structuredClone(f)])) }
   const dropped: string[] = []
   let json = serialize(c)
-  let body = assemble(c, json)
+  let body = assemble(c, json, shared)
   const fits = () => body.length <= limit && json.length <= PAYLOAD_LIMIT
   const apply = (label: string, fn: () => void) => {
     const before = json
     fn()
     json = serialize(c)
     if (json === before) return
-    body = assemble(c, json)
+    body = assemble(c, json, shared)
     dropped.push(label)
   }
   for (const [label, shrink] of SHRINKERS) {
@@ -187,11 +223,13 @@ export function renderContextComment(input: ReviewContext, limit = BODY_LIMIT): 
     const ranked = Object.entries(c.files).sort((x, y) => (y[1].severity ?? 0) - (x[1].severity ?? 0))
     c.files = Object.fromEntries(ranked.slice(0, Math.floor(ranked.length * 0.8)))
     json = serialize(c)
-    body = assemble(c, json)
+    body = assemble(c, json, shared)
   }
   const gone = total - Object.keys(c.files).length
   if (gone) dropped.push(`Briefs and verdicts for ${gone} of the least severe files`)
   if (!fits()) apply("The list of authoring sessions", () => (c.sessions = []))
+  if (!fits()) apply("The ranking of the files", () => c.inferred && (delete c.inferred.context.order, delete c.inferred.context.skip))
+  if (!fits() && !shared) apply("What the model worked out", () => delete c.inferred)
   if (!fits()) apply("Your summary note", () => delete c.note)
   if (!fits()) throw new Error("The review context cannot be made small enough to publish")
   return { body, context: c, dropped }

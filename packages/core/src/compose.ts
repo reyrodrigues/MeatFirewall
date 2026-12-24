@@ -39,7 +39,7 @@ export async function composeCore(o: CoreOptions) {
   const sessions = createSessions({ store, tools, clock, logger })
   const llm = createLlm({ getConnection: (id) => store.getConnection(id), tools, clock, logger })
   const base = { store, github, tools, sessions, diff: diffTools, llm, clock, logger, events }
-  const remoteContext = createRemoteContext({ store, github, diff: diffTools })
+  const remoteContext = createRemoteContext({ store, github, diff: diffTools, events })
   let awaitDiscovery: (prId: string) => Promise<void> = () => Promise.resolve()
   const review = createReviewRuntime({ ...base, remoteContext, discovery: (prId) => awaitDiscovery(prId) })
   const reviews: ReviewService = {

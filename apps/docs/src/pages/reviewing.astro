@@ -80,6 +80,12 @@ import Screenshot from "../components/Screenshot.astro"
     contradicts or changes nobody mentioned. It is clearly marked as the model's inference, not the author's words.
   </p>
   <p>
+    When you publish your review, approval or change request, that inference goes along as one resolved comment, so
+    the next reviewer starts from it instead of paying for it again. The submit dialog shows the exact text first. It
+    holds none of your notes, verdicts or chat. MeatFirewall takes such a comment only from people with a role in the
+    repository or its organization, and only until the pull request changes. This works on GitHub only.
+  </p>
+  <p>
     It also ranks the files, and the list changes to <strong>Most important first</strong>. Files with nothing to
     review, such as generated code or import order, move to <strong>No review needed</strong>: autopilot passes them
     and they need no verdict. This takes two looks. The file's own brief must be of low severity, match the stated

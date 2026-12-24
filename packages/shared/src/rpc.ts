@@ -97,6 +97,8 @@ export const submitPlan = z.object({
   secrets: z.array(secretFinding),
   /** Comments on lines that go with it. The ones that are not `placed` on their line are part of the body. */
   comments: z.array(plannedComment),
+  /** What the model worked out in place of missing context. Posted as a comment of its own with the review, for the next reviewer. */
+  sharedContext: z.object({ body: z.string() }).nullable().optional(),
   /** Files the app could not show and that have no verdict. Say so before publishing. */
   unseen: z.array(z.string()),
 })
@@ -105,6 +107,8 @@ export type SubmitPlan = z.infer<typeof submitPlan>
 export const contextPreview = z.object({
   body: z.string(), chars: z.number(), limit: z.number(), dropped: z.array(z.string()),
   counts: z.object({ sessions: z.number(), prompts: z.number(), briefs: z.number(), edits: z.number(), verdicts: z.number(), qa: z.number() }),
+  /** No agent session was found, so what the model worked out goes along. */
+  inferred: z.boolean().optional(),
   secrets: z.array(secretFinding), updatesExisting: z.boolean(),
   /** The author's comments not posted yet. The `placed` ones go on their lines too, as one review. The body holds all of them. */
   comments: z.array(plannedComment),
@@ -205,7 +209,9 @@ export const methods = {
    * Fails with head_moved when the PR changed since expectedHeadSha, and with conflict when the plan
    * behind planHash no longer holds, or this is the review last posted from here.
    */
-  "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string(), planHash: z.string() }), ok),
+  "submit.review": m(pr.extend({ event: reviewEvent, body: z.string(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string(), planHash: z.string() }),
+    /** `contextError`: the review is posted, but the context for the next reviewer is not. */
+    ok.extend({ contextError: z.string().optional() })),
   "submit.contextPreview": m(pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), contextPreview),
   "submit.context": m(
     pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional(), expectedHeadSha: z.string(), previewHash: z.string() }),

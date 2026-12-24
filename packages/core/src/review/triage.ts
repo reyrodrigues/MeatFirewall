@@ -4,7 +4,7 @@
 // is a second look at the whole diff, must find nothing either, and some files are always shown.
 import { hasHiddenUnicode, type Brief, type PRDetails, type PRFile, type PRRecord, type WrittenContext } from "@meatfirewall/shared"
 import type { Store } from "../ports.ts"
-import { lacksContext, readWritten, writtenKey } from "./written.ts"
+import { writtenFor, writtenKey } from "./written.ts"
 
 /** What runs, what decides which code gets installed, who may do what, and what instructs agents. */
 const ALWAYS_SHOWN: RegExp[] = [
@@ -29,7 +29,8 @@ export function mustLook(file: PRFile, diff: string | undefined): boolean {
 }
 
 const foundNothing = (b: Brief | undefined, hash: string): boolean =>
-  b !== undefined && !b.error && !b.lowTouch && b.diffHash === hash && b.severity <= 2 && b.intent === "matches" && b.concerns.length === 0
+  // One the author uploaded is no second look: they could hide a file with it.
+  b !== undefined && b.origin !== "imported" && !b.error && !b.lowTouch && b.diffHash === hash && b.severity <= 2 && b.intent === "matches" && b.concerns.length === 0
 
 export interface Triage {
   /** Paths, most important first. Empty when nothing ranked them. */
@@ -44,8 +45,7 @@ export const namesForSkipping = (c: WrittenContext | undefined, path: string): b
 
 /** The file list, the briefs and publishing all ask here, so that they agree. Without `details` it is unknown whether the ranking still holds. */
 export function triage(store: Pick<Store, "getCache" | "getRemoteContext" | "listBriefs" | "listFileStates">, pr: PRRecord, details: PRDetails | undefined): Triage {
-  if (!details || !lacksContext(store, pr)) return NONE
-  const context = readWritten(store, pr.id, writtenKey({ details, files: [], diffs: {} }))?.context
+  const context = details && writtenFor(store, pr, writtenKey({ details, files: [], diffs: {} }))
   if (!context) return NONE
   const briefs = new Map(store.listBriefs(pr.id).map((b) => [b.path, b]))
   // Once a person has decided on a file, it stays with the ones they reviewed.

@@ -1,9 +1,11 @@
 /** WP 5A: publishing reviews and sharing review context. */
-import type { Output, PRRecord } from "@meatfirewall/shared"
-import type { RemoteContextReader } from "../ports.ts"
+import type { Output, PRDetails, PRRecord } from "@meatfirewall/shared"
+import type { IssueComment, RemoteContextReader } from "../ports.ts"
 import type { PublishService } from "../server/services.ts"
 import type { PublishDeps, RemoteContextDeps } from "./deps.ts"
 import type { ReviewContext } from "./format.ts"
+import { findShared } from "./shared.ts"
+import { readWritten, saveWritten, writtenKey } from "../review/written.ts"
 import { contextReader, findContextComment, parseContextComment, sameRepoPR } from "./import.ts"
 import { plan } from "./plan.ts"
 import { requirePR, sameLogin } from "./snapshot.ts"
@@ -21,7 +23,7 @@ export type RemoteContextInfo = NonNullable<Output<"prs.get">["remoteContext"]>
 export interface RemoteContextService extends RemoteContextReader {
   /**
    * Downloads the PR author's context comment and stores it. Null when there is none to use,
-   * including on your own PR. Throws when GitHub cannot be read, keeping what was stored.
+   * including on your own PR. Then what a colleague's model worked out is taken, if they shared it. Throws when GitHub cannot be read, keeping what was stored.
    */
   importContext(prId: string): Promise<RemoteContextInfo | null>
 }
@@ -52,6 +54,16 @@ export function createRemoteContext(deps: RemoteContextDeps): RemoteContextServi
 
   const reader = contextReader(deps.store)
 
+  /** What a colleague's model worked out saves asking again. What was worked out here stays. */
+  function adopt(pr: PRRecord, details: PRDetails, comments: IssueComment[]): void {
+    const key = writtenKey({ details, files: [], diffs: {} })
+    if (pr.sessions.length || readWritten(deps.store, pr.id, key)) return
+    const found = findShared(comments, pr, key, details.author)
+    if (!found) return
+    saveWritten(deps.store, pr.id, key, { ...found.context, sharedBy: found.comment.author })
+    deps.events?.emit("pr.updated", { prId: pr.id })
+  }
+
   return {
     brief: reader.brief,
     fileHistory: reader.fileHistory,
@@ -64,11 +76,13 @@ export function createRemoteContext(deps: RemoteContextDeps): RemoteContextServi
       const author = details.data.author
       if (!author || sameLogin(viewer, author)) return null
       // Only the PR's author: anyone can comment, and a planted context would feed the reviewer false history.
-      const comment = findContextComment(await deps.github.comments(pr), author)
+      const comments = await deps.github.comments(pr)
+      const comment = findContextComment(comments, author)
       const parsed = comment && parseContextComment(comment.body)
       if (!comment || !parsed || !sameRepoPR(parsed.pr, pr)) {
         deps.store.putRemoteContext(prId, null)
         reader.invalidate(prId)
+        adopt(pr, details.data, comments)
         return null
       }
       const context: ReviewContext = parsed
