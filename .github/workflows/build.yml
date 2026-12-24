@@ -29,10 +29,15 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check:types
       - run: bun run lint
+      - run: bun run format:check
+      - run: cargo fmt --all --check
+        working-directory: apps/desktop/src-tauri
       - run: bun run --cwd packages/core test
       - run: bun run --cwd apps/desktop test
       # The Rust build expects the core and the speech helper to be there.
       - run: bun tools/build-core.ts
+      - run: cargo clippy --locked --workspace --exclude mf-listen --all-targets -- -D warnings
+        working-directory: apps/desktop/src-tauri
       - run: cargo test --locked --workspace --exclude mf-listen
         working-directory: apps/desktop/src-tauri
 

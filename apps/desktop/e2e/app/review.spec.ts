@@ -1483,8 +1483,12 @@ test("Escape in the chat field goes to the diff while an answer runs, and with t
   await chat(page).click()
   await page.keyboard.press("Escape")
   await expect(diffLines).toBeFocused()
-  await page.keyboard.press("Shift+T")
-  await expect(chat(page)).not.toBeFocused()
+  // The window reads its settings again on the way back, so the keys go off a moment later.
+  await expect(async () => {
+    await diffLines.focus()
+    await page.keyboard.press("Shift+T")
+    await expect(chat(page)).not.toBeFocused({ timeout: 200 })
+  }).toPass({ timeout: 5_000 })
 })
 
 test("r marks the chunk on screen reviewed and goes to the next", async ({ page }) => {
