@@ -1,6 +1,6 @@
 /** Core status, first run and the settings route around the review window. */
 import type { Settings } from "@meatfirewall/shared"
-import { Suspense, useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react"
 import { useCore, useCoreStatus, useEvent, useQuery } from "../bridge/index.tsx"
 import { isSupervised } from "../bridge/status.ts"
 import { CoreStoppedState } from "../review/files/States.tsx"
@@ -53,6 +53,7 @@ export function AppShell() {
     setSetup(null)
     void settingsQuery.refetch()
   }
+  const escapeSetup = useEffectEvent(closeSetup)
   // The keyboard goes into the setup, and back to the button that opened it.
   const setupScreen = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -60,7 +61,7 @@ export function AppShell() {
     const from = document.activeElement as HTMLElement | null
     setupScreen.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".mf-modal-backdrop")) closeSetup()
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".mf-modal-backdrop")) escapeSetup()
     }
     window.addEventListener("keydown", onKey)
     return () => {

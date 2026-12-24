@@ -172,6 +172,14 @@
 .mfb-concern__show:hover { text-decoration: underline; text-underline-offset: 3px; }
 .mfb-concern__show:focus-visible { outline: none; border-radius: 3px; box-shadow: var(--focus-ring); }
 
+/* Neutral: a guess about a person, not a warning about the code. */
+.mfb-remark { padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; font-size: var(--fs-ui); line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; }
+.mfb-remark--active { border-color: var(--yellow); }
+.mfb-remark p { margin: 0; }
+.mfb-remark .mfb-remark__said { margin-top: 6px; color: var(--muted); font-size: var(--fs-small); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mfb-remark__links { display: flex; gap: 14px; }
+.mfb-remark__links .mfb-concern__show { color: var(--text-2); }
+
 .mfb-by {
   margin: 0;
   font-size: var(--fs-small);

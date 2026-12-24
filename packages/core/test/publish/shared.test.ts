@@ -146,7 +146,7 @@ describe("the author's upload", () => {
     const r = await alone("bob", null)
     r.github.addComment("author", preview.body)
     expect(await r.remote.importContext(ID)).not.toBeNull()
-    expect(writtenFor(r.deps.store, r.store.pr as never, await keyOf(r))).toMatchObject({ summary: "Greets people.", sharedBy: "author" })
+    expect(writtenFor(r.deps.store, r.store.pr, await keyOf(r))).toMatchObject({ summary: "Greets people.", sharedBy: "author" })
     expect(r.remote.digest(ID)).toContain("worked out by a model and not told by the author")
     expect(r.remote.fileHistory(ID, "src/a.ts")).toContain("Holds the greeting.")
   })
@@ -164,7 +164,7 @@ describe("the author's upload", () => {
     w.store.states.clear()
     w.brief("src/a.ts", { severity: 1, concerns: [], origin: "imported" })
     w.store.remote = { url: "u", author: "author", updatedAt: "", context: { inferred: { key: await keyOf(w), context: written({ unannounced: [], skip: { "src/a.ts": "Nothing here" } }) } } }
-    const reason = () => triage(w.deps.store, w.store.pr as never, details).skipReason(w.github.fileList[0]!, w.github.diff["src/a.ts"], w.hash("src/a.ts"))
+    const reason = () => triage(w.deps.store, w.store.pr, details).skipReason(w.github.fileList[0]!, w.github.diff["src/a.ts"], w.hash("src/a.ts"))
     expect(reason()).toBeUndefined()
     w.store.briefs[0]!.origin = "local"
     expect(reason()).toContain("Nothing here")

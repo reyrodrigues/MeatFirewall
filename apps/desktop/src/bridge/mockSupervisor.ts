@@ -71,6 +71,6 @@ export function superviseMock(mock: MockCore, search = ""): SupervisedMockCore {
     async recover() {
       if (status.state !== "running") await start({ ...status, state: "restarting" })
     },
-  } satisfies SupervisedMockCore as SupervisedMockCore
+  } satisfies SupervisedMockCore
 }
 

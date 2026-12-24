@@ -3,11 +3,11 @@
  * shortens it: clipping first could cut a secret into a piece no rule recognizes.
  */
 import { createHash } from "node:crypto"
-import { AppError, diffLines, placeComment, type Brief, type ChatMessage, type ContextPreview, type FileTouch } from "@meatfirewall/shared"
+import { AppError, diffLines, placeRange, type Brief, type ChatMessage, type ContextPreview, type FileTouch } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { BODY_LIMIT, clean, clip, renderContextComment, unescapeInline, type ContextEdit, type ContextFile, type ReviewContext } from "./format.ts"
 import { storedContext } from "./import.ts"
-import { scrubFor } from "./plan.ts"
+import { lineSpan, scrubFor } from "./plan.ts"
 import { Redactor, secretId } from "./secrets.ts"
 import { writtenFor, writtenKey } from "../review/written.ts"
 import { stepRanges } from "./steps.ts"
@@ -133,7 +133,7 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
     const said = comments.filter((c) => c.path === path)
     if (said.length) {
       const lines = diffLines(view.diff ?? "")
-      entry.comments = said.map((c) => ({ side: c.side, line: placeComment(lines, c)?.line ?? c.line, ...(isEnvFile(path) ? {} : { quote: c.quote }), body: c.body }))
+      entry.comments = said.map((c) => ({ side: c.side, ...lineSpan(placeRange(lines, c), c), ...(isEnvFile(path) ? {} : { quote: c.quote }), body: c.body }))
     }
     return [path, entry]
   })
@@ -153,7 +153,7 @@ type Transform = (value: string, where: string) => string
 function mapStrings({ context: c }: Draft, f: Transform, path: Transform, mutate = true): void {
   const opt = <T extends object, K extends keyof T>(o: T, k: K, where: string) => {
     if (typeof o[k] !== "string") return
-    const next = f(o[k] as string, where)
+    const next = f(o[k], where)
     if (mutate) o[k] = next as T[K]
   }
   opt(c, "title", "PR title")

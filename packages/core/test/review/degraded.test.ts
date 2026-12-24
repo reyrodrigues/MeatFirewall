@@ -1,6 +1,5 @@
 /** An answer given with less than was asked for says so, and is not mistaken for a cut-off one. */
 import { afterEach, describe, expect, test } from "bun:test"
-import type { ModelInfo } from "@meatfirewall/shared"
 import { fakeHost, json, setup, sse, type Handler, type Seen } from "../llm/helpers.ts"
 import { harness } from "./fakes.ts"
 
@@ -65,7 +64,7 @@ describe("an answer given without something that was asked for", () => {
 
   test("a model listed as unable to use tools says so too", async () => {
     const c = chat(() => answer("Because."))
-    c.h.deps.store.getModels = () => ({ at: 0, models: [{ connectionId: "c1", id: "m", name: "m", contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: false } as ModelInfo] })
+    c.h.deps.store.getModels = () => ({ at: 0, models: [{ connectionId: "c1", id: "m", name: "m", contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: false }] })
     expect(await c.ask()).toMatchObject({ status: "done", error: NO_TOOLS })
   })
 

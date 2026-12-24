@@ -67,7 +67,7 @@ describe("prs.get", () => {
     const t = setup()
     t.addPR()
     t.github.stale = true
-    let view = await t.call("prs.get", PR)
+    const view = await t.call("prs.get", PR)
     expect(view).toMatchObject({ stale: true, error: { code: "offline" } })
     expect(view.files).toHaveLength(2)
     delete t.tools.paths.gh
@@ -485,5 +485,21 @@ describe("the person's own list", () => {
     expect(await t.later()).toEqual(["o-r-2", "o-r-1"])
     t.host.complete = true
     expect(await t.later()).toEqual(["o-r-1"])
+  })
+
+  test("one that was merged or closed is marked, so that no list shows it, until GitHub lists it as open", async () => {
+    const t = own()
+    const ended = async () => (await t.call("prs.list")).prs.map((p: any) => [p.id, p.ended ?? false])
+    await t.call("prs.add", { url: theirs(1).url })
+    await t.idle()
+    expect(await ended()).toEqual([["o-r-1", false]])
+    for (const state of ["MERGED", "CLOSED"]) {
+      t.github.info = { ...t.github.info, state }
+      await t.call("prs.refresh", PR)
+      expect(await ended()).toEqual([["o-r-1", true]])
+    }
+    t.host.prs = [theirs(1)]
+    await t.later()
+    expect(await ended()).toEqual([["o-r-1", false]])
   })
 })

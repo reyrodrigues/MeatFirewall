@@ -26,14 +26,14 @@ await Promise.all(["Samantha", "Daniel", "Karen"].map(async (voice) => {
   const recording = join(dir, `${voice}.wav`)
   await Bun.spawn(["say", "-v", voice, "--data-format=LEI16@22050", "-o", recording, `[[slnc 600]] ${script.map(([t]) => t).join(" [[slnc 1300]] ")} [[slnc 900]]`]).exited
   const run = Bun.spawn([helper, "--file", recording, ...(model ? ["--model", model] : [])], { stdin: "pipe", stdout: "pipe", stderr: "ignore" })
-  run.stdin.write(`${JSON.stringify({ words: spokenNames(files) })}\n`)
-  run.stdin.flush()
+  void run.stdin.write(`${JSON.stringify({ words: spokenNames(files) })}\n`)
+  void run.stdin.flush()
   const events = (await new Response(run.stdout).text()).trim().split("\n").map((l) => JSON.parse(l))
   const failed = events.find((e) => e.type === "error")
   if (failed) throw new Error(`${voice}: ${failed.message}`)
   const heard: string[] = events.filter((e) => e.type === "utterance").map((e) => e.text)
   const lines = script.map(([said, want], i) => {
-    const got = heard[i] === undefined ? undefined : (parseAct(heard[i]!) ?? parseSpoken(heard[i]!, files)?.action ?? null)
+    const got = heard[i] === undefined ? undefined : (parseAct(heard[i]) ?? parseSpoken(heard[i], files)?.action ?? null)
     if (got !== want) wrong++
     return `${got === want ? "ok   " : "WRONG"} ${said} -> ${heard[i] ?? "(nothing)"}`
   })
@@ -47,8 +47,8 @@ if (!model) {
   const run = Bun.spawn([helper, "--file", recording], { stdin: "pipe", stdout: "pipe", stderr: "ignore" })
   await Bun.sleep(3500)
   const start = Date.now()
-  run.stdin.write('{"finish":true}\n')
-  run.stdin.flush()
+  void run.stdin.write('{"finish":true}\n')
+  void run.stdin.flush()
   const said = (await new Response(run.stdout).text()).trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.type === "utterance").map((e) => e.text)
   const ms = Date.now() - start
   const good = said.length === 1 && /what could break/i.test(said[0]) && !/answer/i.test(said[0]) && ms < 2500

@@ -24,9 +24,9 @@ function spied() {
     call: (method, input) => (calls.push(method), mock.call(method, input)),
     on: (event, cb) => {
       const set = listeners.get(event) ?? new Set()
-      listeners.set(event, set.add(cb as (p: never) => void))
+      listeners.set(event, set.add(cb))
       const off = mock.on(event, (p) => muted.has(event) || cb(p))
-      return () => (set.delete(cb as (p: never) => void), off())
+      return () => (set.delete(cb), off())
     },
     setConnectionKey: mock.setConnectionKey,
   }

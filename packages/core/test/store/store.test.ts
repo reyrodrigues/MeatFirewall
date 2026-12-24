@@ -274,7 +274,7 @@ describe("bad rows", () => {
     const home = tempHome()
     const warnings: unknown[] = []
     const logger = { info() {}, error() {}, warn: (_: string, data?: unknown) => void warnings.push(data) }
-    let store = open(home, { logger })
+    const store = open(home, { logger })
     store.putPR(pr("o-r-1", { sessions: [session("good"), session("bad")] }))
     store.putPR(pr("o-r-2"))
     store.putBrief("o-r-1", brief("a.ts"))

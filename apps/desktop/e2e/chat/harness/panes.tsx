@@ -18,7 +18,7 @@ function Review() {
   return (
     <div style={{ display: "flex", height: "100%" }}>
       <div style={{ width: 300, display: "flex", flexDirection: "column" }}>
-        <LeftPane prs={pr.prs} prsLoading={pr.prsLoading} prsError={pr.prsError} selectedPrId={prId} onSelectPr={setPr} prView={view} prViewLoading={pr.viewLoading} prViewError={pr.viewError} order={view?.order} selectedFilePath={path} onSelectFile={setPath} />
+        <LeftPane prs={pr.prs} prsLoading={pr.prsLoading} prsError={pr.prsError} selectedPrId={prId} onSelectPr={setPr} prView={view} prViewLoading={pr.viewLoading} prViewError={pr.viewError} order={view?.order} selectedFilePath={path} onSelectFile={setPath} onAddPr={async () => {}} onRefreshPr={async () => {}} onClosePr={async () => {}} />
       </div>
       <div style={{ width: 520, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <DiffPane prId={prId} file={file} />

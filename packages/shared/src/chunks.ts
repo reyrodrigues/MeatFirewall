@@ -1,8 +1,16 @@
-// @ts-nocheck
+/**
+ * Chunked review for large files.
+ *
+ * A file whose change exceeds LARGE_FILE_LINES (additions + deletions) is split
+ * into review chunks of about MAX_CHUNK_ROWS diff rows. Small neighbouring hunks
+ * are packed together; a change block exceeding the budget is split into paired
+ * del/add slices so rewrites stay side-by-side.
+ */
 
-// Copied from src/chunks.ts so mock chunks match the core. Only chunkDiff is used.
+import type { DiffChunk } from "./domain.ts"
+
 export const MAX_CHUNK_ROWS = 200
-import type { DiffChunk } from "@meatfirewall/shared"
+
 type Kind = "hunk" | "add" | "del" | "ctx" | "other"
 
 interface Parsed {
@@ -21,7 +29,6 @@ interface Parsed {
 
 function parse(diff: string): Parsed {
   const lines = diff.split("\n")
-  // Ignore the trailing empty line produced by a final newline.
   let end = lines.length
   while (end > 0 && lines[end - 1] === "") end--
   const kind: Kind[] = []
@@ -35,26 +42,27 @@ function parse(diff: string): Parsed {
   let h = -1
   let preambleEnd = end
   for (let i = 0; i < end; i++) {
-    const l = lines[i]
+    const l = lines[i] ?? ""
     const m = l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/)
+    let k: Kind
     if (m) {
       if (h === -1) preambleEnd = i
       h++
       oldLine = Number(m[1])
       newLine = Number(m[2])
-      sec = m[3].trim()
-      kind.push("hunk")
+      sec = (m[3] ?? "").trim()
+      k = "hunk"
     } else if (h === -1) {
-      kind.push("other")
-    } else if (l.startsWith("+")) kind.push("add")
-    else if (l.startsWith("-")) kind.push("del")
-    else if (l.startsWith(" ")) kind.push("ctx")
-    else kind.push("other") // "\ No newline at end of file"
+      k = "other"
+    } else if (l.startsWith("+")) k = "add"
+    else if (l.startsWith("-")) k = "del"
+    else if (l.startsWith(" ")) k = "ctx"
+    else k = "other" // "\ No newline at end of file"
+    kind.push(k)
     oldAt.push(oldLine)
     newAt.push(newLine)
     section.push(sec)
     hunk.push(h)
-    const k = kind[i]
     if (k === "del") oldLine++
     else if (k === "add") newLine++
     else if (k === "ctx") {
@@ -79,10 +87,12 @@ function unitsOf(p: Parsed): Unit[] {
   while (i < p.end) {
     const k = p.kind[i]
     if (k === "hunk" || k === "ctx" || k === "other") {
-      // Hunk header + context (+ "\ No newline" notes): contiguous, split only if huge.
       let j = i + 1
       while (j < p.end && (p.kind[j] === "ctx" || p.kind[j] === "other")) j++
-      for (let s = i; s < j; s += MAX_CHUNK_ROWS) units.push({ ranges: [[s, Math.min(j, s + MAX_CHUNK_ROWS)]], rows: Math.min(j, s + MAX_CHUNK_ROWS) - s })
+      for (let s = i; s < j; s += MAX_CHUNK_ROWS) {
+        const stop = Math.min(j, s + MAX_CHUNK_ROWS)
+        units.push({ ranges: [[s, stop]], rows: stop - s })
+      }
       i = j
       continue
     }
@@ -96,17 +106,22 @@ function unitsOf(p: Parsed): Unit[] {
     if (size <= MAX_CHUNK_ROWS) {
       units.push({ ranges: [[i, j]], rows: size })
     } else {
-      // Pair slices: piece k = dels[k*dk ..] followed by adds[k*ak ..].
       const pieces = Math.ceil(size / MAX_CHUNK_ROWS)
       const dk = Math.ceil(dels.length / pieces)
       const ak = Math.ceil(adds.length / pieces)
-      for (let k = 0; k < pieces; k++) {
-        const d = dels.slice(k * dk, (k + 1) * dk)
-        const a = adds.slice(k * ak, (k + 1) * ak)
+      for (let partIdx = 0; partIdx < pieces; partIdx++) {
+        const d = dels.slice(partIdx * dk, (partIdx + 1) * dk)
+        const a = adds.slice(partIdx * ak, (partIdx + 1) * ak)
         const ranges: [number, number][] = []
-        if (d.length) ranges.push([d[0], d[d.length - 1] + 1])
-        if (a.length) ranges.push([a[0], a[a.length - 1] + 1])
-        if (ranges.length) units.push({ ranges, rows: d.length + a.length, part: `part ${k + 1}/${pieces}` })
+        const dFirst = d[0]
+        const dLast = d[d.length - 1]
+        if (dFirst !== undefined && dLast !== undefined) ranges.push([dFirst, dLast + 1])
+        const aFirst = a[0]
+        const aLast = a[a.length - 1]
+        if (aFirst !== undefined && aLast !== undefined) ranges.push([aFirst, aLast + 1])
+        if (ranges.length) {
+          units.push({ ranges, rows: d.length + a.length, part: `part ${partIdx + 1}/${pieces}` })
+        }
       }
     }
     i = j
@@ -141,10 +156,10 @@ function groupHeader(p: Parsed, idx: number[]): { header: string; oldStart: numb
       newCount++
     }
   }
-  const first = idx[0]
-  const o = oldStart ?? Math.max(0, p.oldAt[first] - 1)
-  const n = newStart ?? Math.max(0, p.newAt[first] - 1)
-  const sec = p.section[first]
+  const first = idx[0] ?? 0
+  const o = oldStart ?? Math.max(0, (p.oldAt[first] ?? 0) - 1)
+  const n = newStart ?? Math.max(0, (p.newAt[first] ?? 0) - 1)
+  const sec = p.section[first] ?? ""
   return { header: `@@ -${o},${oldCount} +${n},${newCount} @@${sec ? ` ${sec}` : ""}`, oldStart: o, newStart: n }
 }
 
@@ -156,7 +171,6 @@ function groupHeader(p: Parsed, idx: number[]): { header: string; oldStart: numb
 function groupsOf(p: Parsed, chunk: Pick<DiffChunk, "ranges">): number[][] {
   const groups: number[][] = []
   const pushRange = (r: [number, number], continueGroup: boolean) => {
-    // A hunk header inside the range (packed neighbouring hunks) always starts a new group.
     let open = continueGroup && groups.length > 0
     for (let i = r[0]; i < r[1]; i++) {
       if (p.kind[i] === "hunk") {
@@ -167,19 +181,19 @@ function groupsOf(p: Parsed, chunk: Pick<DiffChunk, "ranges">): number[][] {
         groups.push([])
         open = true
       }
-      groups[groups.length - 1].push(i)
+      groups[groups.length - 1]?.push(i)
     }
   }
   let prevEnd = -1
   let prevHunk = -2
   for (const r of chunk.ranges) {
-    // Same group when contiguous with the previous range, or the del→add half of a pair in the same hunk.
     const contiguous = r[0] === prevEnd
-    const pairedHalf = !contiguous && prevEnd !== -1 && p.kind[r[0]] === "add" && p.kind[prevEnd - 1] === "del" && p.hunk[r[0]] === prevHunk
+    const pairedHalf =
+      !contiguous && prevEnd !== -1 && p.kind[r[0]] === "add" && p.kind[prevEnd - 1] === "del" && p.hunk[r[0]] === prevHunk
     const startsHunk = p.kind[r[0]] === "hunk"
     pushRange(r, (contiguous && !startsHunk) || pairedHalf)
     prevEnd = r[1]
-    prevHunk = p.hunk[r[1] - 1]
+    prevHunk = p.hunk[r[1] - 1] ?? -2
   }
   return groups
 }
@@ -208,10 +222,15 @@ export function chunkDiff(diff: string): { preambleEnd: number; chunks: DiffChun
     const ranges = mergeRanges(us.flatMap((u) => u.ranges))
     let additions = 0
     let deletions = 0
-    for (const [s, e] of ranges) for (let i = s; i < e; i++) p.kind[i] === "add" ? additions++ : p.kind[i] === "del" && deletions++
-    // Context-only groups (a hunk's trailing context left over after a split) carry no change.
+    for (const [s, e] of ranges) {
+      for (let i = s; i < e; i++) {
+        if (p.kind[i] === "add") additions++
+        else if (p.kind[i] === "del") deletions++
+      }
+    }
     const groups = groupsOf(p, { ranges }).filter((g) => hasChanges(p, g))
-    const first = groups[0] ? groupHeader(p, groups[0]) : { header: "@@", oldStart: 0, newStart: 0 }
+    const firstGroup = groups[0]
+    const first = firstGroup ? groupHeader(p, firstGroup) : { header: "@@", oldStart: 0, newStart: 0 }
     const part = us.find((u) => u.part)?.part
     const extra = groups.length > 1 ? ` (+${groups.length - 1} more hunk${groups.length === 2 ? "" : "s"})` : ""
     return {
@@ -229,3 +248,31 @@ export function chunkDiff(diff: string): { preambleEnd: number; chunks: DiffChun
   return { preambleEnd: p.preambleEnd, chunks }
 }
 
+/** A standalone diff for one chunk: the file preamble plus each group with a valid @@ header. */
+export function chunkText(diff: string, preambleEnd: number, chunk: Pick<DiffChunk, "ranges">): string {
+  const p = parse(diff)
+  const out = p.lines.slice(0, preambleEnd)
+  for (const g of groupsOf(p, chunk)) {
+    if (!hasChanges(p, g)) continue
+    out.push(groupHeader(p, g).header)
+    for (const i of g) {
+      const line = p.lines[i]
+      if (line !== undefined) out.push(line)
+    }
+  }
+  return out.join("\n")
+}
+
+/**
+ * Changed lines of a diff fragment, trimmed and prefixed with `+ ` / `- ` so
+ * added and removed lines remain distinguishable when passed to `renderFileHistory`.
+ */
+export function changedLines(diff: string): string[] {
+  const out = new Set<string>()
+  for (const l of diff.split("\n")) {
+    if (l.startsWith("+++") || l.startsWith("---")) continue
+    if (l.startsWith("+")) out.add(`+ ${l.slice(1).trim()}`)
+    else if (l.startsWith("-")) out.add(`- ${l.slice(1).trim()}`)
+  }
+  return [...out]
+}

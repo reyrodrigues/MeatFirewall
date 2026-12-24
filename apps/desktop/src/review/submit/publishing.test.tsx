@@ -102,7 +102,7 @@ describe("only what was shown is published", () => {
     await preview()
     const button = await ready()
     const shown = core.sent("submit.contextPreview").length
-    const first = screen.getByTestId("context-preview-body").textContent!
+    const first = screen.getByTestId("context-preview-body").textContent
 
     extra = "\nNEW PROMPT NEVER SHOWN"
     await userEvent.click(button)

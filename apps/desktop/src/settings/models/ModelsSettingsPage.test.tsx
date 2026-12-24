@@ -232,7 +232,7 @@ describe("ModelsSettingsPage", () => {
         events.push(`delete:${(input as { id: string }).id}`)
       }
       return origCall(method, input)
-    }) as typeof client.call
+    })
 
     render(
       <CoreProvider client={client}>

@@ -81,7 +81,7 @@ export function useSettings(): UseSettingsResult {
           const base = storedRef.current ?? (await client.call("settings.get", {})).settings
           const patch = typeof input === "function" ? input(base) : input
           touched = touchedBy(base, { ...base, ...patch })
-          const { settings } = await client.call("settings.update", { patch: patch as Record<string, unknown> })
+          const { settings } = await client.call("settings.update", { patch: patch })
           setStored(settings)
           setSavedOnce(true)
           setFailed(failedRef.current.filter((f) => !f.touched.every((t) => touched.includes(t))))

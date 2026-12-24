@@ -73,7 +73,7 @@ export function Popover({
       document.removeEventListener("mousedown", handlePointerDown)
       document.removeEventListener("keydown", handleKeyDown)
     }
-  }, [open])
+  }, [open, panelId])
 
   return (
     <div ref={anchorRef} className={cx("mf-popover-anchor", className)}>

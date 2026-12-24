@@ -3,7 +3,7 @@
  * so the marker, fence, encoding, field names and severity words must not change.
  */
 import { gzipSync } from "node:zlib"
-import { HIDDEN_UNICODE_RE, type WrittenContext } from "@meatfirewall/shared"
+import { HIDDEN_UNICODE_RE, lineName, type WrittenContext } from "@meatfirewall/shared"
 
 export const MARKER = "<!-- meatfirewall:context v1 -->"
 /** What a reviewer's model worked out. Another marker, so that nothing takes it for the author's own context. */
@@ -39,7 +39,7 @@ export interface ContextFile {
   stepsV2?: ContextStepV2[]
   chunkTitles?: string[]
   /** The author's comments on lines. `quote` is left out where the code itself is secret. */
-  comments?: { side: "old" | "new"; line: number; quote?: string; body: string }[]
+  comments?: { side: "old" | "new"; line: number; startLine?: number; quote?: string; body: string }[]
 }
 
 export interface ReviewContext {
@@ -156,7 +156,7 @@ export function summaryOf(c: ReviewContext, shared = false): string {
       ? ["**Flagged by the author:**", "", ...flagged.slice(0, 40).map(([p, f]) => `- ${pathCell(p)}${f.note ? `: ${escapeInline(clip(f.note, 300))}` : ""}`), ...(flagged.length > 40 ? [`- and ${flagged.length - 40} more`] : []), ""]
       : []),
     ...(onLines.length
-      ? ["**Comments by the author:**", "", ...onLines.slice(0, 40).map(([p, x]) => `- ${pathCell(p)}, ${x.side === "old" ? "removed line" : "line"} ${x.line}: ${escapeInline(clip(x.body, 300))}`), ...(onLines.length > 40 ? [`- and ${onLines.length - 40} more`] : []), ""]
+      ? ["**Comments by the author:**", "", ...onLines.slice(0, 40).map(([p, x]) => `- ${pathCell(p)}, ${lineName(x)}: ${escapeInline(clip(x.body, 300))}`), ...(onLines.length > 40 ? [`- and ${onLines.length - 40} more`] : []), ""]
       : []),
     "Reviewers using MeatFirewall get the authoring history, per-file briefs and Q&A below automatically.",
     "",

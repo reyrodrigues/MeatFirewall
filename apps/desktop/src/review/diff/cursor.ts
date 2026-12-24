@@ -20,7 +20,9 @@ export interface DiffMover {
   select(on?: boolean): void
   /** The line of the cursor, or the first line in view that has a number. */
   line(): DiffLine | undefined
-  /** Starts a comment on the line of the cursor, or on the first line in view that can take one. */
+  /** Shows more of the file around the part of the diff the cursor is in. */
+  more(): void
+  /** Starts a comment on the selected lines, on the line of the cursor, or on the first line in view. */
   comment(): void
 }
 
@@ -36,10 +38,13 @@ export interface DiffPin {
 }
 
 export interface DiffComments {
-  /** Lines that can take a comment, by row of the file's diff. */
+  /** The lines of the file's diff, by row. Others take a comment too, which is posted on the nearest of these. */
   lines: ReadonlyMap<number, DiffLine>
   pins: ReadonlyMap<number, DiffPin>
-  onComment(line: DiffLine): void
+  /** Rows of the comment that is open, where it is about several lines. */
+  noted?: ReadonlySet<number>
+  /** With all of the lines that are selected, or one. */
+  onComment(lines: readonly DiffLine[]): void
   onOpen(key: string): void
 }
 

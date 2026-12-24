@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite"
 import { existsSync } from "node:fs"
-import { readFile, stat } from "node:fs/promises"
+import { stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import type { FileTouch, SessionRef, TranscriptMessage } from "@meatfirewall/shared"
@@ -77,7 +77,7 @@ async function readEntries(file: string, onRead?: (raw: string) => void): Promis
     if (!line.trim()) continue
     try {
       const parsed: unknown = JSON.parse(line)
-      if (parsed && typeof parsed === "object") out.push(parsed as Entry)
+      if (parsed && typeof parsed === "object") out.push(parsed)
     } catch {
       /* partial line while being written */
     }

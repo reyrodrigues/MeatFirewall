@@ -1,10 +1,10 @@
 import { Database } from "bun:sqlite"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import type { FileSessionLink, FileTouch, PRFile, PRRecord, SessionRef, TranscriptMessage } from "@meatfirewall/shared"
-import type { SessionTranscript, ToolRunner } from "../ports.ts"
+import type { FileTouch, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
+import type { ToolRunner } from "../ports.ts"
 
 import {
   antigravityChildren,

@@ -17,6 +17,8 @@ export const prSummary = z.object({
   title: z.string().nullable(), author: z.string().nullable(), agent: agentKind,
   sessionCount: z.number(), files: z.number().nullable(), additions: z.number().nullable(), deletions: z.number().nullable(),
   createdAt: z.number(),
+  /** Merged or closed on the host. No list shows it. It is here so that the one on screen stays open. */
+  ended: z.boolean().optional(),
   /** Open on GitHub, and theirs: they opened it, or were assigned or asked to review it. */
   role: z.enum(["author", "assigned"]).nullable(),
   /** Files with a verdict, also one given on an older diff. */
@@ -29,7 +31,7 @@ export type PRSummary = z.infer<typeof prSummary>
 /** A pull request on GitHub that need not be in the app. */
 export const foundPR = z.object({
   url: z.string(), owner: z.string(), repo: z.string(), number: z.number(), title: z.string(), author: z.string().nullable(),
-  state: z.enum(["open", "draft", "merged", "closed"]), updatedAt: z.string(),
+  state: z.enum(["open", "draft"]), updatedAt: z.string(),
 })
 export type FoundPR = z.infer<typeof foundPR>
 
@@ -58,7 +60,7 @@ export const remoteContextInfo = z.object({ url: z.string(), author: z.string(),
   /** What the author wrote for their colleagues: a summary, and notes on files that have not changed since. */
   note: z.string().optional(), flags: z.array(z.object({ path: z.string(), note: z.string() })).optional(),
   /** What the author wrote on single lines. `quote` is missing where the code was left out. */
-  comments: z.array(lineComment.pick({ path: true, side: true, line: true, body: true }).extend({ quote: z.string().optional() })).optional() })
+  comments: z.array(lineComment.pick({ path: true, side: true, line: true, startLine: true, body: true }).extend({ quote: z.string().optional() })).optional() })
 export type RemoteContextInfo = z.infer<typeof remoteContextInfo>
 export const prView = z.object({
   pr: prRecord,
@@ -84,7 +86,11 @@ export const briefsState = z.object({
 export type BriefsState = z.infer<typeof briefsState>
 
 export const secretFinding = z.object({ id: z.string(), kind: z.string(), where: z.string(), preview: z.string() })
-const plannedComment = lineComment.pick({ id: true, path: true, side: true, line: true, body: true }).extend({ placed: z.boolean() })
+const plannedComment = lineComment.pick({ id: true, path: true, side: true, line: true, startLine: true, body: true }).extend({
+  placed: z.boolean(),
+  /** The lines it is about, where the diff leaves those out and it goes on the nearest line instead. */
+  about: lineComment.pick({ line: true, startLine: true }).optional(),
+})
 export const submitPlan = z.object({
   /** CONTEXT: the author's first pass, uploaded as a context comment for their colleagues. */
   event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]),
@@ -151,6 +157,14 @@ export type SearchHit = z.infer<typeof searchHit>
 
 const m = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({ input, output })
 
+const repoKey = z.object({ owner: z.string(), repo: z.string() })
+/** `at` is null for a repository whose comments were never read. */
+const peerRepos = z.object({ repos: z.array(repoKey.extend({ comments: z.number(), people: z.array(z.string()), at: z.number().nullable(),
+  /** Being read from GitHub right now: how many comments it has gone through. */
+  reading: z.number().optional(),
+  /** Why the last time failed. What was kept before stays. */
+  failed: z.string().optional() })) })
+
 export const methods = {
   "core.hello": m(z.object({}), z.object({ version: z.string(), home: z.string() })),
 
@@ -166,6 +180,8 @@ export const methods = {
   "prs.refresh": m(pr, prView),
 
   "files.diff": m(prPath, z.object({ diff: z.string().nullable(), diffHash: z.string(), large: z.boolean(), chunks: z.array(diffChunk), progress: chunkProgress.nullable() })),
+  /** The whole file as of that commit. Null when there is none, or when it is binary or too large to show. */
+  "files.text": m(prPath.extend({ headSha: z.string() }), z.object({ text: z.string().nullable() })),
   /** Who last changed each line: `new` as of the commit on screen, `old` as before the pull request. */
   "files.blame": m(prPath.extend({ side: z.enum(["old", "new"]), headSha: z.string() }), z.object({ ranges: z.array(blameRange) })),
   "files.sessions": m(prPath, z.object({ sessions: z.array(fileSessionLink) })),
@@ -202,7 +218,7 @@ export const methods = {
   /** Has the reviewer model mark the irrelevant ones. Asks nothing when all were judged. */
   "comments.judge": m(pr, ok),
   /** With an id: rewords that comment. */
-  "comments.save": m(prPath.extend({ id: z.string().optional(), side: lineComment.shape.side, line: lineComment.shape.line, quote: z.string().max(10_000), body: z.string().max(20_000) }), z.object({ comment: lineComment })),
+  "comments.save": m(prPath.extend({ id: z.string().optional(), side: lineComment.shape.side, line: lineComment.shape.line, startLine: lineComment.shape.startLine, quote: z.string().max(100_000), body: z.string().max(20_000) }), z.object({ comment: lineComment })),
   "comments.delete": m(pr.extend({ id: z.string() }), ok),
   "submit.plan": m(pr.extend({ summary: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), submitPlan),
   /**
@@ -221,6 +237,13 @@ export const methods = {
   ),
   /** Only minimises the context comment already posted. not_found when there is none. */
   "submit.resolveContext": m(pr, z.object({ url: z.string(), resolved: z.boolean() })),
+
+  /** The review comments colleagues left in a repository, kept here so that briefs can say what they would likely say. */
+  "peers.list": m(z.object({}), peerRepos),
+  /** Starts reading them from GitHub, in place of what was kept before. `peers.changed` tells how it goes. */
+  "peers.import": m(repoKey, peerRepos),
+  /** Forgets them, and what briefs made of them. */
+  "peers.delete": m(repoKey, peerRepos),
 
   "data.usage": m(z.object({}), dataUsage),
   /** Never verdicts, chats, briefs or the record of what was published. */
@@ -270,6 +293,8 @@ export const events = {
   "review.move": prPath.extend({ chunkIndex: z.number().int().optional(), move: reviewMove }),
   "comments.changed": pr,
   "capture.received": pr.extend({ title: z.string().nullable(), agent: agentKind }),
+  /** An import went on, ended or failed: ask `peers.list`. */
+  "peers.changed": z.object({}),
   "models.changed": z.object({}),
   toast: z.object({ kind: z.enum(["info", "success", "error"]), title: z.string(), description: z.string().optional() }),
 } as const

@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { AppError, PRSummary, PRView } from "@meatfirewall/shared"
 import { useCore, useEvent, useQuery } from "../../bridge/index.tsx"
 
 export interface UsePrDataResult {
+  /** Those to list: without the merged and closed ones. */
   prs: readonly PRSummary[] | undefined
+  /** Those that can be on screen, also when they are merged or closed. */
+  all: readonly PRSummary[] | undefined
   prsLoading: boolean
   /** The list is empty so far, and GitHub is still being asked. */
   checking: boolean
@@ -35,9 +38,10 @@ export function usePrData(
   const [refreshing, setRefreshing] = useState(false)
 
   const prsQuery = useQuery("prs.list", {})
-  const prs = prsQuery.data?.prs
+  const all = prsQuery.data?.prs
+  const prs = useMemo(() => all?.filter((p) => !p.ended), [all])
   const listed = prs !== undefined
-  const wantedMissing = listed && Boolean(wantedPrId) && !prs.some((p) => p.id === wantedPrId)
+  const wantedMissing = listed && Boolean(wantedPrId) && !all?.some((p) => p.id === wantedPrId)
 
   // A PR missing from the list may only be newer than it, so ask once more before falling back.
   const [recheckedPr, setRecheckedPr] = useState<string | null>(null)
@@ -136,6 +140,7 @@ export function usePrData(
 
   return {
     prs,
+    all,
     prsLoading: prsQuery.loading,
     checking: prsQuery.data?.checking ?? false,
     prsError: prsQuery.error,

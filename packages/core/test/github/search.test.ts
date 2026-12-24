@@ -17,13 +17,13 @@ function setup(open?: string, words?: string) {
   const time = { now: 1_000_000 }
   fake.rules(OWN, SHARED, ...(open ? [{ match: "is:open archived:false", stdout: open }] : []), ...(words ? [{ match: "graphql", stdout: words }] : []))
   const all = () => fake.calls().filter((c) => c.args.includes("graphql")).map((c) => Object.values(JSON.parse(c.stdin).variables as Record<string, string>))
-  const searches = () => all().sort((a, b) => Number(b[0]!.includes("is:open")) - Number(a[0]!.includes("is:open")))
+  const searches = () => all().sort((a, b) => Number(b[0]!.includes("archived:false")) - Number(a[0]!.includes("archived:false")))
   return { ...fake, time, searches, search: createPRSearch({ tools: fake.tools, clock: { now: () => time.now } }) }
 }
 
 test("without a query: what is open where the person works, once, latest first", async () => {
   const a = pr("acme/api", 1, "Older")
-  const s = setup(answer([a, {}, null as never], [a, pr("other/x", 9, "Asked to review", { updatedAt: "2026-12-02T00:00:00Z", isDraft: true })]))
+  const s = setup(answer([a, {}, null], [a, pr("other/x", 9, "Asked to review", { updatedAt: "2026-12-02T00:00:00Z", isDraft: true })]))
   const { prs, more } = await s.search.find("  ")
   expect(prs.map((p) => [p.repo, p.number, p.state])).toEqual([["x", 9, "draft"], ["api", 1, "open"]])
   expect(more).toBe(false)
@@ -36,18 +36,18 @@ test("without a query: what is open where the person works, once, latest first",
 test("words are looked for on GitHub and, while half typed, among the open ones", async () => {
   const s = setup(
     answer([pr("acme/api", 1, "Handle retries"), pr("acme/api", 2, "Something else")], []),
-    answer([pr("me/tool", 5, "Retry once", { state: "MERGED", author: null })], []),
+    answer([pr("me/tool", 5, "Retry once", { author: null })], []),
   )
   const { prs } = await s.search.find("retr")
-  expect(prs.map((p) => [p.number, p.state, p.author])).toEqual([[1, "open", "lee"], [5, "merged", null]])
-  for (const q of s.searches().at(-1)!) expect(q).toMatch(/^is:pr (user:me user:acme repo:friend\/lib|involves:@me) retr$/)
+  expect(prs.map((p) => [p.number, p.state, p.author])).toEqual([[5, "open", null], [1, "open", "lee"]])
+  for (const q of s.searches().at(-1)!) expect(q).toMatch(/^is:pr (user:me user:acme repo:friend\/lib|involves:@me) retr is:open$/)
 })
 
 test("a repository's name narrows the search, and a number picks one", async () => {
   const s = setup(answer([], []), answer([pr("acme/api", 12, "Mentions 7")], [], [pr("acme/worker", 7, "This one"), pr("acme/worker", 8, "Not this")]))
   const { prs } = await s.search.find("worker #7")
   expect(prs.map((p) => p.title)).toEqual(["This one", "Mentions 7"])
-  expect(s.searches().at(-1)![2]).toContain("repo:acme/worker")
+  expect(s.searches().at(-1)![2]).toMatch(/repo:acme\/worker .*is:open/)
 })
 
 test("a failure is said, and not kept", async () => {

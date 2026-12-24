@@ -283,6 +283,39 @@ export const BriefPane = memo(function BriefPane({
             </section>
           )}
 
+          {/* Guesses, each with the comment it goes by, so that nobody is taken to have said them. */}
+          {Boolean(brief.remarks?.length) && (
+            <section className="mfb-concerns" aria-label="What colleagues might say">
+              <h4 className="mfb-section-label">What colleagues might say</h4>
+              {brief.remarks!.map((r, i) => {
+                // After the concerns, whose places in the diff are marked the same way.
+                const at = brief.concerns.length + i
+                return (
+                  <div key={i} className={cx("mfb-remark", activeConcern === at && "mfb-remark--active")}>
+                    <p className="mfc-plain">
+                      <Badge>@{r.author} might say</Badge> {r.text}
+                    </p>
+                    <p className="mfb-remark__said" title={r.said}>
+                      Said before: {r.said}
+                    </p>
+                    <div className="mfb-remark__links">
+                      {onSelectConcern && r.rows.length > 0 && (
+                        <button type="button" className="mfb-concern__show" aria-label={`Show what @${r.author} might say in the diff`} onClick={() => onSelectConcern(at, r.rows)}>
+                          Show in the diff
+                        </button>
+                      )}
+                      {onOpenExternalUrl && (
+                        <button type="button" className="mfb-concern__show" aria-label={`Open the earlier comment by @${r.author}`} onClick={() => onOpenExternalUrl(r.url)}>
+                          Earlier comment
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </section>
+          )}
+
           {/* Walkthrough steps (§5.1, §6 #15) */}
           {brief.steps.length > 0 && (
             <div>

@@ -5,16 +5,23 @@
   "description": "Desktop app for reviewing pull requests written by coding agents.",
   "type": "module",
   "scripts": {
-    "check:types": "bun run --filter '*' typecheck",
+    "check:types": "bun run --filter '*' typecheck && tsc",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "bun run --filter '*' test",
-    "check": "bun run check:types && bun run test",
+    "check": "bun run check:types && bun run lint && bun run test",
     "ui": "bun run --cwd apps/desktop dev",
     "docs": "bun run --cwd apps/docs dev",
     "web": "bun run --cwd apps/web dev"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "typescript": "^5.6.0"
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.77.0"
   },
   "private": true,
   "workspaces": [

@@ -4,6 +4,7 @@ import { createConfigHandlers } from "./config.ts"
 import { createDataHandlers } from "./data.ts"
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers, HostHandlers } from "./dispatch.ts"
+import { createPeerHandlers } from "./peers.ts"
 import { createPrHandlers } from "./prs.ts"
 
 export type { ServerDeps } from "./deps.ts"
@@ -48,6 +49,7 @@ export function createHandlers(deps: ServerDeps): CoreHandlers {
 
     ...createCommentHandlers(deps),
     ...createDataHandlers(deps),
+    ...createPeerHandlers(deps),
     "submit.plan": (input) => publishing(input.prId, () => publish.plan(input)),
     "submit.review": async (input) => {
       const sent = await publishing(input.prId, () => publish.submitReview(input))

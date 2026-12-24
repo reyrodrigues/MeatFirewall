@@ -85,10 +85,12 @@ export function NormalSubmitDialog({
 
   const plan = state.shown?.data ?? null
 
+  const planHead = plan?.headSha
+  const { load } = state
   useEffect(() => {
-    if (!plan || plan.headSha === expected(plan.headSha)) return
-    void report(plan.headSha).then(() => state.load())
-  }, [plan?.headSha, expected, report, state.load])
+    if (!planHead || planHead === expected(planHead)) return
+    void report(planHead).then(() => load())
+  }, [planHead, expected, report, load])
 
   const handlePublish = async () => {
     if (!state.shown || busy.current) return

@@ -252,7 +252,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
           pausedBy,
           autoStart: true,
         }),
-      { initialProps: { pausedBy: {} as AutopilotExternalPauses } },
+      { initialProps: { pausedBy: {} } },
     )
 
     expect(result.current.state.status).toBe("playing")

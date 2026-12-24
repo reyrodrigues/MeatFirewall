@@ -5,7 +5,7 @@ export type SettingsSectionId = "models" | "review" | "agents" | "account" | "pr
 export interface FailedInboxItem {
   id: string
   filename: string
-  agent?: "claude-code" | "opencode" | "antigravity" | string
+  agent?: string
   failedAt?: number
   reason: string
 }

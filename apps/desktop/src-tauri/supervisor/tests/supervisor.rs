@@ -10,8 +10,8 @@ use mf_supervisor::{AppError, Config, Host, State, Status, Supervisor};
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
-fn val(raw: Box<RawValue>) -> Value {
-    serde_json::from_str(raw.get()).unwrap()
+fn val(raw: impl AsRef<RawValue>) -> Value {
+    serde_json::from_str(raw.as_ref().get()).unwrap()
 }
 
 #[derive(Default)]

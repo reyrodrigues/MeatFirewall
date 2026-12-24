@@ -63,7 +63,7 @@ export function useBriefs(prId: string | null): UseBriefsResult {
   useEffect(() => {
     void refetch()
     return () => {
-      seq.current++
+      seq.current += 1
     }
   }, [refetch])
 
@@ -214,7 +214,7 @@ export function useChunkBrief(
   useEffect(() => {
     void load()
     return () => {
-      seq.current++
+      seq.current += 1
     }
   }, [load])
 

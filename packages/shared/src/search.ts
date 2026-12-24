@@ -38,13 +38,18 @@ function* diffLines(diff: string, wanted: string): Generator<{ row: number; line
     const hit = text.toLowerCase().includes(wanted)
     if (sign === "+") {
       if (hit) yield { row, line: now, kind: "add", text }
-      now++, nowLeft--
+      now++
+      nowLeft--
     } else if (sign === "-") {
       if (hit) yield { row, line: old, kind: "del", text }
-      old++, oldLeft--
+      old++
+      oldLeft--
     } else {
       if (hit) same.push({ row, line: now, kind: "same", text })
-      old++, now++, oldLeft--, nowLeft--
+      old++
+      now++
+      oldLeft--
+      nowLeft--
     }
   }
   yield* same
@@ -74,7 +79,8 @@ export function searchPR(source: SearchSource, query: string): { hits: SearchHit
       fileChunks ??= typeof chunks === "function" ? chunks() : chunks
       const chunk = fileChunks.findIndex((c) => c.ranges.some(([from, to]) => row >= from && row < to))
       hits.push({ kind: "diff", path, row, line, change: kind, text: find(text)!, ...(chunk >= 0 ? { chunkIndex: chunk } : {}) })
-      found++, here++
+      found++
+      here++
     }
   }
 

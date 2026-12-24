@@ -307,18 +307,20 @@ export const WORKER_PR: MockPR = {
   ],
 }
 
-/** A small PR for `prs.add`. */
 /** On GitHub, but not in the app. */
 export const FOUND_PRS: FoundPR[] = ([
   ["acme/site", 88, "Shorten the sign-up form", "lee", "open"],
   ["acme/api", 231, "Return 429 with a Retry-After header", "dana", "open"],
   ["acme/api", 229, "Pagination for the audit log", "lee", "draft"],
-  ["acme/site", 80, "Retire the old sign-up page", "sam", "merged"],
 ] as const).map(([name, number, title, author, state], i) => {
   const [owner, repo] = name.split("/") as [string, string]
   return { url: `https://github.com/${name}/pull/${number}`, owner, repo, number, title, author, state, updatedAt: new Date(Date.UTC(2026, 11, 20 - i)).toISOString() }
 })
 
+/** Merged on GitHub: opens by its link, and is in no list. */
+export const MERGED_PR = "https://github.com/acme/site/pull/80"
+
+/** A small PR for `prs.add`. */
 export function addedPR(owner: string, repo: string, number: number): MockPR {
   return {
     id: `${owner}-${repo}-${number}`, owner, repo, number, title: `Sample change #${number}`, body: "", author: "sam", agent: "manual",

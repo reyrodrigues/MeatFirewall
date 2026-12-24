@@ -30,7 +30,7 @@ const DELAY_MS = 120
 /** Longer: each of these goes to GitHub. */
 const GITHUB_DELAY_MS = 350
 const PR_URL = /^https:\/\/\S+\/(?:pull|merge_requests)\/\d+\S*$/i
-const STATES: Record<FoundPR["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" }
+const STATES: Record<FoundPR["state"], string> = { open: "Open", draft: "Draft" }
 /** One letter is in almost every line. */
 const MIN_TEXT = 2
 
@@ -84,9 +84,10 @@ export function SearchPalette(props: SearchPaletteProps) {
   useEffect(() => {
     input.current?.focus()
     gone.current = false
+    const from = opener.current
     return () => {
       gone.current = true
-      if (!picked.current && opener.current instanceof HTMLElement) opener.current.focus()
+      if (!picked.current && from instanceof HTMLElement) from.focus()
     }
   }, [])
 
@@ -124,15 +125,17 @@ export function SearchPalette(props: SearchPaletteProps) {
   const asking = !online && !isUrl && query.length !== 1
 
   // The last answer stays up while the next one is on its way, so the list does not blink.
-  const hits = wantsText ? (found?.hits ?? []) : []
+  const hits = useMemo(() => (wantsText ? (found?.hits ?? []) : []), [wantsText, found])
   const waiting = wantsText && found?.query !== query
   const highlightRe = useMemo(
     () => (query ? new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi") : null),
     [query],
   )
-  const mark = (value: string) => <Marked text={value} regex={highlightRe} />
-
+  /** Read when something is picked, so that new callbacks do not build the list again. */
+  const does = useRef(props)
+  does.current = props
   const items = useMemo<Item[]>(() => {
+    const mark = (value: string) => <Marked text={value} regex={highlightRe} />
     const act = (list: readonly SearchAction[]): Item[] =>
       list.filter((a) => has(a.name, terms)).map((a) => ({ id: `do:${a.name}`, group: "Actions", body: mark(a.name), aside: a.keys && <kbd className="mf-kbd">{keyLabel(a.keys)}</kbd>, run: a.run }))
     const file = (f: FileRow): Item => ({
@@ -140,7 +143,7 @@ export function SearchPalette(props: SearchPaletteProps) {
       group: "Files",
       body: <span className="mono">{mark(f.path)}</span>,
       aside: f.lowTouch ? "No review needed" : f.verdict && !f.verdictStale ? (f.verdict.verdict === "changes" ? (own ? "Flagged" : "Changes") : own ? "Checked" : "Approved") : "To do",
-      run: () => props.onOpenFile(f.path),
+      run: () => does.current.onOpenFile(f.path),
     })
     const hit = (h: SearchHit, i: number): Item => ({
       id: `hit:${i}:${h.path}:${h.row ?? h.messageId ?? ""}`,
@@ -159,14 +162,14 @@ export function SearchPalette(props: SearchPaletteProps) {
           </span>
         </>
       ),
-      run: () => props.onOpenHit(h),
+      run: () => does.current.onOpenHit(h),
     })
-    const pr = (p: PRSummary): Item => ({ id: `pr:${p.id}`, group: "Pull requests", body: mark(`${p.repo} #${p.number}${p.title ? ` ${p.title}` : ""}`), run: () => props.onOpenPr(p.id) })
+    const pr = (p: PRSummary): Item => ({ id: `pr:${p.id}`, group: "Pull requests", body: mark(`${p.repo} #${p.number}${p.title ? ` ${p.title}` : ""}`), run: () => does.current.onOpenPr(p.id) })
     const others = prs.filter((p) => p.id !== prId)
     const here = new Map(prs.map((p) => [p.url.toLowerCase(), p.id]))
     const openUrl = (url: string): Pick<Item, "run" | "stay"> => {
       const id = here.get(url.toLowerCase())
-      return id ? { run: () => props.onOpenPr(id) } : { stay: true, run: () => props.onAddPr(url) }
+      return id ? { run: () => does.current.onOpenPr(id) } : { stay: true, run: () => does.current.onAddPr(url) }
     }
     /** Not the one on screen, nor those that are listed as being in the app. */
     const elsewhere = (listed: readonly PRSummary[], max: number): Item[] => {
@@ -192,11 +195,11 @@ export function SearchPalette(props: SearchPaletteProps) {
       ...rankFiles(files, order, terms).slice(0, 8).map(file),
       ...act(actions),
       ...matching.map(pr),
-      ...SETTINGS.filter(([, name]) => has(`${name} settings`, terms)).map(([id, name]): Item => ({ id: `set:${id}`, group: "Settings", body: mark(name), run: () => props.onOpenSettings(id) })),
+      ...SETTINGS.filter(([, name]) => has(`${name} settings`, terms)).map(([id, name]): Item => ({ id: `set:${id}`, group: "Settings", body: mark(name), run: () => does.current.onOpenSettings(id) })),
       ...elsewhere(matching, 10),
       ...hits.map(hit),
     ]
-  }, [terms, files, order, prs, prId, hits, actions, highlightRe, own, online, isUrl])
+  }, [terms, files, order, prs, prId, hits, actions, highlightRe, own, online, isUrl, query])
 
   // What is highlighted stays so when more results arrive above it: Enter opens what one is looking at.
   const lit = useRef<{ query: string; id: string } | null>(null)

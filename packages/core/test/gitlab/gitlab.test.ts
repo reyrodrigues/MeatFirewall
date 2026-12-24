@@ -7,7 +7,7 @@ import { classifyGlab, createGitLab, defuseQuickActions, parseAuthStatus } from 
 const HEAD = "a".repeat(40)
 const BASE = "b".repeat(40)
 const PR = { ...parseMRUrl("https://gitlab.com/group/sub/app/-/merge_requests/7")!, agent: "claude-code", sessions: [], createdAt: 0, updatedAt: 0 } as unknown as PRRecord
-const OWN = { ...PR, ...parseMRUrl("https://git.corp.example/team/app/-/merge_requests/3")! } as PRRecord
+const OWN = { ...PR, ...parseMRUrl("https://git.corp.example/team/app/-/merge_requests/3")! }
 const AT = "projects/group%2Fsub%2Fapp/merge_requests/7"
 
 interface Call { method: string; endpoint: string; host: string; input?: any }

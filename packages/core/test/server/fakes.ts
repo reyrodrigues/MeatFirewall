@@ -85,6 +85,9 @@ export class FakeStore implements Store {
   }
   getPublishState() { return undefined }
   setPublishState() {}
+  peerRepos: any[] = []
+  listPeerRepos() { return clone(this.peerRepos) }
+  putPeerComments(owner: string, repo: string, comments: any[] | null) { this.peerRepos = [...this.peerRepos.filter((r) => r.repo !== repo), ...(comments ? [{ owner, repo, at: 1, comments }] : [])] }
   cacheBytes() { return 0 }
   clearCaches() {}
   saveImport() {}
@@ -151,7 +154,7 @@ export class FakeGitHub implements GitHub {
   async submitReview() {}
 }
 
-export const fakePRSearch: PRSearch = { find: async () => ({ prs: [], more: false }), mine: async () => ({ prs: [], complete: true }) }
+export const fakePRSearch: PRSearch = { reviewComments: async () => [], find: async () => ({ prs: [], more: false }), mine: async () => ({ prs: [], complete: true }) }
 
 /** One chunk per ten diff lines. */
 export const fakeDiffTools: DiffTools = {
@@ -246,7 +249,7 @@ export function setup(overrides: Partial<ServerDeps> = {}) {
   events.subscribe((event, payload) => void emitted.push({ event, payload }))
   const serviceCalls: string[] = []
   const service = <T>(answers: Partial<Record<string, unknown>>) =>
-    new Proxy({} as object, {
+    new Proxy({}, {
       get: (_, name: string) => async (input: unknown) => (serviceCalls.push(`${name} ${JSON.stringify(input) ?? ""}`), answers[name]),
     }) as T
   const agent = { agent: "opencode" as const, detected: true, installed: "yes" as const, configPath: null, lastEventAt: null, error: null }

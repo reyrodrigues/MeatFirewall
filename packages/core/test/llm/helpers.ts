@@ -1,5 +1,5 @@
 /** A local host that plays synthetic streams, and an Llm wired to it. */
-import { AppError, type Connection, type ConnectionKind, type LlmClient, type LlmEvent, type LlmRequest } from "@meatfirewall/shared"
+import { AppError, type Connection, type LlmClient, type LlmEvent, type LlmRequest } from "@meatfirewall/shared"
 import { createLlm, type LlmOptions } from "../../src/llm/index.ts"
 
 export const fixture = (name: string) => Bun.file(new URL(`../../../../fixtures/1D/${name}`, import.meta.url)).text()
@@ -48,7 +48,7 @@ export const KEY = "sk-test-0123456789"
 
 export function setup(url: string, over: Partial<Connection> = {}, options: Partial<LlmOptions> & { key?: string | null } = {}) {
   const connection: Connection = {
-    id: "c1", name: "Test host", kind: "openai-compatible" as ConnectionKind, presetId: "custom", baseUrl: url, hasKey: true, createdAt: 0, ...over,
+    id: "c1", name: "Test host", kind: "openai-compatible", presetId: "custom", baseUrl: url, hasKey: true, createdAt: 0, ...over,
   }
   const connections = new Map([[connection.id, connection]])
   const logs: string[] = []

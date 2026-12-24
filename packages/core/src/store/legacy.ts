@@ -170,7 +170,7 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
     if (!existing && seen(prKey)) {
       counts.sessions.dropped += sessions.length
       for (const c of ["verdicts", "progress"] as const) {
-        const n = isObject(raw[c]) ? Object.keys(raw[c] as Json).length : 0
+        const n = isObject(raw[c]) ? Object.keys(raw[c]).length : 0
         counts[c].found += n
         counts[c].dropped += n
       }

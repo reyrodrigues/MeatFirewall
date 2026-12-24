@@ -12,11 +12,12 @@ import type { Params, Result } from "../server/dispatch.ts"
 import { lowTouchReason as defaultLowTouchReason } from "../server/lowtouch.ts"
 import { orderFiles } from "../server/order.ts"
 import { diffOf, fileHistory, hashOf, loadHistory, loadPR, requirePR, type History, type PRData } from "./data.ts"
-import { awaitSessions, bounded, callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
+import { awaitSessions, callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { batch, JUDGE_SYSTEM, judgePrompt, judgeReply, readable, readVerdicts, saveVerdicts, unjudged } from "./judge.ts"
 import { resolveModel, type Model } from "./models.ts"
 import { BRIEF_SYSTEM, briefBudgets, briefPrefix, chunkBriefPrompt, fileBriefPrompt, overviewPrompt, repairRequest, type BriefContext, type Budgets } from "./prompts.ts"
 import { overviewReply, parseReply, stepsReply } from "./reply.ts"
+import { peersFor, remarksOf } from "./peers.ts"
 import { chunkRows, concernRanges, diffScope, fromChunkRelative, normalizeSteps, rangesFromChunk, rangesToChunk, toChunkRelative } from "./steps.ts"
 import { namesForSkipping, triage } from "./triage.ts"
 import type { ReviewDeps } from "./types.ts"
@@ -27,6 +28,8 @@ const MAX_ROUNDS = 3
 const MAX_OUTPUT_UNKNOWN = 128_000
 /** How much of the first attempt's size the retry after "too long" gets. */
 const SMALLER = 0.5
+/** The prompt shrinks by more than the reply: the instructions in it stay as long as they are. */
+const SMALLER_PROMPT = 0.4
 /** The last attempt when the host states no window: assume a small one. */
 const SMALL_WINDOW = 8_192
 const SMALL_REPLY = 2_000
@@ -84,7 +87,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     // Room for the reply, within a small window too.
     const ceiling = Math.min(model.info?.maxOutput ?? MAX_OUTPUT_UNKNOWN, window ? Math.max(1024, Math.floor(window / 2)) : Infinity)
     const wanted = Math.min(deps.store.getSettings().prereview.maxBriefTokens, ceiling, window ? Math.max(1024, Math.floor(window / 4)) : Infinity)
-    const attempts = [1, SMALLER].map((scale) => ({ maxTokens: Math.max(Math.min(1024, wanted), Math.floor(wanted * scale)), budgets: briefBudgets(window, wanted, scale) }))
+    const attempts = [1, SMALLER].map((scale) => ({ maxTokens: Math.max(Math.min(1024, wanted), Math.floor(wanted * scale)), budgets: briefBudgets(window, wanted, scale < 1 ? SMALLER_PROMPT : scale) }))
     if (!window) {
       const small = Math.min(SMALL_REPLY, wanted)
       attempts.push({ maxTokens: small, budgets: briefBudgets(SMALL_WINDOW, small) })
@@ -243,6 +246,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     }
     const scope = diffScope(item.diff)
     const rows = [...scope.rows]
+    c.peers = peersFor(deps.store, pr, item.file.path, scope.changed.map((i) => scope.lines[i]!), data.details?.author)
     const { data: r, question } = await askJSON(model, (b) => ({ context: briefPrefix(c, b), ...fileBriefPrompt(c, item.diff, rows, b) }), stepsReply, signal)
     const shown = question.shown!
     const brief = done(r)
@@ -251,6 +255,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       ...brief,
       concerns: partly(brief.concerns, shown, rows.length),
       concernRows: r.concerns.map((c) => concernRanges(c.rows, scope, saw)),
+      ...remarksOf(r.remarks, c.peers, (said) => concernRanges(said, scope, saw)),
       steps: normalizeSteps(r.steps, scope, saw),
     }
   }
@@ -643,7 +648,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   /** A stored chunk brief placed at the chunk's current position. */
   const present = (brief: Brief, diff: string, chunk: DiffChunk): Brief => {
     const placed = chunkRows(diff, chunk)
-    return { ...brief, chunkIndex: chunk.index, steps: fromChunkRelative(brief.steps, placed), concernRows: brief.concernRows?.map((r) => rangesFromChunk(r, placed)) }
+    return { ...brief, chunkIndex: chunk.index, steps: fromChunkRelative(brief.steps, placed), concernRows: brief.concernRows?.map((r) => rangesFromChunk(r, placed)), remarks: brief.remarks?.map((r) => ({ ...r, rows: rangesFromChunk(r.rows, placed) })) }
   }
 
   /** Where the chunk with this content is now; `index` wins when two chunks are the same. */
@@ -660,6 +665,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const c = context(pr, data, file, history, { label, lines: deps.diff.changedLines(deps.diff.chunkText(diff, at.preambleEnd, chunk)) })
     const scope = diffScope(diff, chunk)
     const rows = [...scope.rows]
+    c.peers = peersFor(deps.store, pr, file.path, scope.changed.map((i) => scope.lines[i]!), data.details?.author)
     const save = (brief: Brief) => {
       if (signal.aborted || !deps.store.getPR(pr.id)) throw new AppError("aborted", "Stopped")
       if (!putBrief(pr.id, brief, key)) throw new AppError("aborted", "Stopped")
@@ -685,6 +691,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       chunkIndex: chunk.index,
       severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: partly(r.concerns.map((c) => c.text), shown, rows.length),
       concernRows: r.concerns.map((c) => rangesToChunk(concernRanges(c.rows, scope, saw), placed)),
+      ...remarksOf(r.remarks, c.peers, (said) => rangesToChunk(concernRanges(said, scope, saw), placed)),
       steps: toChunkRelative(normalizeSteps(r.steps, scope, saw), placed),
       sessions: citedSessions(r.sessions, history, file.path),
       model: model.ref.modelId,

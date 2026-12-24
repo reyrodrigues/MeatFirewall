@@ -3,7 +3,7 @@
  * while the person types, so re-renders cannot move the caret or drop the undo history.
  * Each `draftKey` gets its own element, so undo can never pull text across from another field.
  */
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type Ref, type TextareaHTMLAttributes } from "react"
+import { forwardRef, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type Ref, type TextareaHTMLAttributes } from "react"
 import { createDraftStore, useDraft, type DraftStore } from "./useDraft.ts"
 
 export interface TextFieldHandle {
@@ -14,6 +14,8 @@ export interface TextFieldHandle {
   clear(): void
   /** Put text back (a failed send) in front of anything typed since. */
   restore(text: string): void
+  /** Put text at the end, and select part of it. */
+  append(text: string, select: [from: number, to: number]): void
   /** Type at the caret, with a space where words would touch. */
   insert(text: string): void
 }
@@ -28,6 +30,8 @@ export interface TextFieldProps extends NativeProps {
   initialValue?: string
   /** Called for Enter (without Shift). Without it, Enter adds a line. */
   onSubmit?: (text: string) => void
+  /** Where Enter adds a line even with `onSubmit`. */
+  newlineAt?: (text: string, caret: number) => boolean
   /** Return true when Escape was used up. */
   onEscape?: () => boolean | void
   /** Also called once when the field appears. */
@@ -57,7 +61,7 @@ interface InnerProps extends TextFieldProps {
   refocus: MutableRefObject<boolean>
 }
 
-function Field({ draftKey, store, initialValue, onSubmit, onEscape, onValueChange, onKeyDown, onCompositionStart, onCompositionEnd, maxHeight = 180, handle, refocus, rows = 1, ...rest }: InnerProps) {
+function Field({ draftKey, store, initialValue, onSubmit, newlineAt, onEscape, onValueChange, onKeyDown, onCompositionStart, onCompositionEnd, maxHeight = 180, handle, refocus, rows = 1, ...rest }: InnerProps) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const draft = useDraft(draftKey, store)
   const composing = useRef(false)
@@ -71,8 +75,7 @@ function Field({ draftKey, store, initialValue, onSubmit, onEscape, onValueChang
     onValueChange?.(node.value)
   }
 
-  useLayoutEffect(() => {
-    const node = ref.current!
+  const appear = useEffectEvent((node: HTMLTextAreaElement) => {
     node.value = draft.read() ?? initialValue ?? ""
     const caret = draft.store.caret.get(draftKey)
     const end = node.value.length
@@ -84,19 +87,27 @@ function Field({ draftKey, store, initialValue, onSubmit, onEscape, onValueChang
       node.focus({ preventScroll: true })
     }
     onValueChange?.(node.value)
+  })
+  const fit = useEffectEvent((node: HTMLTextAreaElement) => resize(node, maxHeight))
+  const leave = useEffectEvent((node: HTMLTextAreaElement) => {
+    draft.store.caret.set(draftKey, { start: node.selectionStart, end: node.selectionEnd, scrollTop: node.scrollTop })
+    if (document.activeElement === node) refocus.current = true
+  })
+  // The component is keyed by draftKey: this runs once per field.
+  useLayoutEffect(() => {
+    const node = ref.current!
+    appear(node)
     let width = node.clientWidth
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       if (node.clientWidth === width) return
       width = node.clientWidth
-      resize(node, maxHeight)
+      fit(node)
     })
     observer?.observe(node)
     return () => {
       observer?.disconnect()
-      draft.store.caret.set(draftKey, { start: node.selectionStart, end: node.selectionEnd, scrollTop: node.scrollTop })
-      if (document.activeElement === node) refocus.current = true
+      leave(node)
     }
-    // The component is keyed by draftKey: this runs once per field.
   }, [])
 
   useImperativeHandle(handle, () => ({
@@ -110,6 +121,17 @@ function Field({ draftKey, store, initialValue, onSubmit, onEscape, onValueChang
       draft.clear()
       resize(node, maxHeight)
       onValueChange?.("")
+    },
+    append(text, [from, to]) {
+      const node = ref.current
+      if (!node) return
+      node.focus()
+      const { value } = node
+      node.setSelectionRange(value.length, value.length)
+      document.execCommand?.("insertText", false, text)
+      if (node.value !== value + text) node.value = value + text
+      changed()
+      node.setSelectionRange(value.length + from, value.length + to)
     },
     insert(text) {
       const node = ref.current
@@ -151,7 +173,7 @@ function Field({ draftKey, store, initialValue, onSubmit, onEscape, onValueChang
       e.preventDefault()
       e.stopPropagation()
     }
-    if (e.key === "Enter" && onSubmit && !e.shiftKey && !e.altKey) {
+    if (e.key === "Enter" && onSubmit && !e.shiftKey && !e.altKey && !newlineAt?.(e.currentTarget.value, e.currentTarget.selectionStart)) {
       e.preventDefault()
       if (!e.repeat) onSubmit(e.currentTarget.value)
     }

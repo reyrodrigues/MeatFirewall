@@ -14,6 +14,7 @@ function freePort(): string {
 process.env.PORT ||= freePort()
 const baseURL = `http://127.0.0.1:${process.env.PORT}`
 
+// The app may be running from this folder too: Vite refuses a second server unless told otherwise.
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./e2e/.results",
@@ -21,5 +22,5 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL, trace: "retain-on-failure" },
   projects: [{ name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } }],
-  webServer: { command: "bun run dev", url: baseURL, env: { PORT: process.env.PORT }, reuseExistingServer: false },
+  webServer: { command: "bun run dev --bypass-lock", url: baseURL, env: { PORT: process.env.PORT }, reuseExistingServer: false },
 })

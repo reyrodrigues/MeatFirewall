@@ -243,8 +243,8 @@ await s.done
 process.exit(0)`,
   )
   const child = Bun.spawn([process.execPath, script], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
-  child.stdin.write([1, 2, 3, 4, 5].map((i) => req(i, "x")).join(""))
-  child.stdin.end()
+  void child.stdin.write([1, 2, 3, 4, 5].map((i) => req(i, "x")).join(""))
+  void child.stdin.end()
   const errText = new Response(child.stderr).text()
   await Bun.sleep(200)
   const lines = (await new Response(child.stdout).text()).trim().split("\n")

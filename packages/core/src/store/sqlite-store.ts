@@ -36,6 +36,11 @@ export interface OpenStoreOptions extends OpenDbOptions {
 
 const remoteRow = z.object({ url: z.string(), author: z.string(), updatedAt: z.string() })
 const touchList = z.array(fileTouch)
+const peerRow = z.object({
+  owner: z.string(), repo: z.string(),
+  comments: z.array(z.object({ author: z.string(), body: z.string(), path: z.string(), hunk: z.string(), url: z.string(), createdAt: z.number() })),
+})
+const repoId = (owner: string, repo: string) => `${owner}/${repo}`.toLowerCase()
 
 /** Database files this process currently has open: their streaming messages are still live. */
 const openFiles = new Map<string, number>()
@@ -508,6 +513,33 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
         run("DELETE FROM gh_cache WHERE kind NOT LIKE 'publish:%' AND kind <> 'written-context'")
         run("DELETE FROM touch_cache")
         run("DELETE FROM models")
+      }),
+    listPeerRepos: () =>
+      guard(() =>
+        all<{ repo: string; at: number; data: string }>("SELECT repo, at, data FROM peer_comments ORDER BY repo").flatMap((r) => {
+          const row = read(peerRow, json(r.data), "peer_comments", r.repo)
+          return row ? [{ ...row, at: r.at }] : []
+        }),
+      ),
+    getPeerComments: (owner, repo) =>
+      guard(() => {
+        const r = one<{ data: string }>("SELECT data FROM peer_comments WHERE repo = ?", repoId(owner, repo))
+        return (r && read(peerRow, json(r.data), "peer_comments", repoId(owner, repo))?.comments) ?? []
+      }),
+    putPeerComments: (owner, repo, comments) =>
+      write(() => {
+        const id = repoId(owner, repo)
+        if (comments) {
+          const row = check(peerRow, { owner, repo, comments }, "comments")
+          run("INSERT INTO peer_comments (repo, at, data) VALUES (?, ?, ?) ON CONFLICT (repo) DO UPDATE SET at = excluded.at, data = excluded.data", id, clockNow(), JSON.stringify(row))
+          return
+        }
+        run("DELETE FROM peer_comments WHERE repo = ?", id)
+        run(
+          `UPDATE briefs SET data = json_remove(data, '$.remarks') WHERE json_valid(data)
+             AND pr_id IN (SELECT id FROM prs WHERE json_valid(data) AND lower(json_extract(data, '$.owner') || '/' || json_extract(data, '$.repo')) = ?)`,
+          id,
+        )
       }),
     saveImport: (report) =>
       guard(() => run("INSERT INTO meta (key, value) VALUES ('lastImport', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", JSON.stringify({ at: clockNow(), ...report }))),

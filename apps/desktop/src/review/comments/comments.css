@@ -15,7 +15,6 @@ button.mf-line-comment__where:hover { color: var(--accent); text-decoration: und
 .mfc-pane .mf-line-comment__field:focus-visible { outline: none; border-color: var(--accent); }
 .mf-line-comment__field::placeholder { color: var(--faint); }
 .mf-line-comment__foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.mf-line-comment__foot .mf-line-comment__hint { margin-right: auto; }
 .mf-line-comment__hint { font-size: var(--fs-small); color: var(--muted); }
 .mf-line-comment__said { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .mf-line-comment__said--reply { padding-top: 6px; border-top: 1px solid var(--border); }
@@ -37,3 +36,5 @@ button.mf-line-comment__where:hover { color: var(--accent); text-decoration: und
 .mf-line-comment__quiet .mf-line-comment__who { flex: none; max-width: 60%; }
 .mf-line-comment__gist { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .mf-line-comment__why { overflow-wrap: anywhere; }
+
+.mf-line-comment__body p { white-space: pre-line; }

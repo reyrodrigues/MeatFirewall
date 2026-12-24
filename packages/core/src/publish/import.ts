@@ -21,7 +21,7 @@ const text = (max: number) => z.string().transform((s) => clip(clean(s), max))
 const list = <T extends z.ZodType>(item: T, max: number) =>
   z.array(z.unknown()).transform((items) => items.slice(0, max).flatMap((i) => {
     const r = item.safeParse(i)
-    return r.success ? [r.data as z.output<T>] : []
+    return r.success ? [r.data] : []
   }))
 const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
 const row = z.tuple([z.number().int().min(0).max(10_000_000), z.number().int().min(0).max(10_000_000)]).refine(([a, b]) => a <= b)
@@ -45,7 +45,7 @@ const file = z.object({
   stepsV2: opt(list(z.object({ title: text(300), note: text(1000), rows: z.array(row).min(1).max(100) }), 20)),
   chunkTitles: opt(list(text(200), 500)),
   // The quote is compared with the code, so it is taken as it is or not at all.
-  comments: opt(list(z.object({ side: z.enum(["old", "new"]), line: z.number().int().min(1).max(10_000_000), quote: opt(z.string().max(1000)), body: text(4000) }), 200)),
+  comments: opt(list(z.object({ side: z.enum(["old", "new"]), line: z.number().int().min(1).max(10_000_000), startLine: opt(z.number().int().min(1).max(10_000_000)), quote: opt(z.string().max(1000)), body: text(4000) }), 200)),
 })
 
 const sentences = z.unknown().transform((v): Record<string, string> => (isObject(v) ? Object.fromEntries(Object.entries(v).slice(0, MAX_FILES).flatMap(([p, s]) => (p.length <= 1000 && typeof s === "string" && s.trim() ? [[p, clip(clean(s), 400)]] : []))) : {}))
@@ -109,9 +109,9 @@ export function validateContext(value: unknown): ReviewContext | undefined {
   for (const [path, entry] of Object.entries(parsed.data.files).slice(0, MAX_FILES)) {
     if (path === "__proto__" || path.length > 1000 || !isObject(entry)) continue
     const f = file.safeParse(entry)
-    if (f.success) files.push([path, f.data as ContextFile])
+    if (f.success) files.push([path, f.data])
   }
-  return { ...parsed.data, files: Object.fromEntries(files) } as ReviewContext
+  return { ...parsed.data, files: Object.fromEntries(files) }
 }
 
 /** The PR a context says it belongs to, as owner/repo/number. */

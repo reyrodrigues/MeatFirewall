@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   toAppError,
   type Connection,
@@ -100,19 +100,19 @@ export function ConnectionForm({
   /** Goes up whenever what was tested changes, so an old answer is not shown. */
   const testRun = useRef(0)
 
-  const queued = <T,>(job: () => Promise<T>): Promise<T> => {
+  const queued = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
     const next = queueRef.current.catch(() => {}).then(job)
     queueRef.current = next
     return next
-  }
+  }, [])
 
-  const discardTemp = () =>
+  const discardTemp = useCallback(() =>
     queued(async () => {
       const id = tempIdRef.current
       if (!id) return
       tempIdRef.current = null
       await removeTempConnection(client, id)
-    })
+    }), [client, queued])
 
   useEffect(() => {
     mountedRef.current = true
@@ -120,7 +120,7 @@ export function ConnectionForm({
       mountedRef.current = false
       void discardTemp()
     }
-  }, [client])
+  }, [discardTemp])
 
   const resetTest = () => {
     testRun.current++

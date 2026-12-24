@@ -194,7 +194,7 @@ describe("what few people change", () => {
     const core = createTestCore()
     const { connection } = await core.mock.call("connections.save", { name: "Mine", kind: "openai-compatible", presetId: "custom", baseUrl: "https://llm.example/v1", maxParallel: 3 })
     const { maxParallel: _, ...existing } = connection
-    renderWith(core.client, <ConnectionForm existing={existing as typeof connection} onSaved={() => {}} />)
+    renderWith(core.client, <ConnectionForm existing={existing} onSaved={() => {}} />)
     expect(screen.queryByText(/Save your changes to test them/)).toBeNull()
   })
 })

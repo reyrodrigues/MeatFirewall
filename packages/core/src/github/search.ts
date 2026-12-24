@@ -5,9 +5,10 @@
 import type { FoundPR } from "@meatfirewall/shared"
 import { z } from "zod"
 import { parseResponse } from "../hosts/prcache.ts"
-import type { Clock, MyPR, PRSearch, ToolRunner } from "../ports.ts"
+import type { Clock, MyPR, PeerComment, PRSearch, ToolRunner } from "../ports.ts"
 import { classifyGh } from "./errors.ts"
 import { validRepo } from "./url.ts"
+import { AppError } from "@meatfirewall/shared"
 
 const SCOPE_TTL_MS = 10 * 60_000
 const OPEN_TTL_MS = 60_000
@@ -20,7 +21,7 @@ const MAX_NAMED = 8
 
 const rawRepos = z.array(z.object({ name: z.string(), owner: z.object({ login: z.string() }) }))
 const rawPR = z.object({
-  number: z.number(), title: z.string(), url: z.string(), state: z.enum(["OPEN", "CLOSED", "MERGED"]), isDraft: z.boolean(), updatedAt: z.string(),
+  number: z.number(), title: z.string(), url: z.string(), isDraft: z.boolean(), updatedAt: z.string(),
   author: z.object({ login: z.string() }).nullish(),
   repository: z.object({ name: z.string(), owner: z.object({ login: z.string() }) }),
 })
@@ -44,6 +45,16 @@ const MINE = `query($q: String!, $after: String) { search(type: ISSUE, first: 10
 /** Of 100 each. GitHub's search never gives more than 1,000. */
 const MAX_MINE_PAGES = 10
 
+const rawComments = z.array(z.object({
+  body: z.string().nullish(), path: z.string(), diff_hunk: z.string().nullish(), html_url: z.string(), created_at: z.string(),
+  in_reply_to_id: z.number().nullish(), user: z.object({ login: z.string(), type: z.string().nullish() }).nullish(),
+}))
+/** Of 100 each, newest first. What people care about shows in what they said lately. */
+const MAX_COMMENT_PAGES = 10
+const COMMENTS_TIMEOUT_MS = 60_000
+/** "Done", "+1" and the like say nothing about code. */
+const MIN_SAID = 12
+
 /** Repositories to search, as GitHub's search words. */
 interface Scope { all: string; repos: string[] }
 
@@ -63,9 +74,9 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
     }
   }
 
-  async function gh<T>(args: string[], schema: z.ZodType<T>, input?: string): Promise<T> {
+  async function gh<T>(args: string[], schema: z.ZodType<T>, input?: string, timeoutMs = TIMEOUT_MS): Promise<T> {
     try {
-      const { stdout } = await tools.run("gh", ["api", "--hostname", "github.com", ...args], { timeoutMs: TIMEOUT_MS, input })
+      const { stdout } = await tools.run("gh", ["api", "--hostname", "github.com", ...args], { timeoutMs, input })
       return parseResponse(schema, stdout, "GitHub")
     } catch (err) {
       throw classifyGh(err)
@@ -105,7 +116,7 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
         if (!p || !("url" in p)) continue
         found.set(p.url, {
           url: p.url, owner: p.repository.owner.login, repo: p.repository.name, number: p.number, title: p.title, author: p.author?.login ?? null,
-          state: p.state === "OPEN" ? (p.isDraft ? "draft" : "open") : p.state === "MERGED" ? "merged" : "closed", updatedAt: p.updatedAt,
+          state: p.isDraft ? "draft" : "open", updatedAt: p.updatedAt,
         })
       }
     }
@@ -140,8 +151,27 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       const all = new Map<string, MyPR>()
       // Their own first: one they opened and are assigned to is theirs.
       for (const p of lists.flatMap((l) => l.prs)) if (!all.has(p.url)) all.set(p.url, p)
-      for (const p of lists[2]!.prs) all.set(p.url, { ...all.get(p.url)!, asked: true })
+      for (const p of lists[2].prs) all.set(p.url, { ...all.get(p.url)!, asked: true })
       return { prs: [...all.values()], complete: lists.every((l) => l.complete) }
+    },
+
+    async reviewComments(owner, repo, onRead) {
+      // Both end up in an API path.
+      if (!validRepo(owner, repo)) throw new AppError("invalid_input", "That is not a repository on GitHub.")
+      const all: PeerComment[] = []
+      let looked = 0
+      for (let page = 1; page <= MAX_COMMENT_PAGES; page++) {
+        const batch = await gh(["--method", "GET", `repos/${owner}/${repo}/pulls/comments?sort=created&direction=desc&per_page=100&page=${page}`], rawComments, undefined, COMMENTS_TIMEOUT_MS)
+        looked += batch.length
+        onRead?.(looked)
+        for (const c of batch) {
+          const body = (c.body ?? "").trim()
+          if (!c.user || c.user.type === "Bot" || c.user.login.endsWith("[bot]") || c.in_reply_to_id || body.length < MIN_SAID) continue
+          all.push({ author: c.user.login, body: body.slice(0, 2_000), path: c.path, hunk: (c.diff_hunk ?? "").slice(-600), url: c.html_url, createdAt: Date.parse(c.created_at) || 0 })
+        }
+        if (batch.length < 100) break
+      }
+      return all
     },
 
     async find(query) {
@@ -162,9 +192,9 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       const numbers = new Set(words.map((w) => /^#?(\d{1,9})$/.exec(w)?.[1]).filter(Boolean).map(Number))
 
       const remote = await run([
-        ...base(s, words.join(" ")),
+        ...base(s, `${words.join(" ")} is:open`),
         // A number is not text that GitHub finds, so with one the repository's latest are looked through.
-        ...(narrow ? [`is:pr ${narrow.repos.map((r) => `repo:${r}`).join(" ")} ${rest.filter((w) => !/^#?\d+$/.test(w)).join(" ")} sort:updated-desc`] : []),
+        ...(narrow ? [`is:pr ${narrow.repos.map((r) => `repo:${r}`).join(" ")} ${rest.filter((w) => !/^#?\d+$/.test(w)).join(" ")} is:open sort:updated-desc`] : []),
       ], numbers.size && narrow ? 100 : SHOWN)
       // GitHub finds whole words only. The open ones are here already, so they are also matched while a word is being typed.
       const terms = words.map(lower)
@@ -177,9 +207,8 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
   }
 }
 
-/** Best match first, then what is still open, then the latest. */
+/** Best match first, then the latest. */
 function shown(prs: FoundPR[], more: boolean, rank: (p: FoundPR) => number) {
-  const closed = (p: FoundPR) => (p.state === "open" || p.state === "draft" ? 0 : 1)
-  const sorted = [...prs].sort((a, b) => rank(a) - rank(b) || closed(a) - closed(b) || b.updatedAt.localeCompare(a.updatedAt))
+  const sorted = [...prs].sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt))
   return { prs: sorted.slice(0, SHOWN), more: more || sorted.length > SHOWN }
 }

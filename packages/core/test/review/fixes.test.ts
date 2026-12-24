@@ -38,8 +38,7 @@ const attach = (h: H) => h.store.updatePR(h.prId, (p) => ({ ...p, sessions: [ses
 describe("1: briefs and session discovery", () => {
   test("waits for discovery, then briefs with the history it attached", async () => {
     const found = gate()
-    let h!: H
-    h = harness({ deps: { sessions: attachable(["a.ts"]), discovery: async () => { await found.wait; attach(h) } } })
+    const h: H = harness({ deps: { sessions: attachable(["a.ts"]), discovery: async () => { await found.wait; attach(h) } } })
     await h.service.startBriefs({ prId: h.prId })
     await new Promise((r) => setTimeout(r, 10))
     expect(h.calls).toHaveLength(0)
@@ -115,7 +114,7 @@ describe("2: a failed diff download", () => {
     await expect(h.service.startBriefs({ prId: h.prId })).rejects.toMatchObject({ code: "network" })
     await h.runtime.idle()
     expect(h.calls).toHaveLength(1)
-    expect(h.store.getBrief(h.prId, "a.ts")).toEqual(before!)
+    expect(h.store.getBrief(h.prId, "a.ts")).toEqual(before)
     expect(await h.service.getBriefs(h.prId)).toMatchObject({ status: "error", error: "GitHub did not send the diff." })
   })
 })
@@ -189,7 +188,7 @@ describe("5: briefs and the context window", () => {
 
   test("too long is retried once, smaller", async () => {
     const h = harness({ files: [bigFile(900)], deps: { diff: diffTools, sessions: longHistory } })
-    h.llm.script = (req) => (h.calls.length === 1 ? failWith(new AppError("llm_context_too_long", "too large")) : say(reply()))
+    h.llm.script = () => (h.calls.length === 1 ? failWith(new AppError("llm_context_too_long", "too large")) : say(reply()))
     await open(h)
     expect(h.calls).toHaveLength(2)
     expect(sizeOf(h.calls[1]!)).toBeLessThan(sizeOf(h.calls[0]!) * 0.7)

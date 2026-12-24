@@ -54,6 +54,7 @@ test("every method and event satisfies the contract", async () => {
   for (const file of view.files) {
     await call("files.diff", { prId: MAIN, path: file.path })
     await call("files.sessions", { prId: MAIN, path: file.path })
+    await call("files.text", { prId: MAIN, path: file.path, headSha: "h" })
     await call("files.blame", { prId: MAIN, path: file.path, side: "new", headSha: "h" })
     await call("search.pr", { prId: MAIN, query: "review" })
   }
@@ -86,6 +87,9 @@ test("every method and event satisfies the contract", async () => {
   await call("submit.context", { prId: MAIN, note: "Hello", expectedHeadSha: plan.headSha, previewHash })
   await call("submit.resolveContext", { prId: MAIN })
 
+  const { repos } = await call("peers.list", {})
+  await call("peers.import", { owner: repos[0]!.owner, repo: repos[0]!.repo })
+  await call("peers.delete", { owner: repos[0]!.owner, repo: repos[0]!.repo })
   await call("data.usage", {})
   await call("data.clearCaches", {})
   await call("connections.list", {})

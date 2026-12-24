@@ -44,8 +44,8 @@ export class ScriptedCore implements CoreClient {
   on<E extends EventName>(event: E, cb: (payload: EventPayload<E>) => void): () => void {
     const set = this.listeners.get(event) ?? new Set()
     this.listeners.set(event, set)
-    set.add(cb as (payload: never) => void)
-    return () => void set.delete(cb as (payload: never) => void)
+    set.add(cb)
+    return () => void set.delete(cb)
   }
 
   async setConnectionKey() {}

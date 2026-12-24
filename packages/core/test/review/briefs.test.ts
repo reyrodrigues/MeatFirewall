@@ -301,7 +301,7 @@ describe("large files", () => {
 
     const next = await ask(h, 1)
     await h.runtime.idle()
-    expect(next.brief.steps!.map((s) => s.rows)).toEqual([[[6, 7]]])
+    expect(next.brief.steps.map((s) => s.rows)).toEqual([[[6, 7]]])
     expect(h.calls).toHaveLength(4) // only chunk 2
   })
 
@@ -314,7 +314,7 @@ describe("large files", () => {
     h.gh.diffs["big.ts"] = diffText("big.ts", hunk(1, " pad", " pad", "-a", "+B"), ...chunks.slice(1).map((c, i) => c.replace(/@@.*@@/, `@@ -${i},3 +${i + 2},3 @@`)))
     const out = await ask(h, 1)
     await h.runtime.idle()
-    expect(out.brief.steps!.map((s) => s.rows)).toEqual([[[8, 9]]])
+    expect(out.brief.steps.map((s) => s.rows)).toEqual([[[8, 9]]])
     expect(h.calls.length).toBe(before)
   })
 

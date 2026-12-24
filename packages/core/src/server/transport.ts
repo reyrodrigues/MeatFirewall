@@ -197,7 +197,7 @@ function createWriter(output: ProtocolOutput, logger: Logger) {
 
   async function pump() {
     // Yield once so that `pumping` is assigned before the loop can finish.
-    await undefined
+    await Promise.resolve()
     try {
       while (queue.length && !broken) {
         const line = queue.shift()!

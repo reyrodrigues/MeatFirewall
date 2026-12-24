@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { chunkDiff } from "../../bridge/mock/chunks"
+import { chunkDiff } from "@meatfirewall/shared"
 import { fillerHunk, unifiedDiff } from "../../bridge/mock/diff"
 import { extractChunkRows, isRowInRanges, parseDiff, tokenizeCode } from "./parseDiff"
 

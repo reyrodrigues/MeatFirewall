@@ -77,7 +77,7 @@ describe("autopilot only reviews what is on screen", () => {
     ["a loading diff", shownAt("a", { ready: false })],
   ])("waits and marks nothing for %s", async (_name, shown) => {
     const { core, marks } = fakeCore()
-    const h = setup(core, { shown: shown as ShownDiff | undefined })
+    const h = setup(core, { shown: shown })
     h.play()
     await tick(400_000)
     expect(marks()).toEqual([])

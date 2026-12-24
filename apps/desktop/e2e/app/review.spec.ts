@@ -753,6 +753,29 @@ test("⌘K finds files, code, chat and actions, and goes there", async ({ page }
   expect(errors).toEqual([])
 })
 
+test("a merged pull request opens by its link and stays open, but no list shows it", async ({ page }) => {
+  await open(page)
+  await page.keyboard.press("Meta+k")
+  const box = page.getByRole("combobox", { name: /Search files, code/ })
+  await box.fill("https://github.com/acme/site/pull/80")
+  await page.keyboard.press("Enter")
+  await expect(page.locator("header")).toContainText("Sample change #80")
+  // The list is asked for again whenever the window gets the focus.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await page.waitForTimeout(300)
+  await expect(page.locator("header")).toContainText("Sample change #80")
+  await page.keyboard.press("Meta+k")
+  await box.fill("Sample change")
+  await page.waitForTimeout(600)
+  await expect(page.getByRole("option", { name: /Sample change #80/ })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Your pull requests", exact: true }).click()
+  const home = page.getByRole("main", { name: "Your pull requests" })
+  await expect(home).toContainText("Handle retries")
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/merged-home.png` })
+  await expect(home).not.toContainText("Sample change #80")
+})
+
 test("⌘K finds pull requests on GitHub and opens one that was not in the app", async ({ page }) => {
   const errors = await open(page)
   const box = page.getByRole("combobox", { name: /Search files, code/ })
@@ -761,11 +784,10 @@ test("⌘K finds pull requests on GitHub and opens one that was not in the app",
   // The open ones are there before anything is typed, below what is in the app.
   await expect(page.locator(".app-search__group").last()).toHaveText("On GitHub")
   await expect(page.getByRole("option", { name: /Retry-After/ })).toContainText("acme/api #231")
-  await expect(page.getByRole("option", { name: /Retire the old sign-up page/ })).toHaveCount(0)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/find-open.png` })
 
   await box.fill("sign-up")
-  await expect(page.getByRole("option", { name: /Retire the old sign-up page.*Merged/ })).toBeVisible()
+  await expect(page.getByRole("option", { name: /Shorten the sign-up form.*Open/ })).toBeVisible()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/find-typed.png` })
   // One that is in the app is listed once.
   await box.fill("handle retries")

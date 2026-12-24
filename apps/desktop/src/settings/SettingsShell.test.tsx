@@ -99,7 +99,7 @@ describe("ReviewSettings (WP 3B)", () => {
     await waitFor(() => {
       expect(screen.getByText("**/*.generated.ts")).toBeTruthy()
     })
-    let current = (await client.call("settings.get", {})).settings
+    const current = (await client.call("settings.get", {})).settings
     expect(current.lowTouchPatterns).toEqual(["**/*.generated.ts"])
 
     // Remove the pattern

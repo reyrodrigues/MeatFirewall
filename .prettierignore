@@ -1,0 +1,12 @@
+# Recorded as they came, or written by a tool.
+fixtures/
+**/__snapshots__/
+bun.lock
+apps/desktop/src-tauri/gen/
+.cloudflare/
+# A page kept as it was made.
+docs/*.html
+# The plugin for these moves commas onto a line of their own, which shows as a space on the page.
+*.astro
+# Its line breaks are written by hand.
+*.md

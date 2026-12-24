@@ -8,7 +8,7 @@ pub fn redact<'a, S: AsRef<str> + 'a>(line: &str, secrets: impl IntoIterator<Ite
         .map(AsRef::as_ref)
         .filter(|s| s.len() >= 4)
         .collect();
-    ordered.sort_unstable_by(|a, b| b.len().cmp(&a.len()));
+    ordered.sort_unstable_by_key(|a| std::cmp::Reverse(a.len()));
     for s in ordered {
         if out.contains(s) {
             out = out.replace(s, "[redacted]");

@@ -163,7 +163,7 @@ describe("12: the publish-once log outlives the PR", () => {
 
     // A database from before, with the log among GitHub's caches.
     const db = new Database(path.join(home, "app.db"))
-    db.exec("DROP TABLE publish_log; DROP TABLE line_comments; PRAGMA user_version = 3")
+    db.exec("DROP TABLE publish_log; DROP TABLE line_comments; DROP TABLE peer_comments; PRAGMA user_version = 3")
     db.query("INSERT INTO gh_cache (pr_id, kind, at, data) VALUES ('a-b-1', 'publish:reviews', 1, ?)").run(JSON.stringify({ old: "done" }))
     db.close()
     store = openStore({ home, clock })
@@ -194,10 +194,10 @@ describe("14: a database that cannot be opened is explained, not crash-looped", 
       env: { ...process.env, MEATFIREWALL_HOME: home }, stdin: "pipe", stdout: "pipe", stderr: "ignore",
     })
     const send = (id: number, method: string, params: unknown = {}) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
-    send(1, "core.hello")
-    send(2, "prs.list")
-    send(3, "host.setSecret", { connectionId: "c", secret: "k", replay: true })
-    child.stdin.end()
+    void send(1, "core.hello")
+    void send(2, "prs.list")
+    void send(3, "host.setSecret", { connectionId: "c", secret: "k", replay: true })
+    void child.stdin.end()
     const lines = (await new Response(child.stdout).text()).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
     return { code: await child.exited, hello: lines.find((l) => l.id === 1), list: lines.find((l) => l.id === 2), secret: lines.find((l) => l.id === 3) }
   }

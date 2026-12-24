@@ -80,6 +80,6 @@ describe("10 and 12. the Models page", () => {
     const { container } = renderWith(core.client, <ModelsSettingsPage />)
     await hosts(3)
     expect(container.querySelector(".settings-main")).toBeNull()
-    expect([...container.querySelectorAll(".mf-conn__meta")].map((e) => /not tested/.test(e.textContent!))).toEqual([false, true, true])
+    expect([...container.querySelectorAll(".mf-conn__meta")].map((e) => /not tested/.test(e.textContent))).toEqual([false, true, true])
   })
 })

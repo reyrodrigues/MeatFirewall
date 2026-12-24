@@ -23,7 +23,7 @@ export async function loadPR(deps: ReviewDeps, pr: PRRecord, opts: { tolerateDif
       (r) => r.data,
       (err) => {
         if (!opts.tolerateDiffs) throw err
-        return {} as Record<string, string>
+        return {}
       },
     ),
   ])

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite"
 import { existsSync } from "node:fs"
-import { open, readFile, readdir, stat } from "node:fs/promises"
+import { open, readdir, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
 import type { PRDetails, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"

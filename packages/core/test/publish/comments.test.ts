@@ -1,6 +1,6 @@
 import "./setup.ts"
 import { describe, expect, test } from "bun:test"
-import { AppError, diffLines, hostLine, placeComment } from "@meatfirewall/shared"
+import { AppError, commentRange, diffLines, hostLine, placeComment, placeRange } from "@meatfirewall/shared"
 import { parseContextComment } from "../../src/publish/import.ts"
 import { HEAD, World, diffOf } from "./fakes.ts"
 import { FAKE } from "../../../../fixtures/5A/secrets.ts"
@@ -210,5 +210,35 @@ describe("the author's comments", () => {
     const body = (comments: unknown) => `<!-- meatfirewall:context v1 -->\n\`\`\`meatfirewall-context\n${JSON.stringify({ v: 1, tool: "meatfirewall", pr: w.store.pr.url, createdAt: 1, sessions: [], qa: [], files: { a: { hash: "x", comments } } })}\n\`\`\`\n`
     expect(parseContextComment(body([{ side: "up", line: 1, body: "x" }, { side: "new", line: -1, body: "x" }, { side: "new", line: 2, body: "ok" }]))!.files.a!.comments).toEqual([{ side: "new", line: 2, body: "ok" }])
     expect(parseContextComment(body("no"))!.files.a!.comments).toBeUndefined()
+  })
+})
+
+describe("comments on several lines", () => {
+  const lines = diffLines(diffOf("a", " one", "-old", "+two", " three", " four"))
+  const row = (n: number) => lines.find((l) => l.side === "new" && l.line === n)!
+  test("are about what was selected, on one side and without a gap", () => {
+    expect(commentRange([lines[0]!, lines[1]!, row(2)]).map((l) => l.line)).toEqual([1, 2])
+    expect(commentRange([lines[1]!]).map((l) => l.side)).toEqual(["old"])
+    expect(commentRange([row(1), row(3), row(4)]).map((l) => l.line)).toEqual([3, 4])
+    expect(commentRange([])).toEqual([])
+  })
+  test("follow their code as a whole, or are not placed", () => {
+    const at = (startLine: number, line: number, quote?: string) => placeRange(lines, { side: "new", startLine, line, quote })?.map((l) => l.line)
+    expect(at(2, 3, "two\nthree")).toEqual([2, 3])
+    expect(at(12, 13, "two\nthree")).toEqual([2, 3])
+    expect(at(2, 3, "two\nchanged")).toBeUndefined()
+    expect(at(2, 3)).toEqual([2, 3])
+    expect(at(4, 9)).toBeUndefined()
+    expect(at(9, 2, "two")).toBeUndefined()
+  })
+  test("go out with both ends, and a suggestion as it was written", async () => {
+    const w = reviewer()
+    const body = "```suggestion\nfirst!\nsame\n```"
+    w.comment("src/a.ts", 2, "first\nsame", body, { startLine: 1 })
+    w.comment("src/a.ts", 9, "gone\nboth", "Elsewhere", { startLine: 8 })
+    const plan = await w.publish.plan(w.input)
+    expect(plan.body).toContain("`src/a.ts`, lines 8 to 9: Elsewhere")
+    await w.publish.submitReview(await w.planned())
+    expect(w.github.reviews[0]!.comments).toEqual([{ path: "src/a.ts", side: "new", startLine: 1, line: 2, body }])
   })
 })

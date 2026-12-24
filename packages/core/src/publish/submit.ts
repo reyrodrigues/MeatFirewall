@@ -32,6 +32,8 @@ const PREVIEW = "publish:preview"
 /** GitHub wants a text for a review that neither approves nor asks for changes. */
 const COMMENTS_BODY = "Comments from the author's own first pass."
 
+const onLine = ({ path, side, line, startLine, body }: PlannedComment) => ({ path, side, line, ...(startLine ? { startLine } : {}), body })
+
 export function submitter(deps: PublishDeps) {
   const running = new Map<string, { args: string; promise: Promise<unknown> }>()
 
@@ -70,8 +72,8 @@ export function submitter(deps: PublishDeps) {
 
       const s = await snapshot(deps, prId)
       const url = s.pr.url
-      const { comments } = s.self ? { comments: [] } : plannedComments(deps, s, input.keepSecrets)
-      const placed = comments.filter((c) => c.placed).map(({ path, side, line, body }) => ({ path, side, line, body }))
+      const { comments } = s.self ? { comments: [] } : await plannedComments(deps, s, input.keepSecrets)
+      const placed = comments.filter((c) => c.placed).map(onLine)
       const key = secretId(JSON.stringify([event, expectedHeadSha, body, ...(placed.length ? [placed] : [])]))
       const before = deps.store.getPublishState(url, key)
       const last = deps.store.getPublishState(url, LAST)
@@ -168,7 +170,7 @@ export function submitter(deps: PublishDeps) {
       })
       if (left.length) {
         await assertHead(s.pr, s.headSha)
-        await deps.github.submitReview(s.pr, { event: "COMMENT", body: COMMENTS_BODY, commitSha: s.headSha, comments: left.map(({ path, side, line, body }) => ({ path, side, line, body })) })
+        await deps.github.submitReview(s.pr, { event: "COMMENT", body: COMMENTS_BODY, commitSha: s.headSha, comments: left.map(onLine) })
         done.push(...left)
       }
     } catch (err) {
@@ -197,7 +199,7 @@ export function submitter(deps: PublishDeps) {
       updatesExisting: Boolean(existing),
       createdAt: (signature) => at ?? (previewed?.signature === signature ? previewed.createdAt : deps.clock.now()),
     })
-    const { comments, secrets } = plannedComments(deps, s, input.keepSecrets)
+    const { comments, secrets } = await plannedComments(deps, s, input.keepSecrets)
     const preview: ContextPreview = {
       ...composed.preview,
       comments,

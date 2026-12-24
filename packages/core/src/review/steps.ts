@@ -117,7 +117,7 @@ export function chunkRows(diff: string, chunk: Pick<DiffChunk, "ranges">): numbe
   const lines = diff.split("\n")
   return chunk.ranges
     .flatMap(([s, e]) => Array.from({ length: Math.max(0, e - s) }, (_, i) => s + i))
-    .filter((i) => lines[i] !== undefined && !lines[i]!.startsWith("@@"))
+    .filter((i) => lines[i] !== undefined && !lines[i].startsWith("@@"))
     .sort((a, b) => a - b)
 }
 

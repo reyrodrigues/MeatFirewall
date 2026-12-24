@@ -48,7 +48,7 @@ void (async () => {
 let id = 0
 const call = (method: string, params: unknown = {}): Promise<any> => {
   const n = ++id
-  core.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: n, method, params })}\n`)
+  void core.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: n, method, params })}\n`)
   return new Promise((resolve, reject) => waiting.set(n, { resolve, reject }))
 }
 const until = async (what: string, ok: () => boolean) => {
@@ -98,7 +98,7 @@ try {
     if (outside.length) throw new Error(`capture looks outside the test home: ${outside[0].configPath}`)
     return v.agents.map((a: any) => `${a.agent}:${a.installed}`).join(" ")
   })
-  core.stdin.end()
+  void core.stdin.end()
   await step("exits when stdin closes", () => core.exited, (c) => `code ${c}`)
 } catch (err) {
   failed = true
@@ -107,6 +107,6 @@ try {
 }
 const text = await log
 console.log(`--- core log (${text.length} characters)${text.includes(KEY) ? " CONTAINS THE KEY" : ""}\n${text.slice(0, 3000)}`)
-llm.stop(true)
+void llm.stop(true)
 rmSync(home, { recursive: true, force: true })
 process.exit(failed || text.includes(KEY) ? 1 : 0)

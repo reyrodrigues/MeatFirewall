@@ -3,7 +3,7 @@ import {
   AppError, defaultSettings,
   type Brief, type ChatMessage, type FileState, type FileTouch, type HostThread, type LineComment, type PRDetails, type PRFile, type PRRecord, type Settings,
 } from "@meatfirewall/shared"
-import type { DiffTools, GitHub, IssueComment, RemoteContextRow, Sessions, Store } from "../../src/ports.ts"
+import type { DiffTools, GitHub, IssueComment, RemoteContextRow, Sessions } from "../../src/ports.ts"
 import { createPublishService, createRemoteContext, type PublishDeps } from "../../src/publish/index.ts"
 
 export const HEAD = "a".repeat(40)
@@ -56,7 +56,12 @@ export class FakeGitHub implements GitHub {
     return this.head
   }
   async commits() { return [] }
-  async readFileAt() { return undefined }
+  texts: Record<string, string> = {}
+  reads: string[] = []
+  async readFileAt(_pr: unknown, _sha: string, path: string): Promise<string | undefined> {
+    this.reads.push(path)
+    return this.texts[path]
+  }
   async blame(_pr: unknown, commit: string, path: string) { return [{ start: 1, end: 1, sha: commit, url: "", title: path, author: "ann", at: 0 }] }
   async mergeBase(_pr: unknown, base: string) { return `base of ${base}` }
   threadList: HostThread[] = []

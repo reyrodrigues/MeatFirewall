@@ -26,12 +26,17 @@ const ASKED_AGAIN_MS = 10 * 60_000
 /** Longer after an approval than this, a pull request was not put away because of it. */
 const PUT_AWAY_MS = 60_000
 const MINE_RETRY_MS = 30_000
+const ENDED: ReadonlySet<string> = new Set(["MERGED", "CLOSED"])
+const stateOf = (found: object | undefined) => (found && "state" in found ? String(found.state) : "")
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const sessionKey = (s: Pick<SessionRef, "agent" | "sessionId">) => `${s.agent}:${s.sessionId}`
 const fileKey = (prId: string, path: string) => `${prId}\0${path}`
 
 export const parsePRUrl = (url: string) => tryParsePRUrl(url)
+
+/** Characters of a file the window shows whole. */
+const MAX_SHOWN = 3_000_000
 
 export function createPrHandlers(deps: ServerDeps): {
   handlers: Pick<Handlers, PrMethods>
@@ -147,7 +152,6 @@ export function createPrHandlers(deps: ServerDeps): {
     const patterns = store.getSettings().lowTouchPatterns
     const states = new Map<string, FileState>(store.listFileStates(prId).map((s) => [s.path, s]))
     const briefs = store.listBriefs(prId)
-    const briefByPath = new Map(briefs.map((b) => [b.path, b]))
     const diffText = byFile.ok ? byFile.data : {}
     const unverifiable = !byFile.ok && UNREACHABLE.has(byFile.error.code)
 
@@ -352,8 +356,6 @@ export function createPrHandlers(deps: ServerDeps): {
       clearTimeout(timer)
     }
     const prs = listedPRs()
-    const checking = !prs.length && asking
-    if (checking) awaited = true
     const found = await mapConcurrent(prs, 6, async (pr) => {
       const own = mine?.prs.get(pr.id)
       return own ? { ...own, changedFiles: own.files } : listDetails(pr)
@@ -372,10 +374,14 @@ export function createPrHandlers(deps: ServerDeps): {
       additions: found[i]?.additions ?? null,
       deletions: found[i]?.deletions ?? null,
       createdAt: pr.createdAt,
+      // What GitHub just listed as open is, whatever was read before.
+      ...(!mine?.prs.has(pr.id) && ENDED.has(stateOf(found[i])) ? { ended: true } : {}),
       role: mine?.prs.get(pr.id)?.role ?? null,
       decided: store.listFileStates(pr.id).filter((f) => f.verdict).length,
       sentAt: pr.submittedReview?.at ?? null,
     }))
+    const checking = rows.every((r) => r.ended) && asking
+    if (checking) awaited = true
     return { prs: rows, checking }
   }
 
@@ -386,7 +392,7 @@ export function createPrHandlers(deps: ServerDeps): {
 
     "prs.get": async ({ prId }) => {
       const result = await view(prId, false)
-      discover(prId)
+      void discover(prId)
       return result
     },
 
@@ -410,7 +416,7 @@ export function createPrHandlers(deps: ServerDeps): {
       const added = pr
       // So the list shows the title without waiting to be asked twice.
       track(details(added).then((r) => (lastDetails.set(added.id, r.data), events.emit("prs.changed", {}))))
-      discover(added.id)
+      void discover(added.id)
       return { prId: added.id }
     },
 
@@ -437,7 +443,7 @@ export function createPrHandlers(deps: ServerDeps): {
       const pr = store.getPR(prId)
       track(syncMine(true))
       const [result] = await Promise.all([view(prId, true), pr && deps.github.threads(pr, { force: true }).catch(() => undefined)])
-      discover(prId, true)
+      void discover(prId, true)
       events.emit("pr.updated", { prId })
       events.emit("prs.changed", {})
       return result
@@ -471,6 +477,11 @@ export function createPrHandlers(deps: ServerDeps): {
         return source !== undefined && diffTools.diffHash(source.file, source.diff) === b.diffHash
       })
       return { ...searchPR({ files: sources, briefs, messages: store.listMessages(prId) }, query), noDiff: !byFile.ok && !sources.some((s) => s.diff) }
+    },
+
+    "files.text": async ({ prId, path, headSha }) => {
+      const text = await github.readFileAt(requirePR(prId), headSha, path)
+      return { text: text === undefined || text.length > MAX_SHOWN || text.includes("\0") ? null : text }
     },
 
     "files.blame": async ({ prId, path, side, headSha }) => {

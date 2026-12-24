@@ -80,10 +80,15 @@ CREATE TABLE line_comments (
 CREATE INDEX line_comments_pr ON line_comments (pr_id, created_at);
 `
 
+const V6 = `
+CREATE TABLE peer_comments (repo TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);
+`
+
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, up: (db) => void db.exec(V1) },
   { version: 2, up: (db) => void db.exec(V2) },
   { version: 3, up: (db) => void db.exec(V3) },
   { version: 4, up: (db) => void db.exec(V4) },
   { version: 5, up: (db) => void db.exec(V5) },
+  { version: 6, up: (db) => void db.exec(V6) },
 ]

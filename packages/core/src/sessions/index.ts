@@ -3,7 +3,7 @@ import type { PRDetails, PRFile, PRRecord, SessionRef } from "@meatfirewall/shar
 import type { Clock, DiffTools, FileMap, Logger, Sessions, SessionTranscript, Store, ToolRunner } from "../ports.ts"
 import { mapConcurrent } from "../server/async.ts"
 import { antigravityMessages, antigravityTouches, parseAntigravityTranscript, type ParsedAntigravity } from "./antigravity.ts"
-import { changedLines, chunkDiff, chunkText } from "./chunks.ts"
+import { changedLines, chunkDiff, chunkText } from "@meatfirewall/shared"
 import { diffHash, fileDiff } from "./diff.ts"
 import { discoverSessions } from "./discover.ts"
 import { exportOpencodeSession, listOpencodeSessions, opencodeTouchesCached, type OpencodeListEntry } from "./opencode.ts"
@@ -12,7 +12,7 @@ import { buildDigest, loadClaudeTranscripts, normalizeOpencodeMessages } from ".
 
 export type { DiffTools, FileMap, Sessions, SessionTranscript }
 
-export { changedLines, chunkDiff, chunkText, LARGE_FILE_LINES, MAX_CHUNK_ROWS } from "./chunks.ts"
+export { changedLines, chunkDiff, chunkText, LARGE_FILE_LINES, MAX_CHUNK_ROWS } from "@meatfirewall/shared"
 export { diffHash, fileDiff } from "./diff.ts"
 export { githubSlug, WINDOW_MS } from "./discover.ts"
 export {

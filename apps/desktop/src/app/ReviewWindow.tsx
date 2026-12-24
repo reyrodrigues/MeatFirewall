@@ -1,6 +1,6 @@
 /** The three panes, the verdict bar and the submit dialog, all reading one selection. */
 import { canChat, codeHostOf, pageOf, pathDigest, toAppError, type Brief, type BriefStep, type ModelRef, type PRView, type ReviewMove, type SearchHit, type Settings } from "@meatfirewall/shared"
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { useConnectionsAndModels } from "../bridge/hooks.ts"
 import { useCore, useEvent } from "../bridge/index.tsx"
@@ -147,7 +147,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   }, [switchPr])
 
   const prData = usePrData(state.prId, switchPr, !settled || introduce || homeOpen)
-  const { prs, prId, view } = prData
+  const { prs, all: allPrs, prId, view, addPr, closePr, refreshPr, refetchList, refetchView } = prData
   const home = Boolean(prs?.length) && (homeOpen || (introduce && !prId))
   const homeRef = useRef(home)
   homeRef.current = home
@@ -161,11 +161,11 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   const prIdRef = useRef(prId)
   prIdRef.current = prId
   const briefsHook = useBriefs(prId)
-  const briefs = briefsHook.state
+  const { state: briefs, startBriefs, rebrief, refetch: refetchBriefs, loadError: briefsLoadError } = briefsHook
 
   // ------------------------------------------------------------------ file and chunk
 
-  const files = view?.files ?? []
+  const files = useMemo(() => view?.files ?? [], [view?.files])
   const priority = view?.writtenContext?.order
   const order = useMemo(() => {
     if (files.length > 0 && (!briefsHook.orderSynced || !briefs?.order.length)) {
@@ -206,9 +206,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     })
   }
   // One may have left the list since, or the pull request may have lost the file.
-  const reachable = trail.filter((v) => v.home || (prs?.some((p) => p.id === v.prId) && (v.prId !== prId || files.some((f) => f.path === v.path))))
+  const reachable = trail.filter((v) => v.home || (allPrs?.some((p) => p.id === v.prId) && (v.prId !== prId || files.some((f) => f.path === v.path))))
   const backTo = reachable.at(-1)
-  const backLabel = !backTo ? undefined : backTo.home ? "your pull requests" : backTo.prId === prId ? backTo.path : (prs?.find((p) => p.id === backTo.prId)?.title ?? backTo.path)
+  const backLabel = !backTo ? undefined : backTo.home ? "your pull requests" : backTo.prId === prId ? backTo.path : (allPrs?.find((p) => p.id === backTo.prId)?.title ?? backTo.path)
   const restore = useRef<{ key: string; top: number } | null>(null)
   const goBack = () => {
     if (!backTo || home) return
@@ -252,6 +252,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const fileBrief: Brief | null = path ? (briefsHook.briefsByPath.get(path) ?? null) : null
   const chunkBrief = useChunkBrief(prId, path, chunkIndex, file?.diffHash)
+  const { retry: retryChunk, invalidate: invalidateChunk } = chunkBrief
   const brief = chunkIndex === undefined ? fileBrief : chunkBrief.brief
 
   // Opening a PR briefs what is missing or out of date. The core reuses the rest.
@@ -273,8 +274,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     const once = `${prId}\u0000${headSha}`
     if (started.current.has(once)) return
     started.current.add(once)
-    void briefsHook.startBriefs()
-  }, [prId, headSha, model, settings?.prereview.auto, view?.stale, unbriefedCount, briefsHook.startBriefs])
+    void startBriefs()
+  }, [prId, headSha, model, settings?.prereview.auto, view?.stale, unbriefedCount, startBriefs])
 
   // What is really on screen, for autopilot. Not ready while the diff is loading, failed or missing.
   const seen = {
@@ -380,34 +381,34 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const handleAddPr = useCallback(
     async (url: string) => {
-      const added = await prData.addPr(url)
+      const added = await addPr(url)
       selectPr(added)
     },
-    [prData.addPr, selectPr],
+    [addPr, selectPr],
   )
 
   const handleRefreshPr = useCallback(async () => {
-    await prData.refreshPr()
-    await briefsHook.refetch()
-  }, [prData.refreshPr, briefsHook.refetch])
+    await refreshPr()
+    await refetchBriefs()
+  }, [refreshPr, refetchBriefs])
 
   const [toast, setToast] = useState<Toast | null>(null)
   const handleClosePr = useCallback(
     async (id: string, done?: "Approved" | "Uploaded") => {
-      const pr = prData.prs?.find((p) => p.id === id)
+      const pr = allPrs?.find((p) => p.id === id)
       try {
-        const next = await prData.closePr(id)
+        const next = await closePr(id)
         if (id === prId) switchPr(homeRef.current ? null : next)
       } catch (err) {
         return setToast({ kind: "error", title: "Could not remove it", description: toAppError(err).message })
       }
       if (pr) {
         const undo = () =>
-          void (homeRef.current ? prData.addPr(pr.url) : handleAddPr(pr.url)).catch((err) => setToast({ kind: "error", title: "Could not bring it back", description: toAppError(err).message }))
+          void (homeRef.current ? addPr(pr.url) : handleAddPr(pr.url)).catch((err) => setToast({ kind: "error", title: "Could not bring it back", description: toAppError(err).message }))
         setToast({ kind: "info", title: `${done ?? "Removed"} ${pr.repo} #${pr.number}`, description: done ? `Your ${done === "Approved" ? "review" : "context"} is on GitHub, and the pull request is off your list.` : "Only from your list. It is still open on GitHub.", action: { label: done ? "Keep in list" : "Undo", run: undo } })
       }
     },
-    [prData.closePr, prId, switchPr, prData.prs, prData.addPr, handleAddPr],
+    [closePr, prId, switchPr, allPrs, addPr, handleAddPr],
   )
 
   const onAutopilotFile = autopilot.state.currentPath === path
@@ -468,7 +469,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
   )
 
   const advanceFrom = (from: string) => {
-    void prData.refetchView()
+    void refetchView()
     // Only if the person has not gone elsewhere meanwhile, and is not typing there.
     // The change note that was just saved still has focus at this point; it does not count.
     const typing = isTextEntry(document.activeElement) && !document.activeElement.closest(".mf-change-composer")
@@ -613,6 +614,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     core,
     prId,
     path,
+    headSha,
     diff: shown?.diff ?? null,
     context: view?.remoteContext,
     drafts,
@@ -643,7 +645,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
     const chunk = chunkIndex === undefined ? undefined : shown?.chunks.find((c) => c.ranges.some(([from, to]) => row >= from && row < to))?.index
     lineComments.setActive(item.key)
     if (chunk !== undefined && chunk !== chunkIndex) goTo({ path, chunk })
-    setFoundRow({ key: `${key}\u0000${chunk ?? ""}`, step: { title: `comment ${Date.now()}`, note: "", rows: [[row, row]] } })
+    setFoundRow({ key: `${key}\u0000${chunk ?? chunkIndex ?? ""}`, step: { title: `comment ${Date.now()}`, note: "", rows: [[row, row]] } })
     showPane("diff")
     focusOn(DIFF_LINES)
   }
@@ -744,7 +746,9 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                 { name: "Request changes on this file", keys: "⇧⌘M", run: () => (showPane("files"), press("button[data-voice=changes]")()) },
                 { name: "Submit review", run: () => (showPane("files"), press("button[data-voice=open-submit]")()) },
               ]),
-          { name: "Comment on the current line", keys: letters ? "a" : undefined, run: () => (showPane("diff"), requestAnimationFrame(() => diffMover.current?.comment())) },
+          { name: "Comment on the current line or selection", keys: letters ? "a" : undefined, run: () => (showPane("diff"), requestAnimationFrame(() => diffMover.current?.comment())) },
+          { name: "Show the whole file, or the diff", keys: letters ? "f" : undefined, run: () => (showPane("diff"), fullFile.current?.()) },
+          { name: "Show more lines around this change", keys: letters ? "e" : undefined, run: () => (showPane("diff"), requestAnimationFrame(() => diffMover.current?.more())) },
           { name: `Open this line on ${hostName}`, keys: letters ? "o" : undefined, run: () => latestOpenPage.current("line") },
           { name: `Open this file on ${hostName}`, keys: letters ? "O" : undefined, run: () => latestOpenPage.current("file") },
           ...(chunkIndex === undefined ? [] : [{ name: "Mark this chunk reviewed", keys: letters ? "r" : undefined, run: () => (showPane("diff"), markChunk.current?.()) }]),
@@ -759,7 +763,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       { name: "Keyboard shortcuts", keys: letters ? "?" : undefined, run: () => setKeysOpen(true) },
     )
     return list
-  }, [hasActiveFile, home, letters, autopilotOn, isAutopilotRunning, isAuthor, toggleAutopilot, showPane, hostName, chatOff, goHome])
+  }, [hasActiveFile, home, letters, autopilotOn, isAutopilotRunning, isAuthor, toggleAutopilot, showPane, hostName, chunkIndex, chatOff, goHome])
 
   useEvent("review.move", (e) => {
     // Only from the place it was asked in: the person may have gone elsewhere while waiting.
@@ -780,6 +784,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const diffMover = useRef<DiffMover>(null)
   const markChunk = useRef<() => void>(null)
+  const fullFile = useRef<() => void>(null)
   const [selection] = useState(createLineSelection)
   const DIFF_LINES = ".app-diff .chunk-card.current .diff-scroll, .app-diff .diff-scroll, .app-diff .chunk-stack"
   const leaveField = () => {
@@ -813,6 +818,10 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
         if (!markChunk.current) return
         showPane("diff")
         return markChunk.current()
+      }
+      if (action.do === "more" || action.do === "fullFile") {
+        showPane("diff")
+        return action.do === "more" ? diffMover.current?.more() : fullFile.current?.()
       }
       if (action.do === "openLine") return openPage("line")
       if (action.do === "openFile") return openPage("file")
@@ -901,10 +910,11 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
       else sendWhenHeard.current = true
     },
   })
+  const sendHeard = useEffectEvent(sendSaid)
   useEffect(() => {
     if (voice.talking !== "no" || !sendWhenHeard.current) return
     sendWhenHeard.current = false
-    sendSaid()
+    sendHeard()
   }, [voice.talking])
   // A note that was opened by holding V takes the focus just after it appears.
   useEffect(() => {
@@ -915,27 +925,29 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
 
   const checking = prs?.length === 0 && prData.checking
 
+  const briefsDone = briefs?.done
+  const briefsTotal = briefs?.total
   const briefProgress = useMemo(
-    () => (briefs ? { done: briefs.done, total: briefs.total } : undefined),
-    [briefs?.done, briefs?.total],
+    () => (briefsDone === undefined || briefsTotal === undefined ? undefined : { done: briefsDone, total: briefsTotal }),
+    [briefsDone, briefsTotal],
   )
   const handleRebrief = useCallback(
-    () => (model ? void briefsHook.rebrief().then(chunkBrief.invalidate) : onSetup(2)),
-    [model, briefsHook.rebrief, chunkBrief.invalidate, onSetup],
+    () => (model ? void rebrief().then(invalidateChunk) : onSetup(2)),
+    [model, rebrief, invalidateChunk, onSetup],
   )
   // Neither retrying nor generating forces: only the confirmed "Re-brief all" pays again.
   const handleBriefRetry = useCallback(() => {
-    if (chunkIndex !== undefined) void chunkBrief.retry()
-    else if (briefsHook.loadError) void briefsHook.refetch()
-    else void briefsHook.startBriefs()
-  }, [chunkIndex, chunkBrief.retry, briefsHook.loadError, briefsHook.refetch, briefsHook.startBriefs])
+    if (chunkIndex !== undefined) void retryChunk()
+    else if (briefsLoadError) void refetchBriefs()
+    else void startBriefs()
+  }, [chunkIndex, retryChunk, briefsLoadError, refetchBriefs, startBriefs])
   const handleBriefGenerate = useCallback(() => {
     if (!model) onSetup(2)
-    else if (chunkIndex !== undefined) void chunkBrief.retry()
-    else void briefsHook.startBriefs()
-  }, [model, onSetup, chunkIndex, chunkBrief.retry, briefsHook.startBriefs])
-  const handleRetryList = useCallback(() => void prData.refetchList(), [prData.refetchList])
-  const handleRetryView = useCallback(() => void prData.refetchView(), [prData.refetchView])
+    else if (chunkIndex !== undefined) void retryChunk()
+    else void startBriefs()
+  }, [model, onSetup, chunkIndex, retryChunk, startBriefs])
+  const handleRetryList = useCallback(() => void refetchList(), [refetchList])
+  const handleRetryView = useCallback(() => void refetchView(), [refetchView])
   const handleOpenSettingsRoot = useCallback(() => onOpenSettings(), [onOpenSettings])
   const handleOpenSearch = useCallback(() => setSearching(true), [])
   const handleOpenKeys = useCallback(() => setKeysOpen(true), [])
@@ -983,7 +995,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           variant="warn"
           title={`Large pull request (${unbriefedCount.toLocaleString()} files)`}
           action={
-            <Button size="sm" variant="primary" onClick={() => void briefsHook.startBriefs()}>
+            <Button size="sm" variant="primary" onClick={() => void startBriefs()}>
               Brief all {unbriefedCount.toLocaleString()} files
             </Button>
           }
@@ -1107,7 +1119,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
                 isSelfReview={Boolean(view.viewer?.isAuthor)}
                 draftStore={drafts}
                 noteRef={note}
-                onVerdictChanged={(verdict) => (verdict ? advanceFrom(file.path) : void prData.refetchView())}
+                onVerdictChanged={(verdict) => (verdict ? advanceFrom(file.path) : void refetchView())}
                 onOpenSubmit={() => {
                   submitted.current = { shownHeadSha: headSha, shownFiles: view.files }
                   setSubmitOpen(true)
@@ -1149,6 +1161,7 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
               onOpenExternalUrl={openExternal}
               mover={diffMover}
               markChunk={markChunk}
+              fullFile={fullFile}
               comments={lineComments.diff}
               selection={selection}
             />
@@ -1230,8 +1243,8 @@ export function ReviewWindow({ settings, onOpenSettings, onSetup, onChooseModel,
           draftStore={drafts}
           onClose={() => setSubmitOpen(false)}
           // Off the list once nothing is left to do on it. After a request for changes, or half an upload, something is.
-          onReviewPublished={({ event }) => void (event === "APPROVE" ? handleClosePr(prId, "Approved") : prData.refetchView())}
-          onContextPublished={({ resolved, commentsError }) => void (resolved && !commentsError ? handleClosePr(prId, "Uploaded") : prData.refetchView())}
+          onReviewPublished={({ event }) => void (event === "APPROVE" ? handleClosePr(prId, "Approved") : refetchView())}
+          onContextPublished={({ resolved, commentsError }) => void (resolved && !commentsError ? handleClosePr(prId, "Uploaded") : refetchView())}
           // The head and files of the PR on screen, not of the plan the dialog fetches.
           {...submitted.current}
         />

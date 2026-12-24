@@ -1,7 +1,6 @@
 import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { DataPrivacySettings } from "./DataPrivacySettings.tsx"
 import { GeneralSettings } from "./GeneralSettings.tsx"
 import { ReviewSettings } from "./ReviewSettings.tsx"
 import { createTestCore, deferred, fail, renderWith } from "./testSupport.tsx"

@@ -1,7 +1,8 @@
 import type { BriefStep, ChunkProgress, DiffChunk } from "@meatfirewall/shared"
-import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, type KeyboardEvent, type Ref } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, type KeyboardEvent, type MutableRefObject, type Ref } from "react"
 import { Button, cx, DiffStats } from "../../components"
 import type { DiffComments, DiffMover } from "./cursor"
+import type { FileText } from "./fileText"
 import type { LineSelection } from "./selection"
 import { extractChunkRows, type ParsedDiff } from "./parseDiff"
 import { UnifiedDiffView } from "./UnifiedDiffView"
@@ -22,6 +23,8 @@ export interface ChunkedDiffViewProps {
   comments?: DiffComments
   /** Told which lines are selected. */
   selection?: LineSelection
+  file?: FileText
+  place?: MutableRefObject<number | null>
 }
 
 function getChunkTitle(chunk: DiffChunk, chunkTitles?: string[]): string {
@@ -46,6 +49,8 @@ export function ChunkedDiffView({
   mover,
   comments,
   selection,
+  file,
+  place,
 }: ChunkedDiffViewProps) {
   const reviewedSet = useMemo(() => new Set(progress?.reviewed ?? []), [progress?.reviewed])
   // Tracks chunks explicitly expanded by the user (e.g. reopening a reviewed chunk).
@@ -204,6 +209,8 @@ export function ChunkedDiffView({
                   mover={isCurrent ? mover : undefined}
                   comments={comments}
                   selection={selection}
+                  file={file}
+                  place={isCurrent ? place : undefined}
                 />
               </div>
             )}
@@ -226,6 +233,8 @@ interface ChunkBodyProps {
   comments?: DiffComments
   /** Told which lines are selected. */
   selection?: LineSelection
+  file?: FileText
+  place?: MutableRefObject<number | null>
 }
 
 function ChunkBody({
@@ -239,6 +248,8 @@ function ChunkBody({
   mover,
   comments,
   selection,
+  file,
+  place,
 }: ChunkBodyProps) {
   const { rows, hasPairedReplacement } = useMemo(() => extractChunkRows(parsed, chunk), [parsed, chunk])
 
@@ -258,6 +269,8 @@ function ChunkBody({
           mover={mover}
           comments={comments}
           selection={selection}
+          file={file}
+          place={place}
         />
       </div>
       {!isReviewed && (

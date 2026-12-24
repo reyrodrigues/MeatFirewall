@@ -31,6 +31,17 @@ import Screenshot from "../components/Screenshot.astro"
     <li>The line receives a numbered pin in the diff, the sidebar adds a matching numbered card, and focus returns straight to the code.</li>
   </ol>
   <p>
+    To comment on several lines, select them first: drag over their line numbers, or over the code, <kbd>&#8679;</kbd>-click the last one, or press
+    <kbd>V</kbd> and move. Dragging from the <strong>+</strong> selects lines and starts the comment. <strong>Suggest a change</strong> puts the code into your comment for you to edit. On GitHub the
+    author can apply it with one click. Comments are Markdown, so a block such as <code>```python</code> shows as code. Within
+    a block <kbd>Enter</kbd> starts a new line. GitLab gets your comments in one note, where a suggestion is shown as code.
+  </p>
+  <p>
+    You can also comment on lines that the diff leaves out, in the full file or after showing more lines. GitHub takes no
+    comments there, so yours goes on the nearest line of the diff, with a link that shows the code you mean. A suggestion
+    is then posted as a small diff: the author can read it, but not apply it with one click.
+  </p>
+  <p>
     Jump between commented lines with <kbd>]a</kbd> and <kbd>[a</kbd>. Drafts stay local on your computer until
     you submit your review or upload your author context. Both post them directly on their lines on GitHub. If
     the line has since changed, the comment goes into the review summary, or stays in the uploaded context.

@@ -23,7 +23,7 @@ function setup(search = "?mock=default") {
       const result = await mock.call(method, input)
       if (!holdIf(method, input)) return result
       return new Promise((resolve, reject) =>
-        held.push({ method, input: input as Record<string, unknown>, release: () => resolve(result), fail: () => reject(new Error("diff failed")) }),
+        held.push({ method, input: input, release: () => resolve(result), fail: () => reject(new Error("diff failed")) }),
       )
     },
   }

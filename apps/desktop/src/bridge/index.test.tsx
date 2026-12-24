@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react"
+import { act, cleanup, render, renderHook } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { AppError, type CoreClient } from "@meatfirewall/shared"
@@ -11,10 +11,10 @@ function fake() {
   const pending: { input: unknown; resolve(v: unknown): void; reject(e: unknown): void }[] = []
   const listeners = new Set<(p: never) => void>()
   const client: CoreClient = {
-    call: (_method, input) => new Promise((resolve, reject) => void pending.push({ input, resolve: resolve as (v: unknown) => void, reject })),
+    call: (_method, input) => new Promise((resolve, reject) => void pending.push({ input, resolve: resolve, reject })),
     on: (_event, cb) => {
-      listeners.add(cb as (p: never) => void)
-      return () => void listeners.delete(cb as (p: never) => void)
+      listeners.add(cb)
+      return () => void listeners.delete(cb)
     },
     setConnectionKey: async () => {},
   }

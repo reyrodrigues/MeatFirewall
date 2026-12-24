@@ -212,6 +212,15 @@ export const brief = z.object({
   concerns: z.array(z.string()),
   /** Where each concern is, in the order of `concerns` and the coordinates of `steps`. Empty for one that is nowhere in particular. */
   concernRows: z.array(z.array(z.tuple([z.number().int(), z.number().int()]))).optional(),
+  /** What a colleague would likely say to this change, going by a comment of theirs on an earlier one. Never published. */
+  remarks: z.array(z.object({
+    author: z.string(),
+    text: z.string(),
+    /** The earlier comment, and where it is. */
+    said: z.string(),
+    url: z.string(),
+    rows: z.array(z.tuple([z.number().int(), z.number().int()])),
+  })).optional(),
   steps: z.array(briefStep),
   /** Short names for the chunks of a large file, by chunk index. */
   chunkTitles: z.array(z.string()).optional(),
@@ -252,6 +261,8 @@ export const lineComment = z.object({
   /** `old` for a removed line, numbered as before the change. */
   side: z.enum(["old", "new"]),
   line: z.number().int().positive(),
+  /** The first line, for one about several. `line` is then the last, and `quote` holds them all. */
+  startLine: z.number().int().positive().optional(),
   /** The code it was written about, to find the line again when the diff changes. */
   quote: z.string(),
   body: z.string().min(1),
@@ -272,6 +283,8 @@ export const hostThread = z.object({
   side: z.enum(["old", "new"]),
   /** Null for one about the whole file. */
   line: z.number().int().positive().nullable(),
+  /** The first line, for one about several. */
+  startLine: z.number().int().positive().optional(),
   resolved: z.boolean(),
   /** Written about an earlier version of the code: its line number may mean another line now. */
   outdated: z.boolean(),

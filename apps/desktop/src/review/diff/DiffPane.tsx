@@ -1,6 +1,7 @@
 import {
   codeHostOf,
   isLargeFile,
+  outsideLine,
   pageOf,
   type Brief,
   type BriefStep,
@@ -8,15 +9,17 @@ import {
   type DiffChunk,
   type FileRow,
 } from "@meatfirewall/shared"
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react"
+import { memo, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react"
 import { useCore, useEvent, useQuery } from "../../bridge"
 import { cx, EmptyState, ErrorBanner, isSafeHttpsUrl } from "../../components"
 import { ChunkedDiffView } from "./ChunkedDiffView"
 import type { DiffComments, DiffMover } from "./cursor"
+import { fullRows } from "./context"
+import { useFileText } from "./fileText"
 import type { LineSelection } from "./selection"
 import { FileHeader, type AskWhyContext } from "./FileHeader"
 import { MovedFileView } from "./MovedFileView"
-import { parseDiff } from "./parseDiff"
+import { isRowInRanges, parseDiff } from "./parseDiff"
 import { UnifiedDiffView } from "./UnifiedDiffView"
 import "./diff.css"
 
@@ -66,6 +69,8 @@ export interface DiffPaneProps {
   comments?: DiffComments
   /** Told which lines are selected. */
   selection?: LineSelection
+  /** Goes from the diff to the whole file and back. */
+  fullFile?: Ref<() => void>
 }
 
 export const DiffPane = memo(function DiffPane({
@@ -87,6 +92,7 @@ export const DiffPane = memo(function DiffPane({
   markChunk,
   comments,
   selection,
+  fullFile,
 }: DiffPaneProps) {
   const client = useCore()
   const filePath = file?.path ?? ""
@@ -98,6 +104,7 @@ export const DiffPane = memo(function DiffPane({
     { prId: prId ?? "", path: filePath },
     { enabled: shouldFetch },
   )
+  const { refetch: refetchDiff } = diffQuery
   const sessionsQuery = useQuery(
     "files.sessions",
     { prId: prId ?? "", path: filePath },
@@ -122,9 +129,9 @@ export const DiffPane = memo(function DiffPane({
     prevVersionRef.current = { key: fileKey, diffHash: file?.diffHash, headSha }
     if (!shouldFetch || prev.key !== fileKey) return
     if (prev.diffHash !== file?.diffHash || prev.headSha !== headSha) {
-      void diffQuery.refetch()
+      void refetchDiff()
     }
-  }, [shouldFetch, fileKey, file?.diffHash, headSha, diffQuery.refetch])
+  }, [shouldFetch, fileKey, file?.diffHash, headSha, refetchDiff])
 
   const diffData = diffQuery.data
   const sessions = sessionsQuery.data?.sessions ?? []
@@ -136,13 +143,13 @@ export const DiffPane = memo(function DiffPane({
   onDiffErrorRef.current = onDiffError
   const lastReportedRef = useRef<{ key: string; data: object } | null>(null)
   useEffect(() => {
-    if (!shouldFetch || !prId || !file) {
+    if (!shouldFetch || !prId) {
       lastReportedRef.current = null
       return
     }
     if (diffQuery.error) {
       lastReportedRef.current = null
-      onDiffErrorRef.current?.({ prId, path: file.path })
+      onDiffErrorRef.current?.({ prId, path: filePath })
       return
     }
     if (
@@ -153,13 +160,13 @@ export const DiffPane = memo(function DiffPane({
       lastReportedRef.current = { key: fileKey, data: diffData }
       onDiffLoadedRef.current?.({
         prId,
-        path: file.path,
+        path: filePath,
         diffHash: diffData.diffHash,
         chunks: diffData.chunks,
         diff: diffData.diff,
       })
     }
-  }, [shouldFetch, prId, file?.path, fileKey, diffData, diffQuery.loading, diffQuery.error])
+  }, [shouldFetch, prId, filePath, fileKey, diffData, diffQuery.loading, diffQuery.error])
 
   const parsed = useMemo(() => (diffData?.diff ? parseDiff(diffData.diff) : null), [diffData?.diff])
 
@@ -208,12 +215,12 @@ export const DiffPane = memo(function DiffPane({
 
   // Tells the parent which chunk is on screen. Only ever about the file that is shown.
   const reportedRef = useRef("")
-  const report = (index: number, progress: ChunkProgress | null) => {
+  const report = useCallback((index: number, progress: ChunkProgress | null) => {
     const signature = `${stateKey}|${index}|${JSON.stringify(progress)}`
     if (reportedRef.current === signature) return
     reportedRef.current = signature
     onChunkChangeRef.current?.(index, progress, filePath)
-  }
+  }, [stateKey, filePath])
   useEffect(() => {
     // A parent that sets the chunk knows it already. Repeating it could undo a newer move of its own.
     if (controlledChunkIndex !== undefined) return
@@ -257,7 +264,7 @@ export const DiffPane = memo(function DiffPane({
         .then((res) => settle(res.progress))
         .catch(() => settle())
     },
-    [prId, file, client, stateKey, effectiveProgress],
+    [prId, file, client, stateKey, effectiveProgress, report],
   )
 
   const handleSelectChunk = useCallback((chunkIndex: number) => focusChunk(chunkIndex), [focusChunk])
@@ -265,6 +272,45 @@ export const DiffPane = memo(function DiffPane({
     (chunkIndex: number, nextChunkIndex?: number) => focusChunk(nextChunkIndex ?? chunkIndex, chunkIndex),
     [focusChunk],
   )
+
+  // ------------------------------------------------------------ the rest of the file
+
+  // The diff of a new or removed file is all there is of it.
+  const partial = file && file.status !== "added" && file.status !== "removed" && parsed && parsed.displayRows.length > 0
+  const fileText = useFileText({ prId, path: filePath, headSha, diff: partial ? (diffData?.diff ?? null) : null })
+  const place = useRef<number | null>(null)
+  const placeOf = useRef(fileKey)
+  // Before the views of the new file are drawn: they write it.
+  if (placeOf.current !== fileKey) {
+    placeOf.current = fileKey
+    place.current = null
+  }
+  const [fullOf, setFullOf] = useState<string | null>(null)
+  const wantsFull = fullOf === fileKey && Boolean(fileText)
+  useEffect(() => setFullOf(null), [fileKey])
+  const loadText = fileText?.load
+  // Also after a refresh that brought another diff.
+  useEffect(() => {
+    if (wantsFull) loadText?.()
+  }, [wantsFull, loadText])
+  const setFull = useCallback((on: boolean) => setFullOf(on ? fileKey : null), [fileKey])
+  useImperativeHandle(fullFile, () => () => void (fileText && setFull(!wantsFull)), [fileText, setFull, wantsFull])
+  const whole = useMemo(
+    () => (wantsFull && fileText?.lines && parsed ? fullRows(fileText.diff, (row) => parsed.kind[row] === "add", fileText.lines) : null),
+    [wantsFull, fileText, parsed],
+  )
+  // A step or comment about removed lines only: those are in the diff.
+  const stepRows = activeStep?.rows
+  const follow = useEffectEvent((stepRows: BriefStep["rows"] | undefined) => {
+    const outside = stepRows?.length ? outsideLine(stepRows[0]![0]) : undefined
+    if (outside !== undefined && !whole && fileText) {
+      // A comment on a line that the diff leaves out: the whole file has it.
+      place.current = Math.max(1, outside - 3)
+      setFull(true)
+    } else if (whole && stepRows?.length && !whole.some((r) => isRowInRanges(r.rowIndex, stepRows))) setFull(false)
+  })
+  // Only when it leads somewhere new: the whole file can be opened while such a step is on.
+  useEffect(() => follow(stepRows), [stepRows])
 
   if (!prId || !file) {
     return (
@@ -295,6 +341,8 @@ export const DiffPane = memo(function DiffPane({
         activeChunkIndex={activeChunk}
         onAskWhy={onAskWhy}
         onShowSessionFiles={onShowSessionFiles}
+        full={fileText ? wantsFull : undefined}
+        onFull={setFull}
       />
 
       <div className="mf-diff-pane__body">
@@ -368,6 +416,27 @@ export const DiffPane = memo(function DiffPane({
               description="GitHub's diff of this file has no changed lines."
             />
           </div>
+        ) : wantsFull && !whole ? (
+          <div className="mf-diff-state">
+            {fileText!.problem ? (
+              <ErrorBanner className="mf-diff-state__error" title="Could not show the whole file" message={fileText!.problem} onRetry={fileText!.load} />
+            ) : (
+              <div className="mf-diff-loading" role="status">Loading the file…</div>
+            )}
+          </div>
+        ) : whole ? (
+          <UnifiedDiffView
+            key={`${fileKey}\u0000full`}
+            rows={whole}
+            full
+            filePath={file.path}
+            activeStep={activeStep}
+            aria-label={`Whole file ${file.path}`}
+            mover={mover}
+            comments={comments}
+            selection={selection}
+            place={place}
+          />
         ) : isLargeChunked ? (
           <ChunkedDiffView
             key={fileKey}
@@ -384,6 +453,8 @@ export const DiffPane = memo(function DiffPane({
             markChunk={markChunk}
             comments={comments}
             selection={selection}
+            file={fileText}
+            place={place}
           />
         ) : (
           <UnifiedDiffView
@@ -394,6 +465,8 @@ export const DiffPane = memo(function DiffPane({
             mover={mover}
             comments={comments}
             selection={selection}
+            file={fileText}
+            place={place}
           />
         )}
       </div>

@@ -16,7 +16,20 @@ export interface MarkdownViewProps {
   onOpenExternalUrl?: (url: string) => void
   /** Optional hook to open repo-relative `path/to/file.ts:12` references inside the app. */
   onOpenFile?: (path: string, line?: number) => void
+  /** The code a ```suggestion would replace. Without it such a block is shown as any other. */
+  suggestionFor?: string
   className?: string
+}
+
+/** What a suggestion takes out and puts in. */
+function Suggestion({ from, to }: { from: string; to: string }) {
+  const lines = (text: string, kind: "del" | "add") => text.split("\n").map((l, i) => <span key={`${kind}${i}`} className={`mf-suggestion__${kind}`}>{l || " "}</span>)
+  return (
+    <div className="mf-suggestion" role="group" aria-label="Suggested change">
+      <span className="mf-suggestion__head">Suggested change</span>
+      <pre><code>{lines(from, "del")}{to && lines(to.replace(/\n$/, ""), "add")}</code></pre>
+    </div>
+  )
 }
 
 interface MdNode {
@@ -107,6 +120,7 @@ export const MarkdownView = memo(function MarkdownView({
   content,
   onOpenExternalUrl,
   onOpenFile,
+  suggestionFor,
   className,
 }: MarkdownViewProps) {
   const components = useMemo<Components>(
@@ -151,6 +165,12 @@ export const MarkdownView = memo(function MarkdownView({
           </button>
         )
       },
+      pre: ({ node, children }) => {
+        const code = node?.children[0]
+        const names = code?.type === "element" ? code.properties.className : undefined
+        if (suggestionFor === undefined || code?.type !== "element" || !Array.isArray(names) || !names.includes("language-suggestion")) return <pre>{children}</pre>
+        return <Suggestion from={markHiddenUnicode(suggestionFor)} to={code.children.map((c) => (c.type === "text" ? c.value : "")).join("")} />
+      },
       // A long path breaks after a slash, not inside a name.
       code: ({ children, className }) => (
         <code className={className}>
@@ -170,7 +190,7 @@ export const MarkdownView = memo(function MarkdownView({
         </span>
       ),
     }),
-    [onOpenExternalUrl, onOpenFile],
+    [onOpenExternalUrl, onOpenFile, suggestionFor],
   )
 
   const visible = useMemo(() => markHiddenUnicode(content), [content])

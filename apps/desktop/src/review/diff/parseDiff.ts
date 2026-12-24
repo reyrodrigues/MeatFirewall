@@ -1,4 +1,5 @@
 import type { DiffChunk } from "@meatfirewall/shared"
+import type { DiffGap } from "./context"
 
 export type DiffRowKind = "hunk" | "add" | "del" | "ctx" | "other"
 
@@ -16,6 +17,8 @@ export interface DiffDisplayRow {
   hunkSection?: string
   /** True for synthesized hunk headers inside a chunked view. */
   synthetic?: boolean
+  /** On a heading: the lines left out above it, or after the last part. */
+  gap?: DiffGap
 }
 
 export interface ParsedDiff {

@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["bun", "vite/client"]
+  },
+  "include": ["tools", "apps/desktop/e2e", "apps/desktop/*.ts", "apps/desktop/src-tauri/fixtures"]
+}

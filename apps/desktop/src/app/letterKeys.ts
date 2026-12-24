@@ -10,7 +10,7 @@ import { isTextEntry } from "./textEntry.ts"
 export type LetterAction =
   | { do: "diff"; move: DiffMove }
   | { do: "review"; move: ReviewMove }
-  | { do: "autopilot" | "ask" | "brief" | "comments" | "chat" | "comment" | "markChunk" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
+  | { do: "autopilot" | "ask" | "brief" | "comments" | "chat" | "comment" | "markChunk" | "more" | "fullFile" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
   | { do: "pin"; by: 1 | -1 }
 
 type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "repeat"> & { shiftKey?: boolean }
@@ -29,6 +29,8 @@ const SINGLE: Record<string, LetterAction> = {
   p: { do: "autopilot" },
   a: { do: "comment" },
   r: { do: "markChunk" },
+  e: { do: "more" },
+  f: { do: "fullFile" },
   o: { do: "openLine" },
   O: { do: "openFile" },
   V: { do: "select" },

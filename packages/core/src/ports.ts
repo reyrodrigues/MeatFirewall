@@ -30,6 +30,9 @@ export interface DataStore {
   /** Bytes of GitHub, touch and model caches. */
   cacheBytes(): number
   clearCaches(): void
+  listPeerRepos(): { owner: string; repo: string; at: number; comments: PeerComment[] }[]
+  /** In place of what was kept. Null forgets them, and what briefs made of them. */
+  putPeerComments(owner: string, repo: string, comments: PeerComment[] | null): void
   saveImport(report: Omit<ImportReport, "at">): void
   lastImport(): ImportReport | undefined
 }
@@ -84,6 +87,9 @@ export interface Store {
   getModels(connectionId: string): { at: number; models: ModelInfo[] } | undefined
   putModels(connectionId: string, models: ModelInfo[]): void
 
+  /** Newest first. */
+  getPeerComments?(owner: string, repo: string): PeerComment[]
+
   getSettings(): Settings
   updateSettings(patch: Partial<Settings>): Settings
   close(): void
@@ -133,7 +139,12 @@ export interface MyPR {
   asked?: true
 }
 
+/** A comment somebody left on a line of a pull request. */
+export interface PeerComment { author: string; body: string; path: string; /** The end of the diff it is about. */ hunk: string; url: string; createdAt: number }
+
 export interface PRSearch {
+  /** The newest comments on lines in a repository's pull requests, without those of bots and without replies. */
+  reviewComments(owner: string, repo: string, onRead?: (looked: number) => void): Promise<PeerComment[]>
   /** Pull requests in the repositories the person can use, or that involve them. */
   find(query: string): Promise<{ prs: FoundPR[]; more: boolean }>
   /** Every open one they opened, are assigned to, or are asked to review. `complete` is false when GitHub held some back. */
@@ -166,7 +177,7 @@ export interface GitHub {
   /** Folds the comment away as settled. */
   minimizeComment(pr: PRKey, nodeId: string): Promise<void>
   /** `notice`: the review is there, but the host did not take all of it as asked. */
-  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string; /** On lines of the diff. Only GitHub is ever given any. */ comments?: { path: string; side: "old" | "new"; line: number; body: string }[] }): Promise<{ notice?: string } | void>
+  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string; /** On lines of the diff. Only GitHub is ever given any. */ comments?: { path: string; side: "old" | "new"; line: number; startLine?: number; body: string }[] }): Promise<{ notice?: string } | void>
 }
 
 // ------------------------------------------------------------------ 1C sessions/

@@ -43,7 +43,7 @@ test("irrelevant comments are marked one by one, once, until someone replies", a
 
 test("when the model fails every comment stays in view", async () => {
   const { h, list, judge } = setup([said("a", "Preview")])
-  // eslint-disable-next-line require-yield
+
   h.llm.script = async function* () { throw new AppError("llm_auth", "Bad key") }
   await expect(judge()).rejects.toMatchObject({ code: "llm_auth" })
   expect(await list()).toEqual({ why: { a: undefined }, unjudged: true })

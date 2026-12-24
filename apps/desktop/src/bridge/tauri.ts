@@ -9,7 +9,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 import { listen as tauriListen } from "@tauri-apps/api/event"
 import {
   AppError, errorCode, events, methods, toAppError,
-  type CoreClient, type ErrorCode, type EventName, type EventPayload, type Input, type Method, type Output,
+  type CoreClient, type EventName, type EventPayload, type Input, type Method, type Output,
 } from "@meatfirewall/shared"
 import type { CoreState, CoreStatus, CoreSupervisor } from "./status.ts"
 
@@ -50,7 +50,7 @@ export function fromRejection(err: unknown): AppError {
     const code = [data?.code, err.code].map((c) => errorCode.safeParse(c)).find((r) => r.success)
     const message = typeof err.message === "string" ? err.message : "The core returned an error"
     const details = isRecord(data?.details) ? data.details : isRecord(err.details) ? err.details : undefined
-    return new AppError((code?.data ?? "internal") as ErrorCode, message, details)
+    return new AppError((code?.data ?? "internal"), message, details)
   }
   return toAppError(err)
 }

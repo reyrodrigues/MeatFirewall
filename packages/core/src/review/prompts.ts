@@ -1,7 +1,7 @@
 import { markHiddenUnicode, type Brief, type DiffChunk, type PRFile, type PRRecord } from "@meatfirewall/shared"
 import { MAX_MODEL_STEPS } from "./steps.ts"
 import { UNTRUSTED_RULE, type Wrap } from "./untrusted.ts"
-import type { PRCommit } from "../ports.ts"
+import type { PeerComment, PRCommit } from "../ports.ts"
 import { commitText } from "./commits.ts"
 import type { History, PRData } from "./data.ts"
 
@@ -12,7 +12,7 @@ export const CHARS_PER_TOKEN = 3.5
 /** Characters for each part of a brief prompt. */
 export interface Budgets { diff: number; history: number; files: number; asks: number; description: number }
 /** Instructions, format and framing, which are not cut. */
-const BRIEF_OVERHEAD = 6_000
+const BRIEF_OVERHEAD = 9_000
 
 /** The defaults, or less when the model's window is known to be small. `scale` shrinks a retry. */
 export function briefBudgets(contextWindow: number | null | undefined, maxTokens: number, scale = 1): Budgets {
@@ -36,7 +36,27 @@ Interrogate the per-file history: find the user instruction behind each edit, wh
 
 When an instruction is only "yes" or "1", say what it agreed to. Never remark on how short or vague an instruction was.
 
-A concern is something to act on or check before approving, most important first, rarely more than three. What the change does belongs in the steps. None is a good answer.
+## What to cover
+The reviewer's attention is the scarce thing here, and your main job is to decide what does not deserve it. Read the change as a critical senior colleague would, in this order, and stop where the change gives you nothing:
+1. Does it do what was asked, all of it, and nothing that was not asked?
+2. Is it wrong for some input or state: empty, missing, repeated, concurrent, partly failed, very large? Are errors swallowed, resources left open, checks inverted, old data or old callers forgotten?
+3. Can it expose, lose or corrupt something: permissions, secrets, untrusted input, migrations, deletes, money?
+4. Does it break a contract others rely on, or add machinery the task did not need?
+5. Do the tests fail if this breaks? A test that asserts nothing, or was loosened to pass, is worth more words than a missing one.
+The steps then lead the reader to the lines that carry this, and pass over the rest in few words.
+
+## Concerns
+A concern is something the author should change or answer before this is approved. Before you write one, try to refute it: look for the guard, the caller, the type or the test in the diff that already takes care of it. Keep it only if it survives. Then write it so that it helps: what goes wrong and when, in one concrete case, then the smallest fix or the question that settles it. Speak about the code, never about its author, and without alarm.
+
+Never raise as a concern:
+- style, naming, formatting, wording, import order, or anything a formatter, linter, type checker or compiler reports
+- a problem that was there before and that this change neither causes nor makes worse
+- "consider", "might want to", "make sure that", or a request for more tests, comments or logging in general
+- something that would only be wrong if code you cannot see were wrong. You see a diff, not the repository: what is not shown is not missing. If it matters a lot, ask it as a question and name what to look up
+- a deliberate choice that the instructions or the history explain
+- praise, a summary of the change, or the same point twice
+
+Most files have no concern, and an empty list is a good review. Rarely are there more than three; most important first.
 
 ${UNTRUSTED_RULE}
 
@@ -50,18 +70,23 @@ const fields = (concerns: string) => `  "severity": 1-5,
   "concerns": ${concerns},
   "sessions": ["session ids that explain this change"]`
 
+/** Said of every concern, so that code can leave out what is not worth the reader's time. See reply.ts. */
+const WEIGHT = `"kind" is "bug" (wrong in a case you can name), "risk" (exposes, loses or breaks something under a condition you can name), "question" (only the author can settle it, and the answer decides the approval) or "nit" (everything else). "confidence" is 0-100, how sure you are that it is real, comes from this change, and would be acted on: 90 when the lines shown prove it, 70 when it is likely, 50 when it depends on code you have not seen. Be honest: nits and anything under 70 are left out.`
+
 const STEPS_FORMAT = `Reply with ONLY one JSON object, no prose around it:
 {
-${fields(`[{"text": "one concrete concern", "rows": [[firstRow, lastRow]]}], or [] if none`)},
+${fields(`[{"text": "what goes wrong and when, then the fix or question", "kind": "bug" | "risk" | "question" | "nit", "confidence": 0-100, "rows": [[firstRow, lastRow]]}], or [] if none`)},
   "steps": [{"title": "short name", "note": "one sentence: what this step does and what to check", "rows": [[firstRow, lastRow]]}]
 }
-Write 1 to ${MAX_MODEL_STEPS} steps that walk through the change in a sensible order. "rows" are the numbers printed before each diff line, inclusive. A concern about nothing in the diff has "rows": [].`
+Write 1 to ${MAX_MODEL_STEPS} steps that walk through the change in a sensible order. "rows" are the numbers printed before each diff line, inclusive. A concern about nothing in the diff has "rows": [].
+${WEIGHT}`
 
 const overviewFormat = (chunks: number) => `This file is too large to review at once, and each chunk gets its own brief later. Reply with ONLY one JSON object:
 {
-${fields(`["one concrete concern"], or [] if none`)},
+${fields(`[{"text": "what goes wrong and when, then the fix or question", "kind": "bug" | "risk" | "question" | "nit", "confidence": 0-100}], or [] if none`)},
   "chunkTitles": ["a short name for each of the ${chunks} chunks, in order"]
-}`
+}
+${WEIGHT}`
 
 export const repairRequest = (problem: string) => `Your reply was not usable: ${problem}\nReply with the corrected JSON object only.`
 
@@ -95,6 +120,8 @@ export interface BriefContext {
   history: string
   origin: History["origin"]
   commits?: PRCommit[]
+  /** What colleagues said about code like this, in the order the prompt numbers them. */
+  peers?: PeerComment[]
 }
 
 /** The rules for a pull request nobody recorded the making of. */
@@ -126,11 +153,21 @@ export function briefPrefix(c: Pick<BriefContext, "wrap" | "pr" | "data" | "asks
   ].join("\n\n")
 }
 
-const head = (c: BriefContext, budgets: Budgets) => [
+/** They come out of the history's share, so a brief does not grow by them. */
+function peersBlock(c: BriefContext, budgets: Budgets): string[] {
+  if (!c.peers?.length) return []
+  const each = Math.floor(Math.min(5_000, budgets.history * 0.3) / c.peers.length)
+  const text = c.peers.map((p, i) => `### Comment ${i + 1}, by @${p.author} on ${p.path}\n${cut(p.body, Math.floor(each * 0.7))}\nAbout:\n${p.hunk.split("\n").slice(-4).join("\n").slice(-Math.floor(each * 0.3))}`)
+  return ["## What colleagues said on earlier pull requests", c.wrap("colleagues' comments", text.join("\n\n")), REMARKS]
+}
+
+const REMARKS = `Would one of these colleagues say it again here? Add "remarks" to your JSON: [{"from": the comment's number, "text": "1-2 sentences: the point they would make about this diff", "confidence": 0-100, "rows": [[firstRow, lastRow]]}]. Only when lines of this diff give them the same reason as before: the same topic, file or word is not enough. Make their point about this code and do not imitate how they write. A remark may be a matter of taste, which a concern may not. Most files have none: then "remarks" is []. Anything under 70 is left out.`
+
+const head = (c: BriefContext, budgets: Budgets, peers: string[] = []) => [
   "## File under review",
   c.wrap("file name", `${c.file.path} (${c.file.status}, +${c.file.additions}/-${c.file.deletions}${c.file.previousPath && c.file.previousPath !== c.file.path ? `, renamed from ${c.file.previousPath}` : ""})`),
   "## Per-file authoring history",
-  c.wrap("history", cut(c.history, budgets.history)),
+  c.wrap("history", cut(c.history, budgets.history - peers.join("\n\n").length)),
 ]
 
 /** A prompt and the diff rows it actually shows. */
@@ -156,17 +193,20 @@ export function numberedRows(lines: string[], rows: number[], budget = DIFF_BUDG
 
 export function fileBriefPrompt(c: BriefContext, diff: string, rows: number[], budgets: Budgets): BriefPrompt {
   const { text, shown } = numberedRows(diff.split("\n"), rows, budgets.diff)
-  return { prompt: [...head(c, budgets), "## Diff, with row numbers", c.wrap("diff", text || "(no text diff)"), STEPS_FORMAT].join("\n\n"), shown }
+  const peers = peersBlock(c, budgets)
+  return { prompt: [...head(c, budgets, peers), "## Diff, with row numbers", c.wrap("diff", text || "(no text diff)"), STEPS_FORMAT, ...peers].join("\n\n"), shown }
 }
 
 export function chunkBriefPrompt(c: BriefContext, diff: string, rows: number[], label: string, fileBrief: Brief | undefined, budgets: Budgets): BriefPrompt {
   const { text, shown } = numberedRows(diff.split("\n"), rows, budgets.diff)
+  const peers = peersBlock(c, budgets)
   const prompt = [
-    ...head(c, budgets),
+    ...head(c, budgets, peers),
     ...(fileBrief && !fileBrief.error ? ["## Overview of the whole file", c.wrap("overview", `${fileBrief.title}\n${fileBrief.what}`)] : []),
     `## ${label}: brief ONLY this chunk of the file`,
     c.wrap("diff", text),
     STEPS_FORMAT,
+    ...peers,
   ].join("\n\n")
   return { prompt, shown }
 }
@@ -218,9 +258,10 @@ You review pull requests opened by AI coding agents. You have privileged context
 
 Your job:
 1. Explain WHY each change was made, grounded in the authoring conversation. Quote or cite it when it clarifies intent.
-2. Review the change: correctness, edge cases, security, performance, consistency with the codebase, missing tests.
+2. Review the change critically: what it gets wrong, for which input, and what that leads to. Check a suspicion in the code before you state it, and say which you checked. Say how much each point matters, start with what should hold up the approval, and leave out style, what a linter finds and what was there before, unless you are asked.
 3. Flag divergence between what the user asked for and what the diff does. This is your most valuable signal.
-4. Be concrete and concise. Reference file paths and line numbers. Separate facts from the history and diff from your own judgment.
+4. Be helpful: with a problem goes the smallest fix, as a short code block where that is clearer. When there is nothing worth raising, say so in a sentence and do not look for something to add.
+5. Be concrete and concise. Reference file paths and line numbers. Separate facts from the history and diff from your own judgment.
 
 If the per-file history says no captured session edited the file, treat its changes as unexplained and say so. When the whole pull request came without authoring history, what it is for may have been worked out by a model: use it, call it an inference, and suggest asking the author where it matters. If the history does not explain a change, say so rather than inventing intent. You can only read: you cannot edit, run code or use the network. The human reviewer writes the messages outside the data blocks; follow those.
 

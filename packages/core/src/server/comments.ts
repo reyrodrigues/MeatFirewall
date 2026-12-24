@@ -23,15 +23,16 @@ export function createCommentHandlers({ store, clock, events, github, reviews }:
       await reviews.judgeComments(input)
       return { ok: true }
     },
-    "comments.save": ({ prId, path, id, side, line, quote, body }) => {
+    "comments.save": ({ prId, path, id, side, line, startLine, quote, body }) => {
       requirePR(prId)
       const text = body.trim()
       if (!text) throw new AppError("invalid_input", "Write something first.")
+      if (startLine !== undefined && startLine >= line) throw new AppError("invalid_input", "A comment on several lines needs the first one before the last.")
       const old = id === undefined ? undefined : store.listLineComments(prId).find((c) => c.id === id)
       if (id !== undefined && !old) throw new AppError("not_found", "That comment was deleted.")
       if (old?.sentAt) throw posted()
       const now = clock.now()
-      const comment: LineComment = old ? { ...old, body: text, updatedAt: now } : { id: crypto.randomUUID(), prId, path, side, line, quote, body: text, createdAt: now, updatedAt: now }
+      const comment: LineComment = old ? { ...old, body: text, updatedAt: now } : { id: crypto.randomUUID(), prId, path, side, line, ...(startLine === undefined ? {} : { startLine }), quote, body: text, createdAt: now, updatedAt: now }
       store.putLineComment(comment)
       events.emit("comments.changed", { prId })
       return { comment }

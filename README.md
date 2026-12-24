@@ -179,10 +179,16 @@ Try the window in a browser with sample data. `?mock=new` starts at the setup; `
 bun run ui
 ```
 
-Check types and run the unit tests:
+Check types, lint and run the unit tests:
 
 ```sh
-bun run check:types && bun run test
+bun run check
+```
+
+Put the code in the house style:
+
+```sh
+bun run format
 ```
 
 Run the window tests:

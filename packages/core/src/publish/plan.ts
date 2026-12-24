@@ -1,8 +1,9 @@
 /** submit.plan: what publishing would do, without doing it. */
 import { createHash } from "node:crypto"
-import { codeHostOf, diffLines, placeComment, type Input, type Output, type ReviewEvent, type SubmitPlan } from "@meatfirewall/shared"
+import { codeHostOf, diffLines, fileLines, lineName, nearestLine, placeRange, type DiffLine, type Input, type LineComment, type Output, type ReviewEvent, type SubmitPlan } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { clean } from "./format.ts"
+import { aboutLines, suggestionsAsDiff } from "./outside.ts"
 import { scrubber, thisMachine } from "./scrub.ts"
 import { sharedContext } from "./shared.ts"
 import { redactText, type SecretFinding } from "./secrets.ts"
@@ -21,18 +22,38 @@ export function planHash(s: Snapshot, d: Decision, shown: { event: PlanEvent; bo
 
 export type PlannedComment = SubmitPlan["comments"][number]
 
+/** The lines a comment is on now, or was on when it was written. */
+export const lineSpan = (at: readonly DiffLine[] | undefined, c: Pick<LineComment, "line" | "startLine">): Pick<LineComment, "line" | "startLine"> =>
+  at && at.length > 1 ? { line: at.at(-1)!.line, startLine: at[0]!.line } : { line: at?.[0]?.line ?? c.line, ...(!at && c.startLine ? { startLine: c.startLine } : {}) }
+
 /** Comments not posted yet, on the lines they belong to now and as they would be posted. */
-export function plannedComments(deps: PublishDeps, s: Snapshot, keep?: readonly string[]): { comments: PlannedComment[]; secrets: SecretFinding[] } {
+export async function plannedComments(deps: PublishDeps, s: Snapshot, keep?: readonly string[]): Promise<{ comments: PlannedComment[]; secrets: SecretFinding[] }> {
   // GitLab takes comments on lines one request at a time, so half of them could arrive. There they go in the one note.
   const onLines = codeHostOf(s.pr.url).kind === "github"
   const scrub = scrubFor(deps, s)
-  const lines = new Map(s.files.map((f) => [f.file.path, f.diff]))
+  const lines = new Map(s.files.map((f) => [f.file.path, diffLines(f.diff ?? "")]))
+  const unsent = deps.store.listLineComments(s.pr.id).filter((c) => !c.sentAt)
+  // Only files with a comment that is on no line of the diff are read, each once.
+  const outside = new Set(onLines ? unsent.filter((c) => c.side === "new" && lines.get(c.path)?.length && !placeRange(lines.get(c.path)!, c)).map((c) => c.path) : [])
+  const whole = new Map(await Promise.all([...outside].map(async (path) => {
+    const text = await deps.github.readFileAt(s.pr, s.headSha, path).catch(() => undefined)
+    return [path, text === undefined ? null : fileLines(text, lines.get(path)!)] as const
+  })))
   const secrets: SecretFinding[] = []
-  const comments = deps.store.listLineComments(s.pr.id).filter((c) => !c.sentAt).map((c): PlannedComment => {
-    const at = placeComment(diffLines(lines.get(c.path) ?? ""), c)
-    const { text, findings } = redactText(clean(c.body), `comment on ${c.path}`, new Set(keep))
+  const comments = unsent.map((c): PlannedComment => {
+    const diff = lines.get(c.path) ?? []
+    const at = placeRange(diff, c)
+    const there = at || c.side === "old" ? undefined : placeRange(whole.get(c.path) ?? [], c)
+    const through = there && nearestLine(diff, lineSpan(there, c))
+    const said = there && through ? suggestionsAsDiff(clean(c.body), there.map((l) => l.text).join("\n")) : clean(c.body)
+    const { text, findings } = redactText(said, `comment on ${c.path}`, new Set(keep))
     secrets.push(...findings)
-    return { id: c.id, path: c.path, side: c.side, line: at?.line ?? c.line, body: scrub(text).slice(0, 60_000), placed: onLines && at !== undefined }
+    if (there && through) {
+      const about = lineSpan(there, c)
+      const body = `${aboutLines({ path: c.path, ...about }, s.pr.url, s.headSha)}\n\n${scrub(text)}`.slice(0, 60_000)
+      return { id: c.id, path: c.path, side: "new", line: through.line, body, placed: true, about }
+    }
+    return { id: c.id, path: c.path, side: c.side, ...lineSpan(at, c), body: scrub(text).slice(0, 60_000), placed: onLines && at !== undefined }
   })
   return { comments, secrets }
 }
@@ -66,7 +87,7 @@ export function reviewBody(deps: PublishDeps, s: Snapshot, d: Decision, head: st
   const loose = comments.filter((c) => !c.placed)
   if (loose.length) {
     lines.push("Comments on lines:", "")
-    for (const c of loose) lines.push(`- ${code(c.path.replace(/[\r\n]+/g, " "))}, ${c.side === "old" ? "removed line" : "line"} ${c.line}: ${c.body.replace(/\r?\n/g, "\n  ")}`)
+    for (const c of loose) lines.push(`- ${code(c.path.replace(/[\r\n]+/g, " "))}, ${lineName(c)}: ${c.body.replace(/\r?\n/g, "\n  ")}`)
     lines.push("")
   }
   lines.push(head)
@@ -82,7 +103,7 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
   const summary = summaryLine(d)
   const event = eventFor(s.self, d)
   // An author's comments go with their context instead.
-  const { comments, secrets } = s.self ? { comments: [], secrets: [] } : plannedComments(deps, s, input.keepSecrets)
+  const { comments, secrets } = s.self ? { comments: [], secrets: [] } : await plannedComments(deps, s, input.keepSecrets)
   const shared = await sharedContext(deps, s, input.keepSecrets)
   const review = reviewBody(deps, s, d, input.summary?.trim() || summary, input.keepSecrets, comments)
   return {

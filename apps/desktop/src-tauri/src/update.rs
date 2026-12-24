@@ -14,11 +14,14 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::Core;
 
+/// The version, and its files.
+type Downloaded = (Update, Vec<u8>);
+
 #[derive(Default)]
 pub struct Updates {
     supported: bool,
     /// Held during a check, so a second one waits and then finds what the first downloaded.
-    ready: Arc<tauri::async_runtime::Mutex<Option<(Update, Vec<u8>)>>>,
+    ready: Arc<tauri::async_runtime::Mutex<Option<Downloaded>>>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]

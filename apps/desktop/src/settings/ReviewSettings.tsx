@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { defaultSettings } from "@meatfirewall/shared"
 import { Badge, Button, Disclosure, ErrorBanner, FieldRow, NoticeBanner, Stepper, Toggle } from "../components/index.ts"
 import { TextField, type TextFieldHandle } from "../review/chat/index.ts"
+import { PeerReviews } from "./PeerReviews.tsx"
 import type { SettingsCapabilities } from "./types.ts"
 import { useSettings } from "./useSettings.ts"
 
@@ -279,6 +280,8 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           </ul>
         )}
       </div>
+
+      <PeerReviews />
 
       {notify && (
         <div className="block">

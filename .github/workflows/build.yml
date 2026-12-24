@@ -28,6 +28,7 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - run: bun run check:types
+      - run: bun run lint
       - run: bun run --cwd packages/core test
       - run: bun run --cwd apps/desktop test
       # The Rust build expects the core and the speech helper to be there.

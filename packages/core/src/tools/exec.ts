@@ -57,7 +57,7 @@ export function exec(file: string, args: string[], opts: ExecOptions = {}): Prom
     try {
       child = spawn(file, args, {
         cwd: opts.cwd,
-        env: opts.env as NodeJS.ProcessEnv | undefined,
+        env: opts.env,
         // On Windows this would open a console window instead.
         detached: !windows,
         windowsHide: true,

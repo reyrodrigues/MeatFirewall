@@ -80,7 +80,7 @@ impl Phrases {
         self.quiet = if loud { 0 } else { self.quiet + 1 };
         if self.quiet >= PAUSE || self.length >= LONGEST {
             self.end(take);
-        } else if self.length % SO_FAR_EVERY == 0 {
+        } else if self.length.is_multiple_of(SO_FAR_EVERY) {
             let start = self.sound.len().saturating_sub(SO_FAR_WINDOW * self.frame);
             take(Step::SoFar(&self.sound[start..]));
         }

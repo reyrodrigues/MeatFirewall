@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from
 import type { HostThread } from "@meatfirewall/shared"
 import { Button, Clamp, MarkdownView, cx, isSafeHttpsUrl } from "../../components/index.ts"
 import { TextField, type DraftStore, type TextFieldHandle } from "../chat/index.ts"
+import { inCode, suggestionBlock } from "./suggestion.ts"
 import { where, type LineDraft, type LineItem, type LineCommentsState } from "./useLineComments.ts"
 import "./comments.css"
 
@@ -20,7 +21,14 @@ export interface LineCommentsProps {
   onDelete(item: LineItem): void
 }
 
-const lineName = (at: Pick<LineItem, "side" | "line">) => where(at.side, at.line).replace(/^./, (c) => c.toUpperCase())
+const lineName = (at: Pick<LineItem, "side" | "line" | "startLine">) => where(at).replace(/^./, (c) => c.toUpperCase())
+
+/** The code a comment is about: its first line, and how many follow. */
+function Quote({ text }: { text: string }) {
+  const lines = text.split("\n").filter((l) => l.trim())
+  if (!lines.length) return null
+  return <code className="mf-line-comment__quote">{lines[0]!.trim()}{lines.length > 1 && ` … ${lines.at(-1)!.trim()}`}</code>
+}
 
 /** A bot says so once, beside its name. */
 function Who({ name }: { name: string }) {
@@ -45,11 +53,11 @@ function OnHost({ thread, host, onOpenExternalUrl }: { thread: HostThread } & Ou
 }
 
 /** What was said on GitHub or GitLab, by anyone: shown as formatted text without pictures or HTML. */
-function Said({ thread, onOpenExternalUrl }: { thread: HostThread } & Pick<Outside, "onOpenExternalUrl">) {
+function Said({ thread, quote, onOpenExternalUrl }: { thread: HostThread; quote?: string } & Pick<Outside, "onOpenExternalUrl">) {
   return thread.comments.map((c, i) => (
     <div key={i} className={cx("mf-line-comment__said", i > 0 && "mf-line-comment__said--reply")}>
       {i > 0 && <div className="mf-line-comment__head"><Who name={c.author} /></div>}
-      <Clamp what="comment"><MarkdownView className="mf-line-comment__body" content={c.body} onOpenExternalUrl={onOpenExternalUrl} /></Clamp>
+      <Clamp what="comment"><MarkdownView className="mf-line-comment__body" content={c.body} suggestionFor={quote} onOpenExternalUrl={onOpenExternalUrl} /></Clamp>
     </div>
   ))
 }
@@ -103,7 +111,11 @@ function Fold({ label, threads, ...outside }: { label: string; threads: HostThre
   )
 }
 
-function Editor({ draft, state, drafts, onDone }: { draft: LineDraft; state: LineCommentsState; drafts: DraftStore; onDone(): void }) {
+/** Where a comment ends up that is about lines the diff leaves out. */
+const detour = (line: number, host: string) =>
+  host === "GitHub" ? `Outside the diff. Posted on line ${line}, the nearest in it, with a link to this code.` : `Outside the diff. ${host} gets it in the text of your note.`
+
+function Editor({ draft, state, drafts, host, onDone }: { host: string; draft: LineDraft; state: LineCommentsState; drafts: DraftStore; onDone(): void }) {
   const field = useRef<TextFieldHandle>(null)
   const box = useRef<HTMLDivElement>(null)
   const [text, setText] = useState("")
@@ -113,6 +125,11 @@ function Editor({ draft, state, drafts, onDone }: { draft: LineDraft; state: Lin
     field.current?.focus()
     box.current?.scrollIntoView?.({ block: "nearest" })
   }, [draft])
+  const suggest = () => {
+    const { text, select } = suggestionBlock(draft.quote)
+    const lead = field.current?.getValue().trim() ? "\n\n" : ""
+    field.current?.append(lead + text, [lead.length + select[0], lead.length + select[1]])
+  }
   const save = async (value: string) => {
     if (busy) return
     setBusy(true)
@@ -125,17 +142,19 @@ function Editor({ draft, state, drafts, onDone }: { draft: LineDraft; state: Lin
       <div className="mf-line-comment__head">
         <span className="mf-line-comment__where">{lineName(draft)}</span>
       </div>
-      {draft.quote.trim() && <code className="mf-line-comment__quote">{draft.quote.trim()}</code>}
+      <Quote text={draft.quote} />
+      {draft.through !== undefined && <div className="mf-line-comment__hint">{detour(draft.through, host)}</div>}
       <TextField
         ref={field}
         draftKey={draft.draftKey}
         store={drafts}
         initialValue={draft.editing?.body}
         className="mf-line-comment__field"
-        placeholder="What about this line?"
+        placeholder={draft.startLine ? "What about these lines?" : "What about this line?"}
+        newlineAt={inCode}
         aria-label={`Comment on ${lineName(draft).toLowerCase()}`}
         rows={2}
-        maxHeight={220}
+        maxHeight={320}
         onValueChange={setText}
         onSubmit={(value) => void save(value)}
         onEscape={() => {
@@ -146,7 +165,7 @@ function Editor({ draft, state, drafts, onDone }: { draft: LineDraft; state: Lin
         }}
       />
       <div className="mf-line-comment__foot">
-        <span className="mf-line-comment__hint">Enter saves</span>
+        {draft.side === "new" && <Button variant="ghost" size="sm" title={`Writes the code into your comment, for you to change. ${draft.through === undefined ? "The author can apply it with one click on GitHub." : "It is posted as a diff to read, since these lines are not in this one."}`} onClick={suggest}>Suggest a change</Button>}
         <Button variant="ghost" size="sm" onClick={() => (state.cancel(), onDone())}>Discard</Button>
         <Button variant="primary" size="sm" disabled={busy || !text.trim()} onClick={() => void save(field.current?.getValue() ?? text)}>Save</Button>
       </div>
@@ -162,8 +181,8 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
   }, [active])
   if (!items.length && !resolved.length && !general.length && !imported.error && !draft && !error) return null
   // The one being written sits where it will be once saved.
-  const before = draft && !draft.editing ? items.filter((i) => i.row !== undefined && i.row <= (draft.row ?? Infinity)).length : -1
-  const editor = draft && <Editor key="editor" draft={draft} state={state} drafts={drafts} onDone={onDone} />
+  const before = draft && !draft.editing ? items.filter((i) => i.row !== undefined && state.order(i.row, draft.row) <= 0).length : -1
+  const editor = draft && <Editor key="editor" draft={draft} state={state} drafts={drafts} host={host} onDone={onDone} />
   const cards = items.map((item) => {
     if (draft?.editing && draft.editing.id === item.own?.id) return editor
     const open = Boolean(item.own && !item.own.sentAt)
@@ -185,11 +204,12 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
           )}
         </div>
         {/* A lone bracket says nothing about where it is. */}
-        {item.quote && /[\p{L}\p{N}]/u.test(item.quote) && <code className="mf-line-comment__quote">{item.quote.trim()}</code>}
+        {item.quote && /[\p{L}\p{N}]/u.test(item.quote) && <Quote text={item.quote} />}
         {item.thread
-          ? <Said thread={item.thread} onOpenExternalUrl={onOpenExternalUrl} />
-          : <Clamp what="comment"><div className="mfc-plain mf-line-comment__body">{item.body}</div></Clamp>}
-        {item.row === undefined && item.line !== null && <div className="mf-line-comment__hint">{item.thread && !item.thread.outdated ? "This line is not in the diff on screen" : "This code has changed since"}{open && !own ? ". The comment goes into the text of your review" : ""}.</div>}
+          ? <Said thread={item.thread} quote={item.quote} onOpenExternalUrl={onOpenExternalUrl} />
+          : <Clamp what="comment"><MarkdownView className="mf-line-comment__body" content={item.body} suggestionFor={item.side === "new" ? item.quote : undefined} onOpenExternalUrl={onOpenExternalUrl} /></Clamp>}
+        {open && item.through !== undefined && <div className="mf-line-comment__hint">{detour(item.through, host)}</div>}
+        {item.row === undefined && item.line !== null && !(state.reading && !item.thread) && <div className="mf-line-comment__hint">{item.thread && !item.thread.outdated ? "This line is not in the diff on screen" : "This code has changed since"}{open && !own ? ". The comment goes into the text of your review" : ""}.</div>}
       </>
     )
     const card = { "data-comment": item.key, "aria-label": `Comment ${item.n}` }
@@ -197,7 +217,7 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
       ? <Quiet key={item.key} {...card} thread={item.thread} startOpen={item.key === active}>{content}</Quiet>
       : <article key={item.key} {...card} className={cx("mf-line-comment", item.key === active && "is-active")}>{content}</article>
   })
-  if (before >= 0) cards.splice(before, 0, editor!)
+  if (before >= 0) cards.splice(before, 0, editor)
   return (
     <section ref={box} className="mf-line-comments" aria-label="Comments on lines">
       {cards}

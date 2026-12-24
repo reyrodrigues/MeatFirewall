@@ -56,15 +56,15 @@ async function check() {
   const programs = windows ? onWindows() : onMac()
   const home = join(work, "core")
   const core = Bun.spawn([join(programs, `meatfirewall-core${exe}`)], { env: { ...process.env, MEATFIREWALL_HOME: home }, stdin: "pipe", stdout: "pipe", stderr: "ignore" })
-  core.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "prs.list", params: {} })}\n`)
-  core.stdin.flush()
+  void core.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "prs.list", params: {} })}\n`)
+  void core.stdin.flush()
   const timer = setTimeout(() => core.kill(), 30_000)
   let text = ""
   for await (const chunk of core.stdout) {
     text += new TextDecoder().decode(chunk)
     if (text.includes('"id":1') && text.includes("\n")) break
   }
-  core.stdin.end()
+  void core.stdin.end()
   await core.exited
   clearTimeout(timer)
   if (!/"result":\{"prs":\[/.test(text)) throw new Error(`the core did not list its pull requests: ${text.slice(0, 300) || "no answer"}`)
@@ -108,6 +108,6 @@ try {
   console.warn(`check-app: ${work} is left over (${(err as Error).message})`)
 }
 if (failure) {
-  console.error(`check-app: ${failure instanceof Error ? failure.message : failure}`)
+  console.error(`check-app: ${failure instanceof Error ? failure.message : String(failure)}`)
   process.exit(1)
 }

@@ -24,6 +24,9 @@ export interface FileHeaderProps {
   onAskWhy?: (ctx: AskWhyContext) => void
   /** Shows only the files that this session touched. */
   onShowSessionFiles?: (sessionId: string, label: string) => void
+  /** The whole file is shown instead of the diff. Undefined where there is no such view. */
+  full?: boolean
+  onFull?: (full: boolean) => void
 }
 
 const AGENT_LABEL: Record<AgentKind, string> = {
@@ -88,6 +91,8 @@ export const FileHeader = memo(function FileHeader({
   activeChunkIndex = 0,
   onAskWhy,
   onShowSessionFiles,
+  full,
+  onFull,
 }: FileHeaderProps) {
   const [openId, setOpenId] = useState<string | null>(null)
   const id = (s: FileSessionLink) => `${s.agent}:${s.sessionId}`
@@ -108,6 +113,12 @@ export const FileHeader = memo(function FileHeader({
         ) : null}
         {file.verdictStale && <Pill variant="warn">Changed since you decided</Pill>}
         <span className="spacer" />
+        {full !== undefined && (
+          <div className="mf-view-switch" role="group" aria-label="What to show of this file">
+            <button type="button" aria-pressed={!full} onClick={() => onFull?.(false)}>Diff</button>
+            <button type="button" aria-pressed={full} title="The file as it is now, with added and changed lines in green (f)" onClick={() => onFull?.(true)}>Full file</button>
+          </div>
+        )}
       </div>
 
       <div className="touched">

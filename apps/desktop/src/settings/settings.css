@@ -98,6 +98,12 @@
   word-break: break-all;
 }
 
+.settings-peer { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.settings-peer span { font-size: var(--fs-small); color: var(--muted); overflow-wrap: anywhere; }
+.settings-peer span[data-state="reading"] { color: var(--accent); }
+.settings-peer span[data-state="done"] { color: var(--green); }
+.settings-peer span[data-state="failed"] { color: var(--red); }
+
 /* Agent & tool rows */
 /* Rows of their panel, as wide as it is. A line parts them, not another box. */
 .settings-item-card {

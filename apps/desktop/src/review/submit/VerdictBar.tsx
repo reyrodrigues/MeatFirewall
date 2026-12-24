@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react"
 import { toAppError, type FileRow, type Verdict } from "@meatfirewall/shared"
 import { useCore } from "../../bridge"
 import { Button, ErrorBanner, NoticeBanner, cx } from "../../components"
@@ -171,13 +171,14 @@ export const VerdictBar = memo(function VerdictBar({
   const readiness = useMemo(() => (files ? computeSubmitReadiness(files) : null), [files])
   const displayNext = nextPath !== undefined ? nextPath : readiness?.nextPath ?? null
 
-  // Close the inline composer if the selected file changes. Its text stays in the draft store.
-  useEffect(() => {
+  const startOver = useEffectEvent(() => {
     setComposerKey(null)
     setConfirmUnreadKey(null)
     pendingFocus.current = null
     onRequestChangesOpenChange?.(false)
-  }, [prId, file.path])
+  })
+  // Close the inline composer if the selected file changes. Its text stays in the draft store.
+  useEffect(() => startOver(), [prId, file.path])
 
   // Buttons are disabled while saving and replaced while composing, so focus is put back afterwards.
   useEffect(() => {

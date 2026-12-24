@@ -5,7 +5,7 @@ import { isPRCreateCommand } from "../../src/capture/detect.ts"
 import { parse, removeItem } from "../../src/capture/jsonc.ts"
 import { mutatingSegments, stripHeredocs } from "../../src/sessions/shell.ts"
 import { extractClaudeFile } from "../../src/sessions/touches.ts"
-import { cleanup, fakeTools, harness, prEvent, runHook, sandbox } from "./helpers.ts"
+import { cleanup, fakeTools, harness, prEvent, sandbox } from "./helpers.ts"
 
 cleanup()
 

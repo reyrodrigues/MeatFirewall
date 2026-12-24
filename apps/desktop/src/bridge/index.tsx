@@ -98,7 +98,7 @@ export function useQuery<M extends Method>(method: M, input: Input<M>, options: 
   useEffect(() => {
     if (enabled) void run()
     return () => {
-      latest.current++
+      latest.current += 1
     }
   }, [enabled, key, run])
 
