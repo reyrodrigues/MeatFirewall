@@ -111,7 +111,13 @@ describe("the OpenCode plugin", () => {
     await h.inboxService.drain()
     const pr = h.store.getPR("o-r-4")!
     expect(pr).toMatchObject({ agent: "opencode", directory: h.root })
-    expect(pr.sessions.map((s) => s.sessionId).sort()).toEqual(["ses_1", "ses_recent"])
+    expect(pr.sessions.map((s) => s.sessionId)).toEqual(["ses_1"])
+    expect(
+      h.store
+        .listSessions({ since: 0 })
+        .map((s) => s.sessionId)
+        .sort(),
+    ).toEqual(["ses_1", "ses_recent"])
     expect(await p.dispose()).toBe(true)
   })
 

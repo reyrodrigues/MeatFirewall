@@ -134,7 +134,9 @@ function mergePR(pr: PRRecord, sessions: SessionRef[], extra: { directory?: stri
   const branch = pr.branch ?? extra.branch
   if (directory !== pr.directory || branch !== pr.branch) changed = true
   if (!changed) return undefined
-  return { ...pr, sessions: next, ...(directory ? { directory } : {}), ...(branch ? { branch } : {}), updatedAt: now }
+  // Opening the pull request looks for its other sessions again.
+  const { discoveredAt: _, ...rest } = pr
+  return { ...rest, sessions: next, ...(directory ? { directory } : {}), ...(branch ? { branch } : {}), updatedAt: now }
 }
 
 export function createInbox(deps: InboxDeps): Inbox {
@@ -270,7 +272,11 @@ export function createInbox(deps: InboxDeps): Inbox {
     }
   }
 
-  /** Synchronous throughout, so nothing else in this process interleaves with read-then-write. */
+  /**
+   * Attaches only the sessions given, which opened the pull request. Others from the same folder are
+   * in the session index, where discovery finds them and asks for evidence that they worked on it.
+   * Synchronous throughout, so nothing else in this process interleaves with read-then-write.
+   */
   const register = (
     pr: ParsedPR,
     agent: AgentKind,
@@ -281,7 +287,6 @@ export function createInbox(deps: InboxDeps): Inbox {
     const now = clock.now()
     const sessions = own.map(withTranscript)
     for (const ref of sessions) store.recordSession(ref)
-    if (extra.directory) sessions.push(...store.listSessions({ since: now - SESSION_MAX_AGE_MS, cwd: extra.directory }))
 
     const existing = store.listPRs().find((p) => samePR(p, pr))
     if (!existing) {
@@ -320,7 +325,7 @@ export function createInbox(deps: InboxDeps): Inbox {
     let extra: { directory?: string; branch?: string }
     if (event.kind === "pr-command") {
       // Keep the session even if the PR cannot be resolved yet.
-      if (event.ref) store.recordSession(withTranscript(event.ref))
+      for (const ref of [event.ref, ...event.related]) if (ref) store.recordSession(withTranscript(ref))
       if (budget.ghLookups >= MAX_GH_LOOKUPS_PER_PASS) {
         return false
       }
@@ -356,7 +361,7 @@ export function createInbox(deps: InboxDeps): Inbox {
         return false
       }
       url = found.url
-      sessions = [...(event.ref ? [event.ref] : []), ...event.related]
+      sessions = event.ref ? [event.ref] : []
       extra = { directory: event.cwd, branch: headFlag(event.command) ?? event.branch }
     } else {
       url = event.url

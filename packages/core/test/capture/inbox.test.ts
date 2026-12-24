@@ -22,7 +22,7 @@ const failed = (h: { inbox: string }) => {
 }
 
 describe("from the hook script to the store", () => {
-  test("records the PR with its session and earlier sessions from the same folder", async () => {
+  test("records the PR with the session that opened it, and leaves others from the same folder to discovery", async () => {
     const h = harness()
     runHook(h, sessionEvent(h.root, "planner"))
     runHook(h, sessionEvent("/somewhere/else", "unrelated"))
@@ -38,7 +38,7 @@ describe("from the hook script to the store", () => {
       agent: "claude-code",
       directory: h.root,
     })
-    expect(pr.sessions.map((s) => s.sessionId).sort()).toEqual(["planner", "sess-1"])
+    expect(pr.sessions.map((s) => s.sessionId)).toEqual(["sess-1"])
     expect(
       h.store
         .listSessions({ since: 0 })
@@ -72,6 +72,19 @@ describe("from the hook script to the store", () => {
     await h.inboxService.drain()
     expect(h.store.getPR("o-r-7")!.sessions.map((s) => s.sessionId)).toEqual(["sess-1", "sess-2"])
     expect(h.named("capture.received")).toHaveLength(2)
+  })
+
+  test("a new session on a PR that was looked at has discovery look again; the same one does not", async () => {
+    const h = harness()
+    runHook(h, prEvent(h.root))
+    await h.inboxService.drain()
+    h.store.updatePR("o-r-7", (pr) => ({ ...pr, discoveredAt: 1 }))
+    runHook(h, prEvent(h.root))
+    await h.inboxService.drain()
+    expect(h.store.getPR("o-r-7")!.discoveredAt).toBe(1)
+    runHook(h, prEvent(h.root, undefined, { session_id: "sess-2" }))
+    await h.inboxService.drain()
+    expect(h.store.getPR("o-r-7")!.discoveredAt).toBeUndefined()
   })
 
   test("asks gh about the right branch when the output has no URL", async () => {
