@@ -40,12 +40,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
 
     render(
       <CoreProvider client={client}>
-        <SelfReviewPublishDialog
-          open
-          prId={prId}
-          expectedHeadSha={view.details!.headSha}
-          onClose={vi.fn()}
-        />
+        <SelfReviewPublishDialog open prId={prId} expectedHeadSha={view.details!.headSha} onClose={vi.fn()} />
       </CoreProvider>,
     )
 
@@ -98,13 +93,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     const onPublished = vi.fn()
     render(
       <CoreProvider client={client}>
-        <SelfReviewPublishDialog
-          open
-          prId={prId}
-          expectedHeadSha={view.details!.headSha}
-          onClose={vi.fn()}
-          onPublished={onPublished}
-        />
+        <SelfReviewPublishDialog open prId={prId} expectedHeadSha={view.details!.headSha} onClose={vi.fn()} onPublished={onPublished} />
       </CoreProvider>,
     )
 
@@ -114,7 +103,9 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     const noteField = screen.getByLabelText(/context publish summary/i)
     await user.type(noteField, "Ready for external review.")
 
-    await waitFor(() => expect((screen.getByRole("button", { name: /^upload context$/i }) as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 })
+    await waitFor(() => expect((screen.getByRole("button", { name: /^upload context$/i }) as HTMLButtonElement).disabled).toBe(false), {
+      timeout: 3000,
+    })
 
     // First publish triggers conflict -> re-previews automatically and opens preview
     await user.click(screen.getByRole("button", { name: /^upload context$/i }))
@@ -170,13 +161,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
 
     render(
       <CoreProvider client={client}>
-        <SelfReviewPublishDialog
-          open
-          prId={prId}
-          expectedHeadSha={view.details!.headSha}
-          onClose={onClose}
-          onPublished={onPublished}
-        />
+        <SelfReviewPublishDialog open prId={prId} expectedHeadSha={view.details!.headSha} onClose={onClose} onPublished={onPublished} />
       </CoreProvider>,
     )
 

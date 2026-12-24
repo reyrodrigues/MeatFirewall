@@ -203,11 +203,7 @@ export function extractChunkRows(parsed: ParsedDiff, chunk: DiffChunk): ChunkRow
     if (start >= end || start >= parsed.end) continue
     const contiguous = start === prevEnd
     const pairedHalf =
-      !contiguous &&
-      prevEnd !== -1 &&
-      parsed.kind[start] === "add" &&
-      parsed.kind[prevEnd - 1] === "del" &&
-      parsed.hunk[start] === prevHunk
+      !contiguous && prevEnd !== -1 && parsed.kind[start] === "add" && parsed.kind[prevEnd - 1] === "del" && parsed.hunk[start] === prevHunk
     if (pairedHalf) hasPairedReplacement = true
     const startsHunk = parsed.kind[start] === "hunk"
     pushRange(range, (contiguous && !startsHunk) || pairedHalf)
@@ -263,17 +259,81 @@ export interface CodeToken {
 }
 
 const KEYWORDS = new Set([
-  "async", "await", "break", "case", "catch", "class", "const", "continue", "default", "delete",
-  "do", "else", "enum", "export", "extends", "false", "finally", "fn", "for", "from", "func",
-  "function", "if", "impl", "import", "in", "interface", "let", "loop", "match", "mod", "mut",
-  "new", "null", "of", "package", "private", "protected", "pub", "public", "readonly", "return",
-  "self", "static", "struct", "super", "switch", "this", "throw", "trait", "true", "try", "type",
-  "typeof", "undefined", "use", "var", "void", "where", "while", "yield", "def", "None", "True",
-  "False", "elif", "except", "lambda", "pass", "raise", "with", "as",
+  "async",
+  "await",
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "fn",
+  "for",
+  "from",
+  "func",
+  "function",
+  "if",
+  "impl",
+  "import",
+  "in",
+  "interface",
+  "let",
+  "loop",
+  "match",
+  "mod",
+  "mut",
+  "new",
+  "null",
+  "of",
+  "package",
+  "private",
+  "protected",
+  "pub",
+  "public",
+  "readonly",
+  "return",
+  "self",
+  "static",
+  "struct",
+  "super",
+  "switch",
+  "this",
+  "throw",
+  "trait",
+  "true",
+  "try",
+  "type",
+  "typeof",
+  "undefined",
+  "use",
+  "var",
+  "void",
+  "where",
+  "while",
+  "yield",
+  "def",
+  "None",
+  "True",
+  "False",
+  "elif",
+  "except",
+  "lambda",
+  "pass",
+  "raise",
+  "with",
+  "as",
 ])
 
-const TOKEN_RE =
-  /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b[A-Za-z_$][A-Za-z0-9_$]*\b)/g
+const TOKEN_RE = /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b[A-Za-z_$][A-Za-z0-9_$]*\b)/g
 
 /** The patterns above are quadratic on unclosed comments and quotes; minified lines are long. */
 const MAX_HIGHLIGHT = 2_000

@@ -10,7 +10,24 @@ import { isTextEntry } from "./textEntry.ts"
 export type LetterAction =
   | { do: "diff"; move: DiffMove }
   | { do: "review"; move: ReviewMove }
-  | { do: "autopilot" | "ask" | "brief" | "comments" | "chat" | "comment" | "markChunk" | "more" | "fullFile" | "openLine" | "openFile" | "select" | "unselect" | "search" | "help" }
+  | {
+      do:
+        | "autopilot"
+        | "ask"
+        | "brief"
+        | "comments"
+        | "chat"
+        | "comment"
+        | "markChunk"
+        | "more"
+        | "fullFile"
+        | "openLine"
+        | "openFile"
+        | "select"
+        | "unselect"
+        | "search"
+        | "help"
+    }
   | { do: "pin"; by: 1 | -1 }
 
 type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "repeat"> & { shiftKey?: boolean }
@@ -91,7 +108,11 @@ const PRESSED_BY_SPACE = 'button:not([role="option"], [aria-selected="true"]), a
 /** Dialogs, popovers and lists other than the files have keys of their own. */
 const ELSEWHERE = '[role="dialog"], [role="menu"], [role="combobox"], [role="listbox"]:not(.files), select'
 
-export function useLetterKeys({ on, onAction, onLeaveField }: {
+export function useLetterKeys({
+  on,
+  onAction,
+  onLeaveField,
+}: {
   /** Off by choice, or because something covers the window. */
   on: boolean
   onAction(action: LetterAction): void

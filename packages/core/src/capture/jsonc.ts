@@ -19,7 +19,10 @@ export interface Item {
 }
 
 export class ParseError extends Error {
-  constructor(message: string, readonly line: number) {
+  constructor(
+    message: string,
+    readonly line: number,
+  ) {
     super(`${message} (line ${line})`)
   }
 }
@@ -196,7 +199,11 @@ export function appendItem(text: string, container: Node, value: unknown, key?: 
   const last = container.items.at(-1)
   const base = indentAt(text, container.start)
   const indent = last && !inline ? indentAt(text, last.start) : base + unit
-  const body = inline ? JSON.stringify(value) : JSON.stringify(value, null, unit).split("\n").join(nl + indent)
+  const body = inline
+    ? JSON.stringify(value)
+    : JSON.stringify(value, null, unit)
+        .split("\n")
+        .join(nl + indent)
   const entry = key === undefined ? body : `${JSON.stringify(key)}: ${body}`
 
   if (!last) {

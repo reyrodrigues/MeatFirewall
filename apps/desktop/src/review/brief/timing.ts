@@ -30,11 +30,7 @@ export function resolveAutopilotConfig(partial?: Partial<AutopilotConfig>): Auto
  * - Large file (`chunkCount > 0`): at least `chunkMinSeconds` per chunk (default 20s),
  *   capped at `chunkMaxSeconds` (default 900s / 15 min).
  */
-export function computeFileDurationMs(
-  changedLines: number,
-  config?: Partial<AutopilotConfig>,
-  chunkCount?: number,
-): number {
+export function computeFileDurationMs(changedLines: number, config?: Partial<AutopilotConfig>, chunkCount?: number): number {
   const cfg = resolveAutopilotConfig(config)
   const lines = Math.max(0, changedLines)
   const rawSeconds = cfg.baseSeconds + cfg.perLineSeconds * Math.max(0, lines - cfg.lineThreshold)

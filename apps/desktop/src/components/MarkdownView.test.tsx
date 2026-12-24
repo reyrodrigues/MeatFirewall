@@ -43,12 +43,7 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
   it("allows https links and routes clicks to onOpenExternalUrl", async () => {
     const user = userEvent.setup()
     const onOpen = vi.fn()
-    const { container } = render(
-      <MarkdownView
-        content="See [GitHub](https://github.com/foo/bar)."
-        onOpenExternalUrl={onOpen}
-      />,
-    )
+    const { container } = render(<MarkdownView content="See [GitHub](https://github.com/foo/bar)." onOpenExternalUrl={onOpen} />)
 
     const link = screen.getByRole("link", { name: "GitHub" })
     // Nothing the webview itself could navigate to.
@@ -77,7 +72,8 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
   })
 
   it("shows tables, task lists and bare addresses, and strikes out no address", () => {
-    const md = "| File | Why |\n| --- | --- |\n| `a.ts` | Types |\n\n- [x] Tested\n\nhttps://ok.example.com/a http://plain.example.com ann@example.com"
+    const md =
+      "| File | Why |\n| --- | --- |\n| `a.ts` | Types |\n\n- [x] Tested\n\nhttps://ok.example.com/a http://plain.example.com ann@example.com"
     const { container } = render(<MarkdownView content={md} />)
     expect(screen.getByRole("cell", { name: "Types" })).toBeTruthy()
     expect(screen.getByRole("region", { name: "Table" }).tabIndex).toBe(0)
@@ -105,9 +101,7 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
   it("renders file references as buttons when onOpenFile is provided and preserves DOM while streaming", async () => {
     const user = userEvent.setup()
     const onOpenFile = vi.fn()
-    const { container, rerender } = render(
-      <MarkdownView content="Check `src/app.ts:42` first" onOpenFile={onOpenFile} />,
-    )
+    const { container, rerender } = render(<MarkdownView content="Check `src/app.ts:42` first" onOpenFile={onOpenFile} />)
     const rootDiv = container.firstElementChild
     const btn = screen.getByRole("button", { name: "src/app.ts:42" })
     await user.click(btn)

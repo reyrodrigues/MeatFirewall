@@ -5,7 +5,8 @@ import { lowTouchReason, matchesPattern } from "../../src/server/lowtouch.ts"
 import { deferred, file, setup } from "./fakes.ts"
 
 const input = { name: "Host", kind: "openai-compatible", presetId: "custom", baseUrl: "https://api.example.com/v1" }
-const save = async (t: ReturnType<typeof setup>, extra: object = {}) => (await t.call("connections.save", { ...input, ...extra })).connection
+const save = async (t: ReturnType<typeof setup>, extra: object = {}) =>
+  (await t.call("connections.save", { ...input, ...extra })).connection
 
 describe("connections", () => {
   test("changing the address drops the key, renaming does not", async () => {
@@ -57,8 +58,17 @@ describe("connections", () => {
   })
 
   test("rejects plain http to public hosts and credentials in the address", () => {
-    for (const ok of ["https://a.com", "http://localhost:11434/v1", "http://127.0.0.1:1234", "http://192.168.1.9", "http://[::1]:8000"]) checkBaseUrl(ok)
-    for (const bad of ["http://a.com", "http://127.evil.com", "http://169.254.169.254/latest/meta-data", "ftp://localhost", "https://key@a.com", "nope"]) expect(() => checkBaseUrl(bad)).toThrow()
+    for (const ok of ["https://a.com", "http://localhost:11434/v1", "http://127.0.0.1:1234", "http://192.168.1.9", "http://[::1]:8000"])
+      checkBaseUrl(ok)
+    for (const bad of [
+      "http://a.com",
+      "http://127.evil.com",
+      "http://169.254.169.254/latest/meta-data",
+      "ftp://localhost",
+      "https://key@a.com",
+      "nope",
+    ])
+      expect(() => checkBaseUrl(bad)).toThrow()
   })
 
   test("a bad secret request never echoes the secret", async () => {
@@ -70,7 +80,9 @@ describe("connections", () => {
   test("settings.update rejects toolPaths pointing to unrelated binaries", async () => {
     const t = setup()
     await expect(t.call("settings.update", { patch: { toolPaths: { gh: "/bin/sh" } } })).rejects.toMatchObject({ code: "invalid_input" })
-    await expect(t.call("settings.update", { patch: { toolPaths: { gh: "relative/gh" } } })).rejects.toMatchObject({ code: "invalid_input" })
+    await expect(t.call("settings.update", { patch: { toolPaths: { gh: "relative/gh" } } })).rejects.toMatchObject({
+      code: "invalid_input",
+    })
     const ok = await t.call("settings.update", { patch: { toolPaths: { gh: "/opt/homebrew/bin/gh" } } })
     expect(ok.settings.toolPaths.gh).toBe("/opt/homebrew/bin/gh")
   })
@@ -145,8 +157,23 @@ describe("low touch", () => {
     expect(lowTouchReason(file("gone", { status: "removed" }), undefined)).toBeUndefined()
   })
   test("patterns", () => {
-    const yes: [string, string][] = [["a/b/x.gen.ts", "*.gen.ts"], ["vendor/x.go", "vendor/"], ["a/vendor/x.go", "vendor"], ["docs/a/b.md", "docs/**/*.md"], ["docs/b.md", "docs/**/*.md"], ["src/i18n/en.json", "/src/i18n/*.json"]]
-    const no: [string, string][] = [["a/x.ts", "*.gen.ts"], ["vendorx/a", "vendor/"], ["vendor", "vendor/"], ["lib/docs/a.md", "docs/*.md"], ["a.ts", ""], ["a.ts", "# comment"], ["axts", "a.ts"]]
+    const yes: [string, string][] = [
+      ["a/b/x.gen.ts", "*.gen.ts"],
+      ["vendor/x.go", "vendor/"],
+      ["a/vendor/x.go", "vendor"],
+      ["docs/a/b.md", "docs/**/*.md"],
+      ["docs/b.md", "docs/**/*.md"],
+      ["src/i18n/en.json", "/src/i18n/*.json"],
+    ]
+    const no: [string, string][] = [
+      ["a/x.ts", "*.gen.ts"],
+      ["vendorx/a", "vendor/"],
+      ["vendor", "vendor/"],
+      ["lib/docs/a.md", "docs/*.md"],
+      ["a.ts", ""],
+      ["a.ts", "# comment"],
+      ["axts", "a.ts"],
+    ]
     for (const [path, pattern] of yes) expect([path, pattern, matchesPattern(path, pattern)]).toEqual([path, pattern, true])
     for (const [path, pattern] of no) expect([path, pattern, matchesPattern(path, pattern)]).toEqual([path, pattern, false])
   })

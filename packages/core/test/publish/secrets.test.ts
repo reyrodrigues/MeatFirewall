@@ -10,7 +10,9 @@ const b64 = (s: string) => Buffer.from(s).toString("base64")
 
 describe("scanner", () => {
   const cases: [string, string, string][] = [
-    ...Object.entries(FAKE).filter(([name]) => name !== "password").map(([name, secret]): [string, string, string] => [name, `the value ${secret} here`, secret]),
+    ...Object.entries(FAKE)
+      .filter(([name]) => name !== "password")
+      .map(([name, secret]): [string, string, string] => [name, `the value ${secret} here`, secret]),
     ["assignment", `const password = "${FAKE.password}"`, FAKE.password],
     ["json", `{"client_secret": "${FAKE.password}"}`, FAKE.password],
     ["yaml", `db_password: ${FAKE.password}`, FAKE.password],
@@ -63,7 +65,8 @@ describe("scanner", () => {
 
   test("large hostile text is scanned quickly", () => {
     const started = performance.now()
-    for (const unit of ["password=", "a://a:", "-----BEGIN ", "aB3", "eyJaaaaaaaa.", "A=1\n", "token \""]) redactText(unit.repeat(Math.ceil(200_000 / unit.length)), "x")
+    for (const unit of ["password=", "a://a:", "-----BEGIN ", "aB3", "eyJaaaaaaaa.", "A=1\n", 'token "'])
+      redactText(unit.repeat(Math.ceil(200_000 / unit.length)), "x")
     expect(performance.now() - started).toBeLessThan(10_000)
   }, 60_000)
 
@@ -82,15 +85,44 @@ describe("secrets in a published context", () => {
     w.asks = [`${"x ".repeat(295)}${FAKE.github}`, `the db password is ${FAKE.password}`, `and again ${FAKE.password} bare`]
     w.touches["src/a.ts"] = [{ prompt: FAKE.postgres, rationale: FAKE.jwt, change: `KEY = '${FAKE.random}'\n${FAKE.privateKey}` }]
     // Enough text to force the gzip encoding.
-    for (let i = 0; i < 40; i++) w.store.messages.push(
-      { id: `u${i}`, prId: w.store.pr.id, path: "src/a.ts", role: "user", text: `question ${i} ${FAKE.slack}`, status: "done", createdAt: i * 2 },
-      { id: `a${i}`, prId: w.store.pr.id, path: "src/a.ts", role: "assistant", text: `answer ${"long ".repeat(200)} ${FAKE.stripe}`, status: "done", createdAt: i * 2 + 1 },
-    )
+    for (let i = 0; i < 40; i++)
+      w.store.messages.push(
+        {
+          id: `u${i}`,
+          prId: w.store.pr.id,
+          path: "src/a.ts",
+          role: "user",
+          text: `question ${i} ${FAKE.slack}`,
+          status: "done",
+          createdAt: i * 2,
+        },
+        {
+          id: `a${i}`,
+          prId: w.store.pr.id,
+          path: "src/a.ts",
+          role: "assistant",
+          text: `answer ${"long ".repeat(200)} ${FAKE.stripe}`,
+          status: "done",
+          createdAt: i * 2 + 1,
+        },
+      )
     w.store.briefs[0]!.why = `It used ${FAKE.openai}`
     const preview = await w.publish.contextPreview(w.previewInput({ note: `note ${FAKE.google}` }))
     expect(preview.body).toContain("\ngz:")
     const all = preview.body + decoded(preview.body) + JSON.stringify(preview.secrets)
-    for (const secret of [FAKE.github, FAKE.github.slice(0, 12), FAKE.password, "FakePassw0rd", FAKE.jwt, FAKE.random, "RkFLRUZBS0VGQUtF", FAKE.slack, FAKE.stripe, FAKE.openai, FAKE.google])
+    for (const secret of [
+      FAKE.github,
+      FAKE.github.slice(0, 12),
+      FAKE.password,
+      "FakePassw0rd",
+      FAKE.jwt,
+      FAKE.random,
+      "RkFLRUZBS0VGQUtF",
+      FAKE.slack,
+      FAKE.stripe,
+      FAKE.openai,
+      FAKE.google,
+    ])
       expect(all).not.toContain(secret)
     expect(preview.secrets.length).toBeGreaterThanOrEqual(8)
   })

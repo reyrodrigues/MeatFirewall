@@ -42,7 +42,11 @@ describe("updates", () => {
   })
 
   test("a failed check in the background is silent; one that was asked for says why", async () => {
-    const s = source({ check: vi.fn(async () => { throw new Error("offline") }) })
+    const s = source({
+      check: vi.fn(async () => {
+        throw new Error("offline")
+      }),
+    })
     const { result } = renderHook(() => useUpdates(s, true))
     await settle()
     await settle(FIRST_CHECK_MS)

@@ -58,7 +58,9 @@ describe("capture service", () => {
     writeFileSync(shim, "// meatfirewall-opencode-shim v0\n")
     const settings = path.join(h.userHome, ".claude", "settings.json")
     mkdirSync(path.dirname(settings), { recursive: true })
-    const legacy = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node", args: ["/x/MeatFirewall/scripts/claude-hook.mjs"] }] }] } })
+    const legacy = JSON.stringify({
+      hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node", args: ["/x/MeatFirewall/scripts/claude-hook.mjs"] }] }] },
+    })
     writeFileSync(settings, legacy)
     const running = await startCapture(h.deps)
     await running.stop()
@@ -77,7 +79,9 @@ describe("the OpenCode plugin", () => {
     const stop = await plugin.setup({
       location: { directory: h.root },
       session: {
-        list: async () => ({ data: [{ id: "ses_recent", time: { updated: Date.now() } }, { id: "ses_old", time: { updated: 1 } }, { id: "ses_1" }] }),
+        list: async () => ({
+          data: [{ id: "ses_recent", time: { updated: Date.now() } }, { id: "ses_old", time: { updated: 1 } }, { id: "ses_1" }],
+        }),
       },
       tool: {
         hook: async (name: string, cb: typeof hook) => {

@@ -8,8 +8,17 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 import { listen as tauriListen } from "@tauri-apps/api/event"
 import {
-  AppError, errorCode, events, methods, toAppError,
-  type CoreClient, type EventName, type EventPayload, type Input, type Method, type Output,
+  AppError,
+  errorCode,
+  events,
+  methods,
+  toAppError,
+  type CoreClient,
+  type EventName,
+  type EventPayload,
+  type Input,
+  type Method,
+  type Output,
 } from "@meatfirewall/shared"
 import type { CoreState, CoreStatus, CoreSupervisor } from "./status.ts"
 
@@ -50,7 +59,7 @@ export function fromRejection(err: unknown): AppError {
     const code = [data?.code, err.code].map((c) => errorCode.safeParse(c)).find((r) => r.success)
     const message = typeof err.message === "string" ? err.message : "The core returned an error"
     const details = isRecord(data?.details) ? data.details : isRecord(err.details) ? err.details : undefined
-    return new AppError((code?.data ?? "internal"), message, details)
+    return new AppError(code?.data ?? "internal", message, details)
   }
   return toAppError(err)
 }
@@ -71,7 +80,10 @@ function toStatus(value: unknown): CoreStatus | undefined {
 }
 
 function describe(error: { issues: { path: PropertyKey[]; message: string }[] }): string {
-  return error.issues.slice(0, 4).map((i) => `${i.path.map(String).join(".") || "(root)"}: ${i.message}`).join("; ")
+  return error.issues
+    .slice(0, 4)
+    .map((i) => `${i.path.map(String).join(".") || "(root)"}: ${i.message}`)
+    .join("; ")
 }
 
 export function createTauriClient(deps: TauriDeps = { invoke: tauriInvoke, listen: tauriListen }): TauriClient {
@@ -102,13 +114,15 @@ export function createTauriClient(deps: TauriDeps = { invoke: tauriInvoke, liste
     else unlisteners.push(off)
   }
 
-  const ready = deps.listen(CORE_EVENT, (e) => dispatch(e.payload)).then(
-    (off) => {
-      trackUnlisten(off)
-      return undefined
-    },
-    (err) => console.error("Could not listen for core events", err),
-  )
+  const ready = deps
+    .listen(CORE_EVENT, (e) => dispatch(e.payload))
+    .then(
+      (off) => {
+        trackUnlisten(off)
+        return undefined
+      },
+      (err) => console.error("Could not listen for core events", err),
+    )
 
   const command = async (cmd: string, args?: Record<string, unknown>): Promise<unknown> => {
     try {

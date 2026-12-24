@@ -3,7 +3,12 @@ import { AppError } from "@meatfirewall/shared"
 /** A fair (first come, first served) limit on calls at once, lowered when a host pushes back. */
 const RECOVER_AFTER = 5
 
-interface Lane { active: number; queue: (() => void)[]; penalty: number; successes: number }
+interface Lane {
+  active: number
+  queue: (() => void)[]
+  penalty: number
+  successes: number
+}
 
 export function createLimiter(base: (id: string) => number) {
   const lanes = new Map<string, Lane>()

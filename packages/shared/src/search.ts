@@ -15,14 +15,20 @@ const WIDTH = 160
 /** The part of a text around the match, on one line. */
 export function excerpt(text: string, at: number, length: number): string {
   const from = at + length <= WIDTH ? 0 : Math.max(0, at - 40)
-  const cut = text.slice(from, from + WIDTH).replace(/\s+/g, " ").trim()
+  const cut = text
+    .slice(from, from + WIDTH)
+    .replace(/\s+/g, " ")
+    .trim()
   return `${from ? "…" : ""}${cut}${from + WIDTH < text.length ? "…" : ""}`
 }
 
 /** Matching lines of a unified diff, changed lines before the unchanged ones around them. */
 function* diffLines(diff: string, wanted: string): Generator<{ row: number; line: number; kind: "add" | "del" | "same"; text: string }> {
   const same: { row: number; line: number; kind: "same"; text: string }[] = []
-  let old = 0, now = 0, oldLeft = 0, nowLeft = 0
+  let old = 0,
+    now = 0,
+    oldLeft = 0,
+    nowLeft = 0
   const rows = diff.split("\n")
   for (let row = 0; row < rows.length; row++) {
     const raw = rows[row]!

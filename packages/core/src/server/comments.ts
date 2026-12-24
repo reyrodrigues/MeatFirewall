@@ -4,7 +4,13 @@ import { readable, readVerdicts, unjudged, withVerdicts } from "../review/judge.
 import type { ServerDeps } from "./deps.ts"
 import type { Handlers } from "./dispatch.ts"
 
-export function createCommentHandlers({ store, clock, events, github, reviews }: Pick<ServerDeps, "store" | "clock" | "events" | "github" | "reviews">): Pick<Handlers, Extract<keyof Handlers, `comments.${string}`>> {
+export function createCommentHandlers({
+  store,
+  clock,
+  events,
+  github,
+  reviews,
+}: Pick<ServerDeps, "store" | "clock" | "events" | "github" | "reviews">): Pick<Handlers, Extract<keyof Handlers, `comments.${string}`>> {
   const posted = () => new AppError("conflict", "This comment is already posted. Change it on the pull request itself.")
   const requirePR = (prId: string) => {
     const pr = store.getPR(prId)
@@ -27,12 +33,26 @@ export function createCommentHandlers({ store, clock, events, github, reviews }:
       requirePR(prId)
       const text = body.trim()
       if (!text) throw new AppError("invalid_input", "Write something first.")
-      if (startLine !== undefined && startLine >= line) throw new AppError("invalid_input", "A comment on several lines needs the first one before the last.")
+      if (startLine !== undefined && startLine >= line)
+        throw new AppError("invalid_input", "A comment on several lines needs the first one before the last.")
       const old = id === undefined ? undefined : store.listLineComments(prId).find((c) => c.id === id)
       if (id !== undefined && !old) throw new AppError("not_found", "That comment was deleted.")
       if (old?.sentAt) throw posted()
       const now = clock.now()
-      const comment: LineComment = old ? { ...old, body: text, updatedAt: now } : { id: crypto.randomUUID(), prId, path, side, line, ...(startLine === undefined ? {} : { startLine }), quote, body: text, createdAt: now, updatedAt: now }
+      const comment: LineComment = old
+        ? { ...old, body: text, updatedAt: now }
+        : {
+            id: crypto.randomUUID(),
+            prId,
+            path,
+            side,
+            line,
+            ...(startLine === undefined ? {} : { startLine }),
+            quote,
+            body: text,
+            createdAt: now,
+            updatedAt: now,
+          }
       store.putLineComment(comment)
       events.emit("comments.changed", { prId })
       return { comment }

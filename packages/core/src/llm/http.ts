@@ -64,9 +64,11 @@ export async function exchange(
   }
   // The underlying error is dropped on purpose: fetch errors can quote the address and headers.
   const failure = () =>
-    signal?.aborted ? stopped()
-    : timedOut ? new AppError("timeout", `${host} sent nothing for too long.`)
-    : new AppError("network", `Could not reach ${host}, or the connection dropped. Check the address and your network.`)
+    signal?.aborted
+      ? stopped()
+      : timedOut
+        ? new AppError("timeout", `${host} sent nothing for too long.`)
+        : new AppError("network", `Could not reach ${host}, or the connection dropped. Check the address and your network.`)
 
   /** Races a read against abort and timeout, so neither waits on the transport. */
   const guarded = <T>(work: Promise<T>): Promise<T> =>
@@ -90,7 +92,9 @@ export async function exchange(
       const next = location ? URL.parse(location, target) : null
       // Only 307 and 308 keep the method and body.
       if (hop >= 3 || !next || next.origin !== new URL(url).origin || (response.status !== 307 && response.status !== 308))
-        throw new AppError("invalid_url", `${host} redirected the request elsewhere. Enter the final address instead.`, { status: response.status })
+        throw new AppError("invalid_url", `${host} redirected the request elsewhere. Enter the final address instead.`, {
+          status: response.status,
+        })
       target = next.href
     }
 

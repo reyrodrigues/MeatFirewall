@@ -33,12 +33,7 @@ export function AccountSettings() {
             <Badge>Checking…</Badge>
           )}
           <span className="spacer" />
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={tools.rechecking}
-            onClick={() => void tools.recheck()}
-          >
+          <Button variant="secondary" size="sm" loading={tools.rechecking} onClick={() => void tools.recheck()}>
             Check again
           </Button>
         </div>
@@ -53,9 +48,13 @@ export function AccountSettings() {
         {ghTool && (!ghTool.ok || !ghLogin) && (
           <NoticeBanner variant="warn" title={ghTool.path ? "Sign in to GitHub" : "GitHub CLI not found"}>
             {ghTool.path ? (
-              <>Run <code>gh auth login</code> in a terminal, then press <b>Check again</b>.</>
+              <>
+                Run <code>gh auth login</code> in a terminal, then press <b>Check again</b>.
+              </>
             ) : (
-              <>Install it, or set its path in General, then press <b>Check again</b>.</>
+              <>
+                Install it, or set its path in General, then press <b>Check again</b>.
+              </>
             )}
             {ghTool.detail && <> It reported: {ghTool.detail}</>}
           </NoticeBanner>

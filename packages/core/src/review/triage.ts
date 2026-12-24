@@ -30,7 +30,14 @@ export function mustLook(file: PRFile, diff: string | undefined): boolean {
 
 const foundNothing = (b: Brief | undefined, hash: string): boolean =>
   // One the author uploaded is no second look: they could hide a file with it.
-  b !== undefined && b.origin !== "imported" && !b.error && !b.lowTouch && b.diffHash === hash && b.severity <= 2 && b.intent === "matches" && b.concerns.length === 0
+  b !== undefined &&
+  b.origin !== "imported" &&
+  !b.error &&
+  !b.lowTouch &&
+  b.diffHash === hash &&
+  b.severity <= 2 &&
+  b.intent === "matches" &&
+  b.concerns.length === 0
 
 export interface Triage {
   /** Paths, most important first. Empty when nothing ranked them. */
@@ -44,12 +51,21 @@ const NONE: Triage = { order: [], skipReason: () => undefined }
 export const namesForSkipping = (c: WrittenContext | undefined, path: string): boolean => Boolean(c?.skip && Object.hasOwn(c.skip, path))
 
 /** The file list, the briefs and publishing all ask here, so that they agree. Without `details` it is unknown whether the ranking still holds. */
-export function triage(store: Pick<Store, "getCache" | "getRemoteContext" | "listBriefs" | "listFileStates">, pr: PRRecord, details: PRDetails | undefined): Triage {
+export function triage(
+  store: Pick<Store, "getCache" | "getRemoteContext" | "listBriefs" | "listFileStates">,
+  pr: PRRecord,
+  details: PRDetails | undefined,
+): Triage {
   const context = details && writtenFor(store, pr, writtenKey({ details, files: [], diffs: {} }))
   if (!context) return NONE
   const briefs = new Map(store.listBriefs(pr.id).map((b) => [b.path, b]))
   // Once a person has decided on a file, it stays with the ones they reviewed.
-  const decided = new Set(store.listFileStates(pr.id).filter((s) => s.verdict).map((s) => s.path))
+  const decided = new Set(
+    store
+      .listFileStates(pr.id)
+      .filter((s) => s.verdict)
+      .map((s) => s.path),
+  )
   const doubts = [...context.unannounced, ...context.unsupported, ...context.questions]
   return {
     order: context.order ?? [],

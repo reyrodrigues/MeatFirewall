@@ -104,11 +104,7 @@ export function parseOpencodeList(raw: string): OpencodeListEntry[] {
 }
 
 /** Export one OpenCode session via `opencode session export --standalone <id>`. */
-export async function exportOpencodeSession(
-  tools: ToolRunner,
-  sessionId: string,
-  logger?: Logger,
-): Promise<OpencodeExport | undefined> {
+export async function exportOpencodeSession(tools: ToolRunner, sessionId: string, logger?: Logger): Promise<OpencodeExport | undefined> {
   if (!isSafeSessionId(sessionId)) return undefined
   try {
     const { stdout } = await tools.run("opencode", ["session", "export", "--standalone", sessionId], {
@@ -126,18 +122,13 @@ export async function exportOpencodeSession(
 }
 
 /** List OpenCode sessions for a project directory via `opencode session list`. */
-export async function listOpencodeSessions(
-  tools: ToolRunner,
-  cwd: string,
-  limit = 50,
-  logger?: Logger,
-): Promise<OpencodeListEntry[]> {
+export async function listOpencodeSessions(tools: ToolRunner, cwd: string, limit = 50, logger?: Logger): Promise<OpencodeListEntry[]> {
   try {
-    const { stdout } = await tools.run(
-      "opencode",
-      ["session", "list", "--standalone", "--format", "json", "--max-count", String(limit)],
-      { cwd, timeoutMs: 15_000, maxBytes: 8 * 1024 * 1024 },
-    )
+    const { stdout } = await tools.run("opencode", ["session", "list", "--standalone", "--format", "json", "--max-count", String(limit)], {
+      cwd,
+      timeoutMs: 15_000,
+      maxBytes: 8 * 1024 * 1024,
+    })
     return parseOpencodeList(stdout)
   } catch (err) {
     logger?.warn("opencode session list failed", {

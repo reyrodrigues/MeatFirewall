@@ -18,7 +18,22 @@ function Review() {
   return (
     <div style={{ display: "flex", height: "100%" }}>
       <div style={{ width: 300, display: "flex", flexDirection: "column" }}>
-        <LeftPane prs={pr.prs} prsLoading={pr.prsLoading} prsError={pr.prsError} selectedPrId={prId} onSelectPr={setPr} prView={view} prViewLoading={pr.viewLoading} prViewError={pr.viewError} order={view?.order} selectedFilePath={path} onSelectFile={setPath} onAddPr={async () => {}} onRefreshPr={async () => {}} onClosePr={async () => {}} />
+        <LeftPane
+          prs={pr.prs}
+          prsLoading={pr.prsLoading}
+          prsError={pr.prsError}
+          selectedPrId={prId}
+          onSelectPr={setPr}
+          prView={view}
+          prViewLoading={pr.viewLoading}
+          prViewError={pr.viewError}
+          order={view?.order}
+          selectedFilePath={path}
+          onSelectFile={setPath}
+          onAddPr={async () => {}}
+          onRefreshPr={async () => {}}
+          onClosePr={async () => {}}
+        />
       </div>
       <div style={{ width: 520, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <DiffPane prId={prId} file={file} />
@@ -39,7 +54,14 @@ function Dialogs() {
       <Modal open={open} onClose={() => setOpen(false)} title="Request changes">
         <textarea aria-label="Note" autoFocus />
         <Input aria-label="Link" value={url} onChange={(e) => setUrl(e.target.value)} error={url.length >= 2 ? "Not a link" : undefined} />
-        <Popover aria-label="More" trigger={({ toggle }) => <button type="button" onClick={toggle}>More</button>}>
+        <Popover
+          aria-label="More"
+          trigger={({ toggle }) => (
+            <button type="button" onClick={toggle}>
+              More
+            </button>
+          )}
+        >
           <input aria-label="In popover" autoFocus />
         </Popover>
       </Modal>

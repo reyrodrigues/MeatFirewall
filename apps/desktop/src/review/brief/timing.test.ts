@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  computeChunkDurationsMs,
-  computeFileDurationMs,
-  countStepRows,
-  distributeStepDurationsMs,
-  formatCountdown,
-} from "./timing.ts"
+import { computeChunkDurationsMs, computeFileDurationMs, countStepRows, distributeStepDurationsMs, formatCountdown } from "./timing.ts"
 
 describe("autopilot timing math (§5.2)", () => {
   it("gives small files (<= 60 changed lines) exactly 30s", () => {
@@ -41,12 +35,8 @@ describe("autopilot timing math (§5.2)", () => {
   })
 
   it("respects custom Settings.autopilot overrides", () => {
-    expect(
-      computeFileDurationMs(100, { baseSeconds: 15, perLineSeconds: 0.5, lineThreshold: 20, maxSeconds: 120 }),
-    ).toBe(55_000)
-    expect(
-      computeFileDurationMs(500, { baseSeconds: 15, perLineSeconds: 0.5, lineThreshold: 20, maxSeconds: 120 }),
-    ).toBe(120_000)
+    expect(computeFileDurationMs(100, { baseSeconds: 15, perLineSeconds: 0.5, lineThreshold: 20, maxSeconds: 120 })).toBe(55_000)
+    expect(computeFileDurationMs(500, { baseSeconds: 15, perLineSeconds: 0.5, lineThreshold: 20, maxSeconds: 120 })).toBe(120_000)
   })
 
   it("distributes large file budget across chunks with >= 20s floor and exact sum", () => {
@@ -70,7 +60,14 @@ describe("autopilot timing math (§5.2)", () => {
   it("counts step rows across multiple inclusive ranges", () => {
     expect(countStepRows({ rows: [[0, 0]] })).toBe(1)
     expect(countStepRows({ rows: [[0, 9]] })).toBe(10)
-    expect(countStepRows({ rows: [[0, 4], [10, 14]] })).toBe(10)
+    expect(
+      countStepRows({
+        rows: [
+          [0, 4],
+          [10, 14],
+        ],
+      }),
+    ).toBe(10)
   })
 
   it("gives each step a 6s floor (or duration/n) and shares remaining time proportionally by rows", () => {

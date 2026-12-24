@@ -6,26 +6,45 @@ import { classifyGlab, createGitLab, defuseQuickActions, parseAuthStatus } from 
 
 const HEAD = "a".repeat(40)
 const BASE = "b".repeat(40)
-const PR = { ...parseMRUrl("https://gitlab.com/group/sub/app/-/merge_requests/7")!, agent: "claude-code", sessions: [], createdAt: 0, updatedAt: 0 } as unknown as PRRecord
+const PR = {
+  ...parseMRUrl("https://gitlab.com/group/sub/app/-/merge_requests/7")!,
+  agent: "claude-code",
+  sessions: [],
+  createdAt: 0,
+  updatedAt: 0,
+} as unknown as PRRecord
 const OWN = { ...PR, ...parseMRUrl("https://git.corp.example/team/app/-/merge_requests/3")! }
 const AT = "projects/group%2Fsub%2Fapp/merge_requests/7"
 
-interface Call { method: string; endpoint: string; host: string; input?: any }
+interface Call {
+  method: string
+  endpoint: string
+  host: string
+  input?: any
+}
 type Answer = unknown | ((c: Call) => unknown)
 let calls: Call[] = []
 let routes: Record<string, Answer> = {}
 let auth = "gitlab.com\n  ✓ Logged in to gitlab.com as sam (config)\n"
-const fail = (stderr: string) => () => { throw new AppError("github", "glab failed", { exitCode: 1, stderr }) }
+const fail = (stderr: string) => () => {
+  throw new AppError("github", "glab failed", { exitCode: 1, stderr })
+}
 
 const tools = {
-  resolve: async () => "glab", reset() {},
+  resolve: async () => "glab",
+  reset() {},
   async run(tool: string, args: string[], opts?: { input?: string }) {
     expect(tool).toBe("glab")
     if (args[0] === "auth") return { stdout: "", stderr: auth }
     expect(args.slice(0, 2)).toEqual(["api", "--hostname"])
     const rest = args.slice(3)
     const endpoint = rest.find((a, i) => !a.startsWith("-") && !["--method", "-H", "--input"].includes(rest[i - 1] ?? ""))!
-    const call: Call = { host: args[2]!, method: rest[rest.indexOf("--method") + 1]!, endpoint, input: opts?.input ? JSON.parse(opts.input) : undefined }
+    const call: Call = {
+      host: args[2]!,
+      method: rest[rest.indexOf("--method") + 1]!,
+      endpoint,
+      input: opts?.input ? JSON.parse(opts.input) : undefined,
+    }
     if (opts?.input) expect(rest).toContain("Content-Type: application/json")
     calls.push(call)
     const found = routes[`${call.method} ${endpoint}`] ?? routes[`${call.method} ${endpoint.split("?")[0]}`]
@@ -36,15 +55,44 @@ const tools = {
 } as unknown as ToolRunner
 
 const MR = {
-  title: "T", description: "D", state: "opened", source_branch: "f", target_branch: "main", sha: HEAD,
-  diff_refs: { base_sha: BASE, head_sha: HEAD }, author: { username: "ann" }, changes_count: "2", prepared_at: "2026-01-01",
+  title: "T",
+  description: "D",
+  state: "opened",
+  source_branch: "f",
+  target_branch: "main",
+  sha: HEAD,
+  diff_refs: { base_sha: BASE, head_sha: HEAD },
+  author: { username: "ann" },
+  changes_count: "2",
+  prepared_at: "2026-01-01",
 }
-const file = (path: string, over = {}) => ({ old_path: path, new_path: path, diff: "@@ -1 +1 @@\n-a\n+b\n", new_file: false, renamed_file: false, deleted_file: false, ...over })
+const file = (path: string, over = {}) => ({
+  old_path: path,
+  new_path: path,
+  diff: "@@ -1 +1 @@\n-a\n+b\n",
+  new_file: false,
+  renamed_file: false,
+  deleted_file: false,
+  ...over,
+})
 const client = () => {
   const saved = new Map<string, { at: number; data: any }>()
-  return createGitLab({ tools, clock: { now: () => 1_000_000 }, cache: { getCache: (p: string, k: string) => saved.get(p + k), putCache: (p: string, k: string, data: unknown) => void saved.set(p + k, { at: 1_000_000, data }) } as never })
+  return createGitLab({
+    tools,
+    clock: { now: () => 1_000_000 },
+    cache: {
+      getCache: (p: string, k: string) => saved.get(p + k),
+      putCache: (p: string, k: string, data: unknown) => void saved.set(p + k, { at: 1_000_000, data }),
+    } as never,
+  })
 }
-const thrown = async (p: Promise<unknown>): Promise<AppError> => p.then(() => { throw new Error("did not throw") }, (e) => e)
+const thrown = async (p: Promise<unknown>): Promise<AppError> =>
+  p.then(
+    () => {
+      throw new Error("did not throw")
+    },
+    (e) => e,
+  )
 const writes = () => calls.filter((c) => c.method !== "GET" && c.endpoint !== "graphql")
 
 beforeEach(() => {
@@ -52,9 +100,22 @@ beforeEach(() => {
   auth = "gitlab.com\n  ✓ Logged in to gitlab.com as sam (config)\n"
   routes = {
     [`GET ${AT}`]: MR,
-    "POST graphql": { data: { project: { mergeRequest: { diffStatsSummary: { additions: 5, deletions: 4 }, diffStats: [{ path: "a.ts", additions: 3, deletions: 2 }, { path: "n.ts", additions: 2, deletions: 2 }] } } } },
+    "POST graphql": {
+      data: {
+        project: {
+          mergeRequest: {
+            diffStatsSummary: { additions: 5, deletions: 4 },
+            diffStats: [
+              { path: "a.ts", additions: 3, deletions: 2 },
+              { path: "n.ts", additions: 2, deletions: 2 },
+            ],
+          },
+        },
+      },
+    },
     [`GET ${AT}/diffs`]: [file("a.ts"), file("n.ts", { old_path: "o.ts", renamed_file: true })],
-    [`GET ${AT}/raw_diffs`]: "diff --git a/a.ts b/a.ts\nindex 1..2 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/o.ts b/n.ts\nsimilarity index 90%\nrename from o.ts\nrename to n.ts\n--- a/o.ts\n+++ b/n.ts\n@@ -1 +1 @@\n-a\n+b\n",
+    [`GET ${AT}/raw_diffs`]:
+      "diff --git a/a.ts b/a.ts\nindex 1..2 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/o.ts b/n.ts\nsimilarity index 90%\nrename from o.ts\nrename to n.ts\n--- a/o.ts\n+++ b/n.ts\n@@ -1 +1 @@\n-a\n+b\n",
   }
 })
 
@@ -62,8 +123,17 @@ describe("addresses", () => {
   test("only merge requests, spelled one way", () => {
     expect(PR).toMatchObject({ id: "gitlab.com-group-sub-app-7", owner: "group/sub", repo: "app", number: 7 })
     expect(parseMRUrl(" https://GitLab.com/g/p/-/merge_requests/12/diffs?x=1 ")!.url).toBe("https://gitlab.com/g/p/-/merge_requests/12")
-    for (const bad of ["https://github.com/g/p/-/merge_requests/1", "http://gitlab.com/g/p/-/merge_requests/1", "https://gitlab.com/g/../p/-/merge_requests/1", "https://gitlab.com/g/%2e%2e/-/merge_requests/1",
-      "https://a@gitlab.com/g/p/-/merge_requests/1", "https://gitlab.com:8443/g/p/-/merge_requests/1", "https://gitlab.com/-x/p/-/merge_requests/1", "https://localhost/g/p/-/merge_requests/1", "https://gitlab.com/g/p/-/issues/1"])
+    for (const bad of [
+      "https://github.com/g/p/-/merge_requests/1",
+      "http://gitlab.com/g/p/-/merge_requests/1",
+      "https://gitlab.com/g/../p/-/merge_requests/1",
+      "https://gitlab.com/g/%2e%2e/-/merge_requests/1",
+      "https://a@gitlab.com/g/p/-/merge_requests/1",
+      "https://gitlab.com:8443/g/p/-/merge_requests/1",
+      "https://gitlab.com/-x/p/-/merge_requests/1",
+      "https://localhost/g/p/-/merge_requests/1",
+      "https://gitlab.com/g/p/-/issues/1",
+    ])
       expect(parseMRUrl(bad)).toBeUndefined()
   })
 })
@@ -71,16 +141,37 @@ describe("addresses", () => {
 describe("reading", () => {
   test("details, files, diffs", async () => {
     const gl = client()
-    expect((await gl.details(PR)).data).toEqual({ title: "T", body: "D", state: "OPEN", headRef: "f", baseRef: "main", headSha: HEAD, baseSha: BASE, author: "ann", additions: 5, deletions: 4, changedFiles: 2 })
-    expect((await gl.files(PR)).data).toMatchObject([{ path: "a.ts", status: "modified", additions: 3 }, { path: "n.ts", previousPath: "o.ts", status: "renamed" }])
+    expect((await gl.details(PR)).data).toEqual({
+      title: "T",
+      body: "D",
+      state: "OPEN",
+      headRef: "f",
+      baseRef: "main",
+      headSha: HEAD,
+      baseSha: BASE,
+      author: "ann",
+      additions: 5,
+      deletions: 4,
+      changedFiles: 2,
+    })
+    expect((await gl.files(PR)).data).toMatchObject([
+      { path: "a.ts", status: "modified", additions: 3 },
+      { path: "n.ts", previousPath: "o.ts", status: "renamed" },
+    ])
     const d = await gl.diffs(PR)
     expect(Object.keys(d.data)).toEqual(["a.ts", "n.ts"])
     expect(d.fromPatches).toBeUndefined()
   })
 
   test("commits come oldest first, with their whole message", async () => {
-    routes[`GET ${AT}/commits`] = [{ id: "2", message: "second\n\nbody" }, { id: "1", message: "first" }]
-    expect(await client().commits(PR)).toEqual([{ sha: "1", message: "first" }, { sha: "2", message: "second\n\nbody" }])
+    routes[`GET ${AT}/commits`] = [
+      { id: "2", message: "second\n\nbody" },
+      { id: "1", message: "first" },
+    ]
+    expect(await client().commits(PR)).toEqual([
+      { sha: "1", message: "first" },
+      { sha: "2", message: "second\n\nbody" },
+    ])
   })
 
   test("without the whole diff the files' own are used, and what is missing is named", async () => {
@@ -108,11 +199,30 @@ describe("reading", () => {
 
 test("blame: whole parts of the file, numbered, and nothing for a file that is not there", async () => {
   const c = (id: string, message: string) => ({ id, message, author_name: "Ann", authored_date: "2026-01-02T00:00:00Z" })
-  routes[`GET projects/group%2Fsub%2Fapp/repository/files/src%2Fa.ts/blame?ref=${HEAD}`] = [{ commit: c("c1", "one\n\nbody"), lines: ["a", "b"] }, { commit: c("c2", "two"), lines: ["c"] }]
+  routes[`GET projects/group%2Fsub%2Fapp/repository/files/src%2Fa.ts/blame?ref=${HEAD}`] = [
+    { commit: c("c1", "one\n\nbody"), lines: ["a", "b"] },
+    { commit: c("c2", "two"), lines: ["c"] },
+  ]
   const gl = client()
   expect(await gl.blame(PR, HEAD, "src/a.ts")).toEqual([
-    { start: 1, end: 2, sha: "c1", url: "https://gitlab.com/group/sub/app/-/commit/c1", title: "one", author: "Ann", at: Date.UTC(2026, 0, 2) },
-    { start: 3, end: 3, sha: "c2", url: "https://gitlab.com/group/sub/app/-/commit/c2", title: "two", author: "Ann", at: Date.UTC(2026, 0, 2) },
+    {
+      start: 1,
+      end: 2,
+      sha: "c1",
+      url: "https://gitlab.com/group/sub/app/-/commit/c1",
+      title: "one",
+      author: "Ann",
+      at: Date.UTC(2026, 0, 2),
+    },
+    {
+      start: 3,
+      end: 3,
+      sha: "c2",
+      url: "https://gitlab.com/group/sub/app/-/commit/c2",
+      title: "two",
+      author: "Ann",
+      at: Date.UTC(2026, 0, 2),
+    },
   ])
   expect(await gl.blame(PR, HEAD, "gone.ts")).toEqual([])
   expect((await thrown(gl.blame(PR, HEAD, "../x"))).code).toBe("invalid_input")
@@ -135,8 +245,14 @@ describe("hosts", () => {
     expect(await gl.viewer({ pr: OWN })).toBe("rey")
   })
   test("the sign-in list", () => {
-    expect(parseAuthStatus("gitlab.com\n  x gitlab.com: API call failed\ngit.corp.example\n  ✓ Logged in to git.corp.example as rey (/x)\n  ✓ Token found: ****\n"))
-      .toEqual([{ host: "gitlab.com", login: null }, { host: "git.corp.example", login: "rey" }])
+    expect(
+      parseAuthStatus(
+        "gitlab.com\n  x gitlab.com: API call failed\ngit.corp.example\n  ✓ Logged in to git.corp.example as rey (/x)\n  ✓ Token found: ****\n",
+      ),
+    ).toEqual([
+      { host: "gitlab.com", login: null },
+      { host: "git.corp.example", login: "rey" },
+    ])
   })
 })
 
@@ -155,7 +271,9 @@ describe("writing", () => {
   const review = (event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT", body = "Fine") => ({ event, body, commitSha: HEAD })
 
   test("text from elsewhere cannot run GitLab's commands", async () => {
-    expect(defuseQuickActions("ok\n/merge\n  /close now\n/usr/bin is a path\na /merge b")).toBe("ok\n\\/merge\n  \\/close now\n/usr/bin is a path\na /merge b")
+    expect(defuseQuickActions("ok\n/merge\n  /close now\n/usr/bin is a path\na /merge b")).toBe(
+      "ok\n\\/merge\n  \\/close now\n/usr/bin is a path\na /merge b",
+    )
     routes[`POST ${AT}/notes`] = {}
     await client().submitReview(PR, review("COMMENT", "Look:\n/merge"))
     expect(writes().map((c) => c.input)).toEqual([{ body: "Look:\n\\/merge" }])
@@ -165,7 +283,10 @@ describe("writing", () => {
     routes[`POST ${AT}/approve`] = {}
     routes[`POST ${AT}/notes`] = {}
     await client().submitReview(PR, review("APPROVE"))
-    expect(writes().map((c) => [c.endpoint, c.input])).toEqual([[`${AT}/approve`, { sha: HEAD }], [`${AT}/notes`, { body: "Fine" }]])
+    expect(writes().map((c) => [c.endpoint, c.input])).toEqual([
+      [`${AT}/approve`, { sha: HEAD }],
+      [`${AT}/notes`, { body: "Fine" }],
+    ])
   })
 
   test("nothing is published when the merge request moved or GitLab refuses the approval", async () => {
@@ -214,9 +335,23 @@ describe("writing", () => {
 
   test("threads: where they are, whether they are settled or about older code", async () => {
     const note = (id: number, over = {}) => ({ id, author: { username: "ann" }, body: `n${id}`, system: false, created_at: "t", ...over })
-    const at = (over = {}) => ({ position_type: "text", head_sha: HEAD, old_path: "o.ts", new_path: "n.ts", old_line: null, new_line: null, ...over })
+    const at = (over = {}) => ({
+      position_type: "text",
+      head_sha: HEAD,
+      old_path: "o.ts",
+      new_path: "n.ts",
+      old_line: null,
+      new_line: null,
+      ...over,
+    })
     routes[`GET ${AT}/discussions`] = [
-      { id: "a", notes: [note(1, { position: at({ new_line: 4, old_line: 3 }), resolvable: true, resolved: true }), note(2, { resolvable: true, resolved: true })] },
+      {
+        id: "a",
+        notes: [
+          note(1, { position: at({ new_line: 4, old_line: 3 }), resolvable: true, resolved: true }),
+          note(2, { resolvable: true, resolved: true }),
+        ],
+      },
       { id: "b", notes: [note(3, { position: at({ old_line: 8, head_sha: BASE }), resolvable: true, resolved: false })] },
       { id: "c", notes: [note(4, { position: at({ position_type: "file" }) })] },
       { id: "d", notes: [note(5)] },
@@ -224,8 +359,14 @@ describe("writing", () => {
     ]
     const { data } = await client().threads(PR)
     expect(data.map((t) => [t.id, t.path, t.side, t.line, t.resolved, t.outdated])).toEqual([
-      ["a", "n.ts", "new", 4, true, false], ["b", "n.ts", "old", 8, false, true], ["c", "n.ts", "new", null, false, false], ["d", null, "new", null, false, false],
+      ["a", "n.ts", "new", 4, true, false],
+      ["b", "n.ts", "old", 8, false, true],
+      ["c", "n.ts", "new", null, false, false],
+      ["d", null, "new", null, false, false],
     ])
-    expect(data[0]!.comments).toEqual([{ author: "ann", body: "n1", url: `${PR.url}#note_1`, at: "t" }, { author: "ann", body: "n2", url: `${PR.url}#note_2`, at: "t" }])
+    expect(data[0]!.comments).toEqual([
+      { author: "ann", body: "n1", url: `${PR.url}#note_1`, at: "t" },
+      { author: "ann", body: "n2", url: `${PR.url}#note_2`, at: "t" },
+    ])
   })
 })

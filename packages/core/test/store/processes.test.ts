@@ -7,7 +7,8 @@ import { MIGRATIONS } from "../../src/store/index.ts"
 
 cleanup()
 
-const child = (...args: string[]) => Bun.spawn([process.execPath, path.join(import.meta.dir, "child.ts"), ...args], { stdout: "pipe", stderr: "inherit" })
+const child = (...args: string[]) =>
+  Bun.spawn([process.execPath, path.join(import.meta.dir, "child.ts"), ...args], { stdout: "pipe", stderr: "inherit" })
 async function ready(p: ReturnType<typeof child>) {
   const reader = p.stdout.getReader()
   const { value } = await reader.read()

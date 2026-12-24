@@ -15,15 +15,30 @@ import { sleep } from "../server/async.ts"
 import { assistant, count, HEARTBEAT } from "./adapter.ts"
 
 type Listed = Pick<ModelInfo, "id" | "name"> & Partial<ModelInfo>
-interface Ran { stdout: string; stderr: string; code?: number | null }
-interface Answer { text: string; stop: "end" | "max_tokens" | "refusal"; usage: LlmUsage }
+interface Ran {
+  stdout: string
+  stderr: string
+  code?: number | null
+}
+interface Answer {
+  text: string
+  stop: "end" | "max_tokens" | "refusal"
+  usage: LlmUsage
+}
 /** What a program said went wrong. Only used to tell failures apart: it is never shown or logged. */
 class Failed extends Error {
-  constructor(readonly said: string, readonly status?: number) { super("failed") }
+  constructor(
+    readonly said: string,
+    readonly status?: number,
+  ) {
+    super("failed")
+  }
 }
 /** Thrown when an isolated CLI agent emits any tool or command event. */
 class ToolViolation extends Error {
-  constructor(readonly detail: string) { super(detail) }
+  constructor(readonly detail: string) {
+    super(detail)
+  }
 }
 
 interface Program {
@@ -53,9 +68,17 @@ function parse(text: string): Record<string, any> {
   }
 }
 /** One JSON object per line. Anything else, such as a warning, is skipped. */
-const lines = (stdout: string) => stdout.split("\n").filter((l) => l.startsWith("{")).map(parse)
+const lines = (stdout: string) =>
+  stdout
+    .split("\n")
+    .filter((l) => l.startsWith("{"))
+    .map(parse)
 
-const systemOf = (req: LlmRequest) => req.system.map((s) => s.text).filter(Boolean).join("\n\n")
+const systemOf = (req: LlmRequest) =>
+  req.system
+    .map((s) => s.text)
+    .filter(Boolean)
+    .join("\n\n")
 const textOf = (m: LlmMessage) => m.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n\n")
 /** The programs take one message. Only repairing an unusable brief has more than one. */
 const promptOf = (req: LlmRequest) =>
@@ -65,15 +88,31 @@ const claude: Program = {
   signIn: "claude",
   signedIn: { args: ["auth", "status", "--json"], ok: (ran) => parse(ran.stdout).loggedIn === true },
   // It has no command that lists models. These names always stand for the newest of each.
-  models: [["opus", "Claude Opus"], ["sonnet", "Claude Sonnet"], ["haiku", "Claude Haiku"], ["fable", "Claude Fable"]].map(([id, name]) => ({
-    id: id!, name: `${name} (latest)`, efforts: ["low", "medium", "high", "xhigh", "max"],
+  models: [
+    ["opus", "Claude Opus"],
+    ["sonnet", "Claude Sonnet"],
+    ["haiku", "Claude Haiku"],
+    ["fable", "Claude Fable"],
+  ].map(([id, name]) => ({
+    id: id!,
+    name: `${name} (latest)`,
+    efforts: ["low", "medium", "high", "xhigh", "max"],
   })),
   prepare: (req) => ({
     // Safe mode leaves out hooks, plugins, MCP servers and CLAUDE.md, but keeps every way to sign in. `--bare` does not.
     args: [
-      "--print", "--safe-mode", "--tools", "", "--no-session-persistence", "--output-format", "json",
-      "--model", req.modelId, ...(req.effort ? ["--effort", req.effort] : []),
-      "--system-prompt", systemOf(req) || "Answer the request.",
+      "--print",
+      "--safe-mode",
+      "--tools",
+      "",
+      "--no-session-persistence",
+      "--output-format",
+      "json",
+      "--model",
+      req.modelId,
+      ...(req.effort ? ["--effort", req.effort] : []),
+      "--system-prompt",
+      systemOf(req) || "Answer the request.",
     ],
     input: promptOf(req),
   }),
@@ -129,8 +168,19 @@ const agy: Program = {
   prepare: (req) => ({
     // Without a server of its own it may join one that is already running, with other settings.
     args: [
-      "--no-server", "--sandbox", "--settings", AGY_SETTINGS, "--disable-slash-commands", "--model", req.modelId,
-      "--input-format", "stream-json", "--output-format", "stream-json", "--print", "",
+      "--no-server",
+      "--sandbox",
+      "--settings",
+      AGY_SETTINGS,
+      "--disable-slash-commands",
+      "--model",
+      req.modelId,
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--print",
+      "",
     ],
     input: `${JSON.stringify({ event: "user", message: { content: [systemOf(req), promptOf(req)].filter(Boolean).join("\n\n") } })}\n`,
   }),
@@ -149,8 +199,13 @@ const agy: Program = {
     const u = object(r.usage)
     // Here, unlike with the others, cached tokens are not part of the input tokens.
     return {
-      text: string(r.response), stop: "end",
-      usage: { inputTokens: count(u.input_tokens) + count(u.cache_read_tokens), outputTokens: count(u.output_tokens), cachedInputTokens: count(u.cache_read_tokens) },
+      text: string(r.response),
+      stop: "end",
+      usage: {
+        inputTokens: count(u.input_tokens) + count(u.cache_read_tokens),
+        outputTokens: count(u.output_tokens),
+        cachedInputTokens: count(u.cache_read_tokens),
+      },
     }
   },
   cleanUp(stdout) {
@@ -181,12 +236,17 @@ const codex: Program = {
       ...(Array.isArray(parse(stdout).models) ? (parse(stdout).models as unknown[]) : []).map(object).flatMap((m): Listed[] =>
         !string(m.slug) || m.visibility === "hide"
           ? []
-          : [{
-              id: m.slug, name: string(m.display_name) || m.slug,
-              contextWindow: count(m.context_window) || null,
-              efforts: (Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : []).map((l: unknown) => string(object(l).effort)).filter(Boolean),
-              defaultEffort: string(m.default_reasoning_level) || null,
-            }],
+          : [
+              {
+                id: m.slug,
+                name: string(m.display_name) || m.slug,
+                contextWindow: count(m.context_window) || null,
+                efforts: (Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : [])
+                  .map((l: unknown) => string(object(l).effort))
+                  .filter(Boolean),
+                defaultEffort: string(m.default_reasoning_level) || null,
+              },
+            ],
       ),
     ],
   },
@@ -202,8 +262,17 @@ const codex: Program = {
     }).flatMap(([key, value]) => (value === undefined ? [] : ["--config", `${key}=${JSON.stringify(value)}`]))
     return {
       args: [
-        "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only",
-        ...(req.modelId === CODEX_DEFAULT ? [] : ["--model", req.modelId]), ...config, "-",
+        "exec",
+        "--json",
+        "--ephemeral",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--skip-git-repo-check",
+        "--sandbox",
+        "read-only",
+        ...(req.modelId === CODEX_DEFAULT ? [] : ["--model", req.modelId]),
+        ...config,
+        "-",
       ],
       input: promptOf(req),
     }
@@ -225,7 +294,11 @@ const codex: Program = {
       throw new Failed(string(object(failed?.error).message) || string(failed?.message) || stderr)
     }
     const u = object(turn.usage)
-    return { text, stop: "end", usage: { inputTokens: count(u.input_tokens), outputTokens: count(u.output_tokens), cachedInputTokens: count(u.cached_input_tokens) } }
+    return {
+      text,
+      stop: "end",
+      usage: { inputTokens: count(u.input_tokens), outputTokens: count(u.output_tokens), cachedInputTokens: count(u.cached_input_tokens) },
+    }
   },
 }
 
@@ -234,9 +307,13 @@ const PROGRAMS: Record<CliTool, Program> = { claude, agy, codex }
 function explain({ said, status }: Failed, name: string, signIn: string): AppError {
   const is = (code: number, words: RegExp) => status === code || (status === undefined && words.test(said))
   if (is(429, /rate.?limit|usage limit|hit your .*limit|quota|resource.?exhausted|too many requests/i))
-    return new AppError("llm_rate_limit", `${name} has reached a usage limit of your account. Try again later.`, { retryAfterMs: PLAN_LIMIT_MS })
-  if (/too long|too large|context.?(window|length)/i.test(said)) return new AppError("llm_context_too_long", `This is too long for the model in ${name}.`)
-  if (is(404, /model .*(not (exist|found|recognized|supported|available))|invalid model/i)) return new AppError("llm_model_not_found", `${name} does not offer that model.`)
+    return new AppError("llm_rate_limit", `${name} has reached a usage limit of your account. Try again later.`, {
+      retryAfterMs: PLAN_LIMIT_MS,
+    })
+  if (/too long|too large|context.?(window|length)/i.test(said))
+    return new AppError("llm_context_too_long", `This is too long for the model in ${name}.`)
+  if (is(404, /model .*(not (exist|found|recognized|supported|available))|invalid model/i))
+    return new AppError("llm_model_not_found", `${name} does not offer that model.`)
   if (is(401, /not (logged|signed) in|log ?in|sign ?in|unauthori[sz]ed|authenticat/i) || status === 403)
     return new AppError("llm_auth", `${name} is signed out, or its account may not do this. Run \`${signIn}\` in a terminal.`)
   return new AppError("llm_unavailable", `${name} could not finish. Run \`${signIn}\` in a terminal to see whether it works.`)
@@ -256,7 +333,8 @@ const pausedConnections = new Set<string>()
 
 export function createCli({ tool, name, connectionId, tools, logger, heartbeatMs = HEARTBEAT_MS }: CliOptions) {
   const program = PROGRAMS[tool]
-  const missing = () => new AppError("tool_missing", `${name} was not found. Install it, or set the path of \`${tool}\` in Settings, under General.`, { tool })
+  const missing = () =>
+    new AppError("tool_missing", `${name} was not found. Install it, or set the path of \`${tool}\` in Settings, under General.`, { tool })
 
   async function run(args: string[], opts: { input?: string; signal?: AbortSignal; timeoutMs: number }): Promise<Ran> {
     if (!(await tools.resolve(tool))) throw missing()
@@ -271,21 +349,31 @@ export function createCli({ tool, name, connectionId, tools, logger, heartbeatMs
 
   async function answer(req: LlmRequest, signal?: AbortSignal): Promise<Answer> {
     if (pausedConnections.has(connectionId)) {
-      throw new AppError("llm_unavailable", `${name} is paused after attempting tool use during a brief. Re-test the connection in Settings before using it again.`)
+      throw new AppError(
+        "llm_unavailable",
+        `${name} is paused after attempting tool use during a brief. Re-test the connection in Settings before using it again.`,
+      )
     }
     const { args, input } = program.prepare(req)
     const ran = await run(args, { input, signal, timeoutMs: RUN_LIMIT_MS })
     const leftover = program.cleanUp?.(ran.stdout)
-    if (leftover) void run(leftover, { timeoutMs: 30_000 }).catch(() => logger.warn("a brief's conversation was not deleted", { connectionId }))
+    if (leftover)
+      void run(leftover, { timeoutMs: 30_000 }).catch(() => logger.warn("a brief's conversation was not deleted", { connectionId }))
     try {
       return program.read(ran)
     } catch (err) {
       if (err instanceof ToolViolation) {
         pausedConnections.add(connectionId)
         logger.warn("cli agent attempted tool use during isolated brief", { connectionId, tool, detail: err.detail })
-        throw new AppError("llm_unavailable", `${name} attempted to use a tool while writing a brief, so the reply was discarded and this connection was paused.`)
+        throw new AppError(
+          "llm_unavailable",
+          `${name} attempted to use a tool while writing a brief, so the reply was discarded and this connection was paused.`,
+        )
       }
-      const error = err instanceof Failed ? explain(err, name, program.signIn) : new AppError("llm_unavailable", `${name} sent a reply that could not be read.`)
+      const error =
+        err instanceof Failed
+          ? explain(err, name, program.signIn)
+          : new AppError("llm_unavailable", `${name} sent a reply that could not be read.`)
       logger.warn("cli request failed", { connectionId, modelId: req.modelId, code: error.code, exitCode: ran.code ?? null })
       throw error
     }
@@ -302,7 +390,15 @@ export function createCli({ tool, name, connectionId, tools, logger, heartbeatMs
         listed = models.read((await run(models.args, { signal, timeoutMs: 20_000 })).stdout)
         if (!listed.length) throw explain(new Failed("not signed in"), name, program.signIn)
       }
-      return listed.map((m) => ({ connectionId, contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: false, ...m }))
+      return listed.map((m) => ({
+        connectionId,
+        contextWindow: null,
+        maxOutput: null,
+        efforts: [],
+        defaultEffort: null,
+        tools: false,
+        ...m,
+      }))
     },
 
     async check(signal?: AbortSignal): Promise<void> {

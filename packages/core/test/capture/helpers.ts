@@ -25,7 +25,11 @@ export function sandbox() {
 export const cleanup = () => afterAll(() => made.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 /** The script always gets a built environment, never the test runner's own. */
-export function runHook(box: { userHome: string; home: string }, input: string, opts: { agent?: string; shell?: string; script?: string; env?: Record<string, string> } = {}) {
+export function runHook(
+  box: { userHome: string; home: string },
+  input: string,
+  opts: { agent?: string; shell?: string; script?: string; env?: Record<string, string> } = {},
+) {
   const env = opts.env ?? { PATH: "/usr/bin:/bin", HOME: box.userHome, MEATFIREWALL_HOME: box.home }
   const res = spawnSync(opts.shell ?? "/bin/sh", [opts.script ?? HOOK, opts.agent ?? "claude-code"], { input, env, encoding: "utf8" })
   return { status: res.status, stdout: res.stdout, stderr: res.stderr }
@@ -33,7 +37,9 @@ export function runHook(box: { userHome: string; home: string }, input: string, 
 
 export const listInbox = (box: { inbox: string }) => {
   try {
-    return readdirSync(box.inbox).filter((n) => n !== "failed").sort()
+    return readdirSync(box.inbox)
+      .filter((n) => n !== "failed")
+      .sort()
   } catch {
     return []
   }

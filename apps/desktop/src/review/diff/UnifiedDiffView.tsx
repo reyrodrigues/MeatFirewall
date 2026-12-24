@@ -1,5 +1,18 @@
 import { countHiddenUnicode, outsideLine, splitHiddenUnicode, type BriefStep, type DiffLine } from "@meatfirewall/shared"
-import { memo, useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject, type Ref } from "react"
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type MutableRefObject,
+  type Ref,
+} from "react"
 import { cx } from "../../components"
 import { moveFrom, type DiffComments, type DiffMove, type DiffMover, type DiffPin } from "./cursor"
 import { MORE_LINES, reveal, withContext, type DiffGap, type More, type Shown } from "./context"
@@ -41,15 +54,29 @@ function GapButtons({ gap, busy, onMore }: { gap: DiffGap; busy: boolean; onMore
   const { size, up, down, from } = gap
   const few = size !== null && size <= MORE_LINES
   const button = (more: More, text: string, label: string) => (
-    <button type="button" className="mf-gap-btn" disabled={busy} aria-label={label} title={label} onClick={(e) => (e.stopPropagation(), onMore(gap, more))}>{text}</button>
+    <button
+      type="button"
+      className="mf-gap-btn"
+      disabled={busy}
+      aria-label={label}
+      title={label}
+      onClick={(e) => (e.stopPropagation(), onMore(gap, more))}
+    >
+      {text}
+    </button>
   )
   const lines = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "line" : "lines"}`
-  if (few) return <span className="mf-gap">{button("all", `Show ${lines(size)}`, `Show the ${lines(size)} left out from line ${from}`)}</span>
+  if (few)
+    return <span className="mf-gap">{button("all", `Show ${lines(size)}`, `Show the ${lines(size)} left out from line ${from}`)}</span>
   return (
     <span className="mf-gap">
       {down && button("down", `↓ ${MORE_LINES}`, `Show ${MORE_LINES} lines down from line ${from}`)}
       {up && button("up", `↑ ${MORE_LINES}`, `Show ${MORE_LINES} lines up from line ${from + size! - 1}`)}
-      {button("all", size === null ? "Rest of the file" : `All ${lines(size)}`, size === null ? "Show the rest of the file" : `Show the ${lines(size)} left out from line ${from}`)}
+      {button(
+        "all",
+        size === null ? "Rest of the file" : `All ${lines(size)}`,
+        size === null ? "Show the rest of the file" : `Show the ${lines(size)} left out from line ${from}`,
+      )}
     </span>
   )
 }
@@ -61,7 +88,17 @@ const PinMark = () => (
 )
 
 /** Before the line numbers: the pin of a comment, or the button that starts one. */
-function PinCell({ line, pin, comments, onAdd }: { line: DiffLine | undefined; pin: DiffPin | undefined; comments: DiffComments; onAdd(line: DiffLine): void }) {
+function PinCell({
+  line,
+  pin,
+  comments,
+  onAdd,
+}: {
+  line: DiffLine | undefined
+  pin: DiffPin | undefined
+  comments: DiffComments
+  onAdd(line: DiffLine): void
+}) {
   return (
     <span className="mf-pin-cell">
       {pin ? (
@@ -91,7 +128,16 @@ function PinCell({ line, pin, comments, onAdd }: { line: DiffLine | undefined; p
             onAdd(line)
           }}
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
             <path d="M6 2v8M2 6h8" />
           </svg>
         </button>
@@ -131,7 +177,7 @@ function renderWithMarkers(text: string, keyPrefix: string) {
 
 const HighlightedCode = memo(function HighlightedCode({ content, filePath }: { content: string; filePath?: string }) {
   const tokens = useMemo(() => tokenizeCode(content, filePath), [content, filePath])
-  if (tokens.length === 0) return <>{" "}</>
+  if (tokens.length === 0) return <> </>
   return (
     <>
       {tokens.map((tok, i) =>
@@ -229,7 +275,11 @@ export function UnifiedDiffView({
   const lines = comments?.lines
   /** A line that can be selected and commented on, also one that the diff leaves out. */
   const lineOf = useCallback(
-    (r: DiffDisplayRow): DiffLine | [] => lines?.get(r.rowIndex) ?? (lines && r.newLine !== null && outsideLine(r.rowIndex) !== undefined ? { row: r.rowIndex, side: "new", line: r.newLine, other: r.oldLine ?? 0, text: r.content } : []),
+    (r: DiffDisplayRow): DiffLine | [] =>
+      lines?.get(r.rowIndex) ??
+      (lines && r.newLine !== null && outsideLine(r.rowIndex) !== undefined
+        ? { row: r.rowIndex, side: "new", line: r.newLine, other: r.oldLine ?? 0, text: r.content }
+        : []),
     [lines],
   )
   const tellsSelection = useRef(false)
@@ -490,7 +540,8 @@ export function UnifiedDiffView({
     <div className={cx("diff-wrap", full && "mf-full", className)}>
       {hiddenUnicode.total > 0 && (
         <div className="mf-unicode-banner" role="alert" data-testid="unicode-warning">
-          Hidden Unicode detected: {hiddenUnicode.total} {hiddenUnicode.bidi > 0 ? "bidirectional or invisible" : "invisible"} character{hiddenUnicode.total === 1 ? "" : "s"} shown as <code>⟦U+XXXX⟧</code> markers.
+          Hidden Unicode detected: {hiddenUnicode.total} {hiddenUnicode.bidi > 0 ? "bidirectional or invisible" : "invisible"} character
+          {hiddenUnicode.total === 1 ? "" : "s"} shown as <code>⟦U+XXXX⟧</code> markers.
         </div>
       )}
       <div
@@ -548,7 +599,9 @@ export function UnifiedDiffView({
                     putCursor(startIdx + idx)
                   }}
                 >
-                  {comments && <PinCell line={[lineOf(row)].flat()[0]} pin={comments.pins.get(row.rowIndex)} comments={comments} onAdd={add} />}
+                  {comments && (
+                    <PinCell line={[lineOf(row)].flat()[0]} pin={comments.pins.get(row.rowIndex)} comments={comments} onAdd={add} />
+                  )}
                   {!full && (
                     <span className="no" aria-hidden="true">
                       {row.oldLine ?? ""}
@@ -587,7 +640,8 @@ export function UnifiedDiffView({
       </div>
       {/* The cursor is only drawn, so it is said as well. */}
       <div className="mfc-sr" role="status">
-        {at && `${at.kind === "add" ? "Added" : at.kind === "del" ? "Removed" : at.kind === "hunk" ? "Section" : "Line"} ${at.newLine ?? at.oldLine ?? ""}: ${at.content}`}
+        {at &&
+          `${at.kind === "add" ? "Added" : at.kind === "del" ? "Removed" : at.kind === "hunk" ? "Section" : "Line"} ${at.newLine ?? at.oldLine ?? ""}: ${at.content}`}
       </div>
     </div>
   )

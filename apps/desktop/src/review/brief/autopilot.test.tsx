@@ -108,14 +108,8 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
           { title: "Step 2", note: "Remaining two thirds", rows: [[10, 29]] },
         ]),
       ],
-      [
-        "src/reviewer.ts",
-        makeBrief("src/reviewer.ts", [{ title: "Only step", note: "All rows", rows: [[0, 14]] }]),
-      ],
-      [
-        "scripts/simulate-hook.mjs",
-        makeBrief("scripts/simulate-hook.mjs", [{ title: "Wrap step", note: "All rows", rows: [[0, 14]] }]),
-      ],
+      ["src/reviewer.ts", makeBrief("src/reviewer.ts", [{ title: "Only step", note: "All rows", rows: [[0, 14]] }])],
+      ["scripts/simulate-hook.mjs", makeBrief("scripts/simulate-hook.mjs", [{ title: "Wrap step", note: "All rows", rows: [[0, 14]] }])],
     ])
 
     const selectedFiles: string[] = []
@@ -338,8 +332,28 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     const core = createMockCore({ latencyMs: 0 })
     const focusSpy = vi.spyOn(core, "call")
     const chunks: DiffChunk[] = [
-      { index: 0, ranges: [[0, 49]], startLine: 0, endLine: 50, header: "@@ -1,50 +1,50 @@", oldStart: 1, newStart: 1, additions: 500, deletions: 100 },
-      { index: 1, ranges: [[50, 99]], startLine: 50, endLine: 100, header: "@@ -51,50 +51,50 @@", oldStart: 51, newStart: 51, additions: 500, deletions: 100 },
+      {
+        index: 0,
+        ranges: [[0, 49]],
+        startLine: 0,
+        endLine: 50,
+        header: "@@ -1,50 +1,50 @@",
+        oldStart: 1,
+        newStart: 1,
+        additions: 500,
+        deletions: 100,
+      },
+      {
+        index: 1,
+        ranges: [[50, 99]],
+        startLine: 50,
+        endLine: 100,
+        header: "@@ -51,50 +51,50 @@",
+        oldStart: 51,
+        newStart: 51,
+        additions: 500,
+        deletions: 100,
+      },
     ]
     const files = [
       makeFile({
@@ -408,9 +422,7 @@ describe("useAutopilot state machine (§5.2, §6 #14)", () => {
     // Initial position restored from mock PR's autopilotPath
     expect(result.current.state.currentPath).toBe("src/reviewer.ts")
 
-    const nextTarget = prView.files.find(
-      (f) => !f.lowTouch && !f.pureRename && f.path !== prView.pr.autopilotPath,
-    )!.path
+    const nextTarget = prView.files.find((f) => !f.lowTouch && !f.pureRename && f.path !== prView.pr.autopilotPath)!.path
 
     // Move to another reviewable file
     await act(async () => {

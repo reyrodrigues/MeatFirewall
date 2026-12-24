@@ -10,7 +10,8 @@ export function degradedDispatcher(opts: { version: string; home: string; cause:
       queueMicrotask(opts.shutdown)
       return { ok: true }
     }
-    if (!Object.hasOwn(methods, method) && !Object.hasOwn(hostMethods, method)) throw new RpcError(RPC_METHOD_NOT_FOUND, "not_found", "Unknown method")
+    if (!Object.hasOwn(methods, method) && !Object.hasOwn(hostMethods, method))
+      throw new RpcError(RPC_METHOD_NOT_FOUND, "not_found", "Unknown method")
     // An error, never a refusal: the host must not delete keys on the strength of this.
     throw new RpcError(RPC_APP_ERROR, "conflict", reason)
   }

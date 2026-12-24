@@ -1,5 +1,5 @@
-import { defineWranglerConfig } from "wrangler/experimental-config";
+import { defineWranglerConfig } from "wrangler/experimental-config"
 
 export default defineWranglerConfig({
-	assetsDirectory: "./dist",
-});
+  assetsDirectory: "./dist",
+})

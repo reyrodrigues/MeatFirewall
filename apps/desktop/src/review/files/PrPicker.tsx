@@ -1,14 +1,6 @@
 import { Fragment, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject, useLayoutEffect } from "react"
 import type { PRSummary, PRView } from "@meatfirewall/shared"
-import {
-  Button,
-  DiffStats,
-  IconButton,
-  Input,
-  NoticeBanner,
-  Popover,
-  cx,
-} from "../../components"
+import { Button, DiffStats, IconButton, Input, NoticeBanner, Popover, cx } from "../../components"
 import { keyLabel } from "../../platform.ts"
 import { WrittenContextNotice } from "./WrittenContextNotice.tsx"
 
@@ -32,7 +24,9 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
 function formatPosted(iso: string): string {
   const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 }
 
 export function PrPicker({
@@ -58,8 +52,14 @@ export function PrPicker({
   const inputRef = addInputRef ?? localInputRef
 
   const grouped = useMemo(() => {
-    const groups = [["Assigned to you", "assigned"], ["Opened by you", "author"], ["Others", null]] as const
-    return groups.flatMap(([heading, role]) => prs.filter((p) => p.role === role).map((pr, i) => ({ pr, heading: i === 0 ? heading : null })))
+    const groups = [
+      ["Assigned to you", "assigned"],
+      ["Opened by you", "author"],
+      ["Others", null],
+    ] as const
+    return groups.flatMap(([heading, role]) =>
+      prs.filter((p) => p.role === role).map((pr, i) => ({ pr, heading: i === 0 ? heading : null })),
+    )
   }, [prs])
   const selectedSummary = prs.find((p) => p.id === selectedPrId) ?? null
   const isExternal = Boolean(activeView?.remoteContext || (activeView?.viewer && !activeView.viewer.isAuthor))
@@ -152,7 +152,11 @@ export function PrPicker({
       <div className="brand-row">
         <span className="name">Pull requests</span>
         <span className="spacer" />
-        {refreshing && <span className="mf-left-busy" role="status">Refreshing…</span>}
+        {refreshing && (
+          <span className="mf-left-busy" role="status">
+            Refreshing…
+          </span>
+        )}
         {/* In words: three small icons did not say which of them was safe to press. */}
         <Popover
           align="end"
@@ -161,7 +165,9 @@ export function PrPicker({
           trigger={({ toggle, open: _open, ...aria }) => (
             <IconButton aria-label="More" title="More" onClick={toggle} {...aria}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
+                <circle cx="5" cy="12" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="19" cy="12" r="1.8" />
               </svg>
             </IconButton>
           )}
@@ -184,7 +190,11 @@ export function PrPicker({
                 Review another by link <kbd>{keyLabel("⌘N")}</kbd>
               </button>
               {selectedSummary && (
-                <button type="button" disabled={closingId === selectedSummary.id} onClick={() => (close(), void handleClose(selectedSummary.id))}>
+                <button
+                  type="button"
+                  disabled={closingId === selectedSummary.id}
+                  onClick={() => (close(), void handleClose(selectedSummary.id))}
+                >
                   Remove this one from the list
                   <small>It stays open on GitHub, and you can undo it.</small>
                 </button>
@@ -202,13 +212,7 @@ export function PrPicker({
           className="mf-pr-popover-anchor"
           panelClassName="mf-pr-popover"
           trigger={({ toggle, ...aria }) => (
-            <button
-              type="button"
-              className="mf-pr-trigger"
-              onClick={toggle}
-              aria-label="Select pull request"
-              {...aria}
-            >
+            <button type="button" className="mf-pr-trigger" onClick={toggle} aria-label="Select pull request" {...aria}>
               <span className="mf-pr-trigger__mark" aria-hidden="true">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                   <circle cx="6" cy="5" r="2" />
@@ -219,7 +223,9 @@ export function PrPicker({
               </span>
               <div className="mf-pr-trigger__info">
                 <div className="mf-pr-trigger__title">
-                  {selectedSummary ? (selectedSummary.title ?? `${selectedSummary.repo} #${selectedSummary.number}`) : "Select a pull request"}
+                  {selectedSummary
+                    ? (selectedSummary.title ?? `${selectedSummary.repo} #${selectedSummary.number}`)
+                    : "Select a pull request"}
                 </div>
                 {subParts.length > 0 && <div className="mf-pr-trigger__sub">{subParts.join(" · ")}</div>}
               </div>
@@ -253,48 +259,60 @@ export function PrPicker({
                   const isSelected = pr.id === selectedPrId
                   return (
                     <Fragment key={pr.id}>
-                    {heading && <div className="mf-pr-popover__group" role="presentation">{heading}</div>}
-                    <div className="mf-pr-item__row">
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        data-pr-option={pr.id}
-                        className={cx("mf-pr-item", isSelected && "is-selected")}
-                        onClick={() => {
-                          onSelectPr(pr.id)
-                          close()
-                        }}
-                      >
-                        <div className="mf-pr-item__main">
-                          <div className="mf-pr-item__title">{pr.title ?? `${pr.repo} #${pr.number}`}</div>
-                          <div className="mf-pr-item__meta">
-                            <span className="mf-pr-item__repo">
-                              {pr.owner}/{pr.repo} #{pr.number}
-                            </span>
-                            {pr.role !== "author" && pr.author && <span className="mf-pr-item__author">@{pr.author}</span>}
-                            {pr.additions !== null && pr.deletions !== null && (
-                              <DiffStats additions={pr.additions} deletions={pr.deletions} />
-                            )}
-                          </div>
+                      {heading && (
+                        <div className="mf-pr-popover__group" role="presentation">
+                          {heading}
                         </div>
-                      </button>
-                      <IconButton
-                        size="sm"
-                        subtle
-                        aria-label={`Remove ${pr.repo} #${pr.number} from the list`}
-                        title="Remove from your list. The pull request stays open on GitHub."
-                        disabled={closingId === pr.id}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          void handleClose(pr.id)
-                        }}
-                      >
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                          <path d="M18 6 6 18M6 6l12 12" />
-                        </svg>
-                      </IconButton>
-                    </div>
+                      )}
+                      <div className="mf-pr-item__row">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          data-pr-option={pr.id}
+                          className={cx("mf-pr-item", isSelected && "is-selected")}
+                          onClick={() => {
+                            onSelectPr(pr.id)
+                            close()
+                          }}
+                        >
+                          <div className="mf-pr-item__main">
+                            <div className="mf-pr-item__title">{pr.title ?? `${pr.repo} #${pr.number}`}</div>
+                            <div className="mf-pr-item__meta">
+                              <span className="mf-pr-item__repo">
+                                {pr.owner}/{pr.repo} #{pr.number}
+                              </span>
+                              {pr.role !== "author" && pr.author && <span className="mf-pr-item__author">@{pr.author}</span>}
+                              {pr.additions !== null && pr.deletions !== null && (
+                                <DiffStats additions={pr.additions} deletions={pr.deletions} />
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                        <IconButton
+                          size="sm"
+                          subtle
+                          aria-label={`Remove ${pr.repo} #${pr.number} from the list`}
+                          title="Remove from your list. The pull request stays open on GitHub."
+                          disabled={closingId === pr.id}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleClose(pr.id)
+                          }}
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            aria-hidden="true"
+                          >
+                            <path d="M18 6 6 18M6 6l12 12" />
+                          </svg>
+                        </IconButton>
+                      </div>
                     </Fragment>
                   )
                 })}
@@ -350,7 +368,14 @@ export function PrPicker({
           {formatPosted(activeView.remoteContext.updatedAt)}
         </NoticeBanner>
       )}
-      {activeView?.writtenContext && <WrittenContextNotice key={activeView.pr.id} context={activeView.writtenContext} described={Boolean(activeView.details?.body?.trim())} fromAuthor={Boolean(activeView.remoteContext)} />}
+      {activeView?.writtenContext && (
+        <WrittenContextNotice
+          key={activeView.pr.id}
+          context={activeView.writtenContext}
+          described={Boolean(activeView.details?.body?.trim())}
+          fromAuthor={Boolean(activeView.remoteContext)}
+        />
+      )}
     </div>
   )
 }

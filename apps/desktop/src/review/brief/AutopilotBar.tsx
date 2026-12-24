@@ -91,11 +91,7 @@ export const AutopilotBar = memo(function AutopilotBar({
   const isChunked = state.currentChunkIndex !== undefined && state.chunkCount > 0
 
   return (
-    <div
-      className={cx("mfb-autopilot", isWaiting && "mfb-autopilot--waiting", className)}
-      role="region"
-      aria-label="Autopilot controls"
-    >
+    <div className={cx("mfb-autopilot", isWaiting && "mfb-autopilot--waiting", className)} role="region" aria-label="Autopilot controls">
       <button
         type="button"
         className="mfb-autopilot__btn"
@@ -112,7 +108,11 @@ export const AutopilotBar = memo(function AutopilotBar({
       <button
         type="button"
         className="mfb-autopilot__btn mfb-autopilot__btn--play"
-        title={isPlaying ? "Pause autopilot" : "Play autopilot: it goes through the steps and files for you, with time to read each. It decides nothing."}
+        title={
+          isPlaying
+            ? "Pause autopilot"
+            : "Play autopilot: it goes through the steps and files for you, with time to read each. It decides nothing."
+        }
         aria-label={isPlaying ? "Pause autopilot" : "Play autopilot"}
         aria-pressed={isPlaying}
         disabled={isIdle}
@@ -129,26 +129,20 @@ export const AutopilotBar = memo(function AutopilotBar({
         )}
       </button>
 
-      {!fresh && <button
-        type="button"
-        className="mfb-autopilot__btn"
-        title={isChunked ? "Restart chunk" : "Restart file"}
-        aria-label={isChunked ? "Restart chunk" : "Restart file"}
-        disabled={isIdle}
-        onClick={onRestart}
-      >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
+      {!fresh && (
+        <button
+          type="button"
+          className="mfb-autopilot__btn"
+          title={isChunked ? "Restart chunk" : "Restart file"}
+          aria-label={isChunked ? "Restart chunk" : "Restart file"}
+          disabled={isIdle}
+          onClick={onRestart}
         >
-          <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />
-        </svg>
-      </button>}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />
+          </svg>
+        </button>
+      )}
 
       <button
         type="button"
@@ -172,38 +166,33 @@ export const AutopilotBar = memo(function AutopilotBar({
         </span>
       </div>
 
-      {!fresh && <div
-        className="mfb-autopilot__ring"
-        title="Until the next file. You set the pace in Settings, under Review."
-        role="progressbar"
-        aria-label="Autopilot progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progressPct}
-      >
-        <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true">
-          <circle
-            cx={RING_SIZE / 2}
-            cy={RING_SIZE / 2}
-            r={RING_RADIUS}
-            fill="none"
-            stroke="#2f2d2a"
-            strokeWidth="2.5"
-          />
-          <circle
-            cx={RING_SIZE / 2}
-            cy={RING_SIZE / 2}
-            r={RING_RADIUS}
-            fill="none"
-            stroke={isWaiting ? "var(--yellow)" : "var(--accent)"}
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeDasharray={RING_CIRCUMFERENCE.toFixed(1)}
-            strokeDashoffset={dashOffset.toFixed(1)}
-          />
-        </svg>
-        <span className="mfb-autopilot__time">{formatCountdown(state.remainingMs)}</span>
-      </div>}
+      {!fresh && (
+        <div
+          className="mfb-autopilot__ring"
+          title="Until the next file. You set the pace in Settings, under Review."
+          role="progressbar"
+          aria-label="Autopilot progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPct}
+        >
+          <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true">
+            <circle cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_RADIUS} fill="none" stroke="#2f2d2a" strokeWidth="2.5" />
+            <circle
+              cx={RING_SIZE / 2}
+              cy={RING_SIZE / 2}
+              r={RING_RADIUS}
+              fill="none"
+              stroke={isWaiting ? "var(--yellow)" : "var(--accent)"}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeDasharray={RING_CIRCUMFERENCE.toFixed(1)}
+              strokeDashoffset={dashOffset.toFixed(1)}
+            />
+          </svg>
+          <span className="mfb-autopilot__time">{formatCountdown(state.remainingMs)}</span>
+        </div>
+      )}
     </div>
   )
 })

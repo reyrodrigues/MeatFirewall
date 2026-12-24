@@ -67,7 +67,10 @@ describe("5. loading, errors and lost changes", () => {
 describe("10 and 12. the Models page", () => {
   test("a host whose models could not be loaded says so on its own row", async () => {
     const core = createTestCore()
-    core.over["models.list"] = async (_i, real) => ({ ...(await real()), errors: [{ connectionId: "conn-ollama", message: "Connection refused" }] })
+    core.over["models.list"] = async (_i, real) => ({
+      ...(await real()),
+      errors: [{ connectionId: "conn-ollama", message: "Connection refused" }],
+    })
     const { container } = renderWith(core.client, <ModelsSettingsPage />)
     const alert = await screen.findByText(/Its models could not be loaded: Connection refused/)
     expect(alert.closest(".mf-conn-item")!.textContent).toContain("Ollama")

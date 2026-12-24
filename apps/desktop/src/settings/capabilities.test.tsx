@@ -20,7 +20,17 @@ describe("11. controls that do nothing", () => {
       await screen.findByRole("heading", { level: 1, name: section })
       await new Promise((r) => setTimeout(r, 10))
       expect(document.body.textContent).not.toMatch(developerWords)
-      for (const name of [/Launch at login/, /menu bar/i, /Automatic updates/, /Notify when/, /cloud/i, /Export/, /^Import…/, /Check now/, /Sign in/]) {
+      for (const name of [
+        /Launch at login/,
+        /menu bar/i,
+        /Automatic updates/,
+        /Notify when/,
+        /cloud/i,
+        /Export/,
+        /^Import…/,
+        /Check now/,
+        /Sign in/,
+      ]) {
         expect(screen.queryByRole("switch", { name })).toBeNull()
         expect(screen.queryByRole("button", { name })).toBeNull()
       }

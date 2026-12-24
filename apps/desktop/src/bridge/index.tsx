@@ -1,6 +1,15 @@
 /** How the UI reaches the core. See docs/reports/0B-ui.md. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { toAppError, type AppError, type CoreClient, type EventName, type EventPayload, type Input, type Method, type Output } from "@meatfirewall/shared"
+import {
+  toAppError,
+  type AppError,
+  type CoreClient,
+  type EventName,
+  type EventPayload,
+  type Input,
+  type Method,
+  type Output,
+} from "@meatfirewall/shared"
 import { createMockCore } from "./mock/index.ts"
 import { superviseMock } from "./mockSupervisor.ts"
 import { isSupervised, onCoreRestarted, RUNNING, type CoreStatus } from "./status.ts"
@@ -109,10 +118,7 @@ export function useQuery<M extends Method>(method: M, input: Input<M>, options: 
   const data = current ? state.data : undefined
   const error = current ? state.error : undefined
   const loading = enabled && (!current || state.pending !== 0 || (state.data === undefined && state.error === undefined))
-  return useMemo(
-    () => ({ data, error, loading, refetch: run }),
-    [data, error, loading, run],
-  )
+  return useMemo(() => ({ data, error, loading, refetch: run }), [data, error, loading, run])
 }
 
 /** Subscribes for as long as the component is mounted. `cb` may change freely. */

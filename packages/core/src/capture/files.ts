@@ -1,5 +1,19 @@
 /** Careful file writes for configs that belong to someone else. */
-import { chmodSync, closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
 import path from "node:path"
 import { AppError } from "@meatfirewall/shared"
 
@@ -53,7 +67,9 @@ function backup(dir: string, label: string, content: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const stamp = new Date().toISOString().replace(/[:.]/g, "-")
   writeFileSync(path.join(dir, `${label}.${stamp}.${Math.random().toString(36).slice(2, 6)}`), content, { mode: 0o600, flag: "wx" })
-  const same = readdirSync(dir).filter((n) => n.startsWith(`${label}.`)).sort()
+  const same = readdirSync(dir)
+    .filter((n) => n.startsWith(`${label}.`))
+    .sort()
   for (const old of same.slice(0, -KEPT_BACKUPS)) rmSync(path.join(dir, old), { force: true })
 }
 
@@ -64,7 +80,8 @@ function backup(dir: string, label: string, content: string): void {
 export function replaceConfig(file: string, before: string | undefined, after: string, backupDir: string): boolean {
   if (before === after) return false
   const target = linkTarget(file)
-  if (readIfPresent(target) !== before) throw new AppError("conflict", `${file} changed while it was being edited. Nothing was written; try again.`)
+  if (readIfPresent(target) !== before)
+    throw new AppError("conflict", `${file} changed while it was being edited. Nothing was written; try again.`)
   const mode = before === undefined ? 0o600 : statSync(target).mode & 0o7777
   if (before !== undefined) backup(backupDir, path.basename(file), before)
   writeAtomic(target, after, mode)

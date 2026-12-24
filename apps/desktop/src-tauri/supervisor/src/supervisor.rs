@@ -430,7 +430,9 @@ impl Supervisor {
                 if let Ok((_, Some(bound_url))) = &result {
                     if secret.is_some() {
                         if let Err(e) = self.0.host.bind_secret_url(connection_id, bound_url) {
-                            self.0.host.log(&format!("could not bind a saved key to its address: {e}"));
+                            self.0
+                                .host
+                                .log(&format!("could not bind a saved key to its address: {e}"));
                         }
                     }
                 }
@@ -538,7 +540,13 @@ impl Supervisor {
         Ok(id)
     }
 
-    fn request(&self, generation: u64, method: &str, params: Value, timeout: Duration) -> Result<Box<RawValue>, AppError> {
+    fn request(
+        &self,
+        generation: u64,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Box<RawValue>, AppError> {
         let (tx, rx) = mpsc::channel();
         let id = self.send_request(generation, method, params, Reply::Sync(tx))?;
         match rx.recv_timeout(timeout) {
@@ -655,7 +663,9 @@ impl Supervisor {
                                 if let Some(url) = returned_url {
                                     if bound_url.as_deref() != Some(url.as_str()) {
                                         if let Err(e) = self.0.host.bind_secret_url(&id, &url) {
-                                            self.0.host.log(&format!("could not bind a saved key to its address: {e}"));
+                                            self.0
+                                                .host
+                                                .log(&format!("could not bind a saved key to its address: {e}"));
                                         }
                                     }
                                 }

@@ -26,6 +26,8 @@ test("scenarios come from the URL", async ({ page }) => {
 test("window.__mfMock drives the client the screen uses", async ({ page }) => {
   await page.goto("/e2e/harness.html?mock=default&latency=0")
   await expect(page.getByRole("heading")).toHaveText("Session-aware PR review")
-  await page.evaluate(() => (window as unknown as { __mfMock: { pushCommit(id: string): void } }).__mfMock.pushCommit("acme-meatfirewall-1"))
+  await page.evaluate(() =>
+    (window as unknown as { __mfMock: { pushCommit(id: string): void } }).__mfMock.pushCommit("acme-meatfirewall-1"),
+  )
   await expect(page.getByTestId("updated")).toHaveText("acme-meatfirewall-1")
 })

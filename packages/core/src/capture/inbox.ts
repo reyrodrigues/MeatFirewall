@@ -4,8 +4,24 @@
  * deleted only once its event is stored, so reprocessing must be (and is) harmless.
  */
 import {
-  chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync,
-  readSync, readdirSync, renameSync, rmSync, statSync, utimesSync, watch, writeFileSync, type FSWatcher,
+  chmodSync,
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  watch,
+  writeFileSync,
+  type FSWatcher,
 } from "node:fs"
 import path from "node:path"
 import type { AgentKind, PRRecord, SessionRef } from "@meatfirewall/shared"
@@ -17,7 +33,10 @@ import { antigravityTranscript, headFlag, resolvePRUrl } from "./resolve.ts"
 import { githubSlug } from "../sessions/discover.ts"
 import { safeTranscriptPath } from "../sessions/paths.ts"
 
-export type CaptureStore = Pick<Store, "getPR" | "listPRs" | "putPR" | "updatePR" | "recordSession" | "listSessions" | "latestSessionByAgent">
+export type CaptureStore = Pick<
+  Store,
+  "getPR" | "listPRs" | "putPR" | "updatePR" | "recordSession" | "listSessions" | "latestSessionByAgent"
+>
 
 export interface InboxDeps {
   /** The app's data folder. */
@@ -191,7 +210,10 @@ export function createInbox(deps: InboxDeps): Inbox {
   const prune = () => {
     for (const name of readdirSync(dir)) {
       const file = path.join(dir, name)
-      if ((name.startsWith(".tmp.") || name.startsWith(".test-ack-") || name.startsWith(".lock.stale-")) && Date.now() - age(file) > STALE_TMP_MS) {
+      if (
+        (name.startsWith(".tmp.") || name.startsWith(".test-ack-") || name.startsWith(".lock.stale-")) &&
+        Date.now() - age(file) > STALE_TMP_MS
+      ) {
         rmSync(file, { force: true })
       }
     }
@@ -224,7 +246,8 @@ export function createInbox(deps: InboxDeps): Inbox {
   const withTranscript = (ref: SessionRef): SessionRef => {
     let transcriptPath: string | undefined
     if (ref.agent === "antigravity") transcriptPath = antigravityTranscript(userHome, ref.sessionId, ref.transcriptPath)
-    else if (ref.agent === "claude-code") transcriptPath = safeTranscriptPath("claude-code", ref.transcriptPath, userHome, { sessionId: ref.sessionId })
+    else if (ref.agent === "claude-code")
+      transcriptPath = safeTranscriptPath("claude-code", ref.transcriptPath, userHome, { sessionId: ref.sessionId })
     if (transcriptPath) return { ...ref, transcriptPath }
     if (ref.transcriptPath === undefined) return ref
     const { transcriptPath: _, ...rest } = ref
@@ -234,7 +257,12 @@ export function createInbox(deps: InboxDeps): Inbox {
   const matchesRepo = async (dir: string, owner: string, repo: string): Promise<boolean> => {
     if (!tools || !existsSync(dir)) return false
     try {
-      const { stdout } = await tools.run("git", ["remote", "-v"], { cwd: dir, timeoutMs: 5000, maxBytes: 64 * 1024, signal: lookups.signal })
+      const { stdout } = await tools.run("git", ["remote", "-v"], {
+        cwd: dir,
+        timeoutMs: 5000,
+        maxBytes: 64 * 1024,
+        signal: lookups.signal,
+      })
       const want = `${owner}/${repo}`.toLowerCase()
       return stdout.split("\n").some((line) => githubSlug(line.split(/\s+/)[1] ?? "") === want)
     } catch {
@@ -243,7 +271,13 @@ export function createInbox(deps: InboxDeps): Inbox {
   }
 
   /** Synchronous throughout, so nothing else in this process interleaves with read-then-write. */
-  const register = (pr: ParsedPR, agent: AgentKind, at: number, own: SessionRef[], extra: { directory?: string; branch?: string }): { id: string; changed: boolean; created: boolean } => {
+  const register = (
+    pr: ParsedPR,
+    agent: AgentKind,
+    at: number,
+    own: SessionRef[],
+    extra: { directory?: string; branch?: string },
+  ): { id: string; changed: boolean; created: boolean } => {
     const now = clock.now()
     const sessions = own.map(withTranscript)
     for (const ref of sessions) store.recordSession(ref)
@@ -318,7 +352,8 @@ export function createInbox(deps: InboxDeps): Inbox {
       if (found === "retry") {
         const attempts = (retries.get(name)?.attempts ?? 0) + 1
         // Attempts are counted per run of the app, so age bounds them across restarts.
-        if (attempts > RETRY_DELAYS_MS.length || clock.now() - event.at > SESSION_MAX_AGE_MS) reject(name, "no pull request could be found for `gh pr create`")
+        if (attempts > RETRY_DELAYS_MS.length || clock.now() - event.at > SESSION_MAX_AGE_MS)
+          reject(name, "no pull request could be found for `gh pr create`")
         else retries.set(name, { attempts, next: clock.now() + RETRY_DELAYS_MS[attempts - 1]! })
         return false
       }
@@ -407,7 +442,9 @@ export function createInbox(deps: InboxDeps): Inbox {
   }
 
   const drain = () => {
-    chain = chain.then(pass).catch((err) => logger.error("capture: inbox scan failed", { error: err instanceof Error ? err.message : String(err) }))
+    chain = chain
+      .then(pass)
+      .catch((err) => logger.error("capture: inbox scan failed", { error: err instanceof Error ? err.message : String(err) }))
     return chain
   }
 

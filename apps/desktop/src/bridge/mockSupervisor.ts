@@ -73,4 +73,3 @@ export function superviseMock(mock: MockCore, search = ""): SupervisedMockCore {
     },
   } satisfies SupervisedMockCore
 }
-

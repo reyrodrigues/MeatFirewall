@@ -2,10 +2,30 @@ import type { Database } from "bun:sqlite"
 import { realpathSync } from "node:fs"
 import {
   importReport,
-  AppError, brief as briefSchema, chatMessage, connection, fileState, fileTouch, lineComment, modelInfo, prRecord, sessionRef,
-  settings as settingsSchema, verdict as verdictSchema, chunkProgress,
-  type AgentKind, type Brief, type ChatMessage, type Connection, type FileState, type FileTouch, type LineComment, type ModelInfo, type PRRecord,
-  type SessionRef, type Settings,
+  AppError,
+  brief as briefSchema,
+  chatMessage,
+  connection,
+  fileState,
+  fileTouch,
+  lineComment,
+  modelInfo,
+  prRecord,
+  sessionRef,
+  settings as settingsSchema,
+  verdict as verdictSchema,
+  chunkProgress,
+  type AgentKind,
+  type Brief,
+  type ChatMessage,
+  type Connection,
+  type FileState,
+  type FileTouch,
+  type LineComment,
+  type ModelInfo,
+  type PRRecord,
+  type SessionRef,
+  type Settings,
 } from "@meatfirewall/shared"
 import { checkBaseUrl as checkCatalogueBaseUrl } from "@meatfirewall/shared/catalogue"
 import { z } from "zod"
@@ -37,8 +57,11 @@ export interface OpenStoreOptions extends OpenDbOptions {
 const remoteRow = z.object({ url: z.string(), author: z.string(), updatedAt: z.string() })
 const touchList = z.array(fileTouch)
 const peerRow = z.object({
-  owner: z.string(), repo: z.string(),
-  comments: z.array(z.object({ author: z.string(), body: z.string(), path: z.string(), hunk: z.string(), url: z.string(), createdAt: z.number() })),
+  owner: z.string(),
+  repo: z.string(),
+  comments: z.array(
+    z.object({ author: z.string(), body: z.string(), path: z.string(), hunk: z.string(), url: z.string(), createdAt: z.number() }),
+  ),
 })
 const repoId = (owner: string, repo: string) => `${owner}/${repo}`.toLowerCase()
 
@@ -93,17 +116,25 @@ export function openStore(opts: OpenStoreOptions): SqliteStore {
     throw mapDbError(err)
   }
   openFiles.set(path, (openFiles.get(path) ?? 0) + 1)
-  return createStore(db, opts.logger, () => opts.clock.now(), () => {
-    const n = (openFiles.get(path) ?? 1) - 1
-    if (n > 0) openFiles.set(path, n)
-    else openFiles.delete(path)
-  })
+  return createStore(
+    db,
+    opts.logger,
+    () => opts.clock.now(),
+    () => {
+      const n = (openFiles.get(path) ?? 1) - 1
+      if (n > 0) openFiles.set(path, n)
+      else openFiles.delete(path)
+    },
+  )
 }
 
 /** Answers whose process is gone will never finish. `keep` is a pid that is known to be answering. */
 function stopStaleMessages(db: Database, keep?: number): void {
   db.transaction(() => {
-    const rows = db.query("SELECT id, writer_pid FROM chat_messages WHERE status IN ('queued','streaming')").all() as { id: string; writer_pid: number | null }[]
+    const rows = db.query("SELECT id, writer_pid FROM chat_messages WHERE status IN ('queued','streaming')").all() as {
+      id: string
+      writer_pid: number | null
+    }[]
     const stop = db.query(
       "UPDATE chat_messages SET status = 'stopped', writer_pid = NULL, data = CASE WHEN json_valid(data) THEN json_set(data, '$.status', 'stopped') ELSE data END WHERE id = ?",
     )
@@ -157,7 +188,10 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
   // ---------------------------------------------------------------- PRs
 
   function sessionsOf(prId: string): SessionRef[] {
-    const rows = all<{ agent: string; session_id: string; data: string }>("SELECT agent, session_id, data FROM pr_sessions WHERE pr_id = ? ORDER BY position, rowid", prId)
+    const rows = all<{ agent: string; session_id: string; data: string }>(
+      "SELECT agent, session_id, data FROM pr_sessions WHERE pr_id = ? ORDER BY position, rowid",
+      prId,
+    )
     return rows.flatMap((r) => read(sessionRef, json(r.data), "pr_sessions", `${prId}/${r.agent}/${r.session_id}`) ?? [])
   }
 
@@ -175,19 +209,29 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
     // An upsert, never REPLACE: replacing the row would cascade-delete everything under it.
     run(
       "INSERT INTO prs (id, data, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, created_at = excluded.created_at",
-      rest.id, JSON.stringify(rest), rest.createdAt,
+      rest.id,
+      JSON.stringify(rest),
+      rest.createdAt,
     )
     const next = new Map(sessions.map((s) => [`${s.agent}\u0000${s.sessionId}`, s]))
-    for (const row of all<{ agent: string; session_id: string; data: string }>("SELECT agent, session_id, data FROM pr_sessions WHERE pr_id = ?", rest.id)) {
+    for (const row of all<{ agent: string; session_id: string; data: string }>(
+      "SELECT agent, session_id, data FROM pr_sessions WHERE pr_id = ?",
+      rest.id,
+    )) {
       if (next.has(`${row.agent}\u0000${row.session_id}`)) continue
       // An unreadable row was never shown to the caller, so leaving it out is not a removal.
-      if (sessionRef.safeParse(json(row.data)).success) run("DELETE FROM pr_sessions WHERE pr_id = ? AND agent = ? AND session_id = ?", rest.id, row.agent, row.session_id)
+      if (sessionRef.safeParse(json(row.data)).success)
+        run("DELETE FROM pr_sessions WHERE pr_id = ? AND agent = ? AND session_id = ?", rest.id, row.agent, row.session_id)
     }
     let position = 0
     for (const s of next.values()) {
       run(
         "INSERT INTO pr_sessions (pr_id, agent, session_id, data, position) VALUES (?, ?, ?, ?, ?) ON CONFLICT (pr_id, agent, session_id) DO UPDATE SET data = excluded.data, position = excluded.position",
-        rest.id, s.agent, s.sessionId, JSON.stringify(s), position++,
+        rest.id,
+        s.agent,
+        s.sessionId,
+        JSON.stringify(s),
+        position++,
       )
     }
     return checked
@@ -202,7 +246,13 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
     // A bad column loses that column only.
     const v = r.verdict === null ? undefined : read(verdictSchema, json(r.verdict), "file_state.verdict", key)
     const p = r.progress === null ? undefined : read(chunkProgress, json(r.progress), "file_state.progress", key)
-    return { path: r.path, reviewed: r.reviewed === 1, ...(r.reviewed_hash === null ? {} : { reviewedHash: r.reviewed_hash }), ...(v ? { verdict: v } : {}), ...(p ? { progress: p } : {}) }
+    return {
+      path: r.path,
+      reviewed: r.reviewed === 1,
+      ...(r.reviewed_hash === null ? {} : { reviewedHash: r.reviewed_hash }),
+      ...(v ? { verdict: v } : {}),
+      ...(p ? { progress: p } : {}),
+    }
   }
 
   // ---------------------------------------------------------------- briefs, messages, settings
@@ -231,7 +281,9 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
         const prRows = all<{ id: string; data: string }>("SELECT id, data FROM prs ORDER BY created_at DESC, id")
         if (prRows.length === 0) return []
         const byPr = new Map<string, SessionRef[]>()
-        for (const r of all<{ pr_id: string; agent: string; session_id: string; data: string }>("SELECT pr_id, agent, session_id, data FROM pr_sessions ORDER BY pr_id, position, rowid")) {
+        for (const r of all<{ pr_id: string; agent: string; session_id: string; data: string }>(
+          "SELECT pr_id, agent, session_id, data FROM pr_sessions ORDER BY pr_id, position, rowid",
+        )) {
           const parsed = read(sessionRef, json(r.data), "pr_sessions", `${r.pr_id}/${r.agent}/${r.session_id}`)
           if (!parsed) continue
           const list = byPr.get(r.pr_id)
@@ -273,7 +325,11 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
           `INSERT INTO session_index (agent, session_id, cwd, recorded_at, data) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (agent, session_id) DO UPDATE SET cwd = excluded.cwd, recorded_at = excluded.recorded_at, data = excluded.data
            WHERE excluded.recorded_at >= session_index.recorded_at`,
-          s.agent, s.sessionId, s.cwd ?? null, s.recordedAt, JSON.stringify(s),
+          s.agent,
+          s.sessionId,
+          s.cwd ?? null,
+          s.recordedAt,
+          JSON.stringify(s),
         )
       }),
 
@@ -281,7 +337,8 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       guard(() =>
         all<{ agent: string; session_id: string; data: string }>(
           "SELECT agent, session_id, data FROM session_index WHERE recorded_at >= ?1 AND (?2 IS NULL OR cwd = ?2) ORDER BY recorded_at DESC",
-          since, cwd ?? null,
+          since,
+          cwd ?? null,
         ).flatMap((r) => read(sessionRef, json(r.data), "session_index", `${r.agent}/${r.session_id}`) ?? []),
       ),
 
@@ -295,31 +352,50 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       }),
 
     listFileStates: (prId) =>
-      guard(() => all<StateRow>("SELECT path, reviewed, reviewed_hash, verdict, progress FROM file_state WHERE pr_id = ? ORDER BY path", prId).map((r) => readState(prId, r))),
+      guard(() =>
+        all<StateRow>("SELECT path, reviewed, reviewed_hash, verdict, progress FROM file_state WHERE pr_id = ? ORDER BY path", prId).map(
+          (r) => readState(prId, r),
+        ),
+      ),
 
     updateFileState: (prId, path, fn) =>
       write(() => {
-        const row = one<StateRow>("SELECT path, reviewed, reviewed_hash, verdict, progress FROM file_state WHERE pr_id = ? AND path = ?", prId, path)
+        const row = one<StateRow>(
+          "SELECT path, reviewed, reviewed_hash, verdict, progress FROM file_state WHERE pr_id = ? AND path = ?",
+          prId,
+          path,
+        )
         const next = check(fileState, { ...fn(row ? readState(prId, row) : { path, reviewed: false }), path }, "file state")
         run(
           `INSERT INTO file_state (pr_id, path, reviewed, reviewed_hash, verdict, progress) VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (pr_id, path) DO UPDATE SET reviewed = excluded.reviewed, reviewed_hash = excluded.reviewed_hash, verdict = excluded.verdict, progress = excluded.progress`,
-          prId, path, next.reviewed ? 1 : 0, next.reviewedHash ?? null, next.verdict ? JSON.stringify(next.verdict) : null, next.progress ? JSON.stringify(next.progress) : null,
+          prId,
+          path,
+          next.reviewed ? 1 : 0,
+          next.reviewedHash ?? null,
+          next.verdict ? JSON.stringify(next.verdict) : null,
+          next.progress ? JSON.stringify(next.progress) : null,
         )
         return next
       }),
 
     getBrief: (prId, path, chunkKey = "") =>
       guard(() => {
-        const row = one<{ path: string; chunk_key: string; data: string }>("SELECT path, chunk_key, data FROM briefs WHERE pr_id = ? AND path = ? AND chunk_key = ?", prId, path, chunkKey)
+        const row = one<{ path: string; chunk_key: string; data: string }>(
+          "SELECT path, chunk_key, data FROM briefs WHERE pr_id = ? AND path = ? AND chunk_key = ?",
+          prId,
+          path,
+          chunkKey,
+        )
         return row ? readBrief(prId, row) : undefined
       }),
 
     listBriefs: (prId) =>
       guard(() =>
-        all<{ path: string; chunk_key: string; data: string }>("SELECT path, chunk_key, data FROM briefs WHERE pr_id = ? AND chunk_key = '' ORDER BY path", prId).flatMap(
-          (r) => readBrief(prId, r) ?? [],
-        ),
+        all<{ path: string; chunk_key: string; data: string }>(
+          "SELECT path, chunk_key, data FROM briefs WHERE pr_id = ? AND chunk_key = '' ORDER BY path",
+          prId,
+        ).flatMap((r) => readBrief(prId, r) ?? []),
       ),
 
     putBrief: (prId, input, chunkKey = "") =>
@@ -328,7 +404,13 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
         run(
           `INSERT INTO briefs (pr_id, path, chunk_key, data, diff_hash, model, origin) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (pr_id, path, chunk_key) DO UPDATE SET data = excluded.data, diff_hash = excluded.diff_hash, model = excluded.model, origin = excluded.origin`,
-          prId, b.path, chunkKey, JSON.stringify(b), b.diffHash, b.model ?? null, b.origin,
+          prId,
+          b.path,
+          chunkKey,
+          JSON.stringify(b),
+          b.diffHash,
+          b.model ?? null,
+          b.origin,
         )
       }),
 
@@ -337,7 +419,10 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
 
     getRemoteContext: (prId) =>
       guard((): RemoteContextRow | undefined => {
-        const r = one<{ url: string; author: string; updated_at: string; context: string }>("SELECT url, author, updated_at, context FROM remote_contexts WHERE pr_id = ?", prId)
+        const r = one<{ url: string; author: string; updated_at: string; context: string }>(
+          "SELECT url, author, updated_at, context FROM remote_contexts WHERE pr_id = ?",
+          prId,
+        )
         if (!r) return undefined
         const head = read(remoteRow, { url: r.url, author: r.author, updatedAt: r.updated_at }, "remote_contexts", prId)
         const context = json(r.context)
@@ -356,7 +441,11 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
         run(
           `INSERT INTO remote_contexts (pr_id, url, author, updated_at, context) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (pr_id) DO UPDATE SET url = excluded.url, author = excluded.author, updated_at = excluded.updated_at, context = excluded.context`,
-          prId, head.url, head.author, head.updatedAt, toJson(row.context, "imported context"),
+          prId,
+          head.url,
+          head.author,
+          head.updatedAt,
+          toJson(row.context, "imported context"),
         )
         bumpRemoteVersion(prId)
       }),
@@ -367,7 +456,8 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       guard(() =>
         all<{ id: string; data: string }>(
           "SELECT id, data FROM chat_messages WHERE pr_id = ?1 AND (?2 IS NULL OR path = ?2) ORDER BY created_at, rowid",
-          prId, path ?? null,
+          prId,
+          path ?? null,
         ).flatMap((r) => read(chatMessage, json(r.data), "chat_messages", r.id) ?? ([] as ChatMessage[])),
       ),
 
@@ -375,19 +465,27 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       guard(() =>
         all<{ id: string; data: string }>(
           "SELECT id, data FROM chat_messages WHERE pr_id = ? AND path <> ? AND status = 'done' AND json_valid(data) AND json_extract(data, '$.role') = 'user' ORDER BY created_at, rowid",
-          prId, excludePath,
+          prId,
+          excludePath,
         ).flatMap((r) => read(chatMessage, json(r.data), "chat_messages", r.id) ?? ([] as ChatMessage[])),
       ),
 
     listLineComments: (prId) =>
       guard(() =>
-        all<{ id: string; data: string }>("SELECT id, data FROM line_comments WHERE pr_id = ? ORDER BY created_at, rowid", prId)
-          .flatMap((r) => read(lineComment, json(r.data), "line_comments", r.id) ?? ([] as LineComment[])),
+        all<{ id: string; data: string }>("SELECT id, data FROM line_comments WHERE pr_id = ? ORDER BY created_at, rowid", prId).flatMap(
+          (r) => read(lineComment, json(r.data), "line_comments", r.id) ?? ([] as LineComment[]),
+        ),
       ),
     putLineComment: (input) =>
       guard(() => {
         const c = check(lineComment, input, "comment")
-        run("INSERT INTO line_comments (id, pr_id, created_at, data) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data", c.id, c.prId, c.createdAt, JSON.stringify(c))
+        run(
+          "INSERT INTO line_comments (id, pr_id, created_at, data) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data",
+          c.id,
+          c.prId,
+          c.createdAt,
+          JSON.stringify(c),
+        )
       }),
     deleteLineComment: (prId, id) => guard(() => run("DELETE FROM line_comments WHERE pr_id = ? AND id = ?", prId, id)),
 
@@ -399,7 +497,13 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
           `INSERT INTO chat_messages (id, pr_id, path, status, created_at, data, writer_pid) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET pr_id = excluded.pr_id, path = excluded.path, status = excluded.status,
              created_at = excluded.created_at, data = excluded.data, writer_pid = excluded.writer_pid`,
-          m.id, m.prId, m.path, m.status, m.createdAt, JSON.stringify(m), pending ? process.pid : null,
+          m.id,
+          m.prId,
+          m.path,
+          m.status,
+          m.createdAt,
+          JSON.stringify(m),
+          pending ? process.pid : null,
         )
       }),
 
@@ -416,13 +520,20 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       guard(() =>
         run(
           "INSERT INTO gh_cache (pr_id, kind, at, data) VALUES (?, ?, ?, ?) ON CONFLICT (pr_id, kind) DO UPDATE SET at = excluded.at, data = excluded.data",
-          prId, kind, clockNow(), toJson(data, "cache entry"),
+          prId,
+          kind,
+          clockNow(),
+          toJson(data, "cache entry"),
         ),
       ),
 
     getTouches: (ref) =>
       guard(() => {
-        const r = one<{ sig: string; data: string }>("SELECT sig, data FROM touch_cache WHERE agent = ? AND session_id = ?", ref.agent, ref.sessionId)
+        const r = one<{ sig: string; data: string }>(
+          "SELECT sig, data FROM touch_cache WHERE agent = ? AND session_id = ?",
+          ref.agent,
+          ref.sessionId,
+        )
         if (!r) return undefined
         const touches: FileTouch[] | undefined = read(touchList, json(r.data), "touch_cache", `${ref.agent}/${ref.sessionId}`)
         return touches ? { sig: r.sig, touches } : undefined
@@ -432,7 +543,10 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       guard(() =>
         run(
           "INSERT INTO touch_cache (agent, session_id, sig, data) VALUES (?, ?, ?, ?) ON CONFLICT (agent, session_id) DO UPDATE SET sig = excluded.sig, data = excluded.data",
-          ref.agent, ref.sessionId, check(z.string(), value.sig, "signature"), JSON.stringify(check(touchList, value.touches, "file touches")),
+          ref.agent,
+          ref.sessionId,
+          check(z.string(), value.sig, "signature"),
+          JSON.stringify(check(touchList, value.touches, "file touches")),
         ),
       ),
 
@@ -477,7 +591,9 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
       guard(() =>
         run(
           "INSERT INTO models (connection_id, at, data) VALUES (?, ?, ?) ON CONFLICT (connection_id) DO UPDATE SET at = excluded.at, data = excluded.data",
-          connectionId, clockNow(), JSON.stringify(check(z.array(modelInfo), models, "model list")),
+          connectionId,
+          clockNow(),
+          JSON.stringify(check(z.array(modelInfo), models, "model list")),
         ),
       ),
 
@@ -492,9 +608,16 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
 
     updateSettings: (patch) =>
       write(() => {
-        const keys = Object.entries(patch).filter(([k, v]) => v !== undefined && Object.hasOwn(settingsSchema.shape, k)).map(([k]) => k as keyof Settings)
+        const keys = Object.entries(patch)
+          .filter(([k, v]) => v !== undefined && Object.hasOwn(settingsSchema.shape, k))
+          .map(([k]) => k as keyof Settings)
         const next = check(settingsSchema, { ...readSettings(), ...Object.fromEntries(keys.map((k) => [k, patch[k]])) }, "setting")
-        for (const k of keys) run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", k, JSON.stringify(next[k]))
+        for (const k of keys)
+          run(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            k,
+            JSON.stringify(next[k]),
+          )
         settingsCache = { version: dataVersion(), value: next }
         return next
       }),
@@ -505,7 +628,8 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
     // Among GitHub's caches, but not caches: what was published ("publish:"), and the context a model was paid to write.
     cacheBytes: () =>
       guard(() => {
-        const size = (table: string, where = "") => one<{ n: number }>(`SELECT coalesce(sum(length(CAST(data AS BLOB))), 0) AS n FROM ${table} ${where}`)!.n
+        const size = (table: string, where = "") =>
+          one<{ n: number }>(`SELECT coalesce(sum(length(CAST(data AS BLOB))), 0) AS n FROM ${table} ${where}`)!.n
         return size("gh_cache", "WHERE kind NOT LIKE 'publish:%' AND kind <> 'written-context'") + size("touch_cache") + size("models")
       }),
     clearCaches: () =>
@@ -531,7 +655,12 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
         const id = repoId(owner, repo)
         if (comments) {
           const row = check(peerRow, { owner, repo, comments }, "comments")
-          run("INSERT INTO peer_comments (repo, at, data) VALUES (?, ?, ?) ON CONFLICT (repo) DO UPDATE SET at = excluded.at, data = excluded.data", id, clockNow(), JSON.stringify(row))
+          run(
+            "INSERT INTO peer_comments (repo, at, data) VALUES (?, ?, ?) ON CONFLICT (repo) DO UPDATE SET at = excluded.at, data = excluded.data",
+            id,
+            clockNow(),
+            JSON.stringify(row),
+          )
           return
         }
         run("DELETE FROM peer_comments WHERE repo = ?", id)
@@ -542,7 +671,12 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
         )
       }),
     saveImport: (report) =>
-      guard(() => run("INSERT INTO meta (key, value) VALUES ('lastImport', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", JSON.stringify({ at: clockNow(), ...report }))),
+      guard(() =>
+        run(
+          "INSERT INTO meta (key, value) VALUES ('lastImport', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          JSON.stringify({ at: clockNow(), ...report }),
+        ),
+      ),
     lastImport: () =>
       guard(() => {
         const row = one<{ value: string }>("SELECT value FROM meta WHERE key = 'lastImport'")
@@ -554,7 +688,13 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
     setPublishState: (prUrl, key, value) =>
       guard(() => {
         if (value === undefined) run("DELETE FROM publish_log WHERE pr_url = ? AND key = ?", prUrl.toLowerCase(), key)
-        else run("INSERT INTO publish_log (pr_url, key, value) VALUES (?, ?, ?) ON CONFLICT (pr_url, key) DO UPDATE SET value = excluded.value", prUrl.toLowerCase(), key, value)
+        else
+          run(
+            "INSERT INTO publish_log (pr_url, key, value) VALUES (?, ?, ?) ON CONFLICT (pr_url, key) DO UPDATE SET value = excluded.value",
+            prUrl.toLowerCase(),
+            key,
+            value,
+          )
       }),
 
     close: () => {

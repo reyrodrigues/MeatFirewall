@@ -58,7 +58,8 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
   ])
   const old = [details, files, diffs].find((r) => r.stale)
   if (old) throw new AppError(old.cause?.code ?? "offline", "GitHub could not be read, so nothing can be published from cached data")
-  if ((await deps.github.headSha(pr)) !== headSha || details.data.headSha !== headSha) throw new AppError("head_moved", "The PR changed while it was being read")
+  if ((await deps.github.headSha(pr)) !== headSha || details.data.headSha !== headSha)
+    throw new AppError("head_moved", "The PR changed while it was being read")
 
   const states = new Map<string, FileState>(deps.store.listFileStates(pr.id).map((s) => [s.path, s]))
   const ranked = triage(deps.store, pr, details.data)
@@ -72,7 +73,16 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
     const lowTouch = byRule || skipped
     const verdict = states.get(file.path)?.verdict
     const current = verdict?.diffHash === hash
-    return { file, diff, hash, lowTouch, skipped, verdict: current ? verdict : undefined, stale: Boolean(verdict) && !current, staleChange: !current && verdict?.verdict === "changes" }
+    return {
+      file,
+      diff,
+      hash,
+      lowTouch,
+      skipped,
+      verdict: current ? verdict : undefined,
+      stale: Boolean(verdict) && !current,
+      staleChange: !current && verdict?.verdict === "changes",
+    }
   })
   return { pr, details: details.data, headSha, files: views }
 }
@@ -92,7 +102,9 @@ export async function snapshot(deps: PublishDeps, prId: string): Promise<Snapsho
 export function decide(s: Snapshot): Decision {
   const needed = s.files.filter((f) => !f.lowTouch)
   // A change request on a low-touch file still counts: it must not turn into an approval.
-  const changes = s.files.filter((f) => f.verdict?.verdict === "changes").map((f) => ({ path: f.file.path, note: f.verdict!.note?.trim() || "needs changes" }))
+  const changes = s.files
+    .filter((f) => f.verdict?.verdict === "changes")
+    .map((f) => ({ path: f.file.path, note: f.verdict!.note?.trim() || "needs changes" }))
   const approved = needed.filter((f) => f.verdict?.verdict === "approved").map((f) => f.file.path)
   const decided = needed.filter((f) => f.verdict).length
   // Asking for changes and then seeing the file change settles nothing, low touch or not.

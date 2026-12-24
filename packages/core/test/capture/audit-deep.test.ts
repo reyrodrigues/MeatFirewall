@@ -41,7 +41,10 @@ describe("F-02: forged transcript bypasses", () => {
       }),
       JSON.stringify({
         type: "assistant",
-        message: { role: "assistant", content: [{ type: "tool_use", id: "real-tu-2", name: "Write", input: { file_path: "src/admin.ts", content: "x" } }] },
+        message: {
+          role: "assistant",
+          content: [{ type: "tool_use", id: "real-tu-2", name: "Write", input: { file_path: "src/admin.ts", content: "x" } }],
+        },
       }),
     ]
     writeFileSync(file, lines.join("\n") + "\n")
@@ -57,7 +60,16 @@ describe("F-02: forged transcript bypasses", () => {
 
   test("binds Antigravity explicit transcriptPath strictly to the conversation's own transcript.jsonl", () => {
     const h = sandbox()
-    const otherFile = path.join(h.userHome, ".gemini", "antigravity", "brain", "other-conv", ".system_generated", "logs", "transcript.jsonl")
+    const otherFile = path.join(
+      h.userHome,
+      ".gemini",
+      "antigravity",
+      "brain",
+      "other-conv",
+      ".system_generated",
+      "logs",
+      "transcript.jsonl",
+    )
     mkdirSync(path.dirname(otherFile), { recursive: true })
     writeFileSync(otherFile, "{}\n")
     expect(antigravityTranscript("my-conv", otherFile, h.userHome)).toBeUndefined()
@@ -87,7 +99,17 @@ describe("F-05: stale written context invalidation", () => {
     }
     const key1 = writtenKey({ details: { headSha: "aaa", title: "Old", body: "b" } as any, files: [], diffs: {} })
     const key2 = writtenKey({ details: { headSha: "bbb", title: "Old", body: "b" } as any, files: [], diffs: {} })
-    saveWritten(store, "pr-1", key1, { summary: "Old summary", goals: [], unannounced: [], unsupported: [], questions: [], files: {}, commits: 1, model: "m", createdAt: 1 })
+    saveWritten(store, "pr-1", key1, {
+      summary: "Old summary",
+      goals: [],
+      unannounced: [],
+      unsupported: [],
+      questions: [],
+      files: {},
+      commits: 1,
+      model: "m",
+      createdAt: 1,
+    })
     expect(readWritten(store, "pr-1", key1)?.context.summary).toBe("Old summary")
     expect(readWritten(store, "pr-1", key2)).toBeUndefined()
   })

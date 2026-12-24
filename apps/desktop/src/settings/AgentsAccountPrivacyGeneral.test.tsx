@@ -30,10 +30,7 @@ describe("AgentsSettings (WP 3B)", () => {
 
     render(
       <CoreProvider client={client}>
-        <AgentsSettings
-          failedInboxItems={failedItems}
-          hostActions={{ onRetryFailedInbox }}
-        />
+        <AgentsSettings failedInboxItems={failedItems} hostActions={{ onRetryFailedInbox }} />
       </CoreProvider>,
     )
 
@@ -128,10 +125,7 @@ describe("DataPrivacySettings (WP 3B)", () => {
 
     render(
       <CoreProvider client={client}>
-        <DataPrivacySettings
-          storage={storage}
-          hostActions={{ onClearCaches }}
-        />
+        <DataPrivacySettings storage={storage} hostActions={{ onClearCaches }} />
       </CoreProvider>,
     )
 

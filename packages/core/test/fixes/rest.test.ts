@@ -13,7 +13,17 @@ import { deferred, setup } from "../server/fakes.ts"
 
 const PR = { prId: "o-r-1" }
 const temp = () => mkdtempSync(path.join(tmpdir(), "mf-rest-"))
-const record = { id: "a-b-1", url: "https://github.com/a/b/pull/1", owner: "a", repo: "b", number: 1, agent: "manual" as const, sessions: [], createdAt: 1, updatedAt: 1 }
+const record = {
+  id: "a-b-1",
+  url: "https://github.com/a/b/pull/1",
+  owner: "a",
+  repo: "b",
+  number: 1,
+  agent: "manual" as const,
+  sessions: [],
+  createdAt: 1,
+  updatedAt: 1,
+}
 const clock = { now: () => 5000 }
 
 const PASSWORD = "Sup3rS3cretPassw0rd!xyz"
@@ -63,11 +73,34 @@ describe("6: imported briefs are the author's own or not at all", () => {
     mkdirSync(path.join(legacy, "cache/a-b-1"), { recursive: true })
     writeFileSync(path.join(legacy, "prs/a-b-1.json"), JSON.stringify(record))
     writeFileSync(path.join(legacy, "cache/a-b-1/details.json"), JSON.stringify({ at: 1, data: { author: "Real-Author" } }))
-    const brief = (model: string) => ({ lowTouch: false, severity: 1, title: "T", what: "w", why: "y", intent: "matches", concerns: [], steps: [], sessions: [], diffHash: "abcd", model, createdAt: 1 })
-    writeFileSync(path.join(legacy, "cache/a-b-1/prereview.json"), JSON.stringify({ briefs: { "evil.ts": brief("imported from @stranger"), "good.ts": brief("imported from @real-author"), "local.ts": brief("m") } }))
+    const brief = (model: string) => ({
+      lowTouch: false,
+      severity: 1,
+      title: "T",
+      what: "w",
+      why: "y",
+      intent: "matches",
+      concerns: [],
+      steps: [],
+      sessions: [],
+      diffHash: "abcd",
+      model,
+      createdAt: 1,
+    })
+    writeFileSync(
+      path.join(legacy, "cache/a-b-1/prereview.json"),
+      JSON.stringify({
+        briefs: { "evil.ts": brief("imported from @stranger"), "good.ts": brief("imported from @real-author"), "local.ts": brief("m") },
+      }),
+    )
     const store = openStore({ home: temp(), clock })
     const { counts, skipped } = importLegacy({ legacyHome: legacy, store })
-    expect(store.listBriefs("a-b-1").map((b) => b.path).sort()).toEqual(["good.ts", "local.ts"])
+    expect(
+      store
+        .listBriefs("a-b-1")
+        .map((b) => b.path)
+        .sort(),
+    ).toEqual(["good.ts", "local.ts"])
     expect(counts.briefs).toEqual({ found: 3, imported: 2, present: 0, dropped: 1 })
     expect(skipped.map((s) => s.item).join()).toContain("evil.ts")
     store.close()
@@ -181,7 +214,9 @@ describe("13: a stale change request on a low-touch file still blocks", () => {
     w.verdict("bun.lock", "changes", "backdoor", "old-hash")
     const plan = await w.publish.plan(w.input)
     expect(plan).toMatchObject({ ready: false, stale: ["bun.lock"] })
-    const err = await w.publish.submitReview({ ...w.input, event: "APPROVE", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash }).catch((e) => e)
+    const err = await w.publish
+      .submitReview({ ...w.input, event: "APPROVE", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash })
+      .catch((e) => e)
     expect(err.code).toBe("conflict")
     expect(err.message).toContain("bun.lock")
     expect(w.github.writes).toEqual([])
@@ -191,15 +226,28 @@ describe("13: a stale change request on a low-touch file still blocks", () => {
 describe("14: a database that cannot be opened is explained, not crash-looped", () => {
   const talk = async (home: string) => {
     const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../../src/main.ts")], {
-      env: { ...process.env, MEATFIREWALL_HOME: home }, stdin: "pipe", stdout: "pipe", stderr: "ignore",
+      env: { ...process.env, MEATFIREWALL_HOME: home },
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "ignore",
     })
-    const send = (id: number, method: string, params: unknown = {}) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
+    const send = (id: number, method: string, params: unknown = {}) =>
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
     void send(1, "core.hello")
     void send(2, "prs.list")
     void send(3, "host.setSecret", { connectionId: "c", secret: "k", replay: true })
     void child.stdin.end()
-    const lines = (await new Response(child.stdout).text()).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
-    return { code: await child.exited, hello: lines.find((l) => l.id === 1), list: lines.find((l) => l.id === 2), secret: lines.find((l) => l.id === 3) }
+    const lines = (await new Response(child.stdout).text())
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+    return {
+      code: await child.exited,
+      hello: lines.find((l) => l.id === 1),
+      list: lines.find((l) => l.id === 2),
+      secret: lines.find((l) => l.id === 3),
+    }
   }
 
   test("a newer and a damaged database answer hello and give the reason to everything else", async () => {
@@ -210,7 +258,10 @@ describe("14: a database that cannot be opened is explained, not crash-looped", 
     db.close()
     const damaged = temp()
     writeFileSync(path.join(damaged, "app.db"), "this is not a database".repeat(100))
-    for (const [home, words] of [[newer, "newer version"], [damaged, "damaged"]] as const) {
+    for (const [home, words] of [
+      [newer, "newer version"],
+      [damaged, "damaged"],
+    ] as const) {
       const r = await talk(home)
       expect(r.code).toBe(0)
       expect(r.hello.result.home).toBe(home)
@@ -224,14 +275,18 @@ describe("14: a database that cannot be opened is explained, not crash-looped", 
 
 describe("16: head_moved refreshes the PR", () => {
   test("every submit method", async () => {
-    const moved = async () => { throw new AppError("head_moved", "moved") }
+    const moved = async () => {
+      throw new AppError("head_moved", "moved")
+    }
     for (const [method, params] of [
       ["submit.plan", PR],
       ["submit.review", { ...PR, event: "APPROVE", body: "", expectedHeadSha: "h", planHash: "p" }],
       ["submit.contextPreview", PR],
       ["submit.context", { ...PR, expectedHeadSha: "h", previewHash: "p" }],
     ] as const) {
-      const t = setup({ publish: { plan: moved, submitReview: moved, contextPreview: moved, publishContext: moved, resolveContext: moved } })
+      const t = setup({
+        publish: { plan: moved, submitReview: moved, contextPreview: moved, publishContext: moved, resolveContext: moved },
+      })
       t.addPR()
       await expect(t.call(method, params)).rejects.toMatchObject({ code: "head_moved" })
       await t.idle()

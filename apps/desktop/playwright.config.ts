@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process"
 import { defineConfig, devices } from "@playwright/test"
 
 function freePort(): string {
-  const script = 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})'
+  const script =
+    'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})'
   return execFileSync(process.execPath, ["-e", script], { encoding: "utf8" })
 }
 

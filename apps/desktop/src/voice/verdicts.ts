@@ -22,6 +22,10 @@ const ACTS: [RegExp, SpokenAct][] = [
 ]
 
 export function parseAct(text: string): SpokenAct | null {
-  const plain = text.toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim()
+  const plain = text
+    .toLowerCase()
+    .replace(/[^a-z ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
   return ACTS.find(([pattern]) => pattern.test(plain))?.[1] ?? null
 }

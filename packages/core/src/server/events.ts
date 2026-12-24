@@ -31,12 +31,22 @@ export class CoreEventBus implements EventBus {
   emit<E extends EventName>(event: E, payload: EventPayload<E>): void {
     if (event === "chat.delta" || event === "chat.reasoning") {
       const p = payload as Partial<EventPayload<"chat.reasoning">> | null | undefined
-      if (!p || typeof p.prId !== "string" || typeof p.path !== "string" || typeof p.messageId !== "string" || typeof p.delta !== "string") {
+      if (
+        !p ||
+        typeof p.prId !== "string" ||
+        typeof p.path !== "string" ||
+        typeof p.messageId !== "string" ||
+        typeof p.delta !== "string"
+      ) {
         this.logger?.error("dropped an invalid event", { event })
         return
       }
       const piece = { prId: p.prId, path: p.path, messageId: p.messageId, delta: p.delta }
-      return this.buffer(event === "chat.delta" ? { event, payload: piece } : { event: "chat.reasoning", payload: { ...piece, reasoningMs: p.reasoningMs ?? 0 } })
+      return this.buffer(
+        event === "chat.delta"
+          ? { event, payload: piece }
+          : { event: "chat.reasoning", payload: { ...piece, reasoningMs: p.reasoningMs ?? 0 } },
+      )
     }
     const parsed = events[event]?.safeParse(payload)
     if (!parsed?.success) {

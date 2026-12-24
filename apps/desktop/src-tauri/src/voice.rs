@@ -37,26 +37,24 @@ impl WordsWriter {
             ready: Condvar::new(),
         });
         let thread_writer = writer.clone();
-        std::thread::spawn(move || {
-            loop {
-                let next = {
-                    let mut slot = thread_writer.slot.lock().unwrap_or_else(|e| e.into_inner());
-                    while slot.pending.is_none() && !slot.pending_finish && !slot.closed {
-                        slot = thread_writer.ready.wait(slot).unwrap_or_else(|e| e.into_inner());
-                    }
-                    if slot.closed {
-                        break;
-                    }
-                    if let Some(line) = slot.pending.take() {
-                        line
-                    } else {
-                        slot.pending_finish = false;
-                        b"{\"finish\":true}\n".to_vec()
-                    }
-                };
-                if stdin.write_all(&next).and_then(|()| stdin.flush()).is_err() {
+        std::thread::spawn(move || loop {
+            let next = {
+                let mut slot = thread_writer.slot.lock().unwrap_or_else(|e| e.into_inner());
+                while slot.pending.is_none() && !slot.pending_finish && !slot.closed {
+                    slot = thread_writer.ready.wait(slot).unwrap_or_else(|e| e.into_inner());
+                }
+                if slot.closed {
                     break;
                 }
+                if let Some(line) = slot.pending.take() {
+                    line
+                } else {
+                    slot.pending_finish = false;
+                    b"{\"finish\":true}\n".to_vec()
+                }
+            };
+            if stdin.write_all(&next).and_then(|()| stdin.flush()).is_err() {
+                break;
             }
         });
         writer
@@ -92,7 +90,11 @@ const MAX_WORDS: usize = 500;
 const MAX_WORD_LEN: usize = 120;
 
 fn bound_words(words: &[String]) -> Vec<String> {
-    words.iter().take(MAX_WORDS).map(|w| w.chars().take(MAX_WORD_LEN).collect()).collect()
+    words
+        .iter()
+        .take(MAX_WORDS)
+        .map(|w| w.chars().take(MAX_WORD_LEN).collect())
+        .collect()
 }
 
 fn encode_words(words: &[String]) -> Vec<u8> {
@@ -118,7 +120,12 @@ struct Running {
 pub struct Voice(Arc<Mutex<Running>>);
 
 fn program() -> Option<PathBuf> {
-    Some(std::env::current_exe().ok()?.parent()?.join(format!("meatfirewall-listen{}", std::env::consts::EXE_SUFFIX)))
+    Some(
+        std::env::current_exe()
+            .ok()?
+            .parent()?
+            .join(format!("meatfirewall-listen{}", std::env::consts::EXE_SUFFIX)),
+    )
 }
 
 impl Voice {
@@ -131,7 +138,15 @@ impl Voice {
     }
 
     /// `ask` may show the microphone prompt, so it is only for something the person clicked.
-    pub fn start(&self, turn: u64, epoch: u64, ask: bool, device: Option<&str>, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
+    pub fn start(
+        &self,
+        turn: u64,
+        epoch: u64,
+        ask: bool,
+        device: Option<&str>,
+        words: &[String],
+        emit: impl Fn(Value) + Send + 'static,
+    ) -> Result<(), AppError> {
         let program = program().ok_or_else(|| AppError::new("internal", "No speech helper"))?;
         let mut command = Command::new(program);
         // An id is never an option for the helper: "--ask" would show the prompt.
@@ -141,7 +156,15 @@ impl Voice {
         self.start_program(turn, epoch, command, ask, words, emit)
     }
 
-    fn start_program(&self, turn: u64, epoch: u64, mut command: Command, ask: bool, words: &[String], emit: impl Fn(Value) + Send + 'static) -> Result<(), AppError> {
+    fn start_program(
+        &self,
+        turn: u64,
+        epoch: u64,
+        mut command: Command,
+        ask: bool,
+        words: &[String],
+        emit: impl Fn(Value) + Send + 'static,
+    ) -> Result<(), AppError> {
         let mut running = self.lock();
         if running.close_epoch != epoch || turn <= running.turn {
             return Ok(());
@@ -167,8 +190,14 @@ impl Voice {
 
         let voice = self.clone();
         std::thread::spawn(move || {
-            for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()).map_while(Result::ok) {
-                let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
+            for line in stdout
+                .into_iter()
+                .flat_map(|s| BufReader::new(s).lines())
+                .map_while(Result::ok)
+            {
+                let Ok(event) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
                 if voice.lock().generation != generation {
                     return;
                 }
@@ -204,7 +233,11 @@ impl Voice {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let mut found: Value = child.stdout.take().and_then(|out| serde_json::from_reader(out).ok()).ok_or_else(failed)?;
+        let mut found: Value = child
+            .stdout
+            .take()
+            .and_then(|out| serde_json::from_reader(out).ok())
+            .ok_or_else(failed)?;
         Ok(found["devices"].take())
     }
 
@@ -266,7 +299,9 @@ mod tests {
         command.args(["-c", script, "sh"]);
         let epoch = voice.close_epoch();
         voice
-            .start_program(turn, epoch, command, true, &["AuthGuard".into()], move |e| drop(tx.send(e)))
+            .start_program(turn, epoch, command, true, &["AuthGuard".into()], move |e| {
+                drop(tx.send(e))
+            })
             .unwrap();
         rx
     }
@@ -275,7 +310,11 @@ mod tests {
     #[test]
     fn passes_events_on_and_says_when_it_ended() {
         let voice = Voice::default();
-        let rx = start(&voice, 1, r#"read l; echo not json; echo "{\"type\":\"utterance\",\"text\":\"$1\",\"got\":$l}""#);
+        let rx = start(
+            &voice,
+            1,
+            r#"read l; echo not json; echo "{\"type\":\"utterance\",\"text\":\"$1\",\"got\":$l}""#,
+        );
         let said = rx.recv_timeout(SOON).unwrap();
         assert_eq!(said["text"], "--ask");
         assert_eq!(said["got"]["words"][0], "AuthGuard");
@@ -299,7 +338,11 @@ mod tests {
     #[test]
     fn finishing_waits_for_the_last_words() {
         let voice = Voice::default();
-        let rx = start(&voice, 1, r#"read l; echo '{"type":"state"}'; read l; echo "{\"type\":\"utterance\",\"got\":$l}""#);
+        let rx = start(
+            &voice,
+            1,
+            r#"read l; echo '{"type":"state"}'; read l; echo "{\"type\":\"utterance\",\"got\":$l}""#,
+        );
         rx.recv_timeout(SOON).unwrap();
         voice.finish(2);
         assert_eq!(rx.recv_timeout(SOON).unwrap()["got"]["finish"], true);
@@ -327,7 +370,11 @@ mod tests {
         // Calling words() when nothing is running is a harmless no-op.
         voice.words(&["Ignored".into()]);
 
-        let rx = start(&voice, 1, r#"while read l; do echo "{\"type\":\"words\",\"got\":$l}"; done"#);
+        let rx = start(
+            &voice,
+            1,
+            r#"while read l; do echo "{\"type\":\"words\",\"got\":$l}"; done"#,
+        );
         let first = rx.recv_timeout(SOON).unwrap();
         assert_eq!(first["got"]["words"], json!(["AuthGuard"]));
 
@@ -360,7 +407,9 @@ mod tests {
         let (tx, rx) = channel();
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "exec sleep 30", "sh"]);
-        voice.start_program(99, stale_epoch, command, false, &[], move |e| drop(tx.send(e))).unwrap();
+        voice
+            .start_program(99, stale_epoch, command, false, &[], move |e| drop(tx.send(e)))
+            .unwrap();
         assert!(voice.lock().child.is_none());
         assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
     }

@@ -20,7 +20,7 @@ export interface UpdateSource {
   install(): Promise<void>
 }
 
-const command = async <T,>(name: string): Promise<T> => {
+const command = async <T>(name: string): Promise<T> => {
   try {
     return await invoke<T>(name)
   } catch (err) {

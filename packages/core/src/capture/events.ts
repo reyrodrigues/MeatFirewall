@@ -19,8 +19,14 @@ const absPath = z
   .unknown()
   .optional()
   .transform((v) => (typeof v === "string" && v.length <= 4096 && !v.includes("\0") && path.isAbsolute(v) ? v : undefined))
-const optionalText = z.unknown().optional().transform((v) => (typeof v === "string" && v && v.length <= 512 ? v : undefined))
-const time = z.unknown().optional().transform((v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined))
+const optionalText = z
+  .unknown()
+  .optional()
+  .transform((v) => (typeof v === "string" && v && v.length <= 512 ? v : undefined))
+const time = z
+  .unknown()
+  .optional()
+  .transform((v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined))
 
 const envelope = z.object({
   mf: z.literal(1),
@@ -40,7 +46,10 @@ const claudePayload = z.object({
   tool_name: z.string().max(200).optional(),
   tool_input: z.unknown().optional(),
   tool_response: z.unknown().optional(),
-  related_sessions: z.array(z.object({ id: safeId, updatedAt: z.number() })).max(100).optional(),
+  related_sessions: z
+    .array(z.object({ id: safeId, updatedAt: z.number() }))
+    .max(100)
+    .optional(),
   mf_test: safeId.optional(),
 })
 
@@ -57,9 +66,21 @@ const antigravityPayload = z.object({
 
 const sessionRecord = z.object({ agent, sessionId: safeId, transcriptPath: absPath, cwd: absPath, recordedAt: time })
 /** The intake server's /hook/generic body. */
-const genericPayload = z.object({ url: z.string().max(400), agent: agent.optional(), directory: absPath, sessionId: safeId.optional(), transcriptPath: absPath })
+const genericPayload = z.object({
+  url: z.string().max(400),
+  agent: agent.optional(),
+  directory: absPath,
+  sessionId: safeId.optional(),
+  transcriptPath: absPath,
+})
 /** A PR record as today's hook scripts write it. */
-const prRecordPayload = z.object({ url: z.string().max(400), agent: agent.optional(), directory: absPath, createdAt: time, sessions: z.array(sessionRecord).max(500) })
+const prRecordPayload = z.object({
+  url: z.string().max(400),
+  agent: agent.optional(),
+  directory: absPath,
+  createdAt: time,
+  sessions: z.array(sessionRecord).max(500),
+})
 
 export type CaptureEvent =
   | { kind: "ignore" }
@@ -118,7 +139,17 @@ function fromClaude(agentKind: AgentKind, raw: unknown, meta: Meta): CaptureEven
   const related = (p.related_sessions ?? [])
     .filter((s) => s.updatedAt >= meta.at - SESSION_MAX_AGE_MS)
     .map((s) => compact<SessionRef>({ agent: agentKind, sessionId: s.id, cwd, recordedAt: Math.floor(Math.min(s.updatedAt, meta.at)) }))
-  return { kind: "pr-command", agent: agentKind, at: meta.at, ref, related, cwd, branch: meta.branch, command, output: responseText(p.tool_response) }
+  return {
+    kind: "pr-command",
+    agent: agentKind,
+    at: meta.at,
+    ref,
+    related,
+    cwd,
+    branch: meta.branch,
+    command,
+    output: responseText(p.tool_response),
+  }
 }
 
 function fromAntigravity(raw: unknown, meta: Meta): CaptureEvent {
@@ -134,7 +165,15 @@ function fromAntigravity(raw: unknown, meta: Meta): CaptureEvent {
   if (command.length > MAX_COMMAND || !isPRCreateCommand(command)) return { kind: "ignore" }
   const stepIdx = p.stepIdx === undefined ? undefined : Number(p.stepIdx)
   return {
-    kind: "pr-command", agent: "antigravity", at: meta.at, ref, related: [], cwd, branch: meta.branch, command, output: "",
+    kind: "pr-command",
+    agent: "antigravity",
+    at: meta.at,
+    ref,
+    related: [],
+    cwd,
+    branch: meta.branch,
+    command,
+    output: "",
     stepIdx: stepIdx !== undefined && Number.isFinite(stepIdx) ? stepIdx : undefined,
   }
 }
@@ -155,14 +194,20 @@ export function normalizeEvent(raw: unknown, now: number): CaptureEvent {
   if (Array.isArray(o.sessions)) {
     const r = parse(prRecordPayload, o)
     return {
-      kind: "pr-url", agent: r.agent ?? "manual", at: clamp(r.createdAt), url: r.url, directory: r.directory,
+      kind: "pr-url",
+      agent: r.agent ?? "manual",
+      at: clamp(r.createdAt),
+      url: r.url,
+      directory: r.directory,
       sessions: r.sessions.map((s) => compact<SessionRef>({ ...s, recordedAt: clamp(s.recordedAt) })),
     }
   }
   if ("url" in o) {
     const g = parse(genericPayload, o)
     const from = g.agent ?? "manual"
-    const sessions = g.sessionId ? [compact<SessionRef>({ agent: from, sessionId: g.sessionId, transcriptPath: g.transcriptPath, cwd: g.directory, recordedAt: now })] : []
+    const sessions = g.sessionId
+      ? [compact<SessionRef>({ agent: from, sessionId: g.sessionId, transcriptPath: g.transcriptPath, cwd: g.directory, recordedAt: now })]
+      : []
     return { kind: "pr-url", agent: from, at: now, url: g.url, directory: g.directory, sessions }
   }
   if ("sessionId" in o) {

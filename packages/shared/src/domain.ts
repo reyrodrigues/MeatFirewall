@@ -93,7 +93,9 @@ export const prRecord = z.object({
   /** File the autopilot stopped on. */
   autopilotPath: z.string().optional(),
   contextComment: contextCommentRef.optional(),
-  submittedReview: z.object({ event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]), at: z.number(), headSha: z.string().optional() }).optional(),
+  submittedReview: z
+    .object({ event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT", "CONTEXT"]), at: z.number(), headSha: z.string().optional() })
+    .optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 })
@@ -213,14 +215,18 @@ export const brief = z.object({
   /** Where each concern is, in the order of `concerns` and the coordinates of `steps`. Empty for one that is nowhere in particular. */
   concernRows: z.array(z.array(z.tuple([z.number().int(), z.number().int()]))).optional(),
   /** What a colleague would likely say to this change, going by a comment of theirs on an earlier one. Never published. */
-  remarks: z.array(z.object({
-    author: z.string(),
-    text: z.string(),
-    /** The earlier comment, and where it is. */
-    said: z.string(),
-    url: z.string(),
-    rows: z.array(z.tuple([z.number().int(), z.number().int()])),
-  })).optional(),
+  remarks: z
+    .array(
+      z.object({
+        author: z.string(),
+        text: z.string(),
+        /** The earlier comment, and where it is. */
+        said: z.string(),
+        url: z.string(),
+        rows: z.array(z.tuple([z.number().int(), z.number().int()])),
+      }),
+    )
+    .optional(),
   steps: z.array(briefStep),
   /** Short names for the chunks of a large file, by chunk index. */
   chunkTitles: z.array(z.string()).optional(),
@@ -295,7 +301,20 @@ export const hostThread = z.object({
 export type HostThread = z.infer<typeof hostThread>
 
 /** Where the reviewer can ask to go, in the chat. None of these decides anything about a file. */
-export const MOVE_ACTIONS = ["next", "next_file", "previous_file", "open_file", "next_chunk", "previous_chunk", "open_chunk", "next_step", "previous_step", "back", "play", "pause"] as const
+export const MOVE_ACTIONS = [
+  "next",
+  "next_file",
+  "previous_file",
+  "open_file",
+  "next_chunk",
+  "previous_chunk",
+  "open_chunk",
+  "next_step",
+  "previous_step",
+  "back",
+  "play",
+  "pause",
+] as const
 export const reviewMove = z.object({
   action: z.enum(MOVE_ACTIONS),
   /** For open_file. */

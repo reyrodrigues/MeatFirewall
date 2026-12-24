@@ -27,9 +27,18 @@ function setup(search = "?mock=default") {
       )
     },
   }
-  const view = render(<StrictMode><CoreProvider client={client}><AppShell /></CoreProvider></StrictMode>)
+  const view = render(
+    <StrictMode>
+      <CoreProvider client={client}>
+        <AppShell />
+      </CoreProvider>
+    </StrictMode>,
+  )
   return {
-    mock, calls, held, view,
+    mock,
+    calls,
+    held,
+    view,
     hold: (fn: typeof holdIf) => (holdIf = fn),
     release: async (match: (h: Held) => boolean) => {
       await act(async () => held.filter(match).forEach((h) => h.release()))
@@ -198,7 +207,11 @@ describe("the core going away", () => {
 
   it("says Reconnecting while it restarts by itself", async () => {
     const mock = superviseMock(createMockCore({ latencyMs: 0 }), "?latency=50")
-    render(<CoreProvider client={mock}><AppShell /></CoreProvider>)
+    render(
+      <CoreProvider client={mock}>
+        <AppShell />
+      </CoreProvider>,
+    )
     await ready()
     let back!: Promise<void>
     act(() => {
@@ -258,7 +271,11 @@ describe("single-source PR & brief queries", () => {
         return mock.call(method, input)
       },
     }
-    render(<CoreProvider client={client}><AppShell /></CoreProvider>)
+    render(
+      <CoreProvider client={client}>
+        <AppShell />
+      </CoreProvider>,
+    )
     await ready()
 
     const count = (m: Method) => calls.filter((c) => c === m).length
@@ -269,15 +286,39 @@ describe("single-source PR & brief queries", () => {
     act(() => {
       mock.emit("briefs.progress", { prId: PR, status: "running", done: 1, total: 7 })
     })
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
     expect(count("briefs.get")).toBe(1)
   })
 
   it("re-orders files live as brief.updated arrives and syncs authoritative server order on briefs.progress done", async () => {
     const base = superviseMock(createMockCore({ search: "?mock=default", latencyMs: 0 }), "?latency=0")
     const baseView = await base.call("prs.get", { prId: PR })
-    const fileA = { ...baseView.files[0]!, path: "a.ts", additions: 5, deletions: 0, diffHash: "ha", lowTouch: false, pureRename: false, verdict: null, verdictStale: false, reviewed: false }
-    const fileB = { ...baseView.files[0]!, path: "b.ts", additions: 50, deletions: 0, diffHash: "hb", lowTouch: false, pureRename: false, verdict: null, verdictStale: false, reviewed: false }
+    const fileA = {
+      ...baseView.files[0]!,
+      path: "a.ts",
+      additions: 5,
+      deletions: 0,
+      diffHash: "ha",
+      lowTouch: false,
+      pureRename: false,
+      verdict: null,
+      verdictStale: false,
+      reviewed: false,
+    }
+    const fileB = {
+      ...baseView.files[0]!,
+      path: "b.ts",
+      additions: 50,
+      deletions: 0,
+      diffHash: "hb",
+      lowTouch: false,
+      pureRename: false,
+      verdict: null,
+      verdictStale: false,
+      reviewed: false,
+    }
     const customView = {
       ...baseView,
       pr: { ...baseView.pr, autopilotPath: null },
@@ -285,14 +326,38 @@ describe("single-source PR & brief queries", () => {
       order: ["a.ts", "b.ts"],
     }
     const briefA = {
-      v: 2 as const, path: "a.ts", lowTouch: false, severity: 5, title: "High risk", what: "w", why: "y",
-      intent: "matches" as const, concerns: [], steps: [], sessions: [], diffHash: "ha", origin: "local" as const, createdAt: 1,
+      v: 2 as const,
+      path: "a.ts",
+      lowTouch: false,
+      severity: 5,
+      title: "High risk",
+      what: "w",
+      why: "y",
+      intent: "matches" as const,
+      concerns: [],
+      steps: [],
+      sessions: [],
+      diffHash: "ha",
+      origin: "local" as const,
+      createdAt: 1,
     }
     const briefB = {
-      v: 2 as const, path: "b.ts", lowTouch: false, severity: 1, title: "Trivial", what: "w", why: "y",
-      intent: "matches" as const, concerns: [], steps: [], sessions: [], diffHash: "hb", origin: "local" as const, createdAt: 1,
+      v: 2 as const,
+      path: "b.ts",
+      lowTouch: false,
+      severity: 1,
+      title: "Trivial",
+      what: "w",
+      why: "y",
+      intent: "matches" as const,
+      concerns: [],
+      steps: [],
+      sessions: [],
+      diffHash: "hb",
+      origin: "local" as const,
+      createdAt: 1,
     }
-    let serverBriefs: typeof briefA[] = []
+    let serverBriefs: (typeof briefA)[] = []
     let serverOrder = ["a.ts", "b.ts"]
     const calls: Method[] = []
     const client: CoreClient = {
@@ -301,7 +366,14 @@ describe("single-source PR & brief queries", () => {
         calls.push(method)
         if (method === "prs.get") return customView as Output<M>
         if (method === "briefs.get") {
-          return { status: serverBriefs.length ? "done" : "idle", done: serverBriefs.length, total: 2, error: null, briefs: serverBriefs, order: serverOrder } as Output<M>
+          return {
+            status: serverBriefs.length ? "done" : "idle",
+            done: serverBriefs.length,
+            total: 2,
+            error: null,
+            briefs: serverBriefs,
+            order: serverOrder,
+          } as Output<M>
         }
         if (method === "files.diff") {
           const p = (input as { path: string }).path
@@ -312,9 +384,16 @@ describe("single-source PR & brief queries", () => {
       },
     }
 
-    render(<CoreProvider client={client}><AppShell /></CoreProvider>)
+    render(
+      <CoreProvider client={client}>
+        <AppShell />
+      </CoreProvider>,
+    )
     const listbox = await screen.findByRole("listbox", { name: "Pull request files" })
-    const paths = () => within(listbox).getAllByRole("option").map((el) => el.getAttribute("data-file-path"))
+    const paths = () =>
+      within(listbox)
+        .getAllByRole("option")
+        .map((el) => el.getAttribute("data-file-path"))
 
     // Initially unbriefed: smaller file a.ts sits ahead of larger file b.ts.
     expect(paths()).toEqual(["a.ts", "b.ts"])
@@ -344,7 +423,11 @@ describe("a coding agent as the reviewer model", () => {
     const { connection } = await s.mock.call("connections.save", { name: "Claude Code", kind: "cli", presetId: "claude-code", baseUrl: "" })
     await s.mock.call("settings.update", { patch: { reviewerModel: { connectionId: connection.id, modelId: "opus" } } })
     cleanup()
-    render(<CoreProvider client={s.mock}><AppShell /></CoreProvider>)
+    render(
+      <CoreProvider client={s.mock}>
+        <AppShell />
+      </CoreProvider>,
+    )
     await ready()
     return connection
   }
@@ -369,6 +452,8 @@ describe("a coding agent as the reviewer model", () => {
     const s = setup()
     await ready()
     await useClaudeCode(s)
-    await expect(s.mock.call("chat.send", { prId: PR, path: "src/context.ts", text: "Why?" })).rejects.toMatchObject({ code: "invalid_input" })
+    await expect(s.mock.call("chat.send", { prId: PR, path: "src/context.ts", text: "Why?" })).rejects.toMatchObject({
+      code: "invalid_input",
+    })
   })
 })

@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { Brief, BriefsState, BriefStep, CoreClient, DiffChunk, FileRow } from "@meatfirewall/shared"
-import {
-  computeChunkDurationsMs,
-  computeFileDurationMs,
-  distributeStepDurationsMs,
-  type AutopilotConfig,
-} from "./timing.ts"
+import { computeChunkDurationsMs, computeFileDurationMs, distributeStepDurationsMs, type AutopilotConfig } from "./timing.ts"
 
 export const AUTOPILOT_TICK_MS = 250
 /** A longer gap between ticks means the machine slept or the timer was suspended: it is not counted. */
@@ -25,14 +20,7 @@ export interface ShownDiff {
 export type AutopilotStatus = "idle" | "playing" | "paused" | "waiting"
 
 export type AutopilotPauseReason =
-  | "manual"
-  | "chat"
-  | "change-request"
-  | "submit"
-  | "model-picker"
-  | "waiting-brief"
-  | "waiting-diff"
-  | "hidden"
+  "manual" | "chat" | "change-request" | "submit" | "model-picker" | "waiting-brief" | "waiting-diff" | "hidden"
 
 export interface AutopilotExternalPauses {
   chat?: boolean
@@ -247,9 +235,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
 
   const [running, setRunning] = useState(autoStart)
   const [manualPauseReason, setManualPauseReason] = useState<AutopilotPauseReason>("manual")
-  const [internalPath, setInternalPath] = useState<string | null>(
-    () => initialFileFor(reviewable, activePath, initialPath)?.path ?? null,
-  )
+  const [internalPath, setInternalPath] = useState<string | null>(() => initialFileFor(reviewable, activePath, initialPath)?.path ?? null)
   const [internalChunkIndex, setInternalChunkIndex] = useState<number | undefined>(() =>
     initialChunkFor(initialFileFor(reviewable, activePath, initialPath), activeChunkIndex),
   )
@@ -368,20 +354,18 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   )
   const currentFile = ownerPr === prId && currentFileIndex >= 0 ? reviewable[currentFileIndex]! : null
   const isLarge = Boolean(currentFile?.large)
-  const chunkCount = isLarge
-    ? Math.max(chunks.length, currentFile?.progress?.total ?? 0, currentBrief?.chunkTitles?.length ?? 0)
-    : 0
+  const chunkCount = isLarge ? Math.max(chunks.length, currentFile?.progress?.total ?? 0, currentBrief?.chunkTitles?.length ?? 0) : 0
   const effectiveChunkIndex = isLarge ? (internalChunkIndex ?? currentFile?.progress?.current ?? 0) : undefined
 
   // Only a brief written for what is current counts. A chunk brief's hash is of the chunk, not the file.
   const chunkFailed = isLarge && Boolean(chunkBriefError)
   const briefMatches = Boolean(
     currentFile &&
-      currentBrief &&
-      currentBrief.path === currentFile.path &&
-      (isLarge
-        ? currentBrief.chunkIndex === effectiveChunkIndex
-        : currentBrief.chunkIndex === undefined && currentBrief.diffHash === currentFile.diffHash),
+    currentBrief &&
+    currentBrief.path === currentFile.path &&
+    (isLarge
+      ? currentBrief.chunkIndex === effectiveChunkIndex
+      : currentBrief.chunkIndex === undefined && currentBrief.diffHash === currentFile.diffHash),
   )
   const brief = briefMatches && !chunkFailed ? currentBrief! : null
   const steps = useMemo(() => brief?.steps ?? [], [brief])
@@ -389,8 +373,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   const safeStepIndex = stepCount > 0 ? Math.min(stepIndex, stepCount - 1) : 0
 
   const unitKey = useCallback(
-    (chunk: number | undefined) =>
-      currentFile ? `${currentFile.path}\0${currentFile.diffHash}\0${chunk ?? ""}` : "",
+    (chunk: number | undefined) => (currentFile ? `${currentFile.path}\0${currentFile.diffHash}\0${chunk ?? ""}` : ""),
     [currentFile],
   )
 
@@ -429,16 +412,14 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   }, [stepDurations, safeStepIndex])
 
   // No brief for this diff yet and the job hasn't failed -> wait cleanly before advancing.
-  const isBriefPending = Boolean(
-    currentFile && !chunkFailed && (explicitBriefPending || (!brief && briefsStatus !== "error")),
-  )
+  const isBriefPending = Boolean(currentFile && !chunkFailed && (explicitBriefPending || (!brief && briefsStatus !== "error")))
 
   const isOnScreen = Boolean(
     currentFile &&
-      shown?.ready &&
-      shown.path === currentFile.path &&
-      shown.diffHash === currentFile.diffHash &&
-      (!isLarge || (chunkCount > 0 && shown.chunkIndex === effectiveChunkIndex)),
+    shown?.ready &&
+    shown.path === currentFile.path &&
+    shown.diffHash === currentFile.diffHash &&
+    (!isLarge || (chunkCount > 0 && shown.chunkIndex === effectiveChunkIndex)),
   )
 
   const externallyPaused = Boolean(
@@ -464,13 +445,14 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
   }, [externalPauses, running, manualPauseReason, visible, isOnScreen, isBriefPending])
 
   const allDone = finished && reviewable.every(isFileDone)
-  const status: AutopilotStatus = !currentFile || (!running && allDone)
-    ? "idle"
-    : !running || externallyPaused || !visible
-      ? "paused"
-      : !isOnScreen || isBriefPending
-        ? "waiting"
-        : "playing"
+  const status: AutopilotStatus =
+    !currentFile || (!running && allDone)
+      ? "idle"
+      : !running || externallyPaused || !visible
+        ? "paused"
+        : !isOnScreen || isBriefPending
+          ? "waiting"
+          : "playing"
 
   // A row the core reports as reviewed needs no local memory: its answer wins from now on.
   useEffect(() => {
@@ -609,8 +591,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
       }
 
       // 2. Next chunk within current large file, or one that was jumped over.
-      const chunkDone = (i: number) =>
-        Boolean(currentFile.progress?.reviewed.includes(i)) || doneUnitsRef.current.has(unitKey(i))
+      const chunkDone = (i: number) => Boolean(currentFile.progress?.reviewed.includes(i)) || doneUnitsRef.current.has(unitKey(i))
       let markLast: { path: string; chunk: number } | undefined
       if (effectiveChunkIndex !== undefined && chunkCount > 0) {
         const mark = doneUnitsRef.current.has(unit) ? effectiveChunkIndex : undefined
@@ -628,9 +609,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
 
       // 3. Finishing the file: mark it reviewed (plugin finishFile parity), then jump to the next unreviewed one.
       if (timedOut) {
-        const allSeen = isLarge
-          ? Array.from({ length: chunkCount }, (_, i) => i).every(chunkDone)
-          : doneUnitsRef.current.has(unit)
+        const allSeen = isLarge ? Array.from({ length: chunkCount }, (_, i) => i).every(chunkDone) : doneUnitsRef.current.has(unit)
         if (allSeen) {
           locallyReviewedRef.current.add(`${currentFile.path}\0${currentFile.diffHash}`)
           persistFileReviewed(currentFile.path)
@@ -652,8 +631,7 @@ export function useAutopilot(options: UseAutopilotOptions): UseAutopilotResult {
 
       // Manual skip: prefer next unreviewed file, falling back to wrapping to the next reviewable file.
       const nextTarget =
-        findNextUnreviewedFile(reviewable, currentFileIndex, isFileDone) ??
-        reviewable[(currentFileIndex + 1) % reviewable.length]!
+        findNextUnreviewedFile(reviewable, currentFileIndex, isFileDone) ?? reviewable[(currentFileIndex + 1) % reviewable.length]!
       goToFile(nextTarget, nextTarget.large ? firstOpenChunk(nextTarget) : undefined, markLast)
     },
     [

@@ -43,7 +43,9 @@ function touchedBy(before: unknown, after: unknown, path = ""): string[] {
   }
   if (before && after && typeof before === "object" && typeof after === "object") {
     const keys = new Set([...Object.keys(before), ...Object.keys(after)])
-    return [...keys].flatMap((k) => touchedBy((before as Record<string, unknown>)[k], (after as Record<string, unknown>)[k], `${path}.${k}`))
+    return [...keys].flatMap((k) =>
+      touchedBy((before as Record<string, unknown>)[k], (after as Record<string, unknown>)[k], `${path}.${k}`),
+    )
   }
   return Object.is(before, after) ? [] : [path]
 }

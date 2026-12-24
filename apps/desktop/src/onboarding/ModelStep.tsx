@@ -93,7 +93,7 @@ export function ModelStep({ onBack, onNext }: ModelStepProps) {
     >
       {(error || refreshError) && (
         <ErrorBanner
-          message={(error ?? refreshError)}
+          message={error ?? refreshError}
           onDismiss={() => {
             setError(null)
             clearRefreshError()

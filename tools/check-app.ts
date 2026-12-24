@@ -30,7 +30,10 @@ function onMac(): string {
   if (target.endsWith(".dmg")) {
     if (flags.includes("--notarized")) sh("spctl", "--assess", "--type", "open", "--context", "context:primary-signature", target)
     sh("hdiutil", "attach", target, "-nobrowse", "-readonly", "-mountpoint", mount)
-    app = join(mount, readdirSync(mount).find((f) => f.endsWith(".app"))!)
+    app = join(
+      mount,
+      readdirSync(mount).find((f) => f.endsWith(".app"))!,
+    )
   }
   if (flags.includes("--notarized")) {
     sh("codesign", "--verify", "--deep", "--strict", app)
@@ -55,7 +58,12 @@ function onWindows(): string {
 async function check() {
   const programs = windows ? onWindows() : onMac()
   const home = join(work, "core")
-  const core = Bun.spawn([join(programs, `meatfirewall-core${exe}`)], { env: { ...process.env, MEATFIREWALL_HOME: home }, stdin: "pipe", stdout: "pipe", stderr: "ignore" })
+  const core = Bun.spawn([join(programs, `meatfirewall-core${exe}`)], {
+    env: { ...process.env, MEATFIREWALL_HOME: home },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "ignore",
+  })
   void core.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "prs.list", params: {} })}\n`)
   void core.stdin.flush()
   const timer = setTimeout(() => core.kill(), 30_000)
@@ -75,7 +83,11 @@ async function check() {
 
   if (!flags.includes("--launch")) return
   const own = join(work, "window")
-  const window = Bun.spawn([join(programs, `meatfirewall${exe}`)], { env: { ...process.env, MEATFIREWALL_HOME: own }, stdout: "ignore", stderr: "pipe" })
+  const window = Bun.spawn([join(programs, `meatfirewall${exe}`)], {
+    env: { ...process.env, MEATFIREWALL_HOME: own },
+    stdout: "ignore",
+    stderr: "pipe",
+  })
   // The core starts after the window, and the first window on a fresh Windows computer has taken over 20 seconds.
   const began = Date.now()
   while (Date.now() - began < 90_000 && window.exitCode === null && !existsSync(join(own, "app.db"))) await Bun.sleep(500)
@@ -86,7 +98,10 @@ async function check() {
   window.kill()
   await window.exited
   const log = join(own, "logs/core.log")
-  if (!running || !existsSync(join(own, "app.db"))) throw new Error(`the app did not start (${running ? "still running" : `exit code ${exitCode}`} after ${took}): ${await new Response(window.stderr).text()}\n${existsSync(log) ? readFileSync(log, "utf8") : ""}`)
+  if (!running || !existsSync(join(own, "app.db")))
+    throw new Error(
+      `the app did not start (${running ? "still running" : `exit code ${exitCode}`} after ${took}): ${await new Response(window.stderr).text()}\n${existsSync(log) ? readFileSync(log, "utf8") : ""}`,
+    )
   console.log(`check-app: the window opens and starts its core (${took})`)
 }
 

@@ -4,19 +4,19 @@ import { cx } from "./cx"
 import { IconButton } from "./Button"
 
 const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
   '[tabindex]:not([tabindex="-1"])',
 ].join(",")
 
 /** Where a person would type. A checkbox is not one: a stray space would flip it. */
 const FIELD_SELECTOR = [
   'input:not([disabled]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="range"]):not([type="color"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
+  "select:not([disabled])",
+  "textarea:not([disabled])",
   '[contenteditable]:not([contenteditable="false"])',
 ].join(",")
 
@@ -55,7 +55,8 @@ export function Modal({
   const wasOpenRef = useRef(false)
   // Read while rendering: an autoFocus field takes focus before any effect can look.
   if (open && !wasOpenRef.current) {
-    previousFocusRef.current = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null
+    previousFocusRef.current =
+      typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null
     insideRef.current = null
   }
   wasOpenRef.current = open

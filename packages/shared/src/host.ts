@@ -16,14 +16,33 @@ export interface CodeHost {
   mark: "#" | "!"
 }
 
-const GITHUB: CodeHost = { kind: "github", host: "github.com", name: "GitHub", cli: "gh", signIn: "gh auth login", noun: "pull request", mark: "#" }
+const GITHUB: CodeHost = {
+  kind: "github",
+  host: "github.com",
+  name: "GitHub",
+  cli: "gh",
+  signIn: "gh auth login",
+  noun: "pull request",
+  mark: "#",
+}
 
 export const gitlabHost = (host: string): CodeHost => ({
-  kind: "gitlab", host, name: "GitLab", cli: "glab", noun: "merge request", mark: "!",
+  kind: "gitlab",
+  host,
+  name: "GitLab",
+  cli: "glab",
+  noun: "merge request",
+  mark: "!",
   signIn: host === "gitlab.com" ? "glab auth login" : `glab auth login --hostname ${host}`,
 })
 
-export interface MRAddress { id: string; url: string; owner: string; repo: string; number: number }
+export interface MRAddress {
+  id: string
+  url: string
+  owner: string
+  repo: string
+  number: number
+}
 
 /** One part of a GitLab path. It cannot start with "-", which GitLab keeps for its own pages. */
 const GITLAB_PART = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,254}$/
@@ -52,7 +71,13 @@ export function parseMRUrl(input: string): MRAddress | undefined {
   const host = rawHost.toLowerCase()
   if (!validHostname(host) || /(^|\.)github\.com$/.test(host) || !validGitLabRepo(owner, repo)) return undefined
   // The host is part of the id, so it can never be a GitHub one: those owners have no dots.
-  return { id: `${host}-${owner.replaceAll("/", "-")}-${repo}-${num}`, url: `https://${host}/${owner}/${repo}/-/merge_requests/${num}`, owner, repo, number: Number(num) }
+  return {
+    id: `${host}-${owner.replaceAll("/", "-")}-${repo}-${num}`,
+    url: `https://${host}/${owner}/${repo}/-/merge_requests/${num}`,
+    owner,
+    repo,
+    number: Number(num),
+  }
 }
 
 /** The host of a pull request that is already in the app. */

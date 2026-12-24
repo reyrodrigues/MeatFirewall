@@ -33,7 +33,17 @@ test("line comments: kept in order, reworded in place, gone with their PR", () =
   const store = open(home)
   const p = pr()
   store.putPR(p)
-  const c = (id: string, createdAt: number) => ({ id, prId: p.id, path: "a.ts", side: "new" as const, line: 2, quote: "x", body: id, createdAt, updatedAt: createdAt })
+  const c = (id: string, createdAt: number) => ({
+    id,
+    prId: p.id,
+    path: "a.ts",
+    side: "new" as const,
+    line: 2,
+    quote: "x",
+    body: id,
+    createdAt,
+    updatedAt: createdAt,
+  })
   store.putLineComment(c("b", 2))
   store.putLineComment(c("a", 1))
   store.putLineComment({ ...c("b", 2), body: "again" })
@@ -114,7 +124,12 @@ describe("opening", () => {
     const store = open(home)
     store.putPR(pr())
     store.close()
-    const broken: Migration = { version: latest + 2, up: () => { throw new Error("boom") } }
+    const broken: Migration = {
+      version: latest + 2,
+      up: () => {
+        throw new Error("boom")
+      },
+    }
     expect(appError(() => open(home, { migrations: [...MIGRATIONS, extra, broken] })).message).toContain("boom")
     expect(raw(home, "PRAGMA user_version")[0]).toEqual({ user_version: latest })
     expect(raw(home, "SELECT name FROM sqlite_master WHERE name = 'extra'")).toEqual([])
@@ -138,7 +153,11 @@ describe("pull requests", () => {
     expect(store.getPR("o-r-1")).toEqual(next)
     expect(store.updatePR("nope", (p) => p)).toBeUndefined()
     expect(appError(() => store.updatePR("o-r-1", (p) => ({ ...p, id: "other" }))).code).toBe("invalid_input")
-    expect(() => store.updatePR("o-r-1", () => { throw new TypeError("mine") })).toThrow(TypeError)
+    expect(() =>
+      store.updatePR("o-r-1", () => {
+        throw new TypeError("mine")
+      }),
+    ).toThrow(TypeError)
     expect(appError(() => store.putPR({ ...a, number: 1.5 })).code).toBe("invalid_input")
     store.close()
   })
@@ -196,7 +215,11 @@ describe("records", () => {
   test("file states, briefs, remote context, caches, touches, models", () => {
     const store = open(tempHome())
     store.putPR(pr())
-    const state = store.updateFileState("o-r-1", "a.ts", (s) => ({ ...s, verdict: { verdict: "approved", at: 1, diffHash: "h" }, progress: { current: 0, reviewed: [], total: 2 } }))
+    const state = store.updateFileState("o-r-1", "a.ts", (s) => ({
+      ...s,
+      verdict: { verdict: "approved", at: 1, diffHash: "h" },
+      progress: { current: 0, reviewed: [], total: 2 },
+    }))
     expect(store.listFileStates("o-r-1")).toEqual([state])
 
     store.putBrief("o-r-1", brief("a.ts"))
@@ -221,7 +244,16 @@ describe("records", () => {
     store.putTouches(ref, { sig: "1", touches: [{ path: "a", op: "edit", tool: "Edit" }] })
     expect(store.getTouches(ref)?.sig).toBe("1")
 
-    const model = { connectionId: "c", id: "m", name: "M", contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: null }
+    const model = {
+      connectionId: "c",
+      id: "m",
+      name: "M",
+      contextWindow: null,
+      maxOutput: null,
+      efforts: [],
+      defaultEffort: null,
+      tools: null,
+    }
     store.putModels("c", [model])
     expect(store.getModels("c")).toEqual({ at: 5000, models: [model] })
     store.close()
@@ -301,7 +333,12 @@ describe("bad rows", () => {
     expect(store.listSessions({ since: 0 })).toHaveLength(1)
     expect(store.listFileStates("o-r-1")).toEqual([{ path: "a.ts", reviewed: true }])
     expect(store.getSettings()).toMatchObject({ onboarded: false, lowTouchPatterns: ["x"] })
-    expect(store.badRows().map((r) => r.table).sort()).toEqual(["briefs", "chat_messages", "file_state.verdict", "pr_sessions", "prs", "session_index", "settings"])
+    expect(
+      store
+        .badRows()
+        .map((r) => r.table)
+        .sort(),
+    ).toEqual(["briefs", "chat_messages", "file_state.verdict", "pr_sessions", "prs", "session_index", "settings"])
     expect(JSON.stringify(warnings)).not.toContain("secret-content")
 
     // Updating a PR does not throw away the session row nobody could read.
@@ -317,8 +354,15 @@ describe("secrets", () => {
     const key = "sk-plantedKEY0123456789abcdef"
     const store = open(home)
     const connection = {
-      id: "c", name: "Host", kind: "anthropic", presetId: "custom", baseUrl: "https://api.example.com", hasKey: true, createdAt: 1,
-      apiKey: key, headers: { authorization: `Bearer ${key}` },
+      id: "c",
+      name: "Host",
+      kind: "anthropic",
+      presetId: "custom",
+      baseUrl: "https://api.example.com",
+      hasKey: true,
+      createdAt: 1,
+      apiKey: key,
+      headers: { authorization: `Bearer ${key}` },
       lastTest: { at: 1, ok: false, message: `Incorrect API key: ${key}`, secret: key },
     } as unknown as Connection
     store.putConnection(connection)
@@ -326,7 +370,19 @@ describe("secrets", () => {
       expect(appError(() => store.putConnection({ ...connection, id: "d", baseUrl })).message).not.toContain(key)
     }
     store.updateSettings({ apiKey: key, toolPaths: { gh: "/bin/gh", token: key } } as never)
-    store.putModels("c", [{ connectionId: "c", id: "m", name: "M", contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: null, apiKey: key } as never])
+    store.putModels("c", [
+      {
+        connectionId: "c",
+        id: "m",
+        name: "M",
+        contextWindow: null,
+        maxOutput: null,
+        efforts: [],
+        defaultEffort: null,
+        tools: null,
+        apiKey: key,
+      } as never,
+    ])
     store.putPR({ ...pr(), token: key, reviewModel: { connectionId: "c", modelId: "m", apiKey: key } } as never)
     expect(store.listConnections()).toHaveLength(1)
     expect(store.listConnections()[0]).not.toHaveProperty("apiKey")
@@ -348,7 +404,15 @@ describe("secrets", () => {
 
   test("SQL fast-paths: getConnection, listOtherUserMessages, latestSessionByAgent", () => {
     const store = open(tempHome())
-    const c: Connection = { id: "c1", name: "Host", kind: "anthropic", presetId: "anthropic", baseUrl: "https://api.anthropic.com", hasKey: false, createdAt: 1 }
+    const c: Connection = {
+      id: "c1",
+      name: "Host",
+      kind: "anthropic",
+      presetId: "anthropic",
+      baseUrl: "https://api.anthropic.com",
+      hasKey: false,
+      createdAt: 1,
+    }
     store.putConnection(c)
     expect(store.getConnection("c1")).toEqual(c)
     expect(store.getConnection("missing")).toBeUndefined()

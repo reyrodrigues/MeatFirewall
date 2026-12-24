@@ -52,13 +52,19 @@ test("comments", async ({ page }) => {
   await file(page, /src\/prereview\.ts/)
   await tab(page, /^Comments/)
   await page.getByText(/On the whole pull request/).click()
-  await page.locator(".mf-line-comments__fold").last().evaluate((e) => e.scrollIntoView({ block: "start" }))
+  await page
+    .locator(".mf-line-comments__fold")
+    .last()
+    .evaluate((e) => e.scrollIntoView({ block: "start" }))
   await take(page, "comments")
 })
 
 test("description", async ({ page }) => {
   await open(page, "default")
-  await page.getByRole("banner").getByRole("button", { name: /Session-aware PR review/ }).click()
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: /Session-aware PR review/ })
+    .click()
   await expect(page.getByRole("dialog", { name: "Session-aware PR review" })).toBeVisible()
   await take(page, "description")
 })

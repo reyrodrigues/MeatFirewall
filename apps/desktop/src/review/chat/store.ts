@@ -4,7 +4,11 @@
  */
 import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
 
-export interface Outgoing { id: string; text: string; chunkIndex?: number }
+export interface Outgoing {
+  id: string
+  text: string
+  chunkIndex?: number
+}
 
 export interface Thread {
   messages: readonly ChatMessage[]
@@ -29,7 +33,9 @@ export function mergeMessage(held: ChatMessage | undefined, next: ChatMessage): 
   const merged = mergeText(held, next)
   // A copy from the disk may trail the reasoning that was streamed.
   const reasoning = [held, next].reduce((a, m) => ((m?.reasoning?.length ?? 0) > (a?.reasoning?.length ?? 0) ? m : a), merged)
-  return !reasoning || reasoning === merged || reasoning.reasoning === merged.reasoning ? merged : { ...merged, reasoning: reasoning.reasoning, reasoningMs: reasoning.reasoningMs }
+  return !reasoning || reasoning === merged || reasoning.reasoning === merged.reasoning
+    ? merged
+    : { ...merged, reasoning: reasoning.reasoning, reasoningMs: reasoning.reasoningMs }
 }
 
 function mergeText(held: ChatMessage | undefined, next: ChatMessage): ChatMessage {
@@ -78,17 +84,24 @@ export class ChatStore {
   /** Listen to the core. Returns the unsubscribe function. */
   start(): () => void {
     const grow = (prId: string, path: string, id: string, add: (m: ChatMessage) => Partial<ChatMessage>) =>
-      this.update(threadKey(prId, path), (t) => {
-        const held = t.messages.find((m) => m.id === id)
-        if (held && terminal(held)) return t
-        const from: ChatMessage = held ?? { id, prId, path, role: "assistant", text: "", status: "streaming", createdAt: Date.now() }
-        const next: ChatMessage = { ...from, status: "streaming", ...add(from) }
-        const messages = held ? t.messages.map((m) => (m === held ? next : m)) : [...t.messages, next]
-        return { ...t, messages, awaiting: null }
-      }, true)
-    const offDelta = this.core.on("chat.delta", ({ prId, path, messageId, delta }) => grow(prId, path, messageId, (m) => ({ text: m.text + delta })))
+      this.update(
+        threadKey(prId, path),
+        (t) => {
+          const held = t.messages.find((m) => m.id === id)
+          if (held && terminal(held)) return t
+          const from: ChatMessage = held ?? { id, prId, path, role: "assistant", text: "", status: "streaming", createdAt: Date.now() }
+          const next: ChatMessage = { ...from, status: "streaming", ...add(from) }
+          const messages = held ? t.messages.map((m) => (m === held ? next : m)) : [...t.messages, next]
+          return { ...t, messages, awaiting: null }
+        },
+        true,
+      )
+    const offDelta = this.core.on("chat.delta", ({ prId, path, messageId, delta }) =>
+      grow(prId, path, messageId, (m) => ({ text: m.text + delta })),
+    )
     const offReasoning = this.core.on("chat.reasoning", ({ prId, path, messageId, delta, reasoningMs }) =>
-      grow(prId, path, messageId, (m) => ({ reasoning: (m.reasoning ?? "") + delta, reasoningMs })))
+      grow(prId, path, messageId, (m) => ({ reasoning: (m.reasoning ?? "") + delta, reasoningMs })),
+    )
     const offUpdated = this.core.on("chat.updated", ({ prId, message }) => {
       this.update(threadKey(prId, message.path), (t) => ({
         ...t,
@@ -120,7 +133,12 @@ export class ChatStore {
     try {
       const { messages } = await this.core.call("chat.list", { prId, path })
       this.update(key, (t) => {
-        let merged = messages.map((m) => mergeMessage(t.messages.find((h) => h.id === m.id), m))
+        let merged = messages.map((m) =>
+          mergeMessage(
+            t.messages.find((h) => h.id === m.id),
+            m,
+          ),
+        )
         for (const held of t.messages) if (!merged.some((m) => m.id === held.id)) merged = upsert(merged, held)
         return { ...t, messages: merged, loaded: true }
       })
@@ -130,11 +148,25 @@ export class ChatStore {
   }
 
   /** False when the core did not accept the question; the caller then gives the text back. */
-  async send(input: { prId: string; path: string; text: string; chunkIndex?: number; model?: ModelRef; mayMove?: boolean }): Promise<boolean> {
+  async send(input: {
+    prId: string
+    path: string
+    text: string
+    chunkIndex?: number
+    model?: ModelRef
+    mayMove?: boolean
+  }): Promise<boolean> {
     const key = threadKey(input.prId, input.path)
     const out: Outgoing = { id: `out-${++this.sent}`, text: input.text, chunkIndex: input.chunkIndex }
     this.update(key, (t) => ({ ...t, outbox: [...t.outbox, out], actionError: null }))
-    const request = { prId: input.prId, path: input.path, text: input.text, ...(input.chunkIndex === undefined ? {} : { chunkIndex: input.chunkIndex }), ...(input.model ? { model: input.model } : {}), ...(input.mayMove ? { mayMove: true } : {}) }
+    const request = {
+      prId: input.prId,
+      path: input.path,
+      text: input.text,
+      ...(input.chunkIndex === undefined ? {} : { chunkIndex: input.chunkIndex }),
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.mayMove ? { mayMove: true } : {}),
+    }
     try {
       const { message } = await this.core.call("chat.send", request)
       this.update(key, (t) => {
@@ -163,27 +195,31 @@ export class ChatStore {
     }
     const open = threadKey(prId, path)
     if (!stale.has(open)) stale.set(open, new Set())
-    await Promise.all([...stale].map(async ([key, ids]) => {
-      const [pr, file] = key.split("\u0000") as [string, string]
-      this.update(key, (t) => ({ ...t, awaiting: null }))
-      let found: ChatMessage[] | undefined
-      try {
-        found = (await this.core.call("chat.list", { prId: pr, path: file })).messages
-      } catch (error) {
-        this.update(key, (t) => ({ ...t, loadError: messageOf(error) }))
-      }
-      this.update(key, (t) => {
-        let messages: ChatMessage[] = t.messages.map((m) => {
-          if (!ids.has(m.id) || terminal(m)) return m
-          const next = found?.find((f) => f.id === m.id)
-          if (!next) return { ...m, status: "stopped" }
-          // The stored copy may trail what was already shown.
-          return terminal(next) && next.text.length < m.text.length && m.text.startsWith(next.text) ? { ...mergeMessage(m, next), text: m.text } : mergeMessage(m, next)
+    await Promise.all(
+      [...stale].map(async ([key, ids]) => {
+        const [pr, file] = key.split("\u0000") as [string, string]
+        this.update(key, (t) => ({ ...t, awaiting: null }))
+        let found: ChatMessage[] | undefined
+        try {
+          found = (await this.core.call("chat.list", { prId: pr, path: file })).messages
+        } catch (error) {
+          this.update(key, (t) => ({ ...t, loadError: messageOf(error) }))
+        }
+        this.update(key, (t) => {
+          let messages: ChatMessage[] = t.messages.map((m) => {
+            if (!ids.has(m.id) || terminal(m)) return m
+            const next = found?.find((f) => f.id === m.id)
+            if (!next) return { ...m, status: "stopped" }
+            // The stored copy may trail what was already shown.
+            return terminal(next) && next.text.length < m.text.length && m.text.startsWith(next.text)
+              ? { ...mergeMessage(m, next), text: m.text }
+              : mergeMessage(m, next)
+          })
+          for (const next of found ?? []) if (!ids.has(next.id)) messages = upsert(messages, next)
+          return { ...t, messages, loaded: t.loaded || found !== undefined, loadError: found ? null : t.loadError }
         })
-        for (const next of found ?? []) if (!ids.has(next.id)) messages = upsert(messages, next)
-        return { ...t, messages, loaded: t.loaded || found !== undefined, loadError: found ? null : t.loadError }
-      })
-    }))
+      }),
+    )
   }
 
   async stop(prId: string, path: string): Promise<void> {

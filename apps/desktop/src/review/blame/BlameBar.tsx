@@ -10,7 +10,12 @@ import "./blame.css"
 function Commit({ commit, onOpen }: { commit: BlameRange; onOpen(url: string): void }) {
   const when = new Date(commit.at)
   return (
-    <button type="button" className="mf-blame__commit" title={`${commit.title}\n${commit.author}, ${when.toLocaleString()}\nOpen the commit`} onClick={() => onOpen(commit.url)}>
+    <button
+      type="button"
+      className="mf-blame__commit"
+      title={`${commit.title}\n${commit.author}, ${when.toLocaleString()}\nOpen the commit`}
+      onClick={() => onOpen(commit.url)}
+    >
       <span className="mf-blame__author">{commit.author}</span>
       <span className="mf-blame__title">{commit.title}</span>
       <time dateTime={when.toISOString()}>{age(commit.at)}</time>
@@ -19,7 +24,14 @@ function Commit({ commit, onOpen }: { commit: BlameRange; onOpen(url: string): v
   )
 }
 
-export function BlameBar({ prId, headSha, file, selection, letters, onOpen }: {
+export function BlameBar({
+  prId,
+  headSha,
+  file,
+  selection,
+  letters,
+  onOpen,
+}: {
   prId: string
   headSha: string | undefined
   file: FileRow
@@ -41,14 +53,20 @@ export function BlameBar({ prId, headSha, file, selection, letters, onOpen }: {
   return (
     <footer className="mf-blame" aria-label="Blame">
       {!lines.length ? (
-        <span className="mf-blame__hint">{letters ? "Click a line, or move with j and k, to see who last changed it" : "Click a line to see who last changed it"}</span>
+        <span className="mf-blame__hint">
+          {letters ? "Click a line, or move with j and k, to see who last changed it" : "Click a line to see who last changed it"}
+        </span>
       ) : (
         <>
           <span className="mf-blame__lines">{nameLines(lines)}</span>
           {failed ? (
             <>
-              <span className="mf-blame__hint" role="alert" title={failed.error!.message}>Blame could not be loaded: {failed.error!.message}</span>
-              <button type="button" className="mf-blame__more" onClick={() => asked.forEach((q) => q.error && void q.refetch())}>Try again</button>
+              <span className="mf-blame__hint" role="alert" title={failed.error!.message}>
+                Blame could not be loaded: {failed.error!.message}
+              </span>
+              <button type="button" className="mf-blame__more" onClick={() => asked.forEach((q) => q.error && void q.refetch())}>
+                Try again
+              </button>
             </>
           ) : waiting ? (
             <span className="mf-blame__hint">{headSha ? "Looking up who changed it…" : "Waiting for the pull request…"}</span>
@@ -64,10 +82,14 @@ export function BlameBar({ prId, headSha, file, selection, letters, onOpen }: {
                   aria-label="Commits that changed these lines"
                   panelClassName="mf-blame__list"
                   trigger={({ toggle, open: _open, ...aria }) => (
-                    <button type="button" className="mf-blame__more" onClick={toggle} {...aria}>+{others.length} more</button>
+                    <button type="button" className="mf-blame__more" onClick={toggle} {...aria}>
+                      +{others.length} more
+                    </button>
                   )}
                 >
-                  {[latest, ...others].map((c) => <Commit key={c.sha} commit={c} onOpen={onOpen} />)}
+                  {[latest, ...others].map((c) => (
+                    <Commit key={c.sha} commit={c} onOpen={onOpen} />
+                  ))}
                 </Popover>
               )}
             </>

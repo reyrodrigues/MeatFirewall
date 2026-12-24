@@ -87,7 +87,10 @@ describe("mf-hook", () => {
     mkdirSync(repo)
     const env = { PATH: "/usr/bin:/bin", HOME: box.userHome, GIT_CONFIG_NOSYSTEM: "1" }
     const git = (...args: string[]) =>
-      spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { env, encoding: "utf8" })
+      spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
+        env,
+        encoding: "utf8",
+      })
     git("init", "-q", "-b", 'feat/"quoted"')
     git("commit", "-q", "--allow-empty", "-m", "x")
     runHook(box, prEvent(repo))

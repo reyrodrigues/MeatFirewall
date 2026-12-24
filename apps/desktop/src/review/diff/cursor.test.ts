@@ -2,7 +2,23 @@ import { expect, it } from "vitest"
 import { moveFrom } from "./cursor"
 import { parseDiff } from "./parseDiff"
 
-const rows = parseDiff(["--- a/x", "+++ b/x", "@@ -1,4 +1,4 @@", " one", "-two", "+TWO", " three", " four", "@@ -20,2 +20,3 @@", " twenty", "+new", " end", ""].join("\n")).displayRows
+const rows = parseDiff(
+  [
+    "--- a/x",
+    "+++ b/x",
+    "@@ -1,4 +1,4 @@",
+    " one",
+    "-two",
+    "+TWO",
+    " three",
+    " four",
+    "@@ -20,2 +20,3 @@",
+    " twenty",
+    "+new",
+    " end",
+    "",
+  ].join("\n"),
+).displayRows
 const text = (i: number) => rows[i]!.content
 
 it("goes from change to change and stays at the last one", () => {

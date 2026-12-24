@@ -37,16 +37,7 @@ export interface ErrorBannerProps {
   className?: string
 }
 
-export function ErrorBanner({
-  title,
-  message,
-  code,
-  onRetry,
-  retryLabel = "Retry",
-  onDismiss,
-  action,
-  className,
-}: ErrorBannerProps) {
+export function ErrorBanner({ title, message, code, onRetry, retryLabel = "Retry", onDismiss, action, className }: ErrorBannerProps) {
   return (
     <div role="alert" className={cx("mf-banner", "mf-banner--error", className)} data-code={code}>
       <span className="mf-banner__icon" aria-hidden="true">
@@ -92,15 +83,7 @@ export interface NoticeBannerProps {
   className?: string
 }
 
-export function NoticeBanner({
-  variant = "info",
-  icon,
-  title,
-  children,
-  action,
-  onDismiss,
-  className,
-}: NoticeBannerProps) {
+export function NoticeBanner({ variant = "info", icon, title, children, action, onDismiss, className }: NoticeBannerProps) {
   return (
     <div role="status" className={cx("mf-banner", `mf-banner--${variant}`, className)}>
       <span className="mf-banner__icon" aria-hidden="true">

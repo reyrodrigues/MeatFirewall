@@ -167,7 +167,9 @@ a:hover {
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 500;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
 }
 
 .nav-link:hover {
@@ -237,7 +239,8 @@ p {
   max-width: 68ch;
 }
 
-ul, ol {
+ul,
+ol {
   margin: 0 0 18px;
   padding-left: 22px;
   max-width: 68ch;
@@ -322,7 +325,9 @@ kbd {
 .card-link {
   display: block;
   color: inherit;
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .card-link:hover {
@@ -382,7 +387,8 @@ table {
   font-size: 14.5px;
 }
 
-th, td {
+th,
+td {
   text-align: left;
   padding: 11px 14px;
   border-bottom: 1px solid var(--border);

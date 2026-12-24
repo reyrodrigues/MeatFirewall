@@ -40,7 +40,9 @@ export default function SettingsScreen({ section, updates, onSection, onClose, o
             const { ready, current } = await updates.check()
             return ready ? `Version ${ready} is downloaded. Press “Restart to update” to install it.` : `Version ${current} is the newest.`
           },
-          update: updates.ready ? { version: updates.ready, installing: updates.installing, error: updates.error, install: updates.install } : undefined,
+          update: updates.ready
+            ? { version: updates.ready, installing: updates.installing, error: updates.error, install: updates.install }
+            : undefined,
           onResetOnboarding,
         }}
       />

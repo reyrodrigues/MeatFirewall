@@ -16,9 +16,19 @@ export const PAYLOAD_LIMIT = 5 * 1024 * 1024
 /** The published words. The app says "Moderate" for 3; comments say "medium". */
 export const PUBLISHED_SEVERITY = ["low touch", "trivial", "low", "medium", "high", "critical"] as const
 
-export interface ContextEdit { s: string; op: string; prompt?: string; rationale?: string; change?: string }
+export interface ContextEdit {
+  s: string
+  op: string
+  prompt?: string
+  rationale?: string
+  change?: string
+}
 
-export interface ContextStepV2 { title: string; note: string; rows: [number, number][] }
+export interface ContextStepV2 {
+  title: string
+  note: string
+  rows: [number, number][]
+}
 
 export interface ContextFile {
   hash: string
@@ -68,8 +78,7 @@ export const clip = (s: string | null | undefined, n: number): string => {
 }
 
 /** Control characters, direction overrides, and invisible Unicode can make text read differently from what it is. */
-export const clean = (s: string): string =>
-  s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(HIDDEN_UNICODE_RE, "")
+export const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(HIDDEN_UNICODE_RE, "")
 
 /** Untrusted text placed in the readable part: no HTML, no markup, no mentions, one line. */
 export const escapeInline = (s: string): string =>
@@ -89,7 +98,12 @@ export const pathCell = (path: string): string => {
 
 /** Undo escapeInline, so the finished text can be checked for secrets again. */
 export const unescapeInline = (s: string): string =>
-  s.replace(/\\([\\`*_[\]|~])/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/@\u200b/g, "@")
+  s
+    .replace(/\\([\\`*_[\]|~])/g, "$1")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/@\u200b/g, "@")
 
 /** `<` and backticks as JSON escapes: the payload can then never close its fence or forge a marker. */
 export const serialize = (c: ReviewContext): string => JSON.stringify(c).replace(/</g, "\\u003c").replace(/`/g, "\\u0060")
@@ -98,18 +112,25 @@ function payloadOf(json: string): string {
   return json.length < 40_000 ? json : `gz:${gzipSync(json).toString("base64")}`
 }
 
-const modelName = (model: string) => `\`${clean(model).replace(/[`\r\n<>]/g, "").slice(0, 100)}\``
+const modelName = (model: string) =>
+  `\`${clean(model)
+    .replace(/[`\r\n<>]/g, "")
+    .slice(0, 100)}\``
 const login = (by: string | undefined) => (by && /^[A-Za-z0-9-]+(\[bot\])?$/.test(by) ? `@${by}` : undefined)
 
 function inferredLines(w: WrittenContext): string[] {
-  const list = (title: string, items: string[]) => (items.length ? [`**${title}**`, "", ...items.map((i) => `- ${escapeInline(i)}`), ""] : [])
+  const list = (title: string, items: string[]) =>
+    items.length ? [`**${title}**`, "", ...items.map((i) => `- ${escapeInline(i)}`), ""] : []
   return [
     escapeInline(w.summary),
     "",
     ...list("Claimed, but the diff says otherwise", w.unsupported),
     ...list("In the diff, but not mentioned", w.unannounced),
     ...list("Questions for the author", w.questions),
-    ...list("Goals", w.goals.map((g) => `${g.text} (${g.stated ? "stated in" : "guessed from"} ${g.from})`)),
+    ...list(
+      "Goals",
+      w.goals.map((g) => `${g.text} (${g.stated ? "stated in" : "guessed from"} ${g.from})`),
+    ),
   ]
 }
 
@@ -137,7 +158,10 @@ export function summaryOf(c: ReviewContext, shared = false): string {
   const rows = [...reviewed]
     .sort((a, b) => (b[1].severity ?? 0) - (a[1].severity ?? 0))
     .slice(0, 40)
-    .map(([p, f]) => `| ${pathCell(p)} | ${f.severity ? PUBLISHED_SEVERITY[f.severity] : "–"} | ${f.intent ? escapeInline(f.intent) : "–"} | ${escapeInline(clip(f.title, 140))} |`)
+    .map(
+      ([p, f]) =>
+        `| ${pathCell(p)} | ${f.severity ? PUBLISHED_SEVERITY[f.severity] : "–"} | ${f.intent ? escapeInline(f.intent) : "–"} | ${escapeInline(clip(f.title, 140))} |`,
+    )
   const flagged = entries.filter(([, f]) => f.verdict === "changes")
   const onLines = entries.flatMap(([p, f]) => (f.comments ?? []).map((x) => [p, x] as const))
   const by = login(c.by) ? ` by ${login(c.by)}` : ""
@@ -148,15 +172,41 @@ export function summaryOf(c: ReviewContext, shared = false): string {
     "",
     `Self-reviewed${by}${model}: ${reviewed.length} file${reviewed.length === 1 ? "" : "s"} reviewed${counts ? ` (${counts})` : ""}, ${entries.length - reviewed.length} low-touch. ${c.sessions.length} authoring session${c.sessions.length === 1 ? "" : "s"}.`,
     "",
-    ...(c.note ? [c.note.split(/\r?\n/).map((l) => `> ${escapeInline(l)}`).join("\n"), ""] : []),
+    ...(c.note
+      ? [
+          c.note
+            .split(/\r?\n/)
+            .map((l) => `> ${escapeInline(l)}`)
+            .join("\n"),
+          "",
+        ]
+      : []),
     ...(c.inferred
-      ? ["### What it is for", "", `No agent session was found, so ${modelName(c.inferred.context.model)} worked this out from the description, the commits and the diff.`, "", ...inferredLines(c.inferred.context)]
+      ? [
+          "### What it is for",
+          "",
+          `No agent session was found, so ${modelName(c.inferred.context.model)} worked this out from the description, the commits and the diff.`,
+          "",
+          ...inferredLines(c.inferred.context),
+        ]
       : []),
     ...(flagged.length
-      ? ["**Flagged by the author:**", "", ...flagged.slice(0, 40).map(([p, f]) => `- ${pathCell(p)}${f.note ? `: ${escapeInline(clip(f.note, 300))}` : ""}`), ...(flagged.length > 40 ? [`- and ${flagged.length - 40} more`] : []), ""]
+      ? [
+          "**Flagged by the author:**",
+          "",
+          ...flagged.slice(0, 40).map(([p, f]) => `- ${pathCell(p)}${f.note ? `: ${escapeInline(clip(f.note, 300))}` : ""}`),
+          ...(flagged.length > 40 ? [`- and ${flagged.length - 40} more`] : []),
+          "",
+        ]
       : []),
     ...(onLines.length
-      ? ["**Comments by the author:**", "", ...onLines.slice(0, 40).map(([p, x]) => `- ${pathCell(p)}, ${lineName(x)}: ${escapeInline(clip(x.body, 300))}`), ...(onLines.length > 40 ? [`- and ${onLines.length - 40} more`] : []), ""]
+      ? [
+          "**Comments by the author:**",
+          "",
+          ...onLines.slice(0, 40).map(([p, x]) => `- ${pathCell(p)}, ${lineName(x)}: ${escapeInline(clip(x.body, 300))}`),
+          ...(onLines.length > 40 ? [`- and ${onLines.length - 40} more`] : []),
+          "",
+        ]
       : []),
     "Reviewers using MeatFirewall get the authoring history, per-file briefs and Q&A below automatically.",
     "",
@@ -167,7 +217,11 @@ export function summaryOf(c: ReviewContext, shared = false): string {
 const assemble = (c: ReviewContext, json: string, shared: boolean): string =>
   `${summaryOf(c, shared)}\n\n<details><summary>Machine-readable context (for MeatFirewall)</summary>\n\n\`\`\`${FENCE}\n${payloadOf(json)}\n\`\`\`\n\n</details>\n`
 
-export interface Rendered { body: string; context: ReviewContext; dropped: string[] }
+export interface Rendered {
+  body: string
+  context: ReviewContext
+  dropped: string[]
+}
 
 const files = (c: ReviewContext) => Object.values(c.files)
 
@@ -177,21 +231,29 @@ const SHRINKERS: [label: string, apply: (c: ReviewContext) => void][] = [
   ["Exact line ranges of the walkthrough steps", (c) => files(c).forEach((f) => delete f.stepsV2)],
   ["Older Q&A, and the ends of long answers", (c) => (c.qa = c.qa.slice(-10).map((q) => ({ ...q, a: clip(q.a, 800) })))],
   ["All but the last 4 edits of each file", (c) => files(c).forEach((f) => f.edits && (f.edits = f.edits.slice(-4)))],
-  ["Walkthrough steps and the ends of long explanations", (c) => files(c).forEach((f) => {
-    if (f.why !== undefined) f.why = clip(f.why, 500)
-    if (f.what !== undefined) f.what = clip(f.what, 300)
-    delete f.steps
-    delete f.chunkTitles
-  })],
+  [
+    "Walkthrough steps and the ends of long explanations",
+    (c) =>
+      files(c).forEach((f) => {
+        if (f.why !== undefined) f.why = clip(f.why, 500)
+        if (f.what !== undefined) f.what = clip(f.what, 300)
+        delete f.steps
+        delete f.chunkTitles
+      }),
+  ],
   ["All Q&A", (c) => (c.qa = [])],
   ["All edit history", (c) => files(c).forEach((f) => delete f.edits)],
   ["All but two opening requests per session", (c) => c.sessions.forEach((s) => (s.asks = s.asks.slice(0, 2).map((a) => clip(a, 200))))],
-  ["Descriptions, concerns and verdict notes", (c) => files(c).forEach((f) => {
-    if (f.why !== undefined) f.why = clip(f.why, 160)
-    delete f.what
-    delete f.concerns
-    delete f.note
-  })],
+  [
+    "Descriptions, concerns and verdict notes",
+    (c) =>
+      files(c).forEach((f) => {
+        if (f.why !== undefined) f.why = clip(f.why, 160)
+        delete f.what
+        delete f.concerns
+        delete f.note
+      }),
+  ],
   ["The ends of long comments on lines", (c) => files(c).forEach((f) => f.comments?.forEach((x) => (x.body = clip(x.body, 300))))],
   ["Reasons and intent", (c) => files(c).forEach((f) => (delete f.why, delete f.intent))],
   ["What each file's change is for", (c) => c.inferred && (c.inferred.context.files = {})],
@@ -200,7 +262,10 @@ const SHRINKERS: [label: string, apply: (c: ReviewContext) => void][] = [
 
 /** A readable summary, then the machine-readable context. Shrinks until it fits, and says what went. */
 export function renderContextComment(input: ReviewContext, limit = BODY_LIMIT, shared = false): Rendered {
-  const c: ReviewContext = { ...structuredClone({ ...input, files: {} }), files: Object.fromEntries(Object.entries(input.files).map(([p, f]) => [p, structuredClone(f)])) }
+  const c: ReviewContext = {
+    ...structuredClone({ ...input, files: {} }),
+    files: Object.fromEntries(Object.entries(input.files).map(([p, f]) => [p, structuredClone(f)])),
+  }
   const dropped: string[] = []
   let json = serialize(c)
   let body = assemble(c, json, shared)

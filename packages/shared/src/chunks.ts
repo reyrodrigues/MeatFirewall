@@ -188,8 +188,7 @@ function groupsOf(p: Parsed, chunk: Pick<DiffChunk, "ranges">): number[][] {
   let prevHunk = -2
   for (const r of chunk.ranges) {
     const contiguous = r[0] === prevEnd
-    const pairedHalf =
-      !contiguous && prevEnd !== -1 && p.kind[r[0]] === "add" && p.kind[prevEnd - 1] === "del" && p.hunk[r[0]] === prevHunk
+    const pairedHalf = !contiguous && prevEnd !== -1 && p.kind[r[0]] === "add" && p.kind[prevEnd - 1] === "del" && p.hunk[r[0]] === prevHunk
     const startsHunk = p.kind[r[0]] === "hunk"
     pushRange(r, (contiguous && !startsHunk) || pairedHalf)
     prevEnd = r[1]

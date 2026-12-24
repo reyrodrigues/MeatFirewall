@@ -139,11 +139,7 @@ export function orderReviewFiles(
 export function filterFiles(files: ReadonlyArray<FileRow>, query: string): FileRow[] {
   const q = query.trim().toLowerCase()
   if (!q) return [...files]
-  return files.filter(
-    (f) =>
-      f.path.toLowerCase().includes(q) ||
-      (f.previousPath !== null && f.previousPath.toLowerCase().includes(q)),
-  )
+  return files.filter((f) => f.path.toLowerCase().includes(q) || (f.previousPath !== null && f.previousPath.toLowerCase().includes(q)))
 }
 
 /** Always compute counts from actual file data (never hardcoded sample numbers per §7.1). */

@@ -66,7 +66,9 @@ export function DataPrivacySettings({ storage: givenStorage, hostActions, capabi
     <section className="settings-section" aria-label="Data and Privacy settings">
       <div className="page-head">
         <h1>Data &amp; Privacy</h1>
-        <p>Your data is kept on this {COMPUTER}, and API keys only in {KEY_STORE}. Nothing is sent to a MeatFirewall service.</p>
+        <p>
+          Your data is kept on this {COMPUTER}, and API keys only in {KEY_STORE}. Nothing is sent to a MeatFirewall service.
+        </p>
       </div>
 
       {actionError && (
@@ -90,11 +92,7 @@ export function DataPrivacySettings({ storage: givenStorage, hostActions, capabi
           {storage && <Badge>{formatBytes(storage.totalBytes)} total</Badge>}
           <span className="spacer" />
           {hostActions?.onOpenDataFolder && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void hostActions.onOpenDataFolder?.(homePath)}
-            >
+            <Button variant="ghost" size="sm" onClick={() => void hostActions.onOpenDataFolder?.(homePath)}>
               Reveal in Finder
             </Button>
           )}
@@ -137,20 +135,14 @@ export function DataPrivacySettings({ storage: givenStorage, hostActions, capabi
 
         <div className="settings-divider" />
 
-        <FieldRow
-          label="Clear caches"
-          help="Verdicts, briefs and chats are kept."
-        >
+        <FieldRow label="Clear caches" help="Verdicts, briefs and chats are kept.">
           <Button variant="secondary" size="sm" loading={busyAction === "cache"} onClick={() => void handleClearCaches()}>
             Clear caches
           </Button>
         </FieldRow>
 
         {(exportData || importData) && (
-          <FieldRow
-            label="Back up review data"
-            help="Reviews, verdicts and settings. Never API keys."
-          >
+          <FieldRow label="Back up review data" help="Reviews, verdicts and settings. Never API keys.">
             <div className="settings-item-card__actions">
               {exportData && (
                 <Button variant="secondary" size="sm" loading={busyAction === "export"} onClick={() => void handleExport()}>

@@ -1,13 +1,59 @@
 /** A stateful, in-browser stand-in for the core. Everything it returns satisfies the zod contract. */
 import {
   canChat,
-  AppError, chunkDiff, defaultSettings, diffLines, fileLines, nearestLine, placeRange, isLargeFile, isPureRename, methods, searchPR, toAppError, settings as settingsSchema,
-  type BlameRange, type Brief, type BriefsState, type ChatMessage, type Connection, type ContextPreview, type CoreClient, type DiffChunk,
-  type EventName, type EventPayload, type FileRow, type FileState, type FoundPR, type HostThread, type Input, type LineComment, type Method, type ModelInfo, type ModelRef,
-  type Output, type PRRecord, type PRView, type Settings, type SubmitPlan,
+  AppError,
+  chunkDiff,
+  defaultSettings,
+  diffLines,
+  fileLines,
+  nearestLine,
+  placeRange,
+  isLargeFile,
+  isPureRename,
+  methods,
+  searchPR,
+  toAppError,
+  settings as settingsSchema,
+  type BlameRange,
+  type Brief,
+  type BriefsState,
+  type ChatMessage,
+  type Connection,
+  type ContextPreview,
+  type CoreClient,
+  type DiffChunk,
+  type EventName,
+  type EventPayload,
+  type FileRow,
+  type FileState,
+  type FoundPR,
+  type HostThread,
+  type Input,
+  type LineComment,
+  type Method,
+  type ModelInfo,
+  type ModelRef,
+  type Output,
+  type PRRecord,
+  type PRView,
+  type Settings,
+  type SubmitPlan,
 } from "@meatfirewall/shared"
 import { countLines, hashText } from "./diff.ts"
-import { addedPR, BLAME, FOUND_PRS, MERGED_PR, HOST_THREADS, JUDGED, MAIN_PR, T0, WORKER_PR, WRITTEN_CONTEXT, type MockFile, type MockPR } from "./fixtures.ts"
+import {
+  addedPR,
+  BLAME,
+  FOUND_PRS,
+  MERGED_PR,
+  HOST_THREADS,
+  JUDGED,
+  MAIN_PR,
+  T0,
+  WORKER_PR,
+  WRITTEN_CONTEXT,
+  type MockFile,
+  type MockPR,
+} from "./fixtures.ts"
 import { readOptions, type MockOptions, type Scenario } from "./scenarios.ts"
 
 export interface MockCore extends CoreClient {
@@ -23,7 +69,9 @@ export interface MockCore extends CoreClient {
 /** The lines a diff adds, by their number in the new file. */
 function addedLines(diff: string): number[] {
   const rows = diff.split("\n")
-  return diffLines(diff).filter((l) => rows[l.row]!.startsWith("+")).map((l) => l.line)
+  return diffLines(diff)
+    .filter((l) => rows[l.row]!.startsWith("+"))
+    .map((l) => l.line)
 }
 
 interface FileData extends MockFile {
@@ -102,17 +150,63 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   const connections = new Map<string, Connection>()
   if (!noModel) {
     const add = (c: Omit<Connection, "createdAt">) => connections.set(c.id, { ...c, createdAt: T0 - 86_400_000 })
-    add({ id: "conn-anthropic", name: "Claude", kind: "anthropic", presetId: "anthropic", baseUrl: "https://api.anthropic.com", hasKey: true, lastTest: { at: T0 - 120_000, ok: true, latencyMs: 212 } })
-    add({ id: "conn-fireworks", name: "Fireworks", kind: "openai-compatible", presetId: "fireworks", baseUrl: "https://api.fireworks.ai/inference/v1", hasKey: true, zdrOnly: true })
-    add({ id: "conn-ollama", name: "Ollama", kind: "openai-compatible", presetId: "ollama", baseUrl: "http://127.0.0.1:11434/v1", hasKey: false, maxParallel: 1 })
+    add({
+      id: "conn-anthropic",
+      name: "Claude",
+      kind: "anthropic",
+      presetId: "anthropic",
+      baseUrl: "https://api.anthropic.com",
+      hasKey: true,
+      lastTest: { at: T0 - 120_000, ok: true, latencyMs: 212 },
+    })
+    add({
+      id: "conn-fireworks",
+      name: "Fireworks",
+      kind: "openai-compatible",
+      presetId: "fireworks",
+      baseUrl: "https://api.fireworks.ai/inference/v1",
+      hasKey: true,
+      zdrOnly: true,
+    })
+    add({
+      id: "conn-ollama",
+      name: "Ollama",
+      kind: "openai-compatible",
+      presetId: "ollama",
+      baseUrl: "http://127.0.0.1:11434/v1",
+      hasKey: false,
+      maxParallel: 1,
+    })
   }
 
-  const model = (connectionId: string, id: string, name: string, contextWindow: number | null, efforts: string[], tools: boolean | null): ModelInfo =>
-    ({ connectionId, id, name, contextWindow, maxOutput: contextWindow === null ? null : 64_000, efforts, defaultEffort: efforts.includes("high") ? "high" : null, tools })
+  const model = (
+    connectionId: string,
+    id: string,
+    name: string,
+    contextWindow: number | null,
+    efforts: string[],
+    tools: boolean | null,
+  ): ModelInfo => ({
+    connectionId,
+    id,
+    name,
+    contextWindow,
+    maxOutput: contextWindow === null ? null : 64_000,
+    efforts,
+    defaultEffort: efforts.includes("high") ? "high" : null,
+    tools,
+  })
   const FIVE = ["low", "medium", "high", "xhigh", "max"]
   const catalogue: Record<string, ModelInfo[]> = {
-    "claude-code": [model("", "opus", "Claude Opus (latest)", null, FIVE, false), model("", "sonnet", "Claude Sonnet (latest)", null, FIVE, false)],
-    anthropic: [model("", "claude-opus-5-6", "Claude Opus 5.6", 1_000_000, FIVE, true), model("", "claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, FIVE, true), model("", "claude-haiku-5-5", "Claude Haiku 5.5", 200_000, [], true)],
+    "claude-code": [
+      model("", "opus", "Claude Opus (latest)", null, FIVE, false),
+      model("", "sonnet", "Claude Sonnet (latest)", null, FIVE, false),
+    ],
+    anthropic: [
+      model("", "claude-opus-5-6", "Claude Opus 5.6", 1_000_000, FIVE, true),
+      model("", "claude-sonnet-5-6", "Claude Sonnet 5.6", 1_000_000, FIVE, true),
+      model("", "claude-haiku-5-5", "Claude Haiku 5.5", 200_000, [], true),
+    ],
     fireworks: [model("", "accounts/fireworks/models/deepseek-v4p1", "DeepSeek V4.1", 128_000, ["low", "medium", "high"], true)],
     ollama: [model("", "qwen3-coder:32b", "Qwen3 Coder 32B", null, [], null)],
   }
@@ -123,15 +217,25 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   const peers = new Map<string, number>()
   const peerState = new Map<string, { reading?: number; failed?: string }>()
   const peerRepos = () => ({
-    repos: [...new Map([...prs.values()].map((p) => [`${p.record.owner}/${p.record.repo}`, p.record])).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, r]) => {
-      const at = peers.get(name) ?? null
-      return { owner: r.owner, repo: r.repo, at, comments: at === null ? 0 : 214, people: at === null ? [] : ["mira", "jonas", "ada-l", "teo", "ines"], ...peerState.get(name) }
-    }),
+    repos: [...new Map([...prs.values()].map((p) => [`${p.record.owner}/${p.record.repo}`, p.record])).entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, r]) => {
+        const at = peers.get(name) ?? null
+        return {
+          owner: r.owner,
+          repo: r.repo,
+          at,
+          comments: at === null ? 0 : 214,
+          people: at === null ? [] : ["mira", "jonas", "ada-l", "teo", "ines"],
+          ...peerState.get(name),
+        }
+      }),
   })
 
   const makePR = (source: MockPR, createdAt: number): PRData => {
     const files = new Map<string, FileData>()
-    for (const f of source.files) files.set(f.path, { ...structuredClone(f), state: { path: f.path, reviewed: false }, chunkBriefs: new Map() })
+    for (const f of source.files)
+      files.set(f.path, { ...structuredClone(f), state: { path: f.path, reviewed: false }, chunkBriefs: new Map() })
     return {
       source,
       headSha: hashText(source.id).repeat(5),
@@ -142,12 +246,18 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       job: { status: "idle", done: 0, total: files.size, error: null },
       chat: { queue: [], models: new Map(), mayMove: new Set() },
       record: {
-        id: source.id, url: `https://github.com/${source.owner}/${source.repo}/pull/${source.number}`,
-        owner: source.owner, repo: source.repo, number: source.number, agent: source.agent,
-        directory: source.directory, branch: source.headRef,
+        id: source.id,
+        url: `https://github.com/${source.owner}/${source.repo}/pull/${source.number}`,
+        owner: source.owner,
+        repo: source.repo,
+        number: source.number,
+        agent: source.agent,
+        directory: source.directory,
+        branch: source.headRef,
         sessions: source.sessions.map(({ firstAsk: _, ...ref }) => ref),
         reviewModel: noModel ? undefined : { ...MODEL },
-        createdAt, updatedAt: createdAt,
+        createdAt,
+        updatedAt: createdAt,
       },
     }
   }
@@ -171,11 +281,30 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const low = isLow(f)
     const chunks = chunksOf(f)
     return {
-      v: 2, path: f.path, lowTouch: low, lowTouchReason: f.lowTouchReason, severity: low ? 0 : f.severity,
-      title: f.title, what: f.what, why: f.why, intent: f.intent, concerns: [...f.concerns], concernRows: f.concerns.map(() => structuredClone(f.steps[0]?.rows ?? [])), steps: structuredClone(f.steps),
-      remarks: !low && peers.has(`${pr.record.owner}/${pr.record.repo}`) && f.steps[0]
-        ? [{ author: "mira", text: "The timeout is a bare number again. Give it a name that says the unit.", said: "Can we name these? I never know whether 30000 is seconds or milliseconds.", url: `https://github.com/${pr.record.owner}/${pr.record.repo}/pull/88#discussion_r1`, rows: structuredClone(f.steps[0].rows) }]
-        : undefined,
+      v: 2,
+      path: f.path,
+      lowTouch: low,
+      lowTouchReason: f.lowTouchReason,
+      severity: low ? 0 : f.severity,
+      title: f.title,
+      what: f.what,
+      why: f.why,
+      intent: f.intent,
+      concerns: [...f.concerns],
+      concernRows: f.concerns.map(() => structuredClone(f.steps[0]?.rows ?? [])),
+      steps: structuredClone(f.steps),
+      remarks:
+        !low && peers.has(`${pr.record.owner}/${pr.record.repo}`) && f.steps[0]
+          ? [
+              {
+                author: "mira",
+                text: "The timeout is a bare number again. Give it a name that says the unit.",
+                said: "Can we name these? I never know whether 30000 is seconds or milliseconds.",
+                url: `https://github.com/${pr.record.owner}/${pr.record.repo}/pull/88#discussion_r1`,
+                rows: structuredClone(f.steps[0].rows),
+              },
+            ]
+          : undefined,
       chunkTitles: chunks.length ? chunks.map((c) => f.chunkNames?.[c.index % f.chunkNames.length] ?? `Part ${c.index + 1}`) : undefined,
       sessions: f.links.map((l) => l.sessionId),
       diffHash: diffHashOf(f),
@@ -187,7 +316,13 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const failedBrief = (pr: PRData, f: FileData): Brief => ({
-    ...makeBrief(pr, f), title: "", what: "", why: "", intent: "unexplained", concerns: [], steps: [],
+    ...makeBrief(pr, f),
+    title: "",
+    what: "",
+    why: "",
+    intent: "unexplained",
+    concerns: [],
+    steps: [],
     error: offline ? "Can't reach the model host. Check your connection." : "The model host rejected the request (401). Check the API key.",
   })
 
@@ -225,29 +360,54 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     big.chunkBriefs.set(3, chunkBrief(main, big, 3))
 
     const reviewer = f("src/reviewer.ts")
-    const chat = (role: "user" | "assistant", text: string): ChatMessage =>
-      ({ id: `msg-${ticks}`, prId: main.record.id, path: reviewer.path, role, text, status: "done", model: { ...MODEL }, createdAt: now() })
+    const chat = (role: "user" | "assistant", text: string): ChatMessage => ({
+      id: `msg-${ticks}`,
+      prId: main.record.id,
+      path: reviewer.path,
+      role,
+      text,
+      status: "done",
+      model: { ...MODEL },
+      createdAt: now(),
+    })
     main.messages.push(
       chat("user", "What if the stored session was deleted?"),
-      chat("assistant", "On a deleted session, `isSessionGone` returns true and we clear `reviewSessionId`, so a fresh session is created in the requested model."),
+      chat(
+        "assistant",
+        "On a deleted session, `isSessionGone` returns true and we clear `reviewSessionId`, so a fresh session is created in the requested model.",
+      ),
     )
 
     if (scenario === "large") {
       main.record.autopilotPath = big.path
     } else if (scenario === "self") {
       for (const file of main.files.values()) if (!isLow(file)) setVerdict(file, "approved")
-      big.state.progress = { current: big.state.progress.total - 1, reviewed: chunksOf(big).map((c) => c.index), total: big.state.progress.total }
+      big.state.progress = {
+        current: big.state.progress.total - 1,
+        reviewed: chunksOf(big).map((c) => c.index),
+        total: big.state.progress.total,
+      }
       main.messages.splice(0)
     } else if (scenario === "running") {
       const done = orderOf(main).slice(0, 4)
       for (const file of main.files.values()) if (!done.includes(file.path)) file.brief = undefined
       for (const file of main.files.values()) file.state = { path: file.path, reviewed: false }
       main.job = { status: "running", done: done.length, total: main.files.size, error: null }
-      background(() => runBriefs(main, [...main.files.keys()].filter((p) => !done.includes(p))))
+      background(() =>
+        runBriefs(
+          main,
+          [...main.files.keys()].filter((p) => !done.includes(p)),
+        ),
+      )
     } else if (broken) {
       const bad = f("gui/state.ts")
       bad.brief = failedBrief(main, bad)
-      main.job = { status: "error", done: main.files.size - 1, total: main.files.size, error: "1 brief failed. Check the API key and try again." }
+      main.job = {
+        status: "error",
+        done: main.files.size - 1,
+        total: main.files.size,
+        error: "1 brief failed. Check the API key and try again.",
+      }
     }
   }
 
@@ -260,10 +420,14 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       rows: [[from, to - 1] as [number, number]],
     }))
     return {
-      ...makeBrief(pr, f), chunkIndex: index, chunkTitles: undefined, title,
+      ...makeBrief(pr, f),
+      chunkIndex: index,
+      chunkTitles: undefined,
+      title,
       what: `Chunk ${index + 1}: +${chunk.additions} −${chunk.deletions}.`,
       why: `Chunk ${index + 1} is part of the rewrite of how a large change is split (ses_d66f…, "review diff by diff").`,
-      steps, diffHash: hashText(f.diff!.split("\n").slice(chunk.startLine, chunk.endLine).join("\n")),
+      steps,
+      diffHash: hashText(f.diff!.split("\n").slice(chunk.startLine, chunk.endLine).join("\n")),
     }
   }
 
@@ -303,9 +467,10 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
   const githubError = (): AppError | null => {
     if (offline) return new AppError("offline", "Can't reach GitHub. You're seeing the last saved copy.")
-    if (broken) return ghMissing
-      ? new AppError("tool_missing", "GitHub CLI (gh) was not found. Install it, or set its path in Settings.")
-      : new AppError("gh_unauthenticated", "GitHub CLI is signed out. Run `gh auth login`, then refresh.")
+    if (broken)
+      return ghMissing
+        ? new AppError("tool_missing", "GitHub CLI (gh) was not found. Install it, or set its path in Settings.")
+        : new AppError("gh_unauthenticated", "GitHub CLI is signed out. Run `gh auth login`, then refresh.")
     return null
   }
   const requireGitHub = () => {
@@ -324,15 +489,30 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const rowOf = (pr: PRData, f: FileData): FileRow => ({
-    path: f.path, previousPath: f.previousPath ?? null, status: f.status, ...counts(f),
-    hasDiff: f.diff !== null, sessionCount: scenario === "no-context" ? 0 : f.links.length, sessionIds: scenario === "no-context" ? [] : f.links.map((l) => l.sessionId), large: large(f),
+    path: f.path,
+    previousPath: f.previousPath ?? null,
+    status: f.status,
+    ...counts(f),
+    hasDiff: f.diff !== null,
+    sessionCount: scenario === "no-context" ? 0 : f.links.length,
+    sessionIds: scenario === "no-context" ? [] : f.links.map((l) => l.sessionId),
+    large: large(f),
     pureRename: isPureRename({ status: f.status, ...counts(f) }, f.diff ?? undefined),
-    lowTouch: isLow(f) || skipped(pr, f), lowTouchReason: skipped(pr, f) ? `${WRITTEN_CONTEXT.skip![f.path]}, says your model` : (f.lowTouchReason ?? null), skipped: skipped(pr, f), diffHash: diffHashOf(f),
-    reviewed: f.state.reviewed && (f.state.reviewedHash ?? f.state.verdict?.diffHash ?? diffHashOf(f)) === diffHashOf(f), verdict: f.state.verdict ?? null, verdictStale: stale(f), progress: f.state.progress ?? null,
+    lowTouch: isLow(f) || skipped(pr, f),
+    lowTouchReason: skipped(pr, f) ? `${WRITTEN_CONTEXT.skip![f.path]}, says your model` : (f.lowTouchReason ?? null),
+    skipped: skipped(pr, f),
+    diffHash: diffHashOf(f),
+    reviewed: f.state.reviewed && (f.state.reviewedHash ?? f.state.verdict?.diffHash ?? diffHashOf(f)) === diffHashOf(f),
+    verdict: f.state.verdict ?? null,
+    verdictStale: stale(f),
+    progress: f.state.progress ?? null,
   })
 
   const totals = (pr: PRData) =>
-    [...pr.files.values()].reduce((t, f) => ({ additions: t.additions + counts(f).additions, deletions: t.deletions + counts(f).deletions }), { additions: 0, deletions: 0 })
+    [...pr.files.values()].reduce(
+      (t, f) => ({ additions: t.additions + counts(f).additions, deletions: t.deletions + counts(f).deletions }),
+      { additions: 0, deletions: 0 },
+    )
 
   const view = (pr: PRData): PRView => {
     const s = pr.source
@@ -342,21 +522,44 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     return {
       pr: pr.record,
       details: {
-        title: s.title, body: s.body, state: pr.record.url === MERGED_PR ? "MERGED" : "OPEN", headRef: s.headRef, baseRef: s.baseRef, headSha: pr.headSha,
-        baseSha: hashText(`${s.id}-base`).repeat(5), author: s.author, ...totals(pr), changedFiles: files.length,
+        title: s.title,
+        body: s.body,
+        state: pr.record.url === MERGED_PR ? "MERGED" : "OPEN",
+        headRef: s.headRef,
+        baseRef: s.baseRef,
+        headSha: pr.headSha,
+        baseSha: hashText(`${s.id}-base`).repeat(5),
+        author: s.author,
+        ...totals(pr),
+        changedFiles: files.length,
       },
       files: files.map((f) => rowOf(pr, f)),
       order: orderOf(pr),
-      sessions: alone ? [] : s.sessions.map((x) => ({
-        agent: x.agent, sessionId: x.sessionId, evidence: x.evidence ?? [], firstAsk: x.firstAsk,
-        touchedFiles: files.filter((f) => f.links.some((l) => l.sessionId === x.sessionId)).length,
-      })),
+      sessions: alone
+        ? []
+        : s.sessions.map((x) => ({
+            agent: x.agent,
+            sessionId: x.sessionId,
+            evidence: x.evidence ?? [],
+            firstAsk: x.firstAsk,
+            touchedFiles: files.filter((f) => f.links.some((l) => l.sessionId === x.sessionId)).length,
+          })),
       viewer: broken ? null : { login: "sam", isAuthor: s.author === "sam" },
       writtenContext: alone && pr.job.status === "done" ? WRITTEN_CONTEXT : null,
       remoteContext: imported(pr)
-        ? { url: commentUrl(pr), author: s.author, updatedAt: new Date(T0 - 2 * 3_600_000).toISOString(), files: files.length, sessions: s.sessions.length, reusedBriefs: files.filter((f) => f.brief?.origin === "imported").length,
-            note: "The waiting times are the part I am least sure about.", flags: files.filter((f) => f.path.endsWith("queue.ts")).map((f) => ({ path: f.path, note: "Is it safe to retry a delivery that timed out?" })),
-            comments: [{ path: "src/retry.test.ts", side: "new", line: 3, body: "Only a placeholder so far." }] }
+        ? {
+            url: commentUrl(pr),
+            author: s.author,
+            updatedAt: new Date(T0 - 2 * 3_600_000).toISOString(),
+            files: files.length,
+            sessions: s.sessions.length,
+            reusedBriefs: files.filter((f) => f.brief?.origin === "imported").length,
+            note: "The waiting times are the part I am least sure about.",
+            flags: files
+              .filter((f) => f.path.endsWith("queue.ts"))
+              .map((f) => ({ path: f.path, note: "Is it safe to retry a delivery that timed out?" })),
+            comments: [{ path: "src/retry.test.ts", side: "new", line: 3, body: "Only a placeholder so far." }],
+          }
         : null,
       stale: offline,
       error: err ? { code: err.code, message: err.message } : null,
@@ -364,56 +567,118 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   }
 
   const planHash = (p: Omit<SubmitPlan, "planHash">, body: string, event: string, headSha: string, keep: string[] = []) =>
-    hashText(JSON.stringify([event === "CONTEXT" ? "COMMENT" : event, body.trim(), headSha, [...keep].sort(), p.approved, p.changes, p.stale, p.unseen, p.total, p.comments, p.sharedContext?.body]))
+    hashText(
+      JSON.stringify([
+        event === "CONTEXT" ? "COMMENT" : event,
+        body.trim(),
+        headSha,
+        [...keep].sort(),
+        p.approved,
+        p.changes,
+        p.stale,
+        p.unseen,
+        p.total,
+        p.comments,
+        p.sharedContext?.body,
+      ]),
+    )
 
   /** The file after the change, made up where the diff leaves it out. */
   const textOf = (f: FileData | undefined): string | null => {
     const now = diffLines(f?.diff ?? "").filter((l) => l.side === "new")
     if (!now.length) return null
-    const lines = Array.from({ length: Math.max(...now.map((l) => l.line)) + 45 }, (_, i) => (i % 9 === 8 ? "" : `// line ${i + 1}, not part of the diff`))
+    const lines = Array.from({ length: Math.max(...now.map((l) => l.line)) + 45 }, (_, i) =>
+      i % 9 === 8 ? "" : `// line ${i + 1}, not part of the diff`,
+    )
     for (const l of now) lines[l.line - 1] = l.text
     return `${lines.join("\n")}\n`
   }
 
   /** Comments not posted yet, on the lines they belong to now. */
   const unsent = (pr: PRData): SubmitPlan["comments"] =>
-    pr.comments.filter((c) => !c.sentAt).map(({ id, path, side, line, startLine, quote, body }) => {
-      const lines = diffLines(pr.files.get(path)?.diff ?? "")
-      const at = placeRange(lines, { side, line, startLine, quote })
-      const there = at || side === "old" ? undefined : placeRange(fileLines(textOf(pr.files.get(path)) ?? "", lines) ?? [], { side, line, startLine, quote })
-      const through = there && nearestLine(lines, { line, startLine })
-      if (there && through) {
-        const about = { line: there.at(-1)!.line, ...(there.length > 1 ? { startLine: there[0]!.line } : {}) }
-        return { id, path, side, line: through.line, body: `About line ${about.line}, outside this diff:\n${pr.record.url}\n\n${body}`, placed: true, about }
-      }
-      return { id, path, side, line: at?.at(-1)?.line ?? line, ...(startLine ? { startLine: at?.[0]?.line ?? startLine } : {}), body, placed: at !== undefined }
-    })
+    pr.comments
+      .filter((c) => !c.sentAt)
+      .map(({ id, path, side, line, startLine, quote, body }) => {
+        const lines = diffLines(pr.files.get(path)?.diff ?? "")
+        const at = placeRange(lines, { side, line, startLine, quote })
+        const there =
+          at || side === "old"
+            ? undefined
+            : placeRange(fileLines(textOf(pr.files.get(path)) ?? "", lines) ?? [], { side, line, startLine, quote })
+        const through = there && nearestLine(lines, { line, startLine })
+        if (there && through) {
+          const about = { line: there.at(-1)!.line, ...(there.length > 1 ? { startLine: there[0]!.line } : {}) }
+          return {
+            id,
+            path,
+            side,
+            line: through.line,
+            body: `About line ${about.line}, outside this diff:\n${pr.record.url}\n\n${body}`,
+            placed: true,
+            about,
+          }
+        }
+        return {
+          id,
+          path,
+          side,
+          line: at?.at(-1)?.line ?? line,
+          ...(startLine ? { startLine: at?.[0]?.line ?? startLine } : {}),
+          body,
+          placed: at !== undefined,
+        }
+      })
 
   const plan = (pr: PRData, summary?: string, keep?: string[]): SubmitPlan => {
     const required = [...pr.files.values()].filter((f) => !isLow(f) && !skipped(pr, f))
     const decided = required.filter((f) => f.state.verdict && !stale(f))
     const approved = decided.filter((f) => f.state.verdict!.verdict === "approved").map((f) => f.path)
-    const changes = decided.filter((f) => f.state.verdict!.verdict === "changes").map((f) => ({ path: f.path, note: f.state.verdict!.note ?? "" }))
+    const changes = decided
+      .filter((f) => f.state.verdict!.verdict === "changes")
+      .map((f) => ({ path: f.path, note: f.state.verdict!.note ?? "" }))
     const self = pr.source.author === "sam"
     const open = [...pr.files.values()].filter((f) => isLow(f) && stale(f) && f.state.verdict!.verdict === "changes")
     const ready = decided.length === required.length && open.length === 0
     const event = self ? "CONTEXT" : changes.length ? "REQUEST_CHANGES" : ready ? "APPROVE" : "COMMENT"
-    const text = summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
+    const text =
+      summary ?? (changes.length ? `${changes.length} file(s) need changes.` : `${approved.length} of ${required.length} files approved.`)
     const comments = self ? [] : unsent(pr)
     const shown: Omit<SubmitPlan, "planHash"> = {
-      sharedContext: noContext(pr) && pr.job.status === "done" ? { body: ["<!-- meatfirewall:inferred-context v1 -->", "## What this pull request is for", "", WRITTEN_CONTEXT.summary].join("\n") } : null,
+      sharedContext:
+        noContext(pr) && pr.job.status === "done"
+          ? {
+              body: ["<!-- meatfirewall:inferred-context v1 -->", "## What this pull request is for", "", WRITTEN_CONTEXT.summary].join(
+                "\n",
+              ),
+            }
+          : null,
       comments,
-      event, self, ready, decided: decided.length, total: required.length, approved, changes,
-      stale: [...required.filter(stale), ...open].map((f) => f.path), summary: text,
-      body: [text, ...changes.map((c) => `- \`${c.path}\`: ${c.note}`), ...comments.filter((c) => !c.placed).map((c) => `- \`${c.path}\`, line ${c.line}: ${c.body}`)].join("\n"),
-      headSha: pr.headSha, secrets: [],
+      event,
+      self,
+      ready,
+      decided: decided.length,
+      total: required.length,
+      approved,
+      changes,
+      stale: [...required.filter(stale), ...open].map((f) => f.path),
+      summary: text,
+      body: [
+        text,
+        ...changes.map((c) => `- \`${c.path}\`: ${c.note}`),
+        ...comments.filter((c) => !c.placed).map((c) => `- \`${c.path}\`, line ${c.line}: ${c.body}`),
+      ].join("\n"),
+      headSha: pr.headSha,
+      secrets: [],
       unseen: [...pr.files.values()].filter((f) => f.diff === null && !f.state.verdict).map((f) => f.path),
     }
     return { ...shown, planHash: planHash(shown, shown.body, shown.event, shown.headSha, keep) }
   }
 
   const checkHead = (pr: PRData, expected: string) => {
-    if (expected !== pr.headSha) throw new AppError("head_moved", "New commits were pushed while you were reviewing. Refresh to see what changed.", { headSha: pr.headSha })
+    if (expected !== pr.headSha)
+      throw new AppError("head_moved", "New commits were pushed while you were reviewing. Refresh to see what changed.", {
+        headSha: pr.headSha,
+      })
   }
 
   const contextPreview = (pr: PRData, note?: string, keep: string[] = []): ContextPreview => {
@@ -423,13 +688,19 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     const hasSecret = pr.source.id === MAIN_PR.id
     const value = keep.includes(secretId) ? "sk-example-not-a-real-key" : "[redacted]"
     const body = [
-      "<!-- meatfirewall-context v1 -->", "## MeatFirewall review context", note ?? "",
+      "<!-- meatfirewall-context v1 -->",
+      "## MeatFirewall review context",
+      note ?? "",
       ...pr.source.sessions.map((s) => `- ${s.agent} ${s.sessionId}: ${s.firstAsk}${hasSecret ? ` (key ${value})` : ""}`),
       ...pr.comments.map((c) => `- \`${c.path}\`, line ${c.line}: ${c.body}`),
       ...files.filter((f) => f.brief && !isLow(f)).map((f) => `### ${f.path}\n${f.brief!.title}`),
     ].join("\n")
     return {
-      body, comments, previewHash: hashText(body + JSON.stringify(comments)), chars: body.length, limit: BODY_LIMIT,
+      body,
+      comments,
+      previewHash: hashText(body + JSON.stringify(comments)),
+      chars: body.length,
+      limit: BODY_LIMIT,
       dropped: files.some(large) ? ["Older edit snippets for src/chunks.ts"] : [],
       counts: {
         sessions: pr.source.sessions.length,
@@ -464,8 +735,15 @@ export function createMockCore(options: MockOptions = {}): MockCore {
         update(question)
       }
       const reply: ChatMessage = {
-        id: `${question.id}-reply`, prId, path: question.path, chunkIndex: question.chunkIndex,
-        role: "assistant", text: "", status: "streaming", model: pr.chat.models.get(question.id), createdAt: now(),
+        id: `${question.id}-reply`,
+        prId,
+        path: question.path,
+        chunkIndex: question.chunkIndex,
+        role: "assistant",
+        text: "",
+        status: "streaming",
+        model: pr.chat.models.get(question.id),
+        createdAt: now(),
       }
       pr.messages.push(reply)
       update(reply)
@@ -477,11 +755,18 @@ export function createMockCore(options: MockOptions = {}): MockCore {
         reply.status = "done"
         pr.chat.running = undefined
         update(reply)
-        emit("review.move", { prId, path: question.path, chunkIndex: question.chunkIndex, move: { action: "next_file", ...(asked[1] ? { thenAsk: asked[1] } : {}) } })
+        emit("review.move", {
+          prId,
+          path: question.path,
+          chunkIndex: question.chunkIndex,
+          move: { action: "next_file", ...(asked[1] ? { thenAsk: asked[1] } : {}) },
+        })
         return pumpChat(pr)
       }
       const started = now()
-      for (const delta of `Someone asks about ${question.path}. The diff and the session that wrote it should say why it changed. `.match(/\S+\s*/g) ?? []) {
+      for (const delta of `Someone asks about ${question.path}. The diff and the session that wrote it should say why it changed. `.match(
+        /\S+\s*/g,
+      ) ?? []) {
         await sleep(latencyMs)
         if (controller.signal.aborted) break
         reply.reasoning = (reply.reasoning ?? "") + delta
@@ -489,7 +774,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
         emit("chat.reasoning", { prId, path: reply.path, messageId: reply.id, delta, reasoningMs: reply.reasoningMs })
       }
       const pieces = answerFor(getFile(pr, question.path), question.text).match(/\S+\s*/g) ?? []
-      const failure = broken ? "The model host rejected the request (401). Check the API key." : offline ? "Can't reach the model host. Check your connection." : undefined
+      const failure = broken
+        ? "The model host rejected the request (401). Check the API key."
+        : offline
+          ? "Can't reach the model host. Check your connection."
+          : undefined
       for (const [i, delta] of pieces.entries()) {
         await sleep(latencyMs)
         if (controller.signal.aborted) break
@@ -509,8 +798,28 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
   type Agent = Output<"agents.status">["agents"][number]
   const agents = new Map<Agent["agent"], Agent>([
-    ["claude-code", { agent: "claude-code", detected: true, installed: "legacy", configPath: "~/.claude/settings.json", lastEventAt: T0 - 3 * 3_600_000, error: null }],
-    ["opencode", { agent: "opencode", detected: true, installed: "yes", configPath: "~/.config/opencode/plugin/meatfirewall.ts", lastEventAt: T0 - 5 * 3_600_000, error: broken ? "An event file could not be read and was moved to inbox/failed/." : null }],
+    [
+      "claude-code",
+      {
+        agent: "claude-code",
+        detected: true,
+        installed: "legacy",
+        configPath: "~/.claude/settings.json",
+        lastEventAt: T0 - 3 * 3_600_000,
+        error: null,
+      },
+    ],
+    [
+      "opencode",
+      {
+        agent: "opencode",
+        detected: true,
+        installed: "yes",
+        configPath: "~/.config/opencode/plugin/meatfirewall.ts",
+        lastEventAt: T0 - 5 * 3_600_000,
+        error: broken ? "An event file could not be read and was moved to inbox/failed/." : null,
+      },
+    ],
     ["antigravity", { agent: "antigravity", detected: false, installed: "no", configPath: null, lastEventAt: null, error: null }],
   ])
   const setInstalled = (agent: Agent["agent"], installed: Agent["installed"]) => {
@@ -534,22 +843,47 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
     "prs.list": () => ({
       checking: scenario === "checking",
-      prs: [...prs.values()].filter((pr) => !pr.record.closedAt).map((pr) => ({
-        id: pr.record.id, url: pr.record.url, owner: pr.record.owner, repo: pr.record.repo, number: pr.record.number,
-        title: pr.source.title, author: pr.source.author, agent: pr.record.agent, sessionCount: pr.record.sessions.length,
-        files: pr.files.size, ...totals(pr), createdAt: pr.record.createdAt, ...(pr.record.url === MERGED_PR ? { ended: true } : {}),
-        decided: [...pr.files.values()].filter((f) => f.state.verdict).length, sentAt: pr.record.submittedReview?.at ?? null,
-        role: pr.source.author === "sam" ? "author" as const : pr.record.number === 412 ? "assigned" as const : null,
-      })),
+      prs: [...prs.values()]
+        .filter((pr) => !pr.record.closedAt)
+        .map((pr) => ({
+          id: pr.record.id,
+          url: pr.record.url,
+          owner: pr.record.owner,
+          repo: pr.record.repo,
+          number: pr.record.number,
+          title: pr.source.title,
+          author: pr.source.author,
+          agent: pr.record.agent,
+          sessionCount: pr.record.sessions.length,
+          files: pr.files.size,
+          ...totals(pr),
+          createdAt: pr.record.createdAt,
+          ...(pr.record.url === MERGED_PR ? { ended: true } : {}),
+          decided: [...pr.files.values()].filter((f) => f.state.verdict).length,
+          sentAt: pr.record.submittedReview?.at ?? null,
+          role: pr.source.author === "sam" ? ("author" as const) : pr.record.number === 412 ? ("assigned" as const) : null,
+        })),
     }),
     "prs.get": ({ prId }) => view(getPR(prId)),
     "prs.find": ({ query }) => {
       requireGitHub()
       const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-      const all = [...prs.values()].filter((p) => p.record.url !== MERGED_PR).map(({ record: r, source: s }): FoundPR => ({ url: r.url, owner: r.owner, repo: r.repo, number: r.number, title: s.title, author: s.author, state: "open", updatedAt: new Date(r.updatedAt).toISOString() }))
+      const all = [...prs.values()]
+        .filter((p) => p.record.url !== MERGED_PR)
+        .map(({ record: r, source: s }): FoundPR => ({
+          url: r.url,
+          owner: r.owner,
+          repo: r.repo,
+          number: r.number,
+          title: s.title,
+          author: s.author,
+          state: "open",
+          updatedAt: new Date(r.updatedAt).toISOString(),
+        }))
       const known = new Set(all.map((p) => p.url))
-      const list = [...all, ...FOUND_PRS.filter((p) => !known.has(p.url))]
-        .filter((p) => (terms.length ? terms.every((t) => `${p.owner}/${p.repo} #${p.number} ${p.title} ${p.author}`.toLowerCase().includes(t)) : true))
+      const list = [...all, ...FOUND_PRS.filter((p) => !known.has(p.url))].filter((p) =>
+        terms.length ? terms.every((t) => `${p.owner}/${p.repo} #${p.number} ${p.title} ${p.author}`.toLowerCase().includes(t)) : true,
+      )
       return { prs: list, more: false }
     },
     "prs.add": ({ url }) => {
@@ -593,7 +927,17 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "search.pr": ({ prId, query }) => {
       const pr = getPR(prId)
       const all = [...pr.files.values()]
-      return { ...searchPR({ files: all.map((f) => ({ path: f.path, diff: f.diff, chunks: chunksOf(f) })), briefs: all.flatMap((f) => (f.brief ? [f.brief] : [])), messages: pr.messages }, query), noDiff: false }
+      return {
+        ...searchPR(
+          {
+            files: all.map((f) => ({ path: f.path, diff: f.diff, chunks: chunksOf(f) })),
+            briefs: all.flatMap((f) => (f.brief ? [f.brief] : [])),
+            messages: pr.messages,
+          },
+          query,
+        ),
+        noDiff: false,
+      }
     },
     "files.text": ({ prId, path }) => ({ text: textOf(getFile(getPR(prId), path)) }),
     "files.blame": ({ prId, path, side }) => {
@@ -647,7 +991,12 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const todo = [...pr.files.values()].filter((f) => force || !f.brief || f.brief.error || f.brief.diffHash !== diffHashOf(f))
       if (!todo.length) return { started: false, remoteContext: context }
       pr.job = { status: "running", done: pr.files.size - todo.length, total: pr.files.size, error: null }
-      background(() => runBriefs(pr, todo.map((f) => f.path)))
+      background(() =>
+        runBriefs(
+          pr,
+          todo.map((f) => f.path),
+        ),
+      )
       return { started: true, remoteContext: context }
     },
     "briefs.chunk": async ({ prId, path, chunkIndex }) => {
@@ -685,8 +1034,15 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const host = connections.get(ref.connectionId)
       if (host && !canChat(host)) throw new AppError("invalid_input", `${host.name} only writes briefs. Choose another model to chat.`)
       const message: ChatMessage = {
-        id: `msg-${ticks + 1}`, prId, path, chunkIndex, role: "user", text,
-        status: pr.chat.running || pr.chat.queue.length ? "queued" : "done", model: ref, createdAt: now(),
+        id: `msg-${ticks + 1}`,
+        prId,
+        path,
+        chunkIndex,
+        role: "user",
+        text,
+        status: pr.chat.running || pr.chat.queue.length ? "queued" : "done",
+        model: ref,
+        createdAt: now(),
       }
       pr.messages.push(message)
       pr.chat.queue.push(message)
@@ -738,7 +1094,9 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const old = id === undefined ? undefined : pr.comments.find((c) => c.id === id)
       if (id !== undefined && !old) throw new AppError("not_found", "That comment was deleted.")
       const at = now()
-      const comment: LineComment = old ? { ...old, body: body.trim(), updatedAt: at } : { id: `line-${at}`, prId, ...where, body: body.trim(), createdAt: at, updatedAt: at }
+      const comment: LineComment = old
+        ? { ...old, body: body.trim(), updatedAt: at }
+        : { id: `line-${at}`, prId, ...where, body: body.trim(), createdAt: at, updatedAt: at }
       pr.comments = old ? pr.comments.map((c) => (c.id === id ? comment : c)) : [...pr.comments, comment]
       emit("comments.changed", { prId })
       return { comment }
@@ -754,9 +1112,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const pr = getPR(prId)
       requireGitHub()
       checkHead(pr, expectedHeadSha)
-      if (pr.source.author === "sam" && event !== "COMMENT") throw new AppError("github", "GitHub does not let you approve or request changes on your own pull request.")
+      if (pr.source.author === "sam" && event !== "COMMENT")
+        throw new AppError("github", "GitHub does not let you approve or request changes on your own pull request.")
       const key = JSON.stringify([event, expectedHeadSha, body.trim()])
-      if (pr.lastReview === key) throw new AppError("conflict", "You already posted exactly this review on this commit. Change the summary to post another one.")
+      if (pr.lastReview === key)
+        throw new AppError("conflict", "You already posted exactly this review on this commit. Change the summary to post another one.")
       // The summary a plan was made with is part of the body, so the body is compared as sent.
       if (planHash(plan(pr), body, event, expectedHeadSha, keepSecrets) !== shown) {
         throw new AppError("conflict", "This is no longer what you were shown. Nothing was published; look at the review again.")
@@ -768,7 +1128,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       }
       pr.record.submittedReview = { event, at: now(), headSha: pr.headSha }
       touch(pr)
-      emit("toast", { kind: "success", title: "Review published", description: `${pr.record.owner}/${pr.record.repo} #${pr.record.number}` })
+      emit("toast", {
+        kind: "success",
+        title: "Review published",
+        description: `${pr.record.owner}/${pr.record.repo} #${pr.record.number}`,
+      })
       return { ok: true }
     },
     "submit.contextPreview": ({ prId, note, keepSecrets }) => contextPreview(getPR(prId), note, keepSecrets),
@@ -777,14 +1141,24 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       requireGitHub()
       checkHead(pr, expectedHeadSha)
       const preview = contextPreview(pr, note, keepSecrets)
-      if (preview.previewHash !== previewHash) throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
+      if (preview.previewHash !== previewHash)
+        throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
       const updated = preview.updatesExisting
       const url = commentUrl(pr, 2002)
       pr.record.contextComment = { id: 2002, url, at: now(), resolved: true }
       pr.record.submittedReview = { event: "CONTEXT", at: now(), headSha: pr.headSha }
       // They come back as conversations, as they do from GitHub.
       const posted = preview.comments.filter((c) => c.placed)
-      for (const { id, path, side, line, body } of posted) pr.threads.push({ id: `t-${id}`, path, side, line, resolved: false, outdated: false, comments: [{ author: pr.source.author, body, url: `${pr.record.url}#discussion_${id}`, at: new Date(now()).toISOString() }] })
+      for (const { id, path, side, line, body } of posted)
+        pr.threads.push({
+          id: `t-${id}`,
+          path,
+          side,
+          line,
+          resolved: false,
+          outdated: false,
+          comments: [{ author: pr.source.author, body, url: `${pr.record.url}#discussion_${id}`, at: new Date(now()).toISOString() }],
+        })
       pr.comments = pr.comments.map((c) => (posted.some((p) => p.id === c.id) ? { ...c, sentAt: now() } : c))
       if (posted.length) emit("comments.changed", { prId })
       touch(pr)
@@ -854,7 +1228,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "connections.save": (input) => {
       const old = input.id === undefined ? undefined : getConnection(input.id)
       const url = URL.canParse(input.baseUrl) ? new URL(input.baseUrl) : undefined
-      if (input.kind !== "cli" && (!url || !["http:", "https:"].includes(url.protocol))) throw new AppError("invalid_input", "Enter a full address, such as https://api.example.com/v1.")
+      if (input.kind !== "cli" && (!url || !["http:", "https:"].includes(url.protocol)))
+        throw new AppError("invalid_input", "Enter a full address, such as https://api.example.com/v1.")
       const id = old?.id ?? `conn-${input.presetId}-${++addedConnections.n}`
       // A key only ever goes to the address it was saved for.
       const hasKey = old !== undefined && old.baseUrl === input.baseUrl && old.hasKey
@@ -888,7 +1263,13 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       for (const c of connections.values()) {
         if (offline) errors.push({ connectionId: c.id, message: "Can't reach the host." })
         else if (needsKey(c) && !c.hasKey) errors.push({ connectionId: c.id, message: "No key saved." })
-        else models.push(...(catalogue[c.presetId] ?? [model("", "model-1", `${c.name} model`, null, [], null)]).map((m) => ({ ...m, connectionId: c.id })))
+        else
+          models.push(
+            ...(catalogue[c.presetId] ?? [model("", "model-1", `${c.name} model`, null, [], null)]).map((m) => ({
+              ...m,
+              connectionId: c.id,
+            })),
+          )
       }
       return { models, errors, fetchedAt: connections.size ? T0 - 120_000 : null }
     },
@@ -913,13 +1294,25 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     "tools.status": ({ recheck }) => {
       if (recheck) signedIn = true
       const signedOut = broken || !signedIn
-      const tool = (name: "gh" | "git" | "opencode" | "agy" | "claude" | "codex", path: string | null, version: string | null, detail: string | null = null) =>
-        ({ name, path, version, ok: path !== null && detail === null, detail })
-      const gh = signedOut && ghMissing
-        ? tool("gh", null, null, "Not found")
-        : tool("gh", "/opt/homebrew/bin/gh", "2.83.0", signedOut ? "Signed out. Run `gh auth login`." : null)
+      const tool = (
+        name: "gh" | "git" | "opencode" | "agy" | "claude" | "codex",
+        path: string | null,
+        version: string | null,
+        detail: string | null = null,
+      ) => ({ name, path, version, ok: path !== null && detail === null, detail })
+      const gh =
+        signedOut && ghMissing
+          ? tool("gh", null, null, "Not found")
+          : tool("gh", "/opt/homebrew/bin/gh", "2.83.0", signedOut ? "Signed out. Run `gh auth login`." : null)
       return {
-        tools: [gh, tool("git", "/usr/bin/git", "2.51.0"), tool("opencode", "/Users/sam/.opencode/bin/opencode", "1.14.2"), tool("agy", null, null, "Not found"), tool("claude", "/Users/sam/.local/bin/claude", "2.1.354"), tool("codex", null, null, "Not found")],
+        tools: [
+          gh,
+          tool("git", "/usr/bin/git", "2.51.0"),
+          tool("opencode", "/Users/sam/.opencode/bin/opencode", "1.14.2"),
+          tool("agy", null, null, "Not found"),
+          tool("claude", "/Users/sam/.local/bin/claude", "2.1.354"),
+          tool("codex", null, null, "Not found"),
+        ],
         ghLogin: signedOut ? null : "sam",
       }
     },
@@ -933,7 +1326,11 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     async call<M extends Method>(method: M, input: Input<M>): Promise<Output<M>> {
       if (!Object.hasOwn(methods, method)) throw new AppError("invalid_input", `Unknown method ${method}`)
       const parsed = methods[method].input.safeParse(input)
-      if (!parsed.success) throw new AppError("invalid_input", `Invalid input for ${method}: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}`)
+      if (!parsed.success)
+        throw new AppError(
+          "invalid_input",
+          `Invalid input for ${method}: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}`,
+        )
       if (latencyMs > 0) await sleep(latencyMs)
       const result = await (handlers[method] as (i: unknown) => unknown)(parsed.data)
       // Like a real transport: callers get a JSON copy, never the mock's own objects.

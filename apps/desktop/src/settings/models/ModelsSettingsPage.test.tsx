@@ -56,7 +56,16 @@ describe("ModelsSettingsPage", () => {
 
     // Groups from §4.5 are present, in the order Rey chose
     const labels = [...within(dialog).getByTestId("host-picker").querySelectorAll(".mf-host-group__label")].map((e) => e.textContent)
-    expect(labels).toEqual(["Frontier", "Agents on this computer", "Coding plans", "Many models, one key", "Europe", "Chinese model makers", "Other clouds", "Your own"])
+    expect(labels).toEqual([
+      "Frontier",
+      "Agents on this computer",
+      "Coding plans",
+      "Many models, one key",
+      "Europe",
+      "Chinese model makers",
+      "Other clouds",
+      "Your own",
+    ])
     expect(within(dialog).getByText("Frontier")).toBeTruthy()
     expect(within(dialog).getByText("Other clouds")).toBeTruthy()
     expect(within(dialog).getByText("Europe")).toBeTruthy()
@@ -81,14 +90,10 @@ describe("ModelsSettingsPage", () => {
     // Enter API key without confirming terms -> blocked by confirmation gate
     await user.type(within(dialog).getByLabelText(/^API key$/i), "sk-sp-test-key")
     await user.click(within(dialog).getByRole("button", { name: /Save host/i }))
-    expect(
-      within(dialog).getByText(/Confirm that you have read the terms warning before enabling this host/i),
-    ).toBeTruthy()
+    expect(within(dialog).getByText(/Confirm that you have read the terms warning before enabling this host/i)).toBeTruthy()
 
     // Check confirmation box -> saving succeeds
-    await user.click(
-      within(dialog).getByRole("checkbox", { name: /Connect Qwen Token Plan anyway/i }),
-    )
+    await user.click(within(dialog).getByRole("checkbox", { name: /Connect Qwen Token Plan anyway/i }))
     await user.click(within(dialog).getByRole("button", { name: /Save host/i }))
 
     await waitFor(() => {
@@ -118,9 +123,7 @@ describe("ModelsSettingsPage", () => {
     // Public plain http is rejected
     await user.type(urlInput, "http://api.public-host.example/v1")
     await user.click(within(dialog).getByRole("button", { name: /Save host/i }))
-    expect(
-      within(dialog).getByText(/Plain http is allowed only for this computer and private networks/i),
-    ).toBeTruthy()
+    expect(within(dialog).getByText(/Plain http is allowed only for this computer and private networks/i)).toBeTruthy()
 
     // Private IP plain http is allowed
     await user.clear(urlInput)
@@ -156,9 +159,7 @@ describe("ModelsSettingsPage", () => {
     await user.clear(urlInput)
     await user.type(urlInput, "https://proxy.example.com/anthropic")
 
-    expect(
-      within(dialog).getByText(/Changing the address requires entering the API key again/i),
-    ).toBeTruthy()
+    expect(within(dialog).getByText(/Changing the address requires entering the API key again/i)).toBeTruthy()
 
     // Clicking Save stays open because key is required
     await user.click(within(dialog).getByRole("button", { name: /Save changes/i }))
@@ -227,12 +228,12 @@ describe("ModelsSettingsPage", () => {
       events.push(`setKey:${id}:${key === null ? "null" : "set"}`)
       return origSetKey(id, key)
     })
-    client.call = (async (method, input) => {
+    client.call = async (method, input) => {
       if (method === "connections.delete") {
         events.push(`delete:${(input as { id: string }).id}`)
       }
       return origCall(method, input)
-    })
+    }
 
     render(
       <CoreProvider client={client}>

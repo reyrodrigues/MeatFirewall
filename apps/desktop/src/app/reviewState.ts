@@ -55,7 +55,8 @@ export function reviewReducer(state: ReviewState, action: ReviewAction): ReviewS
     }
     case "pin": {
       const prId = state.prId ?? action.prId
-      const paths = action.path === undefined || state.paths[action.prId] === action.path ? state.paths : { ...state.paths, [action.prId]: action.path }
+      const paths =
+        action.path === undefined || state.paths[action.prId] === action.path ? state.paths : { ...state.paths, [action.prId]: action.path }
       return prId === state.prId && paths === state.paths ? state : { ...state, prId, paths }
     }
     case "setChunk": {

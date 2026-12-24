@@ -19,11 +19,29 @@ describe("17: data.usage and data.clearCaches", () => {
     const store = openStore({ home, clock })
     importLegacy({ legacyHome: home, store })
     const t = setup({ store, home })
-    store.putPR({ id: "o-r-1", url: "https://github.com/o/r/pull/1", owner: "o", repo: "r", number: 1, agent: "manual", sessions: [], createdAt: 1, updatedAt: 1 })
+    store.putPR({
+      id: "o-r-1",
+      url: "https://github.com/o/r/pull/1",
+      owner: "o",
+      repo: "r",
+      number: 1,
+      agent: "manual",
+      sessions: [],
+      createdAt: 1,
+      updatedAt: 1,
+    })
     store.putCache("o-r-1", "diffs", "d".repeat(1000))
     store.putCache("o-r-1", "publish:reviews", { a: "done" })
     store.putTouches({ agent: "opencode", sessionId: "s" }, { sig: "1", touches: [] })
-    store.putConnection({ id: "c", name: "n", kind: "openai-compatible", presetId: "custom", baseUrl: "https://a.example", hasKey: true, createdAt: 1 })
+    store.putConnection({
+      id: "c",
+      name: "n",
+      kind: "openai-compatible",
+      presetId: "custom",
+      baseUrl: "https://a.example",
+      hasKey: true,
+      createdAt: 1,
+    })
     store.putModels("c", [])
     store.updateFileState("o-r-1", "a.ts", (s) => ({ ...s, reviewed: true, verdict: { verdict: "approved", at: 1, diffHash: "h" } }))
     store.putMessage({ id: "m", prId: "o-r-1", path: "a.ts", role: "user", text: "hi", status: "done", createdAt: 1 })
@@ -32,7 +50,11 @@ describe("17: data.usage and data.clearCaches", () => {
     expect(usage).toMatchObject({ home, logsBytes: 100, legacyBytes: 1 })
     expect(usage.databaseBytes).toBeGreaterThan(0)
     expect(usage.cacheBytes).toBeGreaterThan(1000)
-    expect(usage.lastImport).toMatchObject({ at: 5000, counts: { prs: { found: 1, imported: 0, present: 0, dropped: 1 } }, skipped: [{ item: "prs/broken.json" }] })
+    expect(usage.lastImport).toMatchObject({
+      at: 5000,
+      counts: { prs: { found: 1, imported: 0, present: 0, dropped: 1 } },
+      skipped: [{ item: "prs/broken.json" }],
+    })
 
     const { freedBytes } = await t.call("data.clearCaches")
     expect(freedBytes).toBe(usage.cacheBytes)

@@ -42,7 +42,11 @@ async function approveTheRest(page: Page) {
     const before = await header(page).textContent()
     const next = await verdicts(page).locator(".mf-verdicts__next").count()
     const decided = async () =>
-      next ? (await header(page).textContent()) !== before : (await verdicts(page).getByRole("button", { name: /^(Upload context|Submit review)$/ }).isEnabled())
+      next
+        ? (await header(page).textContent()) !== before
+        : await verdicts(page)
+            .getByRole("button", { name: /^(Upload context|Submit review)$/ })
+            .isEnabled()
     await approve(page).click()
     await expect.poll(async () => (await anyway.count()) > 0 || (await decided())).toBe(true)
     if (await anyway.count()) {
@@ -74,7 +78,9 @@ test("open a PR, read the brief, ask, request changes, approve the rest, preview
   await expect(chat(page)).toHaveValue("")
   await expect(page.locator(".app-chat")).toContainText("Why did this change?")
 
-  await verdicts(page).getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ }).click()
+  await verdicts(page)
+    .getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ })
+    .click()
   const note = page.getByRole("textbox", { name: /(Change request note|Note for colleagues) for src\/reviewer\.ts/ })
   await note.fill("Keep the old fallback.")
   await note.press("Enter")
@@ -199,7 +205,14 @@ test("a move that arrives while the person is typing waits for them", async ({ p
 
 test("a move from the model waits behind the model picker and other text fields", async ({ page }) => {
   await open(page)
-  const emit = () => page.evaluate(() => (window as any).__mfMock.emit("review.move", { prId: "acme-meatfirewall-1", path: "src/reviewer.ts", move: { action: "next_file", thenAsk: "Send me" } }))
+  const emit = () =>
+    page.evaluate(() =>
+      (window as any).__mfMock.emit("review.move", {
+        prId: "acme-meatfirewall-1",
+        path: "src/reviewer.ts",
+        move: { action: "next_file", thenAsk: "Send me" },
+      }),
+    )
   const go = page.locator(".mfc-notice").getByRole("button", { name: "Go now" })
   await page.getByPlaceholder("Filter files…").click()
   await emit()
@@ -337,8 +350,13 @@ test("voice: a verdict needs V held, and a confirmation that is about this file"
   const say = (text: string) => page.evaluate((t) => (window as any).__mfVoice.say(t), text)
   const verdicts = () => page.evaluate(() => (window as any).__mfVerdicts)
   await page.evaluate(() => {
-    const mock = (window as any).__mfMock, call = mock.call.bind(mock), seen: unknown[] = ((window as any).__mfVerdicts = [])
-    mock.call = (method: string, input: any) => (method === "verdicts.set" && seen.push([input.path, input.verdict, input.note ?? null]), call(method, input))
+    const mock = (window as any).__mfMock,
+      call = mock.call.bind(mock),
+      seen: unknown[] = ((window as any).__mfVerdicts = [])
+    mock.call = (method: string, input: any) => (
+      method === "verdicts.set" && seen.push([input.path, input.verdict, input.note ?? null]),
+      call(method, input)
+    )
   })
   const prompt = page.locator(".app-spoken")
   await expect(page.getByRole("button", { name: "Hands-free" })).toHaveAttribute("data-live", "true")
@@ -386,7 +404,9 @@ test("voice: a verdict needs V held, and a confirmation that is about this file"
   await say("first")
   await say("Save.")
   await expect(prompt).toContainText("Hold V and say “save”")
-  await expect(page.getByRole("textbox", { name: /^(Change request note|Note for colleagues)/ })).toHaveValue("Please approve the budget first")
+  await expect(page.getByRole("textbox", { name: /^(Change request note|Note for colleagues)/ })).toHaveValue(
+    "Please approve the budget first",
+  )
   expect(await verdicts()).toHaveLength(1)
   await hold(page, "Save.")
   await expect.poll(async () => (await verdicts()).length).toBe(2)
@@ -507,12 +527,16 @@ test("choosing a microphone, and one that is unplugged", async ({ page }) => {
 
 test("a change note survives switching file and back", async ({ page }) => {
   await open(page)
-  await verdicts(page).getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ }).click()
+  await verdicts(page)
+    .getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ })
+    .click()
   await page.getByRole("textbox", { name: /Change request note|Note for colleagues/ }).fill("half written")
   await row(page, "gui/state.ts").click()
   await expect(header(page)).toContainText("gui/state.ts")
   await row(page, "src/reviewer.ts").click()
-  await verdicts(page).getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ }).click()
+  await verdicts(page)
+    .getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ })
+    .click()
   await expect(page.getByRole("textbox", { name: /Change request note|Note for colleagues/ })).toHaveValue("half written")
 })
 
@@ -520,9 +544,14 @@ test("the next diff does not take the focus from the chat", async ({ page }) => 
   await open(page)
   // Holds back what waits for the next frame, as a busy computer does.
   await page.evaluate(() => {
-    const w = window as any, real = w.requestAnimationFrame, waiting: FrameRequestCallback[] = []
+    const w = window as any,
+      real = w.requestAnimationFrame,
+      waiting: FrameRequestCallback[] = []
     w.requestAnimationFrame = (cb: FrameRequestCallback) => -waiting.push(cb)
-    w.__frames = () => { w.requestAnimationFrame = real; for (const cb of waiting) cb(performance.now()) }
+    w.__frames = () => {
+      w.requestAnimationFrame = real
+      for (const cb of waiting) cb(performance.now())
+    }
   })
   await approve(page).focus()
   await page.keyboard.press("Enter")
@@ -668,12 +697,21 @@ test("autopilot walks every file that needs review, at its real pace, and marks 
   await page.clock.runFor(1000)
   await expect(approve(page)).toBeEnabled()
   const files = (): Promise<{ path: string; walked: boolean; done: boolean; reviewed: boolean }[]> =>
-    page.evaluate(async (id) => (await (window as any).__mfMock.call("prs.get", { prId: id })).files.map((f: any) => ({
-      path: f.path, walked: !f.lowTouch && !f.pureRename, reviewed: f.reviewed, done: f.reviewed || Boolean(f.verdict && !f.verdictStale),
-    })), PR)
+    page.evaluate(
+      async (id) =>
+        (await (window as any).__mfMock.call("prs.get", { prId: id })).files.map((f: any) => ({
+          path: f.path,
+          walked: !f.lowTouch && !f.pureRename,
+          reviewed: f.reviewed,
+          done: f.reviewed || Boolean(f.verdict && !f.verdictStale),
+        })),
+      PR,
+    )
   const before = await files()
   expect(before.filter((f) => f.walked && !f.done).length).toBeGreaterThan(2)
-  await autopilot(page).getByRole("button", { name: /^Play|^Start/ }).click()
+  await autopilot(page)
+    .getByRole("button", { name: /^Play|^Start/ })
+    .click()
   const seen = new Set<string>()
   for (let i = 0; i < 200 && (await files()).some((f) => f.walked && !f.done); i++) {
     seen.add((await header(page).textContent())!)
@@ -685,9 +723,15 @@ test("autopilot walks every file that needs review, at its real pace, and marks 
   // It ends on the first file it leaves to the person.
   const left = after.filter((f) => !f.walked && !f.done).map((f) => f.path)
   expect(left.length).toBeGreaterThan(0)
-  await expect.poll(async () => { const h = (await header(page).textContent())!; return left.some((p) => h.includes(p)) }).toBe(true)
+  await expect
+    .poll(async () => {
+      const h = (await header(page).textContent())!
+      return left.some((p) => h.includes(p))
+    })
+    .toBe(true)
   // Each file it marked was on screen.
-  for (const f of after.filter((a) => a.reviewed && !before.find((b) => b.path === a.path)!.reviewed)) expect([...seen].some((h) => h.includes(f.path))).toBe(true)
+  for (const f of after.filter((a) => a.reviewed && !before.find((b) => b.path === a.path)!.reviewed))
+    expect([...seen].some((h) => h.includes(f.path))).toBe(true)
 })
 
 test("the last line of a diff can be scrolled clear of the autopilot bar", async ({ page }) => {
@@ -872,7 +916,9 @@ test("the brief, the comments and the chat are separate tabs, with the field to 
 test("vim keys move through the lines, the files and the steps, and stay out of text fields", async ({ page }) => {
   const errors = await open(page)
   const cursor = page.locator(".app-diff .at")
-  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key)
+  }
 
   // The cursor starts at the step on screen, stays in view, and is said.
   await expect(cursor).toHaveCount(0)
@@ -1135,7 +1181,10 @@ test("once the context is uploaded, the PR leaves the list, and the footer offer
   await approveTheRest(page)
   await expect(verdicts(page).getByRole("button", { name: "Remove from list" })).toHaveCount(0)
   await page.getByRole("button", { name: "Upload context" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: /^(Upload|Update) context$/ }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^(Upload|Update) context$/ })
+    .click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.locator(".app-toast")).toContainText("Uploaded meatfirewall #1")
   await expect(page.locator(".titlebar .title")).not.toContainText("meatfirewall #1")
@@ -1184,7 +1233,8 @@ test("a pull request can be removed from the home list, also the open one", asyn
 
 test("the side panels hide, come back when needed, and keep their width", async ({ page }) => {
   await open(page)
-  const files = page.locator(".review-left"), brief = page.locator(".review-right")
+  const files = page.locator(".review-left"),
+    brief = page.locator(".review-right")
   await page.getByRole("button", { name: "Hide the file list" }).click()
   await expect(files).toBeHidden()
   await page.keyboard.press("Shift+Meta+b")
@@ -1250,14 +1300,22 @@ test("Back returns from a search to the same lines, and across pull requests", a
     await page.keyboard.type(text)
   }
   await search("tokenize(command)")
-  await page.getByRole("dialog").getByRole("option", { name: /tokenize/ }).first().click()
+  await page
+    .getByRole("dialog")
+    .getByRole("option", { name: /tokenize/ })
+    .first()
+    .click()
   await expect(header(page)).toContainText("src/detect.ts")
   await page.getByRole("button", { name: "Back to gui/state.ts" }).click()
   await expect(header(page)).toContainText("gui/state.ts")
   await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(top)
 
   await search("Handle retries")
-  await page.getByRole("dialog").getByRole("option", { name: /Handle retries/ }).first().click()
+  await page
+    .getByRole("dialog")
+    .getByRole("option", { name: /Handle retries/ })
+    .first()
+    .click()
   await expect(page.locator(".titlebar .title")).toContainText("worker #412")
   await page.keyboard.press("Meta+[")
   await expect(page.locator(".titlebar .title")).toContainText("meatfirewall #1")
@@ -1323,7 +1381,10 @@ test("one model writes the briefs and another one answers", async ({ page }) => 
   const picker = page.getByRole("dialog", { name: "Choose chat model" })
   await expect(picker.getByRole("radio", { name: /DeepSeek/ }).first()).toBeVisible()
   await expect(picker.getByText("Claude Code")).toHaveCount(0)
-  await picker.getByRole("radio", { name: /DeepSeek/ }).first().click()
+  await picker
+    .getByRole("radio", { name: /DeepSeek/ })
+    .first()
+    .click()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("button", { name: /^Chat model: DeepSeek/ })).toBeVisible()
   await expect(page.getByRole("button", { name: /^Reviewer model: Claude Opus/ }).last()).toBeVisible()
@@ -1354,8 +1415,12 @@ test("autopilot can be turned off in the settings", async ({ page }) => {
 
 test("a very long note leaves the file list and the buttons in the window", async ({ page }) => {
   await open(page)
-  await verdicts(page).getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ }).click()
-  await verdicts(page).getByRole("textbox").fill("This part needs another look. ".repeat(200) + "x".repeat(500))
+  await verdicts(page)
+    .getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ })
+    .click()
+  await verdicts(page)
+    .getByRole("textbox")
+    .fill("This part needs another look. ".repeat(200) + "x".repeat(500))
   const path = await header(page).locator(".path").textContent()
   await verdicts(page).getByRole("textbox").press("Enter")
   await expect(verdicts(page).getByRole("textbox")).toHaveCount(0)
@@ -1381,7 +1446,9 @@ test("a warning with buttons keeps its text readable in the narrow pane", async 
   await approve(page).click()
   const banner = verdicts(page).locator(".mf-banner").filter({ hasText: "unread" })
   await expect(banner.getByRole("button", { name: /anyway$/ })).toBeInViewport({ ratio: 1 })
-  const [text, buttons, box] = await Promise.all([banner.locator(".mf-banner__body"), banner.locator(".mf-banner__actions"), banner].map((l) => l.boundingBox()))
+  const [text, buttons, box] = await Promise.all(
+    [banner.locator(".mf-banner__body"), banner.locator(".mf-banner__actions"), banner].map((l) => l.boundingBox()),
+  )
   expect(text!.width).toBeGreaterThan(180)
   expect(buttons!.y).toBeGreaterThanOrEqual(text!.y + text!.height)
   expect(box!.height).toBeLessThan(150)
@@ -1436,7 +1503,9 @@ test("r marks the chunk on screen reviewed and goes to the next", async ({ page 
   await page.keyboard.press("r")
   await expect(card(5)).toHaveAttribute("data-reviewed", "true")
   // From a title too, where the focus goes along.
-  await card(6).getByRole("button", { name: /^Chunk 6/ }).focus()
+  await card(6)
+    .getByRole("button", { name: /^Chunk 6/ })
+    .focus()
   await page.keyboard.press("r")
   await expect(card(7).getByRole("button", { name: /^Chunk 7/ })).toBeFocused()
   await page.keyboard.press("r")
@@ -1456,7 +1525,9 @@ test("a long path stays inside its box in Settings", async ({ page }) => {
   const logs = page.locator(".mf-field-row__help", { hasText: "with secrets removed" })
   await logs.evaluate((e, text) => (e.textContent = `${text.repeat(3)}, with secrets removed`), long)
   for (const el of [card.locator("code"), logs]) {
-    const fits = await el.evaluate((e) => e.getBoundingClientRect().right <= e.closest(".settings-item-card, .mf-field-row")!.getBoundingClientRect().right)
+    const fits = await el.evaluate(
+      (e) => e.getBoundingClientRect().right <= e.closest(".settings-item-card, .mf-field-row")!.getBoundingClientRect().right,
+    )
     expect(fits).toBe(true)
   }
   if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/o.png`, scale: "css" })

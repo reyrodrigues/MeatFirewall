@@ -160,7 +160,9 @@ export function ModelPickerPopover({
                 Manage hosts…
               </Button>
             ) : (
-              <span>{models.length} {models.length === 1 ? "model" : "models"}</span>
+              <span>
+                {models.length} {models.length === 1 ? "model" : "models"}
+              </span>
             )}
             <Button size="sm" variant="primary" onClick={close}>
               Done

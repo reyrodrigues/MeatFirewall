@@ -16,11 +16,21 @@ function Harness() {
   return (
     <main>
       <h1>{list.data ? (list.data.prs[0]?.title ?? "No pull requests") : "Loading"}</h1>
-      <button disabled={!prId} onClick={() => void core.call("chat.send", { prId: prId!, path: "src/detect.ts", text: "Why?" })}>Ask</button>
-      <p data-testid="answer" data-done={done}>{answer}</p>
+      <button disabled={!prId} onClick={() => void core.call("chat.send", { prId: prId!, path: "src/detect.ts", text: "Why?" })}>
+        Ask
+      </button>
+      <p data-testid="answer" data-done={done}>
+        {answer}
+      </p>
       <p data-testid="updated">{updated}</p>
     </main>
   )
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><CoreProvider><Harness /></CoreProvider></StrictMode>)
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <CoreProvider>
+      <Harness />
+    </CoreProvider>
+  </StrictMode>,
+)

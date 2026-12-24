@@ -49,7 +49,15 @@ describe("orderReviewFiles & counts", () => {
       makeFile({ path: "src/critical.ts", additions: 50, deletions: 10 }),
       makeFile({ path: "bun.lock", lowTouch: true, lowTouchReason: "Lockfile", additions: 200, deletions: 50 }),
       makeFile({ path: "src/unbriefed.ts", additions: 20, deletions: 5 }),
-      makeFile({ path: "src/new/moved.ts", previousPath: "src/old/moved.ts", status: "renamed", pureRename: true, lowTouch: true, additions: 0, deletions: 0 }),
+      makeFile({
+        path: "src/new/moved.ts",
+        previousPath: "src/old/moved.ts",
+        status: "renamed",
+        pureRename: true,
+        lowTouch: true,
+        additions: 0,
+        deletions: 0,
+      }),
       makeFile({ path: "src/trivial.ts", additions: 4, deletions: 1 }),
       makeFile({ path: "src/moderate-big.ts", additions: 80, deletions: 20 }),
       makeFile({ path: "src/moderate-small.ts", additions: 12, deletions: 3 }),
@@ -84,9 +92,24 @@ describe("orderReviewFiles & counts", () => {
   it("computes real counts and excludes stale verdicts from reviewedCount (§5.4, §7.1)", () => {
     const files: FileRow[] = [
       makeFile({ path: "a.ts", additions: 10, deletions: 2, reviewed: true, verdict: { verdict: "approved", at: 1, diffHash: "hash-1" } }),
-      makeFile({ path: "b.ts", additions: 5, deletions: 1, reviewed: true, verdict: { verdict: "approved", at: 1, diffHash: "old" }, verdictStale: true }),
+      makeFile({
+        path: "b.ts",
+        additions: 5,
+        deletions: 1,
+        reviewed: true,
+        verdict: { verdict: "approved", at: 1, diffHash: "old" },
+        verdictStale: true,
+      }),
       makeFile({ path: "c.ts", additions: 3, deletions: 0, reviewed: false }),
-      makeFile({ path: "moved.ts", previousPath: "old.ts", status: "renamed", pureRename: true, lowTouch: true, additions: 0, deletions: 0 }),
+      makeFile({
+        path: "moved.ts",
+        previousPath: "old.ts",
+        status: "renamed",
+        pureRename: true,
+        lowTouch: true,
+        additions: 0,
+        deletions: 0,
+      }),
       makeFile({ path: "bun.lock", lowTouch: true, additions: 100, deletions: 40 }),
     ]
 

@@ -99,17 +99,9 @@ export const DiffPane = memo(function DiffPane({
   const pureRename = Boolean(file?.pureRename)
   const shouldFetch = Boolean(prId && file && !pureRename)
 
-  const diffQuery = useQuery(
-    "files.diff",
-    { prId: prId ?? "", path: filePath },
-    { enabled: shouldFetch },
-  )
+  const diffQuery = useQuery("files.diff", { prId: prId ?? "", path: filePath }, { enabled: shouldFetch })
   const { refetch: refetchDiff } = diffQuery
-  const sessionsQuery = useQuery(
-    "files.sessions",
-    { prId: prId ?? "", path: filePath },
-    { enabled: Boolean(prId && file) },
-  )
+  const sessionsQuery = useQuery("files.sessions", { prId: prId ?? "", path: filePath }, { enabled: Boolean(prId && file) })
 
   // Session discovery finishes after the PR first appears. Diff refetches are gated on file.diffHash / headSha below.
   useEvent("pr.updated", (payload) => {
@@ -152,11 +144,7 @@ export const DiffPane = memo(function DiffPane({
       onDiffErrorRef.current?.({ prId, path: filePath })
       return
     }
-    if (
-      diffData &&
-      !diffQuery.loading &&
-      (lastReportedRef.current?.key !== fileKey || lastReportedRef.current?.data !== diffData)
-    ) {
+    if (diffData && !diffQuery.loading && (lastReportedRef.current?.key !== fileKey || lastReportedRef.current?.data !== diffData)) {
       lastReportedRef.current = { key: fileKey, data: diffData }
       onDiffLoadedRef.current?.({
         prId,
@@ -172,12 +160,7 @@ export const DiffPane = memo(function DiffPane({
 
   const binaryDiff = /^(Binary files .* differ|GIT binary patch)$/m.test(diffData?.diff ?? "")
 
-  const isLargeChunked = Boolean(
-    file &&
-      diffData &&
-      diffData.chunks.length > 0 &&
-      (diffData.large || file.large || isLargeFile(file)),
-  )
+  const isLargeChunked = Boolean(file && diffData && diffData.chunks.length > 0 && (diffData.large || file.large || isLargeFile(file)))
 
   // What was chosen here, for one version of one file. It stands until the core sends
   // newer progress or a newer diff about the file.
@@ -200,11 +183,7 @@ export const DiffPane = memo(function DiffPane({
   fileProgressRef.current = file?.progress
 
   const held =
-    local &&
-    local.key === stateKey &&
-    (local.pending || (local.data === diffData && local.fileProgress === file?.progress))
-      ? local
-      : null
+    local && local.key === stateKey && (local.pending || (local.data === diffData && local.fileProgress === file?.progress)) ? local : null
   const effectiveProgress = held ? held.progress : externalProgress
   const activeChunk = controlledChunkIndex ?? held?.index ?? effectiveProgress?.current ?? 0
   const chunkTotal = diffData?.chunks.length ?? 0
@@ -215,12 +194,15 @@ export const DiffPane = memo(function DiffPane({
 
   // Tells the parent which chunk is on screen. Only ever about the file that is shown.
   const reportedRef = useRef("")
-  const report = useCallback((index: number, progress: ChunkProgress | null) => {
-    const signature = `${stateKey}|${index}|${JSON.stringify(progress)}`
-    if (reportedRef.current === signature) return
-    reportedRef.current = signature
-    onChunkChangeRef.current?.(index, progress, filePath)
-  }, [stateKey, filePath])
+  const report = useCallback(
+    (index: number, progress: ChunkProgress | null) => {
+      const signature = `${stateKey}|${index}|${JSON.stringify(progress)}`
+      if (reportedRef.current === signature) return
+      reportedRef.current = signature
+      onChunkChangeRef.current?.(index, progress, filePath)
+    },
+    [stateKey, filePath],
+  )
   useEffect(() => {
     // A parent that sets the chunk knows it already. Repeating it could undo a newer move of its own.
     if (controlledChunkIndex !== undefined) return
@@ -368,7 +350,8 @@ export const DiffPane = memo(function DiffPane({
           (() => {
             // Only the row or the diff can say a file is binary; a missing diff does not.
             const isBinary = binaryDiff || Boolean(file.lowTouchReason?.startsWith("Binary"))
-            const page = prUrl && isSafeHttpsUrl(prUrl) ? pageOf({ prUrl, headSha, path: file.path, removed: file.status === "removed" }) : null
+            const page =
+              prUrl && isSafeHttpsUrl(prUrl) ? pageOf({ prUrl, headSha, path: file.path, removed: file.status === "removed" }) : null
             return (
               <div className="mf-diff-state" data-testid="diff-binary-state">
                 <EmptyState
@@ -381,9 +364,7 @@ export const DiffPane = memo(function DiffPane({
                   }
                   title={isBinary ? "Binary file" : "GitHub gave no diff for this file"}
                   description={
-                    isBinary
-                      ? "GitHub shows no diff for it. Open it there, then decide here."
-                      : "Open it there, then decide here."
+                    isBinary ? "GitHub shows no diff for it. Open it there, then decide here." : "Open it there, then decide here."
                   }
                   actions={
                     page ? (
@@ -411,17 +392,21 @@ export const DiffPane = memo(function DiffPane({
           })()
         ) : !parsed || parsed.displayRows.length === 0 ? (
           <div className="mf-diff-state" data-testid="diff-empty-state">
-            <EmptyState
-              title="No text changes"
-              description="GitHub's diff of this file has no changed lines."
-            />
+            <EmptyState title="No text changes" description="GitHub's diff of this file has no changed lines." />
           </div>
         ) : wantsFull && !whole ? (
           <div className="mf-diff-state">
             {fileText!.problem ? (
-              <ErrorBanner className="mf-diff-state__error" title="Could not show the whole file" message={fileText!.problem} onRetry={fileText!.load} />
+              <ErrorBanner
+                className="mf-diff-state__error"
+                title="Could not show the whole file"
+                message={fileText!.problem}
+                onRetry={fileText!.load}
+              />
             ) : (
-              <div className="mf-diff-loading" role="status">Loading the file…</div>
+              <div className="mf-diff-loading" role="status">
+                Loading the file…
+              </div>
             )}
           </div>
         ) : whole ? (

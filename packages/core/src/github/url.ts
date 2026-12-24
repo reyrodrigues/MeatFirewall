@@ -4,10 +4,17 @@ import { AppError } from "@meatfirewall/shared"
 const OWNER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const STRICT_OWNER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
-const PR_URL = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/pull\/([1-9][0-9]{0,8})(?:\/(?:files|commits|checks|changes|conflicts)(?:\/[A-Za-z0-9._-]+)*)?\/?(?:[?#]\S*)?$/i
+const PR_URL =
+  /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/pull\/([1-9][0-9]{0,8})(?:\/(?:files|commits|checks|changes|conflicts)(?:\/[A-Za-z0-9._-]+)*)?\/?(?:[?#]\S*)?$/i
 const STRICT_PR_URL = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/pull\/([1-9][0-9]{0,8})\/?$/
 
-export interface PRLocation { id: string; url: string; owner: string; repo: string; number: number }
+export interface PRLocation {
+  id: string
+  url: string
+  owner: string
+  repo: string
+  number: number
+}
 
 export const validRepo = (owner: string, repo: string) => OWNER.test(owner) && REPO.test(repo) && !/^\.+$/.test(repo)
 

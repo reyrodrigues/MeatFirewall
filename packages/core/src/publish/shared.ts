@@ -12,7 +12,11 @@ import { parseContextComment, sameRepoPR } from "./import.ts"
 import type { SecretFinding } from "./secrets.ts"
 import { sameLogin, type Snapshot } from "./snapshot.ts"
 
-export interface SharedContext { key: string; body: string; secrets: SecretFinding[] }
+export interface SharedContext {
+  key: string
+  body: string
+  secrets: SecretFinding[]
+}
 
 /** Undefined when there is nothing to share: the pull request has real context, or a colleague shared this one. */
 export async function sharedContext(deps: PublishDeps, s: Snapshot, keepSecrets?: string[]): Promise<SharedContext | undefined> {
@@ -22,11 +26,19 @@ export async function sharedContext(deps: PublishDeps, s: Snapshot, keepSecrets?
   const context = readWritten(deps.store, s.pr.id, key)?.context
   if (!context || context.sharedBy) return undefined
   try {
-    const { preview } = await compose(deps, s, { inferred: { key, context }, keepSecrets, updatesExisting: false, createdAt: () => context.createdAt })
+    const { preview } = await compose(deps, s, {
+      inferred: { key, context },
+      keepSecrets,
+      updatesExisting: false,
+      createdAt: () => context.createdAt,
+    })
     return { key, body: preview.body, secrets: preview.secrets }
   } catch (err) {
     // The review itself must not wait for this.
-    deps.logger?.warn("the context for the next reviewer could not be prepared", { prId: s.pr.id, error: err instanceof Error ? err.name : "unknown" })
+    deps.logger?.warn("the context for the next reviewer could not be prepared", {
+      prId: s.pr.id,
+      error: err instanceof Error ? err.name : "unknown",
+    })
     return undefined
   }
 }
@@ -37,7 +49,12 @@ export const isShared = (c: IssueComment): boolean => c.body.trimStart().startsW
 const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 
 /** The newest one from a colleague that was worked out from the pull request as it is now. */
-export function findShared(comments: IssueComment[], pr: PRKey, key: string, author: string): { comment: IssueComment; context: WrittenContext } | undefined {
+export function findShared(
+  comments: IssueComment[],
+  pr: PRKey,
+  key: string,
+  author: string,
+): { comment: IssueComment; context: WrittenContext } | undefined {
   const found = comments
     .filter((c) => isShared(c) && TRUSTED.has(c.association ?? "") && !sameLogin(c.author, author))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

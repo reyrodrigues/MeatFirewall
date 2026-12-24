@@ -128,8 +128,7 @@ export const LeftPane = memo(function LeftPane({
     return { files: c.totalFiles, additions: c.totalAdditions, deletions: c.totalDeletions }
   }, [prView])
 
-  const resolvedAutopilotPath =
-    controlledAutopilotPath !== undefined ? controlledAutopilotPath : (prView?.pr.autopilotPath ?? null)
+  const resolvedAutopilotPath = controlledAutopilotPath !== undefined ? controlledAutopilotPath : (prView?.pr.autopilotPath ?? null)
 
   const listErrorCode = prsError?.code
   const isListGhError = listErrorCode === "tool_missing" || listErrorCode === "gh_unauthenticated"
@@ -157,32 +156,16 @@ export const LeftPane = memo(function LeftPane({
       {(prsLoading || checking) && prs.length === 0 ? (
         <LeftPaneLoadingState label="Loading pull requests…" />
       ) : isListGhError && prs.length === 0 ? (
-        <GhStatusState
-          code={listErrorCode}
-          message={prsError?.message}
-          onRefresh={onRetryList}
-          onOpenSettings={onOpenSettings}
-        />
+        <GhStatusState code={listErrorCode} message={prsError?.message} onRefresh={onRetryList} onOpenSettings={onOpenSettings} />
       ) : prsError && prs.length === 0 ? (
         <div className="mf-state-wrap">
-          <ErrorBanner
-            title="Could not load pull requests"
-            message={prsError.message}
-            code={prsError.code}
-            onRetry={onRetryList}
-          />
+          <ErrorBanner title="Could not load pull requests" message={prsError.message} code={prsError.code} onRetry={onRetryList} />
         </div>
       ) : prs.length === 0 ? (
         <EmptyPrsState />
       ) : (
         <>
-          {prView?.stale && (
-            <OfflineBanner
-              message={prView.error?.message}
-              onRefresh={() => void onRefreshPr()}
-              refreshing={refreshing}
-            />
-          )}
+          {prView?.stale && <OfflineBanner message={prView.error?.message} onRefresh={() => void onRefreshPr()} refreshing={refreshing} />}
 
           {isViewGhError && (
             <GhStatusState

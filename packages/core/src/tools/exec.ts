@@ -13,7 +13,11 @@ export interface ExecOptions {
   /** Used in error messages. Arguments are never put in them. */
   label?: string
 }
-export interface ExecResult { stdout: string; stderr: string; code: number | null }
+export interface ExecResult {
+  stdout: string
+  stderr: string
+  code: number | null
+}
 
 export const DEFAULT_TIMEOUT_MS = 30_000
 export const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
@@ -29,7 +33,11 @@ function killGroup(pid: number | undefined): void {
   if (!pid) return
   // Windows has no process groups; this ends the process and what it started.
   if (windows) return void spawnSync("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore", windowsHide: true })
-  try { process.kill(-pid, "SIGKILL") } catch { /* already gone */ }
+  try {
+    process.kill(-pid, "SIGKILL")
+  } catch {
+    /* already gone */
+  }
 }
 
 /** Resolves for any exit code. Rejects with AppError for timeout, abort, oversize output and spawn failures. */
@@ -101,16 +109,29 @@ export function exec(file: string, args: string[], opts: ExecOptions = {}): Prom
     const collect = (into: Buffer[]) => (chunk: Buffer) => {
       size += chunk.length
       if (size > maxBytes) {
-        fail(new AppError("internal", `Output of ${label} was larger than ${Math.round(maxBytes / 1024 / 1024 * 10) / 10} MB`, { reason: "output_too_large", maxBytes }))
+        fail(
+          new AppError("internal", `Output of ${label} was larger than ${Math.round((maxBytes / 1024 / 1024) * 10) / 10} MB`, {
+            reason: "output_too_large",
+            maxBytes,
+          }),
+        )
         return
       }
       into.push(chunk)
       if (drain && !failure) scheduleDrain()
     }
     // Keep the partial output on a timeout: a login shell may have printed what we need.
-    const timer = setTimeout(() => fail(new AppError("timeout", `${label} did not finish within ${Math.round(timeoutMs / 1000 * 10) / 10} s`, {
-      get stdout() { return Buffer.concat(out).toString("utf8") },
-    })), timeoutMs)
+    const timer = setTimeout(
+      () =>
+        fail(
+          new AppError("timeout", `${label} did not finish within ${Math.round((timeoutMs / 1000) * 10) / 10} s`, {
+            get stdout() {
+              return Buffer.concat(out).toString("utf8")
+            },
+          }),
+        ),
+      timeoutMs,
+    )
     const onAbort = () => fail(new AppError("aborted", "Stopped"))
     opts.signal?.addEventListener("abort", onAbort, { once: true })
 
@@ -118,11 +139,22 @@ export function exec(file: string, args: string[], opts: ExecOptions = {}): Prom
     child.stderr?.on("data", collect(err))
     child.stdout?.on("error", () => {})
     child.stderr?.on("error", () => {})
-    child.on("error", (e) => { failure ??= spawnFailed(e); finish() })
-    child.on("exit", (c) => { code = c; scheduleDrain() })
-    child.on("close", (c) => { code ??= c; finish() })
+    child.on("error", (e) => {
+      failure ??= spawnFailed(e)
+      finish()
+    })
+    child.on("exit", (c) => {
+      code = c
+      scheduleDrain()
+    })
+    child.on("close", (c) => {
+      code ??= c
+      finish()
+    })
     if (opts.input !== undefined && child.stdin) {
-      child.stdin.on("error", () => { /* the child may exit without reading */ })
+      child.stdin.on("error", () => {
+        /* the child may exit without reading */
+      })
       child.stdin.end(opts.input)
     }
   })

@@ -22,7 +22,10 @@ async function openForm(core: ReturnType<typeof createTestCore>, host: RegExp) {
   await user.click(within(dialog).getByRole("button", { name: host }))
   const q = within(dialog)
   return {
-    user, view, dialog, q,
+    user,
+    view,
+    dialog,
+    q,
     key: () => q.getByLabelText(/^API key/) as HTMLInputElement,
     save: () => q.getByRole("button", { name: /Save host/i }) as HTMLButtonElement,
     test: () => q.getByRole("button", { name: "Test" }) as HTMLButtonElement,
@@ -129,7 +132,10 @@ describe("2. the connection made for Test", () => {
     renderWith(core.client, <ModelsSettingsPage />)
     await waitFor(async () => expect(await count(core)).toBe(3))
     const order = core.calls.filter((c) => c[0] === "key" || c[0] === "connections.delete")
-    expect(order.map((c) => [c[0], c[1].id])).toEqual([["key", leftover], ["connections.delete", leftover]])
+    expect(order.map((c) => [c[0], c[1].id])).toEqual([
+      ["key", leftover],
+      ["connections.delete", leftover],
+    ])
     await waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain(leftover))
   })
 
@@ -150,7 +156,13 @@ describe("2. the connection made for Test", () => {
 
 describe("4. changing the API format", () => {
   async function edit(core: ReturnType<typeof createTestCore>) {
-    const { connection } = await core.mock.call("connections.save", { name: "Mine", kind: "openai-compatible", presetId: "custom", baseUrl: "https://llm.example/v1", maxParallel: 3 })
+    const { connection } = await core.mock.call("connections.save", {
+      name: "Mine",
+      kind: "openai-compatible",
+      presetId: "custom",
+      baseUrl: "https://llm.example/v1",
+      maxParallel: 3,
+    })
     await core.mock.setConnectionKey(connection.id, "sk-old")
     const existing = (await core.mock.call("connections.list", {})).connections.find((c) => c.id === connection.id)!
     const user = userEvent.setup()
@@ -192,7 +204,13 @@ describe("what few people change", () => {
 
   test("a host saved without a limit does not count as changed", async () => {
     const core = createTestCore()
-    const { connection } = await core.mock.call("connections.save", { name: "Mine", kind: "openai-compatible", presetId: "custom", baseUrl: "https://llm.example/v1", maxParallel: 3 })
+    const { connection } = await core.mock.call("connections.save", {
+      name: "Mine",
+      kind: "openai-compatible",
+      presetId: "custom",
+      baseUrl: "https://llm.example/v1",
+      maxParallel: 3,
+    })
     const { maxParallel: _, ...existing } = connection
     renderWith(core.client, <ConnectionForm existing={existing} onSaved={() => {}} />)
     expect(screen.queryByText(/Save your changes to test them/)).toBeNull()
@@ -237,7 +255,12 @@ describe("a coding agent on this computer", () => {
     await f.user.click(f.q.getByRole("checkbox", { name: /Connect Claude Code anyway/ }))
     await f.user.click(f.save())
     await waitFor(async () => expect(await count(core)).toBe(4))
-    expect((await core.mock.call("connections.list", {})).connections.at(-1)).toMatchObject({ kind: "cli", presetId: "claude-code", baseUrl: "", hasKey: false })
+    expect((await core.mock.call("connections.list", {})).connections.at(-1)).toMatchObject({
+      kind: "cli",
+      presetId: "claude-code",
+      baseUrl: "",
+      hasKey: false,
+    })
     await screen.findByText("Briefs only")
   })
 })

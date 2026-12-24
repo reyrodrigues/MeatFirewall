@@ -65,12 +65,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     <button
       ref={ref}
       type={type}
-      className={cx(
-        "mf-icon-btn",
-        size === "sm" && "mf-icon-btn--sm",
-        subtle && "mf-icon-btn--subtle",
-        className,
-      )}
+      className={cx("mf-icon-btn", size === "sm" && "mf-icon-btn--sm", subtle && "mf-icon-btn--subtle", className)}
       {...rest}
     >
       {children}

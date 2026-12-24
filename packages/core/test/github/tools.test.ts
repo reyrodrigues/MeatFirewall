@@ -8,7 +8,13 @@ import { fakeGh, script, tempDir } from "./fake-gh.ts"
 // Every fake `gh` call starts a process; a busy machine can need more than 5 s for a few of them.
 setDefaultTimeout(30_000)
 
-const failure = (p: Promise<unknown>) => p.then(() => { throw new Error("expected a failure") }, (e: AppError) => e)
+const failure = (p: Promise<unknown>) =>
+  p.then(
+    () => {
+      throw new Error("expected a failure")
+    },
+    (e: AppError) => e,
+  )
 
 function world(over: Partial<ToolRunnerOptions> = {}, env: Record<string, string> = {}) {
   const dir = tempDir()
@@ -17,8 +23,16 @@ function world(over: Partial<ToolRunnerOptions> = {}, env: Record<string, string
   for (const d of ["home", "path", "known", "login", "override"]) mkdirSync(join(dir, d))
   const tool = (folder: string, name: string, body = 'echo "$0"') => script(join(dir, folder, name), `#!/bin/sh\n${body}\n`)
   const shell = (body: string) => script(join(dir, "shell"), `#!/bin/sh\n${body}\n`)
-  const noisy = shell(`echo "Welcome back!"; echo "PATH=/nonsense"; echo oops >&2; PATH="${join(dir, "login")}:$PATH"; export PATH; exec /bin/sh -c "$2"`)
-  const make = () => createToolRunner({ home, env: { PATH: `relative:${join(dir, "path")}:/usr/bin:/bin`, SHELL: noisy, ...env }, wellKnownDirs: [join(dir, "known")], ...over })
+  const noisy = shell(
+    `echo "Welcome back!"; echo "PATH=/nonsense"; echo oops >&2; PATH="${join(dir, "login")}:$PATH"; export PATH; exec /bin/sh -c "$2"`,
+  )
+  const make = () =>
+    createToolRunner({
+      home,
+      env: { PATH: `relative:${join(dir, "path")}:/usr/bin:/bin`, SHELL: noisy, ...env },
+      wellKnownDirs: [join(dir, "known")],
+      ...over,
+    })
   return { dir, home, tool, shell, make }
 }
 
@@ -99,7 +113,11 @@ describe("resolve", () => {
 describe("run", () => {
   test("passes arguments untouched, sends stdin, and reads both streams without deadlock", async () => {
     const w = world()
-    w.tool("path", "gh", `for a in "$@"; do printf '[%s]' "$a"; done; cat; i=0; while [ $i -lt 3000 ]; do echo "0123456789012345678901234567890123456789" >&2; echo "0123456789012345678901234567890123456789"; i=$((i+1)); done`)
+    w.tool(
+      "path",
+      "gh",
+      `for a in "$@"; do printf '[%s]' "$a"; done; cat; i=0; while [ $i -lt 3000 ]; do echo "0123456789012345678901234567890123456789" >&2; echo "0123456789012345678901234567890123456789"; i=$((i+1)); done`,
+    )
     const { stdout, stderr } = await w.make().run("gh", ["a b", "$(echo no)", ";"], { input: "from stdin" })
     expect(stdout.startsWith("[a b][$(echo no)][;]from stdin")).toBe(true)
     expect(stderr.length).toBe(3000 * 41)
@@ -117,7 +135,16 @@ describe("run", () => {
   })
 
   test("strips GitHub tokens from non-gh tools and provider keys from agent CLIs", async () => {
-    const w = world({}, { GH_TOKEN: "ghp_secret", GITHUB_TOKEN: "ghp_other", GITLAB_TOKEN: "glpat_secret", ANTHROPIC_API_KEY: "sk-ant-secret", SSH_AUTH_SOCK: "/tmp/ssh.sock" })
+    const w = world(
+      {},
+      {
+        GH_TOKEN: "ghp_secret",
+        GITHUB_TOKEN: "ghp_other",
+        GITLAB_TOKEN: "glpat_secret",
+        ANTHROPIC_API_KEY: "sk-ant-secret",
+        SSH_AUTH_SOCK: "/tmp/ssh.sock",
+      },
+    )
     w.tool("path", "gh", 'echo "$GH_TOKEN|$GITHUB_TOKEN|$GITLAB_TOKEN"')
     w.tool("path", "opencode", 'echo "$GH_TOKEN|$GITHUB_TOKEN|$GITLAB_TOKEN|$ANTHROPIC_API_KEY|$SSH_AUTH_SOCK"')
     w.tool("path", "git", 'echo "$GH_TOKEN|$GITHUB_TOKEN|$GITLAB_TOKEN"')

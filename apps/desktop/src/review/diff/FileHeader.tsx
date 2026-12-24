@@ -1,13 +1,6 @@
 import { memo, useState } from "react"
 import type { AgentKind, FileRow, FileSessionLink } from "@meatfirewall/shared"
-import {
-  Button,
-  Chip,
-  DiffStats,
-  Pill,
-  Popover,
-  type ChipDotColor,
-} from "../../components"
+import { Button, Chip, DiffStats, Pill, Popover, type ChipDotColor } from "../../components"
 
 export interface AskWhyContext {
   path: string
@@ -71,14 +64,20 @@ function SessionDetails({ session, label, onShowFiles }: { session: FileSessionL
         <>
           <span className="mf-session__label">What it was asked</span>
           <ul>
-            {prompts.slice(0, PROMPTS).map((p) => <li key={p}>{p}</li>)}
+            {prompts.slice(0, PROMPTS).map((p) => (
+              <li key={p}>{p}</li>
+            ))}
           </ul>
           {prompts.length > PROMPTS && <span className="mf-session__meta">and {prompts.length - PROMPTS} more</span>}
         </>
       ) : (
         <span className="mf-session__meta">The session does not say what it was asked.</span>
       )}
-      {onShowFiles && <Button size="sm" onClick={onShowFiles}>Show only its files</Button>}
+      {onShowFiles && (
+        <Button size="sm" onClick={onShowFiles}>
+          Show only its files
+        </Button>
+      )}
     </div>
   )
 }
@@ -97,7 +96,8 @@ export const FileHeader = memo(function FileHeader({
   const [openId, setOpenId] = useState<string | null>(null)
   const id = (s: FileSessionLink) => `${s.agent}:${s.sessionId}`
   /** The id matters only to tell two sessions of the same agent apart. */
-  const name = (s: FileSessionLink) => `${AGENT_LABEL[s.agent]}${sessions.some((o) => o !== s && o.agent === s.agent) ? ` ${shortSessionId(s.sessionId)}` : ""}`
+  const name = (s: FileSessionLink) =>
+    `${AGENT_LABEL[s.agent]}${sessions.some((o) => o !== s && o.agent === s.agent) ? ` ${shortSessionId(s.sessionId)}` : ""}`
   const opened = sessions.find((s) => id(s) === openId)
   return (
     <div className="file-head" data-testid="diff-file-header">
@@ -115,8 +115,17 @@ export const FileHeader = memo(function FileHeader({
         <span className="spacer" />
         {full !== undefined && (
           <div className="mf-view-switch" role="group" aria-label="What to show of this file">
-            <button type="button" aria-pressed={!full} onClick={() => onFull?.(false)}>Diff</button>
-            <button type="button" aria-pressed={full} title="The file as it is now, with added and changed lines in green (f)" onClick={() => onFull?.(true)}>Full file</button>
+            <button type="button" aria-pressed={!full} onClick={() => onFull?.(false)}>
+              Diff
+            </button>
+            <button
+              type="button"
+              aria-pressed={full}
+              title="The file as it is now, with added and changed lines in green (f)"
+              onClick={() => onFull?.(true)}
+            >
+              Full file
+            </button>
           </div>
         )}
       </div>
@@ -143,7 +152,9 @@ export const FileHeader = memo(function FileHeader({
                     title="What this session was asked"
                     onClick={() => setOpenId(openId === id(s) ? null : id(s))}
                   >
-                    <Chip dotColor={AGENT_DOT[s.agent]}>{name(s)}, {formatEditCount(s.edits, s.shellMentions)}</Chip>
+                    <Chip dotColor={AGENT_DOT[s.agent]}>
+                      {name(s)}, {formatEditCount(s.edits, s.shellMentions)}
+                    </Chip>
                   </button>
                 ))}
               </div>
@@ -160,7 +171,11 @@ export const FileHeader = memo(function FileHeader({
         )}
         <div className="chips">
           {sessions.length > 0 ? null : (
-            <span className="mf-touched-empty">{file.sessionCount === 0 ? "No agent session was recorded for this file" : `Edited in ${file.sessionCount} agent ${file.sessionCount === 1 ? "session" : "sessions"}`}</span>
+            <span className="mf-touched-empty">
+              {file.sessionCount === 0
+                ? "No agent session was recorded for this file"
+                : `Edited in ${file.sessionCount} agent ${file.sessionCount === 1 ? "session" : "sessions"}`}
+            </span>
           )}
         </div>
         {onAskWhy && (

@@ -12,12 +12,31 @@ const HOST_TEXT: Record<Exclude<CodeHostState, "connected">, string> = {
   unknown: "The sign-in could not be checked.",
 }
 
-function Step({ n, done, fresh, title, text, action }: { n: number; done: boolean; fresh: boolean; title: string; text: ReactNode; action: ReactNode }) {
+function Step({
+  n,
+  done,
+  fresh,
+  title,
+  text,
+  action,
+}: {
+  n: number
+  done: boolean
+  fresh: boolean
+  title: string
+  text: ReactNode
+  action: ReactNode
+}) {
   return (
     <li className="mf-setup-step" data-done={done || undefined}>
-      <span className="mf-setup-step__mark" aria-hidden="true">{done ? <Brick state="approved" fresh={fresh} /> : n}</span>
+      <span className="mf-setup-step__mark" aria-hidden="true">
+        {done ? <Brick state="approved" fresh={fresh} /> : n}
+      </span>
       <div className="mf-setup-step__text">
-        <h2>{title}{done && <span className="mfc-sr">, done</span>}</h2>
+        <h2>
+          {title}
+          {done && <span className="mfc-sr">, done</span>}
+        </h2>
         <p>{text}</p>
       </div>
       {action}
@@ -57,7 +76,11 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
           title="Connect GitHub or GitLab"
           text={connected ? `Signed in to GitHub as @${login}` : HOST_TEXT[state]}
           action={
-            <Button variant={next === 1 ? "primary" : connected ? "ghost" : "outline"} aria-label={connected ? "Change the GitHub or GitLab connection" : "Connect GitHub or GitLab"} onClick={() => onSetup(1)}>
+            <Button
+              variant={next === 1 ? "primary" : connected ? "ghost" : "outline"}
+              aria-label={connected ? "Change the GitHub or GitLab connection" : "Connect GitHub or GitLab"}
+              onClick={() => onSetup(1)}
+            >
               {connected ? "Change" : "Connect"}
             </Button>
           }
@@ -69,7 +92,11 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
           title="Choose the reviewer model"
           text={model ? model.modelId : "It writes a brief of every file and answers your questions."}
           action={
-            <Button variant={next === 2 ? "primary" : model ? "ghost" : "outline"} aria-label={model ? "Change the reviewer model" : "Choose the reviewer model"} onClick={() => onSetup(2)}>
+            <Button
+              variant={next === 2 ? "primary" : model ? "ghost" : "outline"}
+              aria-label={model ? "Change the reviewer model" : "Choose the reviewer model"}
+              onClick={() => onSetup(2)}
+            >
               {model ? "Change" : "Choose"}
             </Button>
           }
@@ -82,7 +109,9 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
           </Button>
           <p>
             Or let them arrive by themselves when an agent opens one.{" "}
-            <button type="button" className="mf-setup-link" onClick={onOpenAgents}>Set up agents</button>
+            <button type="button" className="mf-setup-link" onClick={onOpenAgents}>
+              Set up agents
+            </button>
           </p>
         </div>
       )}

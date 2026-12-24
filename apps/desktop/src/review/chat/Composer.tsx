@@ -31,7 +31,21 @@ export interface ComposerProps {
   tools?: ReactNode
 }
 
-export function Composer({ draftKey, drafts, pending, label, placeholder, running, hint, onSend, onStop, onBusyChange, onLeave, handle, tools }: ComposerProps) {
+export function Composer({
+  draftKey,
+  drafts,
+  pending,
+  label,
+  placeholder,
+  running,
+  hint,
+  onSend,
+  onStop,
+  onBusyChange,
+  onLeave,
+  handle,
+  tools,
+}: ComposerProps) {
   const field = useRef<TextFieldHandle>(null)
   const [hasText, setHasText] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -71,7 +85,13 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
     })
   }
 
-  useImperativeHandle(handle, () => ({ focus: () => field.current?.focus(), restore, insert: (text) => field.current?.insert(text), submit, hasText: () => Boolean(field.current?.getValue().trim()) }))
+  useImperativeHandle(handle, () => ({
+    focus: () => field.current?.focus(),
+    restore,
+    insert: (text) => field.current?.insert(text),
+    submit,
+    hasText: () => Boolean(field.current?.getValue().trim()),
+  }))
 
   return (
     <div className="mfc-composer">
@@ -101,12 +121,25 @@ export function Composer({ draftKey, drafts, pending, label, placeholder, runnin
         {running ? <span className="mfc-hint">Enter queues</span> : hint ? <span className="mfc-hint">{hint}</span> : null}
         {tools}
         {running ? (
-          <button type="button" className="mfc-send mfc-stop" aria-label="Stop the reviewer" title={onLeave ? "Stop" : "Stop (Esc)"} onClick={() => { field.current?.focus(); onStop() }}>
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="currentColor" /></svg>
+          <button
+            type="button"
+            className="mfc-send mfc-stop"
+            aria-label="Stop the reviewer"
+            title={onLeave ? "Stop" : "Stop (Esc)"}
+            onClick={() => {
+              field.current?.focus()
+              onStop()
+            }}
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <rect width="10" height="10" rx="2" fill="currentColor" />
+            </svg>
           </button>
         ) : null}
         <button type="button" className="mfc-send" aria-label="Send" title="Send (Enter)" disabled={!hasText} onClick={submit}>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
         </button>
       </div>
     </div>

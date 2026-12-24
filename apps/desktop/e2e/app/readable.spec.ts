@@ -4,10 +4,13 @@ import { expect, test, type Locator } from "@playwright/test"
 const contrast = (button: Locator) =>
   button.evaluate((el) => {
     const light = (css: string) => {
-      const [r, g, b] = css.match(/[\d.]+/g)!.slice(0, 3).map((v) => {
-        const c = Number(v) / 255
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-      }) as [number, number, number]
+      const [r, g, b] = css
+        .match(/[\d.]+/g)!
+        .slice(0, 3)
+        .map((v) => {
+          const c = Number(v) / 255
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+        }) as [number, number, number]
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
     const s = getComputedStyle(el)
@@ -38,7 +41,10 @@ test("the rows of the file list do not overlap in the smallest window", async ({
 })
 
 test("the panels in the settings use the window up to a readable width, and are centered", async ({ page }) => {
-  for (const [width, height] of [[1680, 1000], [960, 600]] as const) {
+  for (const [width, height] of [
+    [1680, 1000],
+    [960, 600],
+  ] as const) {
     await page.setViewportSize({ width, height })
     for (const section of ["models", "review", "agents", "account", "privacy", "general"]) {
       await page.goto(`/?mock=default&latency=0#/settings/${section}`)
@@ -54,7 +60,10 @@ test("the panels in the settings use the window up to a readable width, and are 
           return [Math.min(room, 820) - box.width, left + (room - box.width) / 2 - box.left].map((n) => Math.round(Math.abs(n)))
         }),
       )
-      expect(off.flat().every((n) => n <= 1), `${section} at ${width}: ${JSON.stringify(off)}`).toBe(true)
+      expect(
+        off.flat().every((n) => n <= 1),
+        `${section} at ${width}: ${JSON.stringify(off)}`,
+      ).toBe(true)
       expect(await page.locator(".settings-main").evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0)
     }
   }

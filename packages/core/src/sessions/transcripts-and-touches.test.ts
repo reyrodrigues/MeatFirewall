@@ -185,9 +185,9 @@ describe("transcripts and touches", () => {
         parent_id TEXT
       );
     `)
-    db.query(
-      "INSERT INTO conversation_summaries VALUES (?, '', 'Main task', '', '[\"file:///repo\"]', '2026-12-20 11:00:00')",
-    ).run(parentId)
+    db.query("INSERT INTO conversation_summaries VALUES (?, '', 'Main task', '', '[\"file:///repo\"]', '2026-12-20 11:00:00')").run(
+      parentId,
+    )
     db.query(
       "INSERT INTO conversation_summaries VALUES (?, ?, 'Helper worker', 'helper', '[\"file:///repo\"]', '2026-12-20 11:00:30')",
     ).run(childId, parentId)

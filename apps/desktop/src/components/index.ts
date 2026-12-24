@@ -76,14 +76,7 @@ export {
   type NoticeBannerProps,
   type NoticeVariant,
 } from "./Feedback"
-export {
-  Tabs,
-  SidebarNav,
-  type TabsProps,
-  type TabItem,
-  type SidebarNavProps,
-  type SidebarNavItem,
-} from "./Navigation"
+export { Tabs, SidebarNav, type TabsProps, type TabItem, type SidebarNavProps, type SidebarNavItem } from "./Navigation"
 export { Tooltip, Kbd, type TooltipProps, type KbdProps } from "./Tooltip"
 export { Clamp } from "./Clamp"
 export { MarkdownView, isSafeHttpsUrl, type MarkdownViewProps } from "./MarkdownView"

@@ -60,7 +60,11 @@ export interface BriefPaneProps {
 }
 
 /** In place of "As asked": nobody knows what was asked. */
-const DESCRIBED: Partial<Record<Brief["intent"], string>> = { matches: "As described", partial: "Partly as described", diverges: "Not as described" }
+const DESCRIBED: Partial<Record<Brief["intent"], string>> = {
+  matches: "As described",
+  partial: "Partly as described",
+  diverges: "Not as described",
+}
 
 function clampSeverity(n: number): SeverityLevel {
   if (n <= 0) return 0
@@ -69,7 +73,17 @@ function clampSeverity(n: number): SeverityLevel {
 }
 
 const WarningIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
     <path d="M12 9v4.5m0 3.5h.01M10.3 3.9 1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
   </svg>
 )
@@ -183,7 +197,11 @@ export const BriefPane = memo(function BriefPane({
         <div className="mfb-body">
           <EmptyState
             title="No brief yet"
-            description={noModel ? "Briefs and chat need a model. You can review without one." : "A brief says why this file changed and what to check."}
+            description={
+              noModel
+                ? "Briefs and chat need a model. You can review without one."
+                : "A brief says why this file changed and what to check."
+            }
             actions={
               generate ? (
                 <Button variant="primary" size="sm" onClick={generate}>
@@ -208,12 +226,7 @@ export const BriefPane = memo(function BriefPane({
           {/* §7.1 departure: "What changed" as a collapsed section */}
           {brief.what && (
             <div className="mfb-what">
-              <button
-                type="button"
-                className="mfb-what__toggle"
-                aria-expanded={whatOpen}
-                onClick={() => setWhatOpen((o) => !o)}
-              >
+              <button type="button" className="mfb-what__toggle" aria-expanded={whatOpen} onClick={() => setWhatOpen((o) => !o)}>
                 <svg
                   className={cx("mfb-what__chev", whatOpen && "mfb-what__chev--open")}
                   viewBox="0 0 24 24"
@@ -273,7 +286,12 @@ export const BriefPane = memo(function BriefPane({
                       <MarkdownView content={concern} onOpenExternalUrl={onOpenExternalUrl} />
                     )}
                     {place && (
-                      <button type="button" className="mfb-concern__show" aria-label={`Show concern ${idx + 1} in the diff`} onClick={place}>
+                      <button
+                        type="button"
+                        className="mfb-concern__show"
+                        aria-label={`Show concern ${idx + 1} in the diff`}
+                        onClick={place}
+                      >
                         Show in the diff
                       </button>
                     )}
@@ -300,12 +318,22 @@ export const BriefPane = memo(function BriefPane({
                     </p>
                     <div className="mfb-remark__links">
                       {onSelectConcern && r.rows.length > 0 && (
-                        <button type="button" className="mfb-concern__show" aria-label={`Show what @${r.author} might say in the diff`} onClick={() => onSelectConcern(at, r.rows)}>
+                        <button
+                          type="button"
+                          className="mfb-concern__show"
+                          aria-label={`Show what @${r.author} might say in the diff`}
+                          onClick={() => onSelectConcern(at, r.rows)}
+                        >
                           Show in the diff
                         </button>
                       )}
                       {onOpenExternalUrl && (
-                        <button type="button" className="mfb-concern__show" aria-label={`Open the earlier comment by @${r.author}`} onClick={() => onOpenExternalUrl(r.url)}>
+                        <button
+                          type="button"
+                          className="mfb-concern__show"
+                          aria-label={`Open the earlier comment by @${r.author}`}
+                          onClick={() => onOpenExternalUrl(r.url)}
+                        >
                           Earlier comment
                         </button>
                       )}

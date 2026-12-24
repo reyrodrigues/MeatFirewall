@@ -25,7 +25,10 @@
   gap: 8px;
 }
 
-.mfb-foot .mf-btn { flex: none; margin-left: auto; }
+.mfb-foot .mf-btn {
+  flex: none;
+  margin-left: auto;
+}
 
 .mfb-confirm {
   display: flex;
@@ -156,8 +159,13 @@
   color: var(--text-2);
 }
 
-.mfb-concern--placed { cursor: pointer; }
-.mfb-concern--placed:hover, .mfb-concern--active { border-color: var(--yellow); }
+.mfb-concern--placed {
+  cursor: pointer;
+}
+.mfb-concern--placed:hover,
+.mfb-concern--active {
+  border-color: var(--yellow);
+}
 
 .mfb-concern__show {
   margin-top: 6px;
@@ -169,16 +177,48 @@
   font-weight: 600;
   cursor: pointer;
 }
-.mfb-concern__show:hover { text-decoration: underline; text-underline-offset: 3px; }
-.mfb-concern__show:focus-visible { outline: none; border-radius: 3px; box-shadow: var(--focus-ring); }
+.mfb-concern__show:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mfb-concern__show:focus-visible {
+  outline: none;
+  border-radius: 3px;
+  box-shadow: var(--focus-ring);
+}
 
 /* Neutral: a guess about a person, not a warning about the code. */
-.mfb-remark { padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; font-size: var(--fs-ui); line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; }
-.mfb-remark--active { border-color: var(--yellow); }
-.mfb-remark p { margin: 0; }
-.mfb-remark .mfb-remark__said { margin-top: 6px; color: var(--muted); font-size: var(--fs-small); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.mfb-remark__links { display: flex; gap: 14px; }
-.mfb-remark__links .mfb-concern__show { color: var(--text-2); }
+.mfb-remark {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: var(--fs-ui);
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mfb-remark--active {
+  border-color: var(--yellow);
+}
+.mfb-remark p {
+  margin: 0;
+}
+.mfb-remark .mfb-remark__said {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.mfb-remark__links {
+  display: flex;
+  gap: 14px;
+}
+.mfb-remark__links .mfb-concern__show {
+  color: var(--text-2);
+}
 
 .mfb-by {
   margin: 0;
@@ -208,7 +248,10 @@
   align-items: flex-start;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    border-color 0.12s ease;
 }
 
 .mfb-step:hover {
@@ -320,7 +363,9 @@
   background: #1e1d1b;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.03) inset;
   max-width: 100%;
 }
 
@@ -429,4 +474,6 @@
 }
 
 /* Before it is started there is no countdown to hold the end of the bar. */
-.mfb-autopilot__label:last-child { padding-right: 14px; }
+.mfb-autopilot__label:last-child {
+  padding-right: 14px;
+}

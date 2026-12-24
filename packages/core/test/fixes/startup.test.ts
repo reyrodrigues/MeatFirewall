@@ -28,8 +28,18 @@ function stuckGh() {
 
 describe("18: a full inbox and a slow GitHub do not hold up the start", () => {
   const event = (cwd: string, i: number) => ({
-    mf: 1, agent: "antigravity", at: Date.now() - 2 * 24 * 3600_000, cwd, branch: `b${i}`, head: "",
-    payload: { hookEventName: "PostToolUse", conversationId: `c${i}`, toolCall: { name: "run_command", args: { CommandLine: "gh pr create --fill" } }, stepIdx: 3 },
+    mf: 1,
+    agent: "antigravity",
+    at: Date.now() - 2 * 24 * 3600_000,
+    cwd,
+    branch: `b${i}`,
+    head: "",
+    payload: {
+      hookEventName: "PostToolUse",
+      conversationId: `c${i}`,
+      toolCall: { name: "run_command", args: { CommandLine: "gh pr create --fill" } },
+      stepIdx: 3,
+    },
   })
 
   test("startCapture returns at once, and stop cancels the lookup without losing the event", async () => {
@@ -67,7 +77,13 @@ describe("24: closing does not wait out requests that will not finish", () => {
       }
     })()
     const output = { write: (c: string) => (sent.push(JSON.parse(c)), true), once() {}, off() {} }
-    const server = serve({ input, output, dispatch: (m) => dispatch(m), logger: { info() {}, warn() {}, error() {} }, events: new CoreEventBus() })
+    const server = serve({
+      input,
+      output,
+      dispatch: (m) => dispatch(m),
+      logger: { info() {}, warn() {}, error() {} },
+      events: new CoreEventBus(),
+    })
     const call = (id: number, method: string) => push(`${JSON.stringify({ jsonrpc: "2.0", id, method })}\n`)
     return { server, call, end: () => end(), sent }
   }

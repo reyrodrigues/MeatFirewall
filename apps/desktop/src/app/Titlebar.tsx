@@ -45,36 +45,97 @@ function PanelToggle({ side, shown, onToggle }: { side: Side; shown: boolean; on
   const what = side === "files" ? "file list" : "brief"
   const label = `${shown ? "Hide" : "Show"} the ${what}`
   return (
-    <IconButton className="app-toggle" data-side={side} aria-label={label} title={`${label} (${keyLabel(side === "files" ? "⌘B" : "⇧⌘B")})`} onClick={() => onToggle(side)}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+    <IconButton
+      className="app-toggle"
+      data-side={side}
+      aria-label={label}
+      title={`${label} (${keyLabel(side === "files" ? "⌘B" : "⇧⌘B")})`}
+      onClick={() => onToggle(side)}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
         <rect x="3" y="4" width="18" height="16" rx="2.5" />
         {side === "files" ? <path d="M9 4v16" /> : <path d="M15 4v16" />}
-        {shown && <rect x={side === "files" ? 3 : 15} y="4" width="6" height="16" rx="1.5" fill="currentColor" stroke="none" opacity=".55" />}
+        {shown && (
+          <rect x={side === "files" ? 3 : 15} y="4" width="6" height="16" rx="1.5" fill="currentColor" stroke="none" opacity=".55" />
+        )}
       </svg>
     </IconButton>
   )
 }
 
-export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSearch, onOpenSettings, onKeys, updates, home, onHome, onDescription, panels, onTogglePanel, backTo, onBack }: TitlebarProps) {
+export const Titlebar = memo(function Titlebar({
+  view,
+  reconnecting,
+  model,
+  onSearch,
+  onOpenSettings,
+  onKeys,
+  updates,
+  home,
+  onHome,
+  onDescription,
+  panels,
+  onTogglePanel,
+  backTo,
+  onBack,
+}: TitlebarProps) {
   const flare = useFinished(view) + useFlares()
   return (
     <header className="titlebar">
       <div className="brand">
-        <button type="button" className="app-brand" aria-label="Your pull requests" aria-pressed={home} disabled={home === undefined} title={home === undefined ? undefined : "Your pull requests"} onClick={onHome}>
+        <button
+          type="button"
+          className="app-brand"
+          aria-label="Your pull requests"
+          aria-pressed={home}
+          disabled={home === undefined}
+          title={home === undefined ? undefined : "Your pull requests"}
+          onClick={onHome}
+        >
           <Logo flare={flare} />
           MeatFirewall
         </button>
         {panels && <PanelToggle side="files" shown={panels.files} onToggle={onTogglePanel} />}
         {panels && backTo && (
-          <Button size="sm" variant="ghost" className="app-back" aria-label={`Back to ${backTo}`} title={`Back to ${backTo} (${keyLabel("⌘[")})`} onClick={onBack}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="app-back"
+            aria-label={`Back to ${backTo}`}
+            title={`Back to ${backTo} (${keyLabel("⌘[")})`}
+            onClick={onBack}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
               <path d="M19 12H5M11 6l-6 6 6 6" />
             </svg>
             Back
           </Button>
         )}
       </div>
-      {view && !home && <button type="button" className="title" title="Read the description" disabled={!view.details} onClick={onDescription}>{view.pr.repo} #{view.pr.number} — {view.details?.title}</button>}
+      {view && !home && (
+        <button type="button" className="title" title="Read the description" disabled={!view.details} onClick={onDescription}>
+          {view.pr.repo} #{view.pr.number} — {view.details?.title}
+        </button>
+      )}
       <div className="titlebar-right">
         <span role="status" className="app-status">
           {reconnecting ? <Pill variant="warn">Reconnecting…</Pill> : view?.stale ? <Pill variant="warn">Offline, saved copy</Pill> : null}
@@ -98,14 +159,33 @@ export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSe
           </svg>
         </IconButton>
         <IconButton aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={onKeys}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <rect x="2.5" y="6" width="19" height="12.5" rx="2.5" />
             <path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14.5h8" />
           </svg>
         </IconButton>
         {panels && <PanelToggle side="brief" shown={panels.brief} onToggle={onTogglePanel} />}
         <IconButton aria-label="Settings" title={`Settings (${keyLabel("⌘,")})`} onClick={onOpenSettings}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <circle cx="12" cy="12" r="3" />
             <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
           </svg>
@@ -115,7 +195,12 @@ export const Titlebar = memo(function Titlebar({ view, reconnecting, model, onSe
   )
 })
 
-export interface Toast { title: string; description?: string; kind: string; action?: { label: string; run(): void } }
+export interface Toast {
+  title: string
+  description?: string
+  kind: string
+  action?: { label: string; run(): void }
+}
 
 /** The core's `toast` events, and what the window itself has to say. */
 export function Toasts({ notice = null }: { notice?: Toast | null }) {

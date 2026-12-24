@@ -61,9 +61,19 @@ export interface ProviderPreset {
 
 type Input = Omit<
   ProviderPreset,
-  | "kind" | "keyRequired" | "auth" | "modelListing" | "effort" | "maxTokensParam"
-  | "streamUsage" | "replayReasoning" | "defaultParallel" | "notes" | "unverified"
-> & Partial<ProviderPreset>
+  | "kind"
+  | "keyRequired"
+  | "auth"
+  | "modelListing"
+  | "effort"
+  | "maxTokensParam"
+  | "streamUsage"
+  | "replayReasoning"
+  | "defaultParallel"
+  | "notes"
+  | "unverified"
+> &
+  Partial<ProviderPreset>
 
 const preset = (p: Input): ProviderPreset => ({
   kind: "openai-compatible",
@@ -81,22 +91,31 @@ const preset = (p: Input): ProviderPreset => ({
 })
 
 /** Runs the program already on this computer, with whatever sign-in it has. */
-const app = (p: Pick<ProviderPreset, "id" | "name" | "privacy" | "notes" | "unverified"> & { cli: CliTool; termsWarning: string }): ProviderPreset =>
+const app = (
+  p: Pick<ProviderPreset, "id" | "name" | "privacy" | "notes" | "unverified"> & { cli: CliTool; termsWarning: string },
+): ProviderPreset =>
   preset({ ...p, group: "app", kind: "cli", baseUrl: "", keyUrl: null, keyRequired: false, modelListing: "app", defaultParallel: 2 })
 
 const region = (id: string, label: string, baseUrl: string) => ({ id, label, baseUrl })
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   preset({
-    id: "anthropic", name: "Claude", group: "frontier", kind: "anthropic",
+    id: "anthropic",
+    name: "Claude",
+    group: "frontier",
+    kind: "anthropic",
     baseUrl: "https://api.anthropic.com",
     keyUrl: "https://platform.claude.com/settings/keys",
-    auth: "x-api-key", modelListing: "anthropic", effort: "output_config",
+    auth: "x-api-key",
+    modelListing: "anthropic",
+    effort: "output_config",
     privacy: "Retention is set by your Anthropic organization. Some models require 30-day retention.",
     unverified: ["key page URL"],
   }),
   preset({
-    id: "openai", name: "OpenAI", group: "frontier",
+    id: "openai",
+    name: "OpenAI",
+    group: "frontier",
     baseUrl: "https://api.openai.com/v1",
     keyUrl: "https://platform.openai.com/api-keys",
     maxTokensParam: "max_completion_tokens",
@@ -107,25 +126,38 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["base URL", "key page URL"],
   }),
   preset({
-    id: "gemini", name: "Google Gemini", group: "frontier",
+    id: "gemini",
+    name: "Google Gemini",
+    group: "frontier",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     keyUrl: "https://aistudio.google.com/apikey",
     privacy: "Set by your Google project and billing tier.",
     notes: ["Thought signatures on tool calls are sent back as received."],
-    unverified: ["key page URL", "the thought-signature field (extra_content) is from community reports only", "stream_options support", "model list shape"],
+    unverified: [
+      "key page URL",
+      "the thought-signature field (extra_content) is from community reports only",
+      "stream_options support",
+      "model list shape",
+    ],
   }),
   preset({
-    id: "azure-openai", name: "Azure OpenAI", group: "frontier",
+    id: "azure-openai",
+    name: "Azure OpenAI",
+    group: "frontier",
     baseUrl: "https://{resource}.openai.azure.com/openai/v1",
     keyUrl: "https://portal.azure.com/",
-    auth: "api-key", modelListing: "manual", maxTokensParam: "max_completion_tokens",
+    auth: "api-key",
+    modelListing: "manual",
+    maxTokensParam: "max_completion_tokens",
     replayReasoning: false,
     privacy: "Set by your Azure subscription.",
     notes: ["Enter your deployment names as the models.", "A *.services.ai.azure.com/openai/v1 address also works."],
     unverified: ["that GET /models works as a key check", "key page URL"],
   }),
   app({
-    id: "claude-code", name: "Claude Code", cli: "claude",
+    id: "claude-code",
+    name: "Claude Code",
+    cli: "claude",
     privacy: "Your Claude account decides how long data is kept.",
     termsWarning:
       "Anthropic does not let other apps route requests through your plan. Its terms do not say whether running your own Claude Code counts. The Claude API avoids the question.",
@@ -133,7 +165,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["that the terms allow this use"],
   }),
   app({
-    id: "antigravity", name: "Antigravity", cli: "agy",
+    id: "antigravity",
+    name: "Antigravity",
+    cli: "agy",
     privacy: "Your Google account decides how long data is kept. It can always search the web.",
     termsWarning:
       "Google lets other apps run the Antigravity CLI, but not as a raw model proxy. Its terms do not say which of the two this is.",
@@ -141,15 +175,18 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["that the terms allow this use"],
   }),
   app({
-    id: "codex", name: "Codex", cli: "codex",
+    id: "codex",
+    name: "Codex",
+    cli: "codex",
     privacy: "Your OpenAI account decides how long data is kept.",
-    termsWarning:
-      "OpenAI recommends an API key for this. Its documentation does not say whether an app may use your ChatGPT plan.",
+    termsWarning: "OpenAI recommends an API key for this. Its documentation does not say whether an app may use your ChatGPT plan.",
     notes: ["Briefs only: chat and voice are off.", "Uses your ChatGPT plan's limits."],
     unverified: ["that the terms allow this use", "everything: written from the documentation, never run against a real Codex"],
   }),
   preset({
-    id: "openrouter", name: "OpenRouter", group: "router",
+    id: "openrouter",
+    name: "OpenRouter",
+    group: "router",
     baseUrl: "https://openrouter.ai/api/v1",
     keyUrl: "https://openrouter.ai/settings/keys",
     keyCheckPath: "/key",
@@ -159,21 +196,33 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL"],
   }),
   preset({
-    id: "deepinfra", name: "DeepInfra", group: "router",
+    id: "deepinfra",
+    name: "DeepInfra",
+    group: "router",
     baseUrl: "https://api.deepinfra.com/v1/openai",
     keyUrl: "https://deepinfra.com/dash/api_keys",
     privacy: "Check DeepInfra's data policy.",
-    unverified: ["key page URL", "retention policy", "model list fields", "reasoning field name", "whether the model list is public (which would weaken the key test)"],
+    unverified: [
+      "key page URL",
+      "retention policy",
+      "model list fields",
+      "reasoning field name",
+      "whether the model list is public (which would weaken the key test)",
+    ],
   }),
   preset({
-    id: "fireworks", name: "Fireworks", group: "cloud",
+    id: "fireworks",
+    name: "Fireworks",
+    group: "cloud",
     baseUrl: "https://api.fireworks.ai/inference/v1",
     keyUrl: "https://app.fireworks.ai/settings/users/api-keys",
     privacy: "Zero data retention for open models on chat completions, with no request setting needed.",
     unverified: ["key page URL", "model list endpoint and fields"],
   }),
   preset({
-    id: "cerebras", name: "Cerebras", group: "cloud",
+    id: "cerebras",
+    name: "Cerebras",
+    group: "cloud",
     baseUrl: "https://api.cerebras.ai/v1",
     keyUrl: "https://cloud.cerebras.ai/",
     maxTokensParam: "max_completion_tokens",
@@ -183,7 +232,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "retention policy"],
   }),
   preset({
-    id: "groq", name: "Groq", group: "cloud",
+    id: "groq",
+    name: "Groq",
+    group: "cloud",
     baseUrl: "https://api.groq.com/openai/v1",
     keyUrl: "https://console.groq.com/keys",
     maxTokensParam: "max_completion_tokens",
@@ -192,29 +243,43 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "stream_options support"],
   }),
   preset({
-    id: "together", name: "Together AI", group: "cloud",
+    id: "together",
+    name: "Together AI",
+    group: "cloud",
     baseUrl: "https://api.together.ai/v1",
     keyUrl: "https://api.together.ai/settings/api-keys",
     privacy: "Zero data retention is an organization setting.",
     unverified: ["key page URL", "model list fields"],
   }),
   preset({
-    id: "mistral", name: "Mistral", group: "europe",
+    id: "mistral",
+    name: "Mistral",
+    group: "europe",
     baseUrl: "https://api.mistral.ai/v1",
     keyUrl: "https://console.mistral.ai/api-keys",
     privacy: "Set in your Mistral account.",
     unverified: ["key page URL", "retention policy", "stream_options support"],
   }),
   preset({
-    id: "zai", name: "Z.ai", group: "china",
+    id: "zai",
+    name: "Z.ai",
+    group: "china",
     baseUrl: "https://api.z.ai/api/paas/v4",
     keyUrl: "https://z.ai/manage-apikey/apikey-list",
     extraBody: { thinking: { type: "enabled", clear_thinking: false } },
     privacy: "Check Z.ai's privacy policy.",
-    unverified: ["key page URL", "retention policy", "the model list endpoint", "reasoning_effort support", "clear_thinking inside the thinking object"],
+    unverified: [
+      "key page URL",
+      "retention policy",
+      "the model list endpoint",
+      "reasoning_effort support",
+      "clear_thinking inside the thinking object",
+    ],
   }),
   preset({
-    id: "qwen", name: "Qwen", group: "china",
+    id: "qwen",
+    name: "Qwen",
+    group: "china",
     baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
     regions: [
       region("singapore", "Singapore", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
@@ -229,14 +294,18 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "model list endpoint", "retention policy"],
   }),
   preset({
-    id: "deepseek", name: "DeepSeek", group: "china",
+    id: "deepseek",
+    name: "DeepSeek",
+    group: "china",
     baseUrl: "https://api.deepseek.com",
     keyUrl: "https://platform.deepseek.com/api_keys",
     privacy: "Check DeepSeek's privacy policy.",
     unverified: ["key page URL", "retention policy"],
   }),
   preset({
-    id: "moonshot", name: "Moonshot", group: "china",
+    id: "moonshot",
+    name: "Moonshot",
+    group: "china",
     baseUrl: "https://api.moonshot.ai/v1",
     regions: [
       region("international", "International", "https://api.moonshot.ai/v1"),
@@ -247,7 +316,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "China base URL", "retention policy"],
   }),
   preset({
-    id: "qwen-token-plan", name: "Qwen Token Plan", group: "plan",
+    id: "qwen-token-plan",
+    name: "Qwen Token Plan",
+    group: "plan",
     baseUrl: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
     regions: [
       region("alibaba", "Alibaba Cloud", "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"),
@@ -264,7 +335,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL"],
   }),
   preset({
-    id: "kimi-coding-plan", name: "Kimi Coding Plan", group: "plan",
+    id: "kimi-coding-plan",
+    name: "Kimi Coding Plan",
+    group: "plan",
     baseUrl: "https://api.kimi.ai/coding/v1",
     regions: [
       region("international", "International", "https://api.kimi.ai/coding/v1"),
@@ -281,7 +354,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["model list fields", "whether Kimi accepts a client it does not know"],
   }),
   preset({
-    id: "mistral-vibe", name: "Mistral Vibe", group: "plan",
+    id: "mistral-vibe",
+    name: "Mistral Vibe",
+    group: "plan",
     baseUrl: "https://api.mistral.ai/v1",
     keyUrl: "https://console.mistral.ai/api-keys",
     defaultParallel: 2,
@@ -294,7 +369,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "stream_options support"],
   }),
   preset({
-    id: "zai-coding-plan", name: "Z.ai Coding Plan", group: "plan",
+    id: "zai-coding-plan",
+    name: "Z.ai Coding Plan",
+    group: "plan",
     baseUrl: "https://api.z.ai/api/coding/paas/v4",
     keyUrl: "https://z.ai/manage-apikey/apikey-list",
     extraBody: { thinking: { type: "enabled", clear_thinking: false } },
@@ -307,23 +384,32 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     unverified: ["key page URL", "model list fields"],
   }),
   preset({
-    id: "ollama", name: "Ollama", group: "own",
+    id: "ollama",
+    name: "Ollama",
+    group: "own",
     baseUrl: "http://localhost:11434/v1",
-    keyUrl: null, keyRequired: false,
+    keyUrl: null,
+    keyRequired: false,
     privacy: "Runs on your machine.",
     notes: ["The context size actually loaded is set in Ollama, so it shows as unknown here."],
   }),
   preset({
-    id: "lmstudio", name: "LM Studio", group: "own",
+    id: "lmstudio",
+    name: "LM Studio",
+    group: "own",
     baseUrl: "http://localhost:1234/v1",
-    keyUrl: null, keyRequired: false,
+    keyUrl: null,
+    keyRequired: false,
     privacy: "Runs on your machine.",
     unverified: ["stream_options support", "reasoning_effort support"],
   }),
   preset({
-    id: "custom", name: "Other endpoint", group: "own",
+    id: "custom",
+    name: "Other endpoint",
+    group: "own",
     baseUrl: "",
-    keyUrl: null, keyRequired: false,
+    keyUrl: null,
+    keyRequired: false,
     privacy: "Set by whoever runs the endpoint.",
     notes: ["Enter the address that /chat/completions (or, for an Anthropic endpoint, /v1/messages) sits under."],
   }),

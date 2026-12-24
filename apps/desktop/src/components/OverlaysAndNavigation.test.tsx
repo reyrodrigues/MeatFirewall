@@ -45,11 +45,7 @@ describe("Modal, Popover, Navigation, Feedback & Showcase", () => {
       const [text, setText] = useState("")
       return (
         <Modal open={open} onClose={() => setOpen(false)} title="Add PR">
-          <Input
-            label="PR URL"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
+          <Input label="PR URL" value={text} onChange={(e) => setText(e.target.value)} />
           <Button onClick={() => setOpen(false)}>Add</Button>
         </Modal>
       )

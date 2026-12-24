@@ -1,5 +1,19 @@
 /** Scenarios are chosen with `?mock=<name>`; see docs/reports/0B-ui.md. */
-export const SCENARIOS = ["default", "first-run", "checking", "new", "empty", "no-model", "offline", "error", "self", "third-party", "no-context", "running", "large"] as const
+export const SCENARIOS = [
+  "default",
+  "first-run",
+  "checking",
+  "new",
+  "empty",
+  "no-model",
+  "offline",
+  "error",
+  "self",
+  "third-party",
+  "no-context",
+  "running",
+  "large",
+] as const
 export type Scenario = (typeof SCENARIOS)[number]
 
 export interface MockOptions {

@@ -3,9 +3,20 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import {
-  AppError, defaultSettings,
-  type Brief, type ChatMessage, type Connection, type EventName, type FileState, type LlmEvent, type LlmRequest, type ModelInfo,
-  type PRDetails, type PRFile, type PRRecord, type Settings,
+  AppError,
+  defaultSettings,
+  type Brief,
+  type ChatMessage,
+  type Connection,
+  type EventName,
+  type FileState,
+  type LlmEvent,
+  type LlmRequest,
+  type ModelInfo,
+  type PRDetails,
+  type PRFile,
+  type PRRecord,
+  type Settings,
 } from "@meatfirewall/shared"
 import type { DiffTools, GitHub, Llm, Store, ToolRunner } from "../../src/ports.ts"
 import { createReviewRuntime } from "../../src/review/index.ts"
@@ -24,7 +35,11 @@ export function prFile(name: string, over: Partial<PRFile> = {}): PRFile {
 
 export const fakeDiffTools: DiffTools = {
   fileDiff: (f, diffs) => diffs[f.path] ?? (f.patch ? diffText(f.path, f.patch) : undefined),
-  diffHash: (f, diff) => createHash("sha1").update(`${diff ?? ""}|${f.status}|${f.previousPath ?? ""}`).digest("hex").slice(0, 16),
+  diffHash: (f, diff) =>
+    createHash("sha1")
+      .update(`${diff ?? ""}|${f.status}|${f.previousPath ?? ""}`)
+      .digest("hex")
+      .slice(0, 16),
   // One chunk per hunk.
   chunkDiff(diff) {
     const lines = diff.split("\n")
@@ -35,8 +50,15 @@ export const fakeDiffTools: DiffTools = {
         const e = starts[index + 1] ?? lines.length
         const body = lines.slice(s + 1, e)
         return {
-          index, ranges: [[s, e]] as [number, number][], startLine: s, endLine: e, header: lines[s]!, oldStart: 1, newStart: 1,
-          additions: body.filter((l) => l.startsWith("+")).length, deletions: body.filter((l) => l.startsWith("-")).length,
+          index,
+          ranges: [[s, e]] as [number, number][],
+          startLine: s,
+          endLine: e,
+          header: lines[s]!,
+          oldStart: 1,
+          newStart: 1,
+          additions: body.filter((l) => l.startsWith("+")).length,
+          deletions: body.filter((l) => l.startsWith("-")).length,
         }
       }),
     }
@@ -80,7 +102,8 @@ export class MemoryStore {
   states: FileState[] = []
   listFileStates = (_pr: string) => this.states
   getRemoteContext = (_pr: string): { url: string; author: string; updatedAt: string; context: unknown } | undefined => undefined
-  listMessages = (pr: string, p?: string) => [...this.messages.values()].filter((m) => m.prId === pr && (p === undefined || m.path === p)).map((m) => ({ ...m }))
+  listMessages = (pr: string, p?: string) =>
+    [...this.messages.values()].filter((m) => m.prId === pr && (p === undefined || m.path === p)).map((m) => ({ ...m }))
   putMessage = (m: ChatMessage) => {
     this.need(m.prId)
     this.messages.set(m.id, structuredClone(m))
@@ -116,15 +139,32 @@ export function gate() {
 }
 
 export const reply = (over: Record<string, unknown> = {}) =>
-  JSON.stringify({ severity: 2, title: "Change a value", what: "What.", why: "Why.", intent: "matches", concerns: [], sessions: [], steps: [], chunkTitles: [], ...over })
+  JSON.stringify({
+    severity: 2,
+    title: "Change a value",
+    what: "What.",
+    why: "Why.",
+    intent: "matches",
+    concerns: [],
+    sessions: [],
+    steps: [],
+    chunkTitles: [],
+    ...over,
+  })
 
 export const promptOf = (req: LlmRequest): string =>
-  req.messages.flatMap((m) => m.content).map((c) => (c.type === "text" ? c.text : c.type === "tool_result" ? c.content : "")).join("\n")
+  req.messages
+    .flatMap((m) => m.content)
+    .map((c) => (c.type === "text" ? c.text : c.type === "tool_result" ? c.content : ""))
+    .join("\n")
 
 export const systemOf = (req: LlmRequest): string => req.system.map((s) => s.text).join("\n")
 /** Everything a request puts in front of the model, to check it against a context window. */
 export const sizeOf = (req: LlmRequest): number =>
-  systemOf(req).length + req.messages.flatMap((m) => m.content).reduce((n, c) => n + (c.type === "text" ? c.text.length : c.type === "tool_result" ? c.content.length : 0), 0)
+  systemOf(req).length +
+  req.messages
+    .flatMap((m) => m.content)
+    .reduce((n, c) => n + (c.type === "text" ? c.text.length : c.type === "tool_result" ? c.content.length : 0), 0)
 
 /** The cacheable context blocks that lead the first user message. */
 export const contextOf = (req: LlmRequest, i: number): string => {
@@ -134,13 +174,25 @@ export const contextOf = (req: LlmRequest, i: number): string => {
 
 export const fileInPrompt = (req: LlmRequest): string => /kind="file name">\n([^\s]+)/.exec(promptOf(req))?.[1] ?? ""
 
-export const noGit: ToolRunner = { resolve: async () => undefined, reset: () => {}, run: async () => Promise.reject(new AppError("tool_missing", "no git")) }
+export const noGit: ToolRunner = {
+  resolve: async () => undefined,
+  reset: () => {},
+  run: async () => Promise.reject(new AppError("tool_missing", "no git")),
+}
 
 export function harness(opts: { files?: PRFile[]; script?: Script; directory?: string; deps?: Partial<ReviewDeps> } = {}) {
   const store = new MemoryStore()
   const pr: PRRecord = {
-    id: "o-r-1", url: "https://github.com/o/r/pull/1", owner: "o", repo: "r", number: 1, agent: "claude-code",
-    sessions: [], directory: opts.directory, createdAt: 0, updatedAt: 0,
+    id: "o-r-1",
+    url: "https://github.com/o/r/pull/1",
+    owner: "o",
+    repo: "r",
+    number: 1,
+    agent: "claude-code",
+    sessions: [],
+    directory: opts.directory,
+    createdAt: 0,
+    updatedAt: 0,
   }
   store.prs.set(pr.id, pr)
 
@@ -151,7 +203,19 @@ export function harness(opts: { files?: PRFile[]; script?: Script; directory?: s
     body: "A description",
     at: {} as Record<string, string>,
   }
-  const details = (): PRDetails => ({ title: "T", body: gh.body, state: "OPEN", headRef: "f", baseRef: "main", headSha: gh.head, baseSha: "b".repeat(40), author: "x", additions: 1, deletions: 1, changedFiles: gh.files.length })
+  const details = (): PRDetails => ({
+    title: "T",
+    body: gh.body,
+    state: "OPEN",
+    headRef: "f",
+    baseRef: "main",
+    headSha: gh.head,
+    baseSha: "b".repeat(40),
+    author: "x",
+    additions: 1,
+    deletions: 1,
+    changedFiles: gh.files.length,
+  })
   const github = {
     details: async () => ({ data: details(), stale: false }),
     files: async () => ({ data: gh.files, stale: false }),
@@ -160,7 +224,11 @@ export function harness(opts: { files?: PRFile[]; script?: Script; directory?: s
   } as unknown as GitHub
 
   const calls: LlmRequest[] = []
-  const llmState = { script: opts.script ?? ((() => say(reply())) as Script), maxParallel: undefined as number | undefined, baseUrl: "http://host.test/v1" }
+  const llmState = {
+    script: opts.script ?? ((() => say(reply())) as Script),
+    maxParallel: undefined as number | undefined,
+    baseUrl: "http://host.test/v1",
+  }
   const llm: Llm = {
     client(connectionId) {
       if (connectionId !== "c") throw new AppError("no_model", "That connection is gone.")
@@ -186,7 +254,12 @@ export function harness(opts: { files?: PRFile[]; script?: Script; directory?: s
     store: store as unknown as Store,
     github,
     sessions: {
-      transcripts: async () => [{ ref: { agent: "claude-code", sessionId: "sess1234abcd", recordedAt: 0 }, messages: [{ role: "user", text: "please change the value" }] }],
+      transcripts: async () => [
+        {
+          ref: { agent: "claude-code", sessionId: "sess1234abcd", recordedAt: 0 },
+          messages: [{ role: "user", text: "please change the value" }],
+        },
+      ],
       fileMap: async () => ({ byFile: {}, sessionHits: {} }),
       discover: async () => ({ sessions: [], candidates: 0 }),
     },
@@ -196,7 +269,8 @@ export function harness(opts: { files?: PRFile[]; script?: Script; directory?: s
     remoteContext: {
       brief: (_id, p, hash) => (remoteBriefs.get(p)?.diffHash === hash ? remoteBriefs.get(p) : undefined),
       fileHistory: () => undefined,
-      forReviewer: () => undefined, digest: () => undefined,
+      forReviewer: () => undefined,
+      digest: () => undefined,
       asks: () => undefined,
     },
     events: { emit: (event, payload) => void events.push({ event, payload }) },

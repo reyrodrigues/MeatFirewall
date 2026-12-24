@@ -20,10 +20,24 @@ async function startLlm() {
   const server = createServer(async (req, res) => {
     let body = ""
     for await (const part of req) body += part
-    if (req.headers.authorization !== `Bearer ${KEY}`) return void res.writeHead(401, { "content-type": "application/json" }).end('{"error":{"message":"bad key"}}')
-    if (req.url!.endsWith("/models")) return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ object: "list", data: [{ id: "fake-1", object: "model" }] }))
+    if (req.headers.authorization !== `Bearer ${KEY}`)
+      return void res.writeHead(401, { "content-type": "application/json" }).end('{"error":{"message":"bad key"}}')
+    if (req.url!.endsWith("/models"))
+      return void res
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ object: "list", data: [{ id: "fake-1", object: "model" }] }))
     prompts.push(body)
-    const brief = { severity: 3, title: "A change", what: "It changes code.", why: "The person asked.", intent: "matches", concerns: [], sessions: [], steps: [], chunkTitles: [] }
+    const brief = {
+      severity: 3,
+      title: "A change",
+      what: "It changes code.",
+      why: "The person asked.",
+      intent: "matches",
+      concerns: [],
+      sessions: [],
+      steps: [],
+      chunkTitles: [],
+    }
     const text = body.includes("severity") ? JSON.stringify(brief) : "This is the answer from the model."
     res.writeHead(200, { "content-type": "text/event-stream" })
     const send = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`)
@@ -114,7 +128,12 @@ export async function startHost() {
   }
 
   return {
-    llm, home, calls, events, keychain, attach,
+    llm,
+    home,
+    calls,
+    events,
+    keychain,
+    attach,
     log: () => log,
     async call(method: string, params: unknown = {}): Promise<any> {
       const { result, error } = await send(method, params)

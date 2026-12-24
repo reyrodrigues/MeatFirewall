@@ -4,19 +4,55 @@
  * Change this file only in its own commit.
  */
 import type {
-  AgentKind, ImportReport,
-  AppError, BlameRange, Brief, ChatMessage, Connection, DiffChunk, EventName, EventPayload, FileSessionLink, FileState, FileTouch, FoundPR, HostThread, LineComment, LlmClient,
-  ModelInfo, PRDetails, PRFile, PRRecord, RemoteContextInfo, ReviewEvent, SessionRef, Settings, TranscriptMessage,
+  AgentKind,
+  ImportReport,
+  AppError,
+  BlameRange,
+  Brief,
+  ChatMessage,
+  Connection,
+  DiffChunk,
+  EventName,
+  EventPayload,
+  FileSessionLink,
+  FileState,
+  FileTouch,
+  FoundPR,
+  HostThread,
+  LineComment,
+  LlmClient,
+  ModelInfo,
+  PRDetails,
+  PRFile,
+  PRRecord,
+  RemoteContextInfo,
+  ReviewEvent,
+  SessionRef,
+  Settings,
+  TranscriptMessage,
 } from "@meatfirewall/shared"
 
-export interface Clock { now(): number }
-export interface EventBus { emit<E extends EventName>(event: E, payload: EventPayload<E>): void }
+export interface Clock {
+  now(): number
+}
+export interface EventBus {
+  emit<E extends EventName>(event: E, payload: EventPayload<E>): void
+}
 /** Never pass prompts, code, transcripts or keys to a logger. */
-export interface Logger { info(msg: string, data?: Record<string, unknown>): void; warn(msg: string, data?: Record<string, unknown>): void; error(msg: string, data?: Record<string, unknown>): void }
+export interface Logger {
+  info(msg: string, data?: Record<string, unknown>): void
+  warn(msg: string, data?: Record<string, unknown>): void
+  error(msg: string, data?: Record<string, unknown>): void
+}
 
 // ------------------------------------------------------------------ 1A store/
 
-export interface RemoteContextRow { url: string; author: string; updatedAt: string; /** Validated ReviewContext JSON (see publish/). */ context: unknown }
+export interface RemoteContextRow {
+  url: string
+  author: string
+  updatedAt: string
+  /** Validated ReviewContext JSON (see publish/). */ context: unknown
+}
 
 /** Synchronous, like bun:sqlite. Every write is atomic; `update*` read and write in one transaction. */
 /** What has been published from here, by PR address so that it outlives removing the PR. */
@@ -105,22 +141,46 @@ export interface ToolRunner {
   /** Forget found paths: the person changed a path or asked to check again. */
   reset(): void
   /** Arguments are never passed through a shell. Throws AppError (tool_missing, timeout, aborted, ...). */
-  run(tool: ToolName, args: string[], opts?: {
-    cwd?: string; input?: string; timeoutMs?: number; signal?: AbortSignal; maxBytes?: number
-    /** Added to the environment. */
-    env?: Record<string, string>
-    /** Resolve for a failing exit code too. For programs that explain a failure on stdout. */
-    anyExit?: boolean
-  }): Promise<{ stdout: string; stderr: string; code?: number | null }>
+  run(
+    tool: ToolName,
+    args: string[],
+    opts?: {
+      cwd?: string
+      input?: string
+      timeoutMs?: number
+      signal?: AbortSignal
+      maxBytes?: number
+      /** Added to the environment. */
+      env?: Record<string, string>
+      /** Resolve for a failing exit code too. For programs that explain a failure on stdout. */
+      anyExit?: boolean
+    },
+  ): Promise<{ stdout: string; stderr: string; code?: number | null }>
 }
 
-export interface IssueComment { id: number; nodeId: string; author: string; body: string; url: string; createdAt: string; updatedAt: string; /** The writer's role in the repository, as GitHub names it. */ association?: string }
+export interface IssueComment {
+  id: number
+  nodeId: string
+  author: string
+  body: string
+  url: string
+  createdAt: string
+  updatedAt: string
+  /** The writer's role in the repository, as GitHub names it. */ association?: string
+}
 export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
 
 /** `cause` says why a stale cached copy was served. */
-export interface Fetched<T> { data: T; stale: boolean; cause?: AppError }
+export interface Fetched<T> {
+  data: T
+  stale: boolean
+  cause?: AppError
+}
 
-export interface PRCommit { sha: string; message: string }
+export interface PRCommit {
+  sha: string
+  message: string
+}
 
 /** An open pull request that is the person's to deal with. */
 export interface MyPR {
@@ -140,7 +200,14 @@ export interface MyPR {
 }
 
 /** A comment somebody left on a line of a pull request. */
-export interface PeerComment { author: string; body: string; path: string; /** The end of the diff it is about. */ hunk: string; url: string; createdAt: number }
+export interface PeerComment {
+  author: string
+  body: string
+  path: string
+  /** The end of the diff it is about. */ hunk: string
+  url: string
+  createdAt: number
+}
 
 export interface PRSearch {
   /** The newest comments on lines in a repository's pull requests, without those of bots and without replies. */
@@ -159,7 +226,10 @@ export interface GitHub {
   details(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRDetails>>
   files(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<PRFile[]>>
   /** Unified diff per file, keyed by new path. */
-  diffs(pr: PRKey, opts?: { force?: boolean }): Promise<Fetched<Record<string, string>> & { /** Files GitHub gave no diff for. */ missing?: string[] }>
+  diffs(
+    pr: PRKey,
+    opts?: { force?: boolean },
+  ): Promise<Fetched<Record<string, string>> & { /** Files GitHub gave no diff for. */ missing?: string[] }>
   /** Uncached: used right before publishing. */
   headSha(pr: PRKey): Promise<string>
   /** The first 100, oldest first. */
@@ -177,12 +247,29 @@ export interface GitHub {
   /** Folds the comment away as settled. */
   minimizeComment(pr: PRKey, nodeId: string): Promise<void>
   /** `notice`: the review is there, but the host did not take all of it as asked. */
-  submitReview(pr: PRKey, review: { event: ReviewEvent; body: string; commitSha: string; /** On lines of the diff. Only GitHub is ever given any. */ comments?: { path: string; side: "old" | "new"; line: number; startLine?: number; body: string }[] }): Promise<{ notice?: string } | void>
+  submitReview(
+    pr: PRKey,
+    review: {
+      event: ReviewEvent
+      body: string
+      commitSha: string
+      /** On lines of the diff. Only GitHub is ever given any. */ comments?: {
+        path: string
+        side: "old" | "new"
+        line: number
+        startLine?: number
+        body: string
+      }[]
+    },
+  ): Promise<{ notice?: string } | void>
 }
 
 // ------------------------------------------------------------------ 1C sessions/
 
-export interface SessionTranscript { ref: SessionRef; messages: TranscriptMessage[] }
+export interface SessionTranscript {
+  ref: SessionRef
+  messages: TranscriptMessage[]
+}
 export interface FileMap {
   /** Repo-relative path → sessions that edited it. */
   byFile: Record<string, FileSessionLink[]>
@@ -234,5 +321,9 @@ export interface RemoteContextReader {
   /** Opening asks per session, for the brief prompt. */
   asks(prId: string): string | undefined
   /** What the author wrote for the next reviewer. `diffHash` is the version of the file a flag is about. */
-  forReviewer(prId: string): { note?: string; flags: { path: string; note: string; diffHash: string }[]; comments: NonNullable<RemoteContextInfo["comments"]> } | undefined
+  forReviewer(
+    prId: string,
+  ):
+    | { note?: string; flags: { path: string; note: string; diffHash: string }[]; comments: NonNullable<RemoteContextInfo["comments"]> }
+    | undefined
 }

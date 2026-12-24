@@ -42,7 +42,9 @@
   line-height: 18px;
   resize: none;
   outline: none;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .settings-textfield::placeholder {
@@ -98,11 +100,27 @@
   word-break: break-all;
 }
 
-.settings-peer { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.settings-peer span { font-size: var(--fs-small); color: var(--muted); overflow-wrap: anywhere; }
-.settings-peer span[data-state="reading"] { color: var(--accent); }
-.settings-peer span[data-state="done"] { color: var(--green); }
-.settings-peer span[data-state="failed"] { color: var(--red); }
+.settings-peer {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-peer span {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.settings-peer span[data-state="reading"] {
+  color: var(--accent);
+}
+.settings-peer span[data-state="done"] {
+  color: var(--green);
+}
+.settings-peer span[data-state="failed"] {
+  color: var(--red);
+}
 
 /* Agent & tool rows */
 /* Rows of their panel, as wide as it is. A line parts them, not another box. */
@@ -112,8 +130,12 @@
   gap: 8px;
   padding: 12px 0;
 }
-.settings-item-card + .settings-item-card { border-top: 1px solid var(--border); }
-.block > .settings-item-card:last-child { padding-bottom: 2px; }
+.settings-item-card + .settings-item-card {
+  border-top: 1px solid var(--border);
+}
+.block > .settings-item-card:last-child {
+  padding-bottom: 2px;
+}
 
 .settings-item-card__head {
   display: flex;
@@ -169,7 +191,9 @@
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   column-gap: 28px;
 }
-.settings-tools > .settings-item-card { border-top: 1px solid var(--border); }
+.settings-tools > .settings-item-card {
+  border-top: 1px solid var(--border);
+}
 
 /* Failed inbox items */
 .settings-failed-list {
@@ -214,9 +238,25 @@
 /* Storage / data matrix */
 @media (max-width: 720px) {
   /* The sections become a row above the page, so the page gets the whole width. */
-  .settings-layout { flex-direction: column; }
-  .settings-layout .mf-sidebar-nav { width: auto; flex-direction: row; overflow-x: auto; padding: 6px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
-  .settings-layout .mf-sidebar-nav__item { flex: none; width: auto; }
-  .settings-layout .mf-sidebar-nav__footer { display: none; }
-  .settings-main { padding: 16px; }
+  .settings-layout {
+    flex-direction: column;
+  }
+  .settings-layout .mf-sidebar-nav {
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 6px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .settings-layout .mf-sidebar-nav__item {
+    flex: none;
+    width: auto;
+  }
+  .settings-layout .mf-sidebar-nav__footer {
+    display: none;
+  }
+  .settings-main {
+    padding: 16px;
+  }
 }

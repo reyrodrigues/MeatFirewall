@@ -63,9 +63,7 @@ function Harness({
   const files = prData.view?.files ?? []
   const activeFile =
     (file && files.some((f) => f.path === file) ? file : null) ??
-    (prData.view?.pr.autopilotPath && files.some((f) => f.path === prData.view!.pr.autopilotPath)
-      ? prData.view.pr.autopilotPath
-      : null) ??
+    (prData.view?.pr.autopilotPath && files.some((f) => f.path === prData.view!.pr.autopilotPath) ? prData.view.pr.autopilotPath : null) ??
     order[0] ??
     files[0]?.path ??
     null
@@ -101,7 +99,11 @@ function Harness({
 }
 
 const show = (client: CoreClient, props: { shortcuts?: boolean; paneRef?: React.Ref<LeftPaneHandle> } = {}) =>
-  render(<CoreProvider client={client}><Harness {...props} /></CoreProvider>)
+  render(
+    <CoreProvider client={client}>
+      <Harness {...props} />
+    </CoreProvider>,
+  )
 const ready = () => screen.findByRole("listbox", { name: "Pull request files" })
 const filter = () => screen.getByRole("searchbox", { name: "Filter files" })
 
@@ -143,7 +145,11 @@ describe("usePrData selection & fallback", () => {
 
   it("falls back to the first PR when none is selected", async () => {
     const onFallbackPr = vi.fn()
-    render(<CoreProvider client={spied().client}><Harness onFallbackPr={onFallbackPr} /></CoreProvider>)
+    render(
+      <CoreProvider client={spied().client}>
+        <Harness onFallbackPr={onFallbackPr} />
+      </CoreProvider>,
+    )
     await ready()
     await settle()
     expect(onFallbackPr.mock.calls).toEqual([[MAIN]])
@@ -171,7 +177,11 @@ describe("usePrData selection & fallback", () => {
     const { mock, client, muted } = spied()
     const onFallbackPr = vi.fn()
     let select!: (pr: string) => void
-    render(<CoreProvider client={client}><Harness onFallbackPr={onFallbackPr} expose={(s) => (select = s)} /></CoreProvider>)
+    render(
+      <CoreProvider client={client}>
+        <Harness onFallbackPr={onFallbackPr} expose={(s) => (select = s)} />
+      </CoreProvider>,
+    )
     await ready()
     await settle()
     onFallbackPr.mockClear()
@@ -184,7 +194,11 @@ describe("usePrData selection & fallback", () => {
 
   it("reports the fallback when the chosen PR is really gone", async () => {
     const onFallbackPr = vi.fn()
-    render(<CoreProvider client={spied().client}><Harness initialPr="gone-1" onFallbackPr={onFallbackPr} /></CoreProvider>)
+    render(
+      <CoreProvider client={spied().client}>
+        <Harness initialPr="gone-1" onFallbackPr={onFallbackPr} />
+      </CoreProvider>,
+    )
     await ready()
     await settle()
     expect(onFallbackPr.mock.calls).toEqual([[MAIN]])

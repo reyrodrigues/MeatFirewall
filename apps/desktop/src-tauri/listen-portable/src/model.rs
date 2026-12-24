@@ -9,17 +9,37 @@ use sha2::{Digest, Sha256};
 
 const FROM: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26/resolve/e8add5377a6cb7b629b5a0e08d6afe7a73442814";
 const FILES: [(&str, u64, &str); 4] = [
-    ("encoder-epoch-99-avg-1.int8.onnx", 26_015_366, "3a6ac78a31cc2c60ca8c1e2e2f43c878fbbcaf051ada4900e0a42ef8ba53d375"),
-    ("decoder-epoch-99-avg-1.int8.onnx", 1_307_236, "f462ab9189ba6f9b2658774e6bf3d651913de54a3833655dc5e093e2f5e4c2b6"),
-    ("joiner-epoch-99-avg-1.int8.onnx", 259_335, "6b183b6ec656e4d3ca6b86d0aeca992dac14df80aae6b416d7c068d0ff2bd4d7"),
-    ("tokens.txt", 5_048, "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb"),
+    (
+        "encoder-epoch-99-avg-1.int8.onnx",
+        26_015_366,
+        "3a6ac78a31cc2c60ca8c1e2e2f43c878fbbcaf051ada4900e0a42ef8ba53d375",
+    ),
+    (
+        "decoder-epoch-99-avg-1.int8.onnx",
+        1_307_236,
+        "f462ab9189ba6f9b2658774e6bf3d651913de54a3833655dc5e093e2f5e4c2b6",
+    ),
+    (
+        "joiner-epoch-99-avg-1.int8.onnx",
+        259_335,
+        "6b183b6ec656e4d3ca6b86d0aeca992dac14df80aae6b416d7c068d0ff2bd4d7",
+    ),
+    (
+        "tokens.txt",
+        5_048,
+        "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+    ),
 ];
 /// Made here from tokens.txt: how to spell a hint in the model's pieces.
 pub const VOCABULARY: &str = "bpe.vocab";
 
 pub fn folder() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let data = if cfg!(windows) { set("LOCALAPPDATA") } else { set("XDG_DATA_HOME").or_else(|| Some(set("HOME")?.join(".local/share"))) };
+    let data = if cfg!(windows) {
+        set("LOCALAPPDATA")
+    } else {
+        set("XDG_DATA_HOME").or_else(|| Some(set("HOME")?.join(".local/share")))
+    };
     Some(data?.join("dev.meatfirewall.app").join("speech-model-1"))
 }
 
@@ -58,7 +78,11 @@ pub fn installed(folder: &Path) -> bool {
 
 pub fn fetch(folder: &Path) -> Result<(), String> {
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(20))).timeout_recv_body(Some(Duration::from_secs(600))).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_recv_body(Some(Duration::from_secs(600)))
+        .build()
+        .into();
     for (name, size, hash) in FILES {
         let place = folder.join(name);
         if verified(&place, size, hash) {
@@ -104,8 +128,14 @@ fn save(from: impl Read, place: &Path, size: u64, hash: &str) -> Result<(), Stri
 /// enough to choose between spellings: a piece's score falls with its place in the list. These numbers
 /// spelled all of 127 words the way the model itself does.
 fn vocabulary(tokens: &str) -> String {
-    let pieces = tokens.lines().filter_map(|l| l.rsplit_once(' ')).filter(|(piece, _)| !piece.starts_with(['<', '#']));
-    pieces.enumerate().map(|(i, (piece, _))| format!("{piece}\t{:.4}\n", -((i + 10) as f32).ln() - 2.0)).collect()
+    let pieces = tokens
+        .lines()
+        .filter_map(|l| l.rsplit_once(' '))
+        .filter(|(piece, _)| !piece.starts_with(['<', '#']));
+    pieces
+        .enumerate()
+        .map(|(i, (piece, _))| format!("{piece}\t{:.4}\n", -((i + 10) as f32).ln() - 2.0))
+        .collect()
 }
 
 fn write_vocabulary(folder: &Path) -> Result<(), String> {
@@ -139,6 +169,9 @@ mod tests {
 
     #[test]
     fn pieces_keep_their_order() {
-        assert_eq!(vocabulary("<blk> 0\nS 3\n▁THE 4\n#0 500\n"), "S\t-4.3026\n▁THE\t-4.3979\n");
+        assert_eq!(
+            vocabulary("<blk> 0\nS 3\n▁THE 4\n#0 500\n"),
+            "S\t-4.3026\n▁THE\t-4.3979\n"
+        );
     }
 }

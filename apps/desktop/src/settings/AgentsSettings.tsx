@@ -102,7 +102,10 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
               message:
                 "MeatFirewall's own hook script wrote a test event and the inbox read it. This does not show that any agent has the hook or runs it.",
             }
-          : { ok: false, message: `MeatFirewall's own hook script ran, but the inbox did not read its test event. Events that could not be read are kept in ${failedDir}` },
+          : {
+              ok: false,
+              message: `MeatFirewall's own hook script ran, but the inbox did not read its test event. Events that could not be read are kept in ${failedDir}`,
+            },
       )
     } catch (err) {
       setActionError(toAppError(err))
@@ -128,7 +131,10 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
     <section className="settings-section" aria-label="Agents settings">
       <div className="page-head">
         <h1>Agents</h1>
-        <p>Pull requests your agent opens with <code>gh pr create</code> arrive here with the session behind them, even while MeatFirewall is closed.</p>
+        <p>
+          Pull requests your agent opens with <code>gh pr create</code> arrive here with the session behind them, even while MeatFirewall is
+          closed.
+        </p>
       </div>
 
       {(actionError || agentsQuery.error) && (
@@ -156,17 +162,15 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
         </div>
 
         {testResult && (
-          <NoticeBanner
-            variant={testResult.ok ? "good" : "warn"}
-            onDismiss={() => setTestResult(null)}
-          >
+          <NoticeBanner variant={testResult.ok ? "good" : "warn"} onDismiss={() => setTestResult(null)}>
             {testResult.message}
           </NoticeBanner>
         )}
 
         {lastCapture && (
           <NoticeBanner variant="info" onDismiss={() => setLastCapture(null)}>
-            Just arrived from <b>{AGENT_LABEL[lastCapture.agent as AgentName] ?? lastCapture.agent}</b>: {lastCapture.title ?? lastCapture.prId}
+            Just arrived from <b>{AGENT_LABEL[lastCapture.agent as AgentName] ?? lastCapture.agent}</b>:{" "}
+            {lastCapture.title ?? lastCapture.prId}
           </NoticeBanner>
         )}
 
@@ -200,9 +204,7 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
                         variant="primary"
                         size="sm"
                         loading={isBusy}
-                        onClick={() =>
-                          agent.installed === "legacy" ? setReplacing(agent.agent) : void handleInstall(agent.agent)
-                        }
+                        onClick={() => (agent.installed === "legacy" ? setReplacing(agent.agent) : void handleInstall(agent.agent))}
                       >
                         {agent.installed === "legacy" ? "Replace…" : "Update"}
                       </Button>
@@ -217,20 +219,13 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
                       </Button>
                     ) : null}
                     {agent.installed !== "no" && agent.installed !== "legacy" && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        loading={isBusy}
-                        onClick={() => void handleUninstall(agent.agent)}
-                      >
+                      <Button variant="ghost" size="sm" loading={isBusy} onClick={() => void handleUninstall(agent.agent)}>
                         Remove
                       </Button>
                     )}
                   </div>
                 </div>
-                {agent.error && (
-                  <ErrorBanner message={agent.error} />
-                )}
+                {agent.error && <ErrorBanner message={agent.error} />}
               </div>
             )
           })
@@ -263,19 +258,11 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
                 </div>
                 <div className="settings-item-card__actions">
                   {hostActions?.onRetryFailedInbox && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void hostActions.onRetryFailedInbox?.(item.id)}
-                    >
+                    <Button variant="secondary" size="sm" onClick={() => void hostActions.onRetryFailedInbox?.(item.id)}>
                       Retry
                     </Button>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleDismissFailed(item.id)}
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => void handleDismissFailed(item.id)}>
                     Dismiss
                   </Button>
                 </div>

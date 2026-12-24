@@ -56,12 +56,7 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
 
     render(
       <CoreProvider client={client}>
-        <VerdictBar
-          prId={prId}
-          file={file}
-          diffHash={diffRes.diffHash}
-          onVerdictChanged={onVerdictChanged}
-        />
+        <VerdictBar prId={prId} file={file} diffHash={diffRes.diffHash} onVerdictChanged={onVerdictChanged} />
       </CoreProvider>,
     )
 
@@ -78,9 +73,7 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
         },
       })
     })
-    expect(onVerdictChanged).toHaveBeenCalledWith(
-      expect.objectContaining({ verdict: "approved", diffHash: diffRes.diffHash }),
-    )
+    expect(onVerdictChanged).toHaveBeenCalledWith(expect.objectContaining({ verdict: "approved", diffHash: diffRes.diffHash }))
   })
 
   it("opens inline Request changes composer with banner & Cancel, and sends diffHash + note on save", async () => {
@@ -95,12 +88,7 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
 
     render(
       <CoreProvider client={client}>
-        <VerdictBar
-          prId={prId}
-          file={file}
-          diffHash={diffRes.diffHash}
-          onRequestChangesOpenChange={onRequestChangesOpenChange}
-        />
+        <VerdictBar prId={prId} file={file} diffHash={diffRes.diffHash} onRequestChangesOpenChange={onRequestChangesOpenChange} />
       </CoreProvider>,
     )
 
@@ -200,17 +188,13 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
     })
 
     // Case 1: one stale file -> Submit disabled
-    const { rerender } = render(
-      <SubmitReadinessButton files={[fileA, fileBStale, lowTouch]} onOpenSubmit={onOpenSubmit} />,
-    )
+    const { rerender } = render(<SubmitReadinessButton files={[fileA, fileBStale, lowTouch]} onOpenSubmit={onOpenSubmit} />)
     expect((screen.getByRole("button", { name: /submit review/i }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText(/1 file to review again/i)).toBeTruthy()
 
     // Case 2: one undecided file -> Submit disabled
     const fileBUndecided = makeFile({ path: "src/b.ts", diffHash: "hB-new", verdict: null })
-    rerender(
-      <SubmitReadinessButton files={[fileA, fileBUndecided, lowTouch]} onOpenSubmit={onOpenSubmit} />,
-    )
+    rerender(<SubmitReadinessButton files={[fileA, fileBUndecided, lowTouch]} onOpenSubmit={onOpenSubmit} />)
     expect((screen.getByRole("button", { name: /submit review/i }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByRole("button", { name: /submit review/i }).title).toBe("1 file left to review first")
     expect(screen.getByText("1 file left to review first")).toBeTruthy()
@@ -226,9 +210,7 @@ describe("VerdictBar & SubmitReadinessButton (WP 2E)", () => {
     expect(readiness.approvedCount).toBe(1)
     expect(readiness.changesCount).toBe(1)
 
-    rerender(
-      <SubmitReadinessButton files={[fileA, fileBFresh, lowTouch]} onOpenSubmit={onOpenSubmit} />,
-    )
+    rerender(<SubmitReadinessButton files={[fileA, fileBFresh, lowTouch]} onOpenSubmit={onOpenSubmit} />)
     const submitBtn = screen.getByRole("button", { name: /submit review/i }) as HTMLButtonElement
     expect(submitBtn.disabled).toBe(false)
     await user.click(submitBtn)

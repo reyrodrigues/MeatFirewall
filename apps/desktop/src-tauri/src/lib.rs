@@ -118,8 +118,7 @@ fn core_restart(core: State<'_, Core>) {
 
 #[tauri::command]
 fn open_logs(core: State<'_, Core>) -> Result<(), AppError> {
-    links::open(core.log.dir().as_os_str())
-        .map_err(|e| AppError::new("internal", e.to_string()))
+    links::open(core.log.dir().as_os_str()).map_err(|e| AppError::new("internal", e.to_string()))
 }
 
 #[tauri::command]
@@ -130,7 +129,14 @@ fn set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), AppError> {
 }
 
 #[tauri::command]
-async fn voice_start(app: AppHandle, voice: State<'_, voice::Voice>, turn: u64, ask: bool, device: Option<String>, words: Vec<String>) -> Result<(), AppError> {
+async fn voice_start(
+    app: AppHandle,
+    voice: State<'_, voice::Voice>,
+    turn: u64,
+    ask: bool,
+    device: Option<String>,
+    words: Vec<String>,
+) -> Result<(), AppError> {
     let voice = voice.inner().clone();
     let epoch = voice.close_epoch();
     blocking(move || {
@@ -310,7 +316,10 @@ mod tests {
         assert_eq!(resolve_data_home(None, user.clone()), fallback);
         assert_eq!(resolve_data_home(Some(OsString::from("")), user.clone()), fallback);
         assert_eq!(resolve_data_home(Some(OsString::from("-a")), user.clone()), fallback);
-        assert_eq!(resolve_data_home(Some(OsString::from("relative/path")), user.clone()), fallback);
+        assert_eq!(
+            resolve_data_home(Some(OsString::from("relative/path")), user.clone()),
+            fallback
+        );
         // "/tmp" is not absolute on Windows, which wants a drive.
         let custom = std::env::temp_dir().join("custom-mf");
         assert_eq!(resolve_data_home(Some(custom.clone().into_os_string()), user), custom);

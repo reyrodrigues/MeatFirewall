@@ -50,10 +50,7 @@ mod tests {
 
     #[test]
     fn redacts_known_and_shaped_secrets_but_not_ordinary_words() {
-        let known = HashSet::from([
-            "opaque-value-1234".to_string(),
-            "opaque".to_string(),
-        ]);
+        let known = HashSet::from(["opaque-value-1234".to_string(), "opaque".to_string()]);
         let empty: &[&str] = &[];
         assert_eq!(redact("key=opaque-value-1234!", &known), "key=[redacted]!");
         assert_eq!(

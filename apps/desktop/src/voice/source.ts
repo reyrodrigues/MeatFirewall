@@ -11,7 +11,11 @@ export type VoiceEvent =
   | { type: "ended" }
 
 /** `standard` is the one the system uses now. */
-export interface Microphone { id: string; name: string; standard: boolean }
+export interface Microphone {
+  id: string
+  name: string
+  standard: boolean
+}
 
 export interface VoiceSource {
   devices(): Promise<Microphone[]>
@@ -42,20 +46,37 @@ export const tauriVoice = (): VoiceSource => ({
 })
 
 /** Development and tests: `window.__mfVoice.say("next chunk")` speaks. */
-export function mockVoice(): VoiceSource & { say(text: string): void; begin(text: string): void; emit(event: VoiceEvent): void; running: boolean; granted: boolean; device?: string; connected: Microphone[] } {
+export function mockVoice(): VoiceSource & {
+  say(text: string): void
+  begin(text: string): void
+  emit(event: VoiceEvent): void
+  running: boolean
+  granted: boolean
+  device?: string
+  connected: Microphone[]
+} {
   const listeners = new Set<(event: VoiceEvent) => void>()
   const mock = {
     running: false,
     unsaid: "",
     device: undefined as string | undefined,
-    connected: [{ id: "built-in", name: "MacBook Pro Microphone", standard: true }, { id: "usb", name: "Yeti Nano", standard: false }] as Microphone[],
+    connected: [
+      { id: "built-in", name: "MacBook Pro Microphone", standard: true },
+      { id: "usb", name: "Yeti Nano", standard: false },
+    ] as Microphone[],
     devices: async () => [...mock.connected],
     granted: new URLSearchParams(window.location.search).get("mic") === "granted",
     async start(ask: boolean, _words: string[], device?: string) {
       mock.device = device
       if (ask) mock.granted = true
       mock.running = mock.granted
-      queueMicrotask(() => mock.emit(mock.granted ? { type: "state", state: "listening" } : { type: "error", code: "permission", message: "MeatFirewall may not use the microphone yet." }))
+      queueMicrotask(() =>
+        mock.emit(
+          mock.granted
+            ? { type: "state", state: "listening" }
+            : { type: "error", code: "permission", message: "MeatFirewall may not use the microphone yet." },
+        ),
+      )
     },
     async words(_words: string[]) {},
     async stop() {
@@ -73,7 +94,9 @@ export function mockVoice(): VoiceSource & { say(text: string): void; begin(text
       listeners.add(cb)
       return () => void listeners.delete(cb)
     },
-    emit(event: VoiceEvent) { for (const cb of listeners) cb(event) },
+    emit(event: VoiceEvent) {
+      for (const cb of listeners) cb(event)
+    },
     /** Somebody is speaking and has not paused yet. */
     begin(text: string) {
       if (!mock.running) return

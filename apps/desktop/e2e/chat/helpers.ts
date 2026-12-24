@@ -2,7 +2,9 @@ import { expect, type Locator, type Page } from "@playwright/test"
 import type { Harness } from "./harness/main.tsx"
 
 declare global {
-  interface Window { h: Harness }
+  interface Window {
+    h: Harness
+  }
 }
 
 export const PR = "rey-example-1"

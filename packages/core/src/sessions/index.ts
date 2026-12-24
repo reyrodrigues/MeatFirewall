@@ -53,13 +53,7 @@ export {
   type SessionTouches,
   type TouchStore,
 } from "./touches.ts"
-export {
-  buildDigest,
-  loadClaudeTranscripts,
-  normalizeClaudeTranscript,
-  normalizeOpencodeMessages,
-  toolSummary,
-} from "./transcripts.ts"
+export { buildDigest, loadClaudeTranscripts, normalizeClaudeTranscript, normalizeOpencodeMessages, toolSummary } from "./transcripts.ts"
 
 /** Pure diff, chunking, digest, and per-file history helpers implementing the `DiffTools` port. */
 export const diffTools: DiffTools = {
@@ -110,12 +104,21 @@ export function createSessions(deps: SessionsDeps): Sessions {
     return found
   }
 
-  const exportOnce = (sessionId: string) =>
-    shareBriefly(exports, sessionId, () => exportOpencodeSession(tools, sessionId, logger), Boolean)
+  const exportOnce = (sessionId: string) => shareBriefly(exports, sessionId, () => exportOpencodeSession(tools, sessionId, logger), Boolean)
   const listOnce = (cwd: string) =>
-    shareBriefly(lists, cwd, () => listOpencodeSessions(tools, cwd, 50, logger), (v) => v.length > 0)
+    shareBriefly(
+      lists,
+      cwd,
+      () => listOpencodeSessions(tools, cwd, 50, logger),
+      (v) => v.length > 0,
+    )
   const parseAgOnce = (file: string) =>
-    shareBriefly(agParsed, file, () => parseAntigravityTranscript(file), () => true)
+    shareBriefly(
+      agParsed,
+      file,
+      () => parseAntigravityTranscript(file),
+      () => true,
+    )
 
   async function loadAllTranscripts(pr: PRRecord): Promise<SessionTranscript[]> {
     const [claude, rest] = await Promise.all([

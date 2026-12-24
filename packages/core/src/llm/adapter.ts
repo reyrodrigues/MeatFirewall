@@ -32,7 +32,8 @@ export interface Adapter {
 export const truncatedStream = (host: string) =>
   new AppError("llm_unavailable", `The reply from ${host} stopped before it was finished.`, { reason: "no_finish" })
 
-export const unreadable = (host: string) => new AppError("llm_unavailable", `${host} sent a reply that could not be read.`, { reason: "unreadable" })
+export const unreadable = (host: string) =>
+  new AppError("llm_unavailable", `${host} sent a reply that could not be read.`, { reason: "unreadable" })
 
 /** Undefined for a cut-off last event; throws for anything else that is not a JSON object. */
 export function parseData(event: SseEvent, host: string): Record<string, any> | undefined {
@@ -64,7 +65,7 @@ const EFFORT_ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max"
 /** Ascending; names we do not know keep their reported order, at the end. */
 export function sortEfforts(levels: unknown): string[] {
   if (!Array.isArray(levels)) return []
-  const rank = (l: string) => (EFFORT_ORDER.indexOf(l) + 1 || EFFORT_ORDER.length + 1)
+  const rank = (l: string) => EFFORT_ORDER.indexOf(l) + 1 || EFFORT_ORDER.length + 1
   return [...new Set(levels.filter((l): l is string => typeof l === "string" && !!l))].sort((a, b) => rank(a) - rank(b))
 }
 
@@ -83,10 +84,16 @@ export const PROGRESS: Extract<LlmEvent, { type: "reasoning" }> = Object.freeze(
 /** How long a stream may carry nothing but heartbeats before it is given up. */
 export const QUIET_LIMIT_MS = 20 * 60_000
 export const quietError = (ms: number): AppError =>
-  new AppError("timeout", `The model host kept the connection open for ${Math.round(ms / 60_000)} minutes without sending anything, so the request was given up.`)
+  new AppError(
+    "timeout",
+    `The model host kept the connection open for ${Math.round(ms / 60_000)} minutes without sending anything, so the request was given up.`,
+  )
 
 /** What the request asked for that the host would not take. */
-export interface Refused { tools: boolean; effort: boolean }
+export interface Refused {
+  tools: boolean
+  effort: boolean
+}
 
 // Beside the `done` event rather than in it: the event's shape is the shared contract.
 const refusals = new WeakMap<LlmEvent, Refused>()

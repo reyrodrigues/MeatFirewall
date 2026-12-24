@@ -48,7 +48,12 @@ interface PartialFailureState {
 }
 
 const resultOf = (p: PartialFailureState): Output<"submit.context"> => ({
-  url: p.commentUrl, resolved: p.resolved, updated: p.updated, chars: p.chars, posted: p.posted, ...(p.commentsError ? { commentsError: p.commentsError } : {}),
+  url: p.commentUrl,
+  resolved: p.resolved,
+  updated: p.updated,
+  chars: p.chars,
+  posted: p.posted,
+  ...(p.commentsError ? { commentsError: p.commentsError } : {}),
 })
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
@@ -199,11 +204,19 @@ export function SelfReviewPublishDialog({
       const input = { prId, note: partial.note, keepSecrets: partial.keep }
       const now = await core.call("submit.contextPreview", input)
       if (now.body !== partial.shown.body || JSON.stringify(now.comments) !== JSON.stringify(partial.shown.comments)) {
-        return setPartial({ ...partial, commentsError: "Something changed since you agreed to this. Close this and upload again to see it first." })
+        return setPartial({
+          ...partial,
+          commentsError: "Something changed since you agreed to this. Close this and upload again to see it first.",
+        })
       }
-      const result = await publishOnce(core, () => core.call("submit.context", { ...input, expectedHeadSha: partial.headSha, previewHash: now.previewHash }))
+      const result = await publishOnce(core, () =>
+        core.call("submit.context", { ...input, expectedHeadSha: partial.headSha, previewHash: now.previewHash }),
+      )
       const next: PartialFailureState = {
-        ...partial, resolved: result.resolved, posted: result.posted, commentsError: result.commentsError ?? null,
+        ...partial,
+        resolved: result.resolved,
+        posted: result.posted,
+        commentsError: result.commentsError ?? null,
         minimizeError: result.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on GitHub.",
       }
       setPartial(next)
@@ -263,11 +276,7 @@ export function SelfReviewPublishDialog({
               disabled={busy || state.loading || state.outOfDate || Boolean(headMoved)}
               onClick={() => void handlePublish()}
             >
-              {publishing
-                ? "Uploading…"
-                : preview?.updatesExisting
-                  ? "Update context"
-                  : "Upload context"}
+              {publishing ? "Uploading…" : preview?.updatesExisting ? "Update context" : "Upload context"}
             </Button>
           </div>
         )
@@ -316,7 +325,6 @@ export function SelfReviewPublishDialog({
                 onRetry={!busy ? () => void handleRetryMinimize() : undefined}
               />
             )}
-
           </div>
         ) : (
           <>
@@ -366,12 +374,36 @@ export function SelfReviewPublishDialog({
                 </div>
 
                 <dl className="mf-contents" aria-label="What goes with it">
-                  <div><dt>Agent sessions</dt><dd>{count(preview.counts.sessions, "session")} with {count(preview.counts.prompts, "prompt")}</dd></div>
-                  {preview.inferred && <div><dt>What it is for</dt><dd>worked out by your model, and marked as such</dd></div>}
-                  <div><dt>Briefs</dt><dd>{count(preview.counts.briefs, "file")}</dd></div>
-                  <div><dt>Edits</dt><dd>{count(preview.counts.edits, "edit")}, each with its reason</dd></div>
-                  <div><dt>Your decisions</dt><dd>{count(preview.counts.verdicts, "file")}</dd></div>
-                  {preview.counts.qa > 0 && <div><dt>Your questions</dt><dd>{preview.counts.qa}, with the answers</dd></div>}
+                  <div>
+                    <dt>Agent sessions</dt>
+                    <dd>
+                      {count(preview.counts.sessions, "session")} with {count(preview.counts.prompts, "prompt")}
+                    </dd>
+                  </div>
+                  {preview.inferred && (
+                    <div>
+                      <dt>What it is for</dt>
+                      <dd>worked out by your model, and marked as such</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Briefs</dt>
+                    <dd>{count(preview.counts.briefs, "file")}</dd>
+                  </div>
+                  <div>
+                    <dt>Edits</dt>
+                    <dd>{count(preview.counts.edits, "edit")}, each with its reason</dd>
+                  </div>
+                  <div>
+                    <dt>Your decisions</dt>
+                    <dd>{count(preview.counts.verdicts, "file")}</dd>
+                  </div>
+                  {preview.counts.qa > 0 && (
+                    <div>
+                      <dt>Your questions</dt>
+                      <dd>{preview.counts.qa}, with the answers</dd>
+                    </div>
+                  )}
                 </dl>
 
                 {preview.dropped.length > 0 && (

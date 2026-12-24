@@ -52,11 +52,15 @@ export async function composeCore(o: CoreOptions) {
   }
   const capture = await startCapture({ home, userHome: o.userHome, store, events, logger, clock, tools })
   const core = createHandlers({
-    ...base, remoteContext, reviews,
+    ...base,
+    remoteContext,
+    reviews,
     prSearch: createPRSearch({ tools, clock }),
     publish: createPublishService(base),
     capture: capture.service,
-    version: o.version, home, shutdown: o.shutdown,
+    version: o.version,
+    home,
+    shutdown: o.shutdown,
   })
   awaitDiscovery = core.awaitDiscovery
   return {

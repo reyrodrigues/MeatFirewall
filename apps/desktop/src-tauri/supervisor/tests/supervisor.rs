@@ -90,7 +90,10 @@ fn alive(pid: u32) -> bool {
 #[test]
 fn says_hello_and_answers_calls_made_while_starting() {
     let c = core();
-    assert_eq!(val(c.0.call("test.echo", json!({ "a": 1 })).unwrap()), json!({ "a": 1 }));
+    assert_eq!(
+        val(c.0.call("test.echo", json!({ "a": 1 })).unwrap()),
+        json!({ "a": 1 })
+    );
     let status = c.0.status();
     assert_eq!(
         (status.state, status.version.as_deref()),
@@ -329,7 +332,8 @@ fn replays_saved_keys_as_such_and_forgets_the_refused_ones() {
         json!([{ "id": "conn-a", "replay": true }, { "id": "gone-b", "replay": true }])
     );
     // A key entered now is not a replay.
-    c.0.set_secret("conn-c", Some("test-key-cccc"), || Ok(|| Ok(()))).unwrap();
+    c.0.set_secret("conn-c", Some("test-key-cccc"), || Ok(|| Ok(())))
+        .unwrap();
     assert_eq!(
         val(c.0.call("test.received", json!({})).unwrap())[2],
         json!({ "id": "conn-c", "replay": false })
@@ -342,7 +346,12 @@ fn a_key_entered_while_the_core_was_down_is_not_a_replay() {
     let sup = Supervisor::new(config("../fixtures/stub-core.ts"), host.clone());
     let saved = host.clone();
     sup.set_secret("gone-new", Some("test-key-dddd"), move || {
-        saved.0.lock().unwrap().keys.push(("gone-new".into(), "test-key-dddd".into()));
+        saved
+            .0
+            .lock()
+            .unwrap()
+            .keys
+            .push(("gone-new".into(), "test-key-dddd".into()));
         Ok(|| Ok(()))
     })
     .unwrap();
@@ -392,7 +401,14 @@ fn a_core_that_never_says_hello_ends_in_failed_however_slowly_it_fails() {
     cfg.restart_window = Duration::from_millis(1);
     let c = start(TestHost::default(), cfg);
     wait_until("failure", || c.0.status().state == State::Failed);
-    let restarting = c.1 .0.lock().unwrap().states.iter().filter(|s| **s == State::Restarting).count();
+    let restarting =
+        c.1 .0
+            .lock()
+            .unwrap()
+            .states
+            .iter()
+            .filter(|s| **s == State::Restarting)
+            .count();
     assert_eq!(restarting, 3);
 }
 

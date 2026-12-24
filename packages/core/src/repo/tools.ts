@@ -25,7 +25,10 @@ export interface RepoToolsDeps {
   directory?: string
 }
 
-export interface ToolResult { content: string; isError?: boolean }
+export interface ToolResult {
+  content: string
+  isError?: boolean
+}
 
 export interface RepoTools {
   definitions: LlmTool[]
@@ -33,7 +36,11 @@ export interface RepoTools {
   run(name: string, input: unknown, signal?: AbortSignal): Promise<ToolResult>
 }
 
-interface Entry { mode: string; oid: string; size: number }
+interface Entry {
+  mode: string
+  oid: string
+  size: number
+}
 
 const isRegular = (e: Entry) => e.mode === "100644" || e.mode === "100755"
 
@@ -195,7 +202,8 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
   const glob = async (input: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
     const match = matcher(input.pattern)
     if (!match) return fail("A glob pattern of at most 200 characters is required.")
-    if (!(await hasCommit(signal))) return fail("Listing files is unavailable: the PR's head commit is not in a local checkout. read_file still works.")
+    if (!(await hasCommit(signal)))
+      return fail("Listing files is unavailable: the PR's head commit is not in a local checkout. read_file still works.")
     const paths = (await visible(signal)).filter(match)
     if (paths.length === 0) return { content: `No files match ${at}.` }
     const more = paths.length > MAX_LIST ? `\n[${paths.length - MAX_LIST} more not shown]` : ""
@@ -208,7 +216,11 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     if (e?.code === "timeout") return `The search ${at} timed out. Narrow it with a glob or a more specific pattern.`
     if (e?.details?.reason === "output_too_large") return `The search ${at} found too many matches to return. Narrow the pattern.`
     const stderr = typeof e?.details?.stderr === "string" ? e.details.stderr : ""
-    const cause = stderr.split("\n").find((l) => l.trim())?.trim().replaceAll(deps.directory!, ".")
+    const cause = stderr
+      .split("\n")
+      .find((l) => l.trim())
+      ?.trim()
+      .replaceAll(deps.directory!, ".")
     return `The search ${at} failed${cause ? `: ${cause.slice(0, 300)}` : e?.details?.exitCode === undefined ? ` (${e?.code ?? "error"}).` : ". Check that the pattern is a valid extended regular expression."}`
   }
 
@@ -241,11 +253,13 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
 
   const grep = async (input: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
     const pattern = input.pattern
-    if (typeof pattern !== "string" || !pattern || pattern.length > 500 || /[\0\r\n]/.test(pattern)) return fail("A single-line pattern of at most 500 characters is required.")
+    if (typeof pattern !== "string" || !pattern || pattern.length > 500 || /[\0\r\n]/.test(pattern))
+      return fail("A single-line pattern of at most 500 characters is required.")
     const hasGlob = input.glob !== undefined && input.glob !== ""
     const match = hasGlob ? matcher(input.glob) : () => true
     if (!match) return fail("The glob is not valid.")
-    if (!(await hasCommit(signal))) return fail("Search is unavailable: the PR's head commit is not in a local checkout. read_file still works.")
+    if (!(await hasCommit(signal)))
+      return fail("Search is unavailable: the PR's head commit is not in a local checkout. read_file still works.")
     const allVisible = await visible(signal)
     const matched = hasGlob ? allVisible.filter(match) : allVisible
     const allowed = new Set(matched)
@@ -255,7 +269,27 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     let out: string
     try {
       // From the root (":/" or ":(top,literal)..."), since the PR may have been opened from a folder inside the repository.
-      out = await git(["--no-literal-pathspecs", "grep", "--full-name", "-n", "-I", "-z", "-E", "--no-color", "--no-textconv", ...(input.ignore_case === true ? ["-i"] : []), "-e", pattern, sha, "--", ...pathspecs], signal, MAX_GREP_BYTES)
+      out = await git(
+        [
+          "--no-literal-pathspecs",
+          "grep",
+          "--full-name",
+          "-n",
+          "-I",
+          "-z",
+          "-E",
+          "--no-color",
+          "--no-textconv",
+          ...(input.ignore_case === true ? ["-i"] : []),
+          "-e",
+          pattern,
+          sha,
+          "--",
+          ...pathspecs,
+        ],
+        signal,
+        MAX_GREP_BYTES,
+      )
     } catch (err) {
       if (signal?.aborted) throw err
       const details = err instanceof AppError ? err.details : undefined
@@ -277,7 +311,11 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
     return { content: clip(`Matches ${at}:\n${lines.join("\n")}${more}`) }
   }
 
-  const handlers: Record<string, (input: Record<string, unknown>, signal?: AbortSignal) => Promise<ToolResult>> = { read_file: readFile, grep, glob }
+  const handlers: Record<string, (input: Record<string, unknown>, signal?: AbortSignal) => Promise<ToolResult>> = {
+    read_file: readFile,
+    grep,
+    glob,
+  }
 
   return {
     definitions: REPO_TOOL_DEFINITIONS,

@@ -1,6 +1,20 @@
 import { describe, expect, test } from "bun:test"
 import { AppError, type Brief } from "@meatfirewall/shared"
-import { callTool, diffText, fakeDiffTools, failWith, fileInPrompt, gate, harness, hunk, prFile, promptOf, reply, say, until } from "./fakes.ts"
+import {
+  callTool,
+  diffText,
+  fakeDiffTools,
+  failWith,
+  fileInPrompt,
+  gate,
+  harness,
+  hunk,
+  prFile,
+  promptOf,
+  reply,
+  say,
+  until,
+} from "./fakes.ts"
 
 /** Rows: 0,1 preamble; 2 header; 3 context; 4,5 change; 6 context; 7 header; 8,9 change. */
 const twoHunks = diffText("a.ts", hunk(1, " x", "-a", "+b", " y"), hunk(40, "-c", "+d"))
@@ -13,7 +27,14 @@ async function run(h: ReturnType<typeof harness>, force?: boolean) {
 
 describe("file briefs", () => {
   test("briefs every file including lockfiles, skips user low-touch patterns and pure renames without a call, and reopening costs nothing", async () => {
-    const h = harness({ files: [prFile("a.ts"), prFile("bun.lock"), prFile("gen/x.ts"), prFile("m.ts", { status: "renamed", previousPath: "n.ts", additions: 0, deletions: 0, patch: undefined })] })
+    const h = harness({
+      files: [
+        prFile("a.ts"),
+        prFile("bun.lock"),
+        prFile("gen/x.ts"),
+        prFile("m.ts", { status: "renamed", previousPath: "n.ts", additions: 0, deletions: 0, patch: undefined }),
+      ],
+    })
     h.store.settings = { ...h.store.settings, lowTouchPatterns: ["gen/"] }
     h.gh.diffs["m.ts"] = "diff --git a/n.ts b/m.ts\nsimilarity index 100%\nrename from n.ts\nrename to m.ts"
     expect((await run(h)).started).toBe(true)
@@ -30,18 +51,40 @@ describe("file briefs", () => {
 
   test("rows are checked against the diff and uncovered changes become a final step", async () => {
     const h = harness({
-      script: () => say(reply({ steps: [{ title: "First", note: "n", rows: [[4, 5], [90, 99]] }, { title: "Bogus", note: "n", rows: [[500, 600]] }], sessions: ["sess1234", "invented-session"] })),
+      script: () =>
+        say(
+          reply({
+            steps: [
+              {
+                title: "First",
+                note: "n",
+                rows: [
+                  [4, 5],
+                  [90, 99],
+                ],
+              },
+              { title: "Bogus", note: "n", rows: [[500, 600]] },
+            ],
+            sessions: ["sess1234", "invented-session"],
+          }),
+        ),
     })
     h.gh.diffs["a.ts"] = twoHunks
     await run(h)
     const brief = h.store.getBrief(h.prId, "a.ts")!
-    expect(brief.steps.map((s) => [s.title, s.rows])).toEqual([["First", [[4, 5]]], ["Remaining changes", [[8, 9]]]])
+    expect(brief.steps.map((s) => [s.title, s.rows])).toEqual([
+      ["First", [[4, 5]]],
+      ["Remaining changes", [[8, 9]]],
+    ])
     expect(brief.sessions).toEqual(["sess1234abcd"])
     expect(promptOf(h.calls[0]!)).toContain("8| -c")
   })
 
   test("blank lines the model left out join the nearest step, those within a missed change stay with it", async () => {
-    const steps = [{ title: "First", note: "n", rows: [[4, 4]] }, { title: "Second", note: "n", rows: [[7, 7]] }]
+    const steps = [
+      { title: "First", note: "n", rows: [[4, 4]] },
+      { title: "Second", note: "n", rows: [[7, 7]] },
+    ]
     const h = harness({ script: () => say(reply({ steps })) })
     const brief = async (...lines: string[]) => {
       h.gh.diffs["a.ts"] = diffText("a.ts", hunk(1, ...lines))
@@ -50,12 +93,29 @@ describe("file briefs", () => {
       return h.store.getBrief(h.prId, "a.ts")!.steps.map((s) => [s.title, s.rows])
     }
     // Rows 0 to 2 are the headers.
-    expect(await brief(" x", "+a", "+", " y", "+b", "+  ")).toEqual([["First", [[4, 5]]], ["Second", [[7, 8]]]])
-    expect(await brief(" x", "+a", " z", " y", "+b", " z", "+c", "+", "+d")).toEqual([["First", [[4, 4]]], ["Second", [[7, 7]]], ["Remaining changes", [[9, 11]]]])
+    expect(await brief(" x", "+a", "+", " y", "+b", "+  ")).toEqual([
+      ["First", [[4, 5]]],
+      ["Second", [[7, 8]]],
+    ])
+    expect(await brief(" x", "+a", " z", " y", "+b", " z", "+c", "+", "+d")).toEqual([
+      ["First", [[4, 4]]],
+      ["Second", [[7, 7]]],
+      ["Remaining changes", [[9, 11]]],
+    ])
   })
 
   test("a concern keeps the rows that exist, and is kept without any", async () => {
-    const concerns = [{ text: "Here", rows: [[4, 5], [90, 99]] }, "Plain", { text: "Odd", rows: "4-5" }]
+    const concerns = [
+      {
+        text: "Here",
+        rows: [
+          [4, 5],
+          [90, 99],
+        ],
+      },
+      "Plain",
+      { text: "Odd", rows: "4-5" },
+    ]
     const h = harness({ script: () => say(reply({ concerns })) })
     h.gh.diffs["a.ts"] = twoHunks
     await run(h)
@@ -92,7 +152,9 @@ describe("file briefs", () => {
   test("truncation retries once with double the limit, within the model's maximum", async () => {
     let n = 0
     const h = harness({ script: () => (n++ === 0 ? say("{", "max_tokens") : say(reply())) })
-    h.store.models = [{ connectionId: "c", id: "m", name: "m", contextWindow: null, maxOutput: 20_000, efforts: [], defaultEffort: null, tools: null }]
+    h.store.models = [
+      { connectionId: "c", id: "m", name: "m", contextWindow: null, maxOutput: 20_000, efforts: [], defaultEffort: null, tools: null },
+    ]
     await run(h)
     expect(h.calls.map((c) => c.maxTokens)).toEqual([16_000, 20_000])
     expect(h.store.getBrief(h.prId, "a.ts")!.error).toBeUndefined()
@@ -112,14 +174,20 @@ describe("file briefs", () => {
 
   test("rate limits back off, honouring retry-after", async () => {
     let n = 0
-    const h = harness({ script: () => (n++ < 2 ? failWith(new AppError("llm_rate_limit", "slow down", n === 1 ? { retryAfterMs: 7000 } : undefined)) : say(reply())) })
+    const h = harness({
+      script: () =>
+        n++ < 2 ? failWith(new AppError("llm_rate_limit", "slow down", n === 1 ? { retryAfterMs: 7000 } : undefined)) : say(reply()),
+    })
     await run(h)
     expect(h.sleeps).toEqual([7000, 4000])
     expect(h.store.getBrief(h.prId, "a.ts")!.error).toBeUndefined()
   })
 
   test("an auth failure stops the whole run with one error", async () => {
-    const h = harness({ files: ["a", "b", "c", "d", "e", "f"].map((n) => prFile(`${n}.ts`)), script: () => failWith(new AppError("llm_auth", "The key was rejected.")) })
+    const h = harness({
+      files: ["a", "b", "c", "d", "e", "f"].map((n) => prFile(`${n}.ts`)),
+      script: () => failWith(new AppError("llm_auth", "The key was rejected.")),
+    })
     await run(h)
     expect(h.calls.length).toBeLessThanOrEqual(3)
     expect(h.of("toast")).toHaveLength(1)
@@ -155,7 +223,12 @@ describe("file briefs", () => {
 
   test("two starts at once run once", async () => {
     const hold = gate()
-    const h = harness({ script: async function* () { await hold.wait; yield* say(reply()) } })
+    const h = harness({
+      script: async function* () {
+        await hold.wait
+        yield* say(reply())
+      },
+    })
     const [a, b] = await Promise.all([h.service.startBriefs({ prId: h.prId }), h.service.startBriefs({ prId: h.prId })])
     expect([a.started, b.started].sort()).toEqual([false, true])
     expect((await h.service.getBriefs(h.prId)).status).toBe("running")
@@ -216,7 +289,12 @@ describe("file briefs", () => {
 
   test("forgetting a PR mid-run writes nothing", async () => {
     const hold = gate()
-    const h = harness({ script: async function* () { await hold.wait; yield* say(reply()) } })
+    const h = harness({
+      script: async function* () {
+        await hold.wait
+        yield* say(reply())
+      },
+    })
     await h.service.startBriefs({ prId: h.prId })
     await until(() => h.calls.length === 1)
     await h.service.forget(h.prId)
@@ -227,7 +305,12 @@ describe("file briefs", () => {
 
   test("a PR deleted by someone else is not an error", async () => {
     const hold = gate()
-    const h = harness({ script: async function* () { await hold.wait; yield* say(reply()) } })
+    const h = harness({
+      script: async function* () {
+        await hold.wait
+        yield* say(reply())
+      },
+    })
     await h.service.startBriefs({ prId: h.prId })
     await until(() => h.calls.length === 1)
     h.store.prs.clear()
@@ -240,13 +323,30 @@ describe("file briefs", () => {
   test("the author's imported brief is reused when its hash matches", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("b.ts")] })
     const imported = (path: string, diffHash: string): Brief => ({
-      v: 2, path, lowTouch: false, severity: 5, title: "from author", what: "", why: "", intent: "matches", concerns: [],
-      steps: [{ title: "s", note: "", rows: [[999, 1000]] }], sessions: [], diffHash, origin: "local", createdAt: 1,
+      v: 2,
+      path,
+      lowTouch: false,
+      severity: 5,
+      title: "from author",
+      what: "",
+      why: "",
+      intent: "matches",
+      concerns: [],
+      steps: [{ title: "s", note: "", rows: [[999, 1000]] }],
+      sessions: [],
+      diffHash,
+      origin: "local",
+      createdAt: 1,
     })
     const a = h.gh.files[0]!
     h.remoteBriefs.set("a.ts", imported("a.ts", fakeDiffTools.diffHash(a, fakeDiffTools.fileDiff(a, {}))))
     h.remoteBriefs.set("b.ts", imported("b.ts", "another"))
-    h.store.getRemoteContext = () => ({ url: "u", author: "x", updatedAt: "now", context: { files: { "a.ts": {}, "b.ts": {} }, sessions: [{}] } })
+    h.store.getRemoteContext = () => ({
+      url: "u",
+      author: "x",
+      updatedAt: "now",
+      context: { files: { "a.ts": {}, "b.ts": {} }, sessions: [{}] },
+    })
     const out = await run(h)
     expect(out.remoteContext).toMatchObject({ files: 2, sessions: 1, reusedBriefs: 1 })
     expect(h.calls).toHaveLength(1)
@@ -311,7 +411,11 @@ describe("large files", () => {
     await h.runtime.idle()
     const before = h.calls.length
     h.gh.head = "d".repeat(40)
-    h.gh.diffs["big.ts"] = diffText("big.ts", hunk(1, " pad", " pad", "-a", "+B"), ...chunks.slice(1).map((c, i) => c.replace(/@@.*@@/, `@@ -${i},3 +${i + 2},3 @@`)))
+    h.gh.diffs["big.ts"] = diffText(
+      "big.ts",
+      hunk(1, " pad", " pad", "-a", "+B"),
+      ...chunks.slice(1).map((c, i) => c.replace(/@@.*@@/, `@@ -${i},3 +${i + 2},3 @@`)),
+    )
     const out = await ask(h, 1)
     await h.runtime.idle()
     expect(out.brief.steps.map((s) => s.rows)).toEqual([[[8, 9]]])
@@ -325,7 +429,10 @@ describe("large files", () => {
       await hold.wait
       yield* say(reply())
     }
-    const failure = ask(h, 3).then(() => undefined, (e: AppError) => e.code)
+    const failure = ask(h, 3).then(
+      () => undefined,
+      (e: AppError) => e.code,
+    )
     await until(() => h.calls.length === 1)
     h.gh.diffs["big.ts"] = diffText("big.ts", ...chunks.slice(0, 3), hunk(300, "-g", "+CHANGED"))
     hold.open()

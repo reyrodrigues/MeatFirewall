@@ -30,14 +30,26 @@ describe("ChatPane", () => {
     fireEvent.input(box, { target: { value: "  why?  \n" } })
     fireEvent.keyDown(box, { key: "Enter" })
     await settle()
-    expect(core.calls.find((c) => c.method === "chat.send")?.input).toEqual({ prId: "p", path: "a.ts", text: "  why?", chunkIndex: 3, model })
+    expect(core.calls.find((c) => c.method === "chat.send")?.input).toEqual({
+      prId: "p",
+      path: "a.ts",
+      text: "  why?",
+      chunkIndex: 3,
+      model,
+    })
     expect(onSend).toHaveBeenCalledOnce()
     expect(screen.getByRole("article", { name: "You" }).textContent).toContain("chunk 4")
   })
 
   it("renders no raw HTML or images from the model", async () => {
     const core = new ScriptedCore()
-    core.add({ prId: "p", path: "a.ts", role: "assistant", status: "done", text: '<script>x()</script>\n\n<img src=x>\n\n![i](https://e.vil/x.png)\n\n[a](javascript:x) `src/b.ts:4`' })
+    core.add({
+      prId: "p",
+      path: "a.ts",
+      role: "assistant",
+      status: "done",
+      text: "<script>x()</script>\n\n<img src=x>\n\n![i](https://e.vil/x.png)\n\n[a](javascript:x) `src/b.ts:4`",
+    })
     const onOpenFile = vi.fn()
     const view = render(<ChatPane core={core} prId="p" path="a.ts" onOpenFile={onOpenFile} />)
     await settle()
@@ -51,7 +63,8 @@ describe("ChatPane", () => {
     core.add({ prId: "p", path: "a.ts", role: "user", text: "why?", status: "done" })
     const view = render(<ChatPane core={core} prId="p" path="a.ts" />)
     await settle()
-    let saved = "", unsaved = ""
+    let saved = "",
+      unsaved = ""
     act(() => {
       saved = core.answer("p", "a.ts")
       core.delta(saved, "half an ")
@@ -63,8 +76,14 @@ describe("ChatPane", () => {
 
     act(() => core.setState("restarting"))
     // What the next process finds: one answer it marks stopped, one that never reached the disk.
-    Object.assign(core.history.find((m) => m.id === saved)!, { status: "stopped", text: "half" })
-    core.history.splice(core.history.findIndex((m) => m.id === unsaved), 1)
+    Object.assign(
+      core.history.find((m) => m.id === saved)!,
+      { status: "stopped", text: "half" },
+    )
+    core.history.splice(
+      core.history.findIndex((m) => m.id === unsaved),
+      1,
+    )
     const lists = () => core.calls.filter((c) => c.method === "chat.list").length
     const before = lists()
     act(() => core.setState("running"))
@@ -83,7 +102,9 @@ describe("ChatPane", () => {
     const view = render(<ChatPane core={core} prId="p" path="a.ts" />)
     await settle()
     let id = ""
-    act(() => { id = core.answer("p", "a.ts") })
+    act(() => {
+      id = core.answer("p", "a.ts")
+    })
     await settle()
     view.rerender(<ChatPane core={core} prId="p" path="b.ts" />)
     act(() => core.setState("restarting"))
@@ -96,7 +117,14 @@ describe("ChatPane", () => {
 
   it("shows the error text of an answer that is otherwise done", async () => {
     const core = new ScriptedCore()
-    core.add({ prId: "p", path: "a.ts", role: "assistant", text: "The bug is that", status: "done", error: "The answer was cut off at the token limit." })
+    core.add({
+      prId: "p",
+      path: "a.ts",
+      role: "assistant",
+      text: "The bug is that",
+      status: "done",
+      error: "The answer was cut off at the token limit.",
+    })
     render(<ChatPane core={core} prId="p" path="a.ts" />)
     await settle()
     expect(screen.getByText("The answer was cut off at the token limit.")).toBeTruthy()
@@ -107,7 +135,8 @@ describe("ChatPane", () => {
     render(<ChatPane core={core} prId="p" path="a.ts" />)
     await settle()
     let id = ""
-    const think = (delta: string, reasoningMs: number) => core.emit("chat.reasoning", { prId: "p", path: "a.ts", messageId: id, delta, reasoningMs })
+    const think = (delta: string, reasoningMs: number) =>
+      core.emit("chat.reasoning", { prId: "p", path: "a.ts", messageId: id, delta, reasoningMs })
     act(() => {
       id = core.answer("p", "a.ts")
       think("Look at ", 0)
@@ -127,7 +156,10 @@ describe("ChatPane", () => {
     expect(screen.getByText("Look at the guard.")).toBeTruthy()
   })
 
-  const stored = () => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join("")
+  const stored = () =>
+    Object.keys(localStorage)
+      .map((k) => localStorage.getItem(k))
+      .join("")
   const send = (text: string) => {
     fireEvent.input(screen.getByRole("textbox"), { target: { value: text } })
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" })
@@ -146,7 +178,8 @@ describe("ChatPane", () => {
     expect(stored()).not.toContain("a long question")
   })
 
-  const unfinished = (text: string) => localStorage.setItem("mf.sending:p\u0000a.ts", JSON.stringify([{ id: "from-last-run", text, typed: text, at: Date.now() - 1000 }]))
+  const unfinished = (text: string) =>
+    localStorage.setItem("mf.sending:p\u0000a.ts", JSON.stringify([{ id: "from-last-run", text, typed: text, at: Date.now() - 1000 }]))
 
   it("gives back a question the core never received, without sending it", async () => {
     unfinished("never arrived")

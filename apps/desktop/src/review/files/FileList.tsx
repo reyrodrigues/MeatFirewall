@@ -75,9 +75,7 @@ const NeedsReviewRow = memo(function NeedsReviewRow({
             {file.path}
           </span>
         </div>
-        {file.verdictStale && (
-          <span className="mf-file-row__stale">Changed since you decided</span>
-        )}
+        {file.verdictStale && <span className="mf-file-row__stale">Changed since you decided</span>}
         {/* Only the odd case is worth the room: nobody recorded why this file changed. */}
         {noSession && <span className="mf-file-row__sub">No agent session</span>}
       </div>
@@ -85,10 +83,7 @@ const NeedsReviewRow = memo(function NeedsReviewRow({
       <DiffStats additions={file.additions} deletions={file.deletions} />
 
       {file.large && file.progress && (
-        <span
-          className="mf-file-row__prog"
-          title={`${file.progress.reviewed.length} of ${file.progress.total} chunks read`}
-        >
+        <span className="mf-file-row__prog" title={`${file.progress.reviewed.length} of ${file.progress.total} chunks read`}>
           {file.progress.reviewed.length}/{file.progress.total}
         </span>
       )}
@@ -168,9 +163,7 @@ const LowTouchRow = memo(function LowTouchRow({
         <span className="mf-file-row__path" title={file.path}>
           {file.path}
         </span>
-        {file.lowTouchReason && (
-          <span className="mf-file-row__sub">{file.lowTouchReason}</span>
-        )}
+        {file.lowTouchReason && <span className="mf-file-row__sub">{file.lowTouchReason}</span>}
       </div>
       <DiffStats additions={file.additions} deletions={file.deletions} />
     </button>
@@ -260,9 +253,7 @@ export const FileList = memo(function FileList({
       e.preventDefault()
       const nextPath = visibleOrder[nextIdx]
       if (!nextPath) return
-      const target = listRef.current?.querySelector<HTMLButtonElement>(
-        `button[data-file-path="${CSS.escape(nextPath)}"]`,
-      )
+      const target = listRef.current?.querySelector<HTMLButtonElement>(`button[data-file-path="${CSS.escape(nextPath)}"]`)
       target?.focus()
       onSelectFile(nextPath)
     }
@@ -282,19 +273,17 @@ export const FileList = memo(function FileList({
         />
         {session && (
           <div className="mf-files-session" role="status">
-            <span>Edited by {session.label}: {plural(filtered.length)}</span>
-            <Button variant="ghost" size="sm" onClick={onClearSession}>Show all</Button>
+            <span>
+              Edited by {session.label}: {plural(filtered.length)}
+            </span>
+            <Button variant="ghost" size="sm" onClick={onClearSession}>
+              Show all
+            </Button>
           </div>
         )}
       </div>
 
-      <div
-        ref={listRef}
-        className="files"
-        role="listbox"
-        aria-label="Pull request files"
-        onKeyDown={handleListKeyDown}
-      >
+      <div ref={listRef} className="files" role="listbox" aria-label="Pull request files" onKeyDown={handleListKeyDown}>
         {isFiltering && filtered.length === 0 ? (
           <div className="mf-filter-empty" role="status">
             <span>{query.trim() ? <>No files match &ldquo;{query.trim()}&rdquo;</> : "No files"}</span>
@@ -355,12 +344,7 @@ export const FileList = memo(function FileList({
                     {showMovedItems && (
                       <div className="mf-group-items">
                         {movedFiles.map((file) => (
-                          <MovedFileRow
-                            key={file.path}
-                            file={file}
-                            isCurrent={file.path === selectedPath}
-                            onSelectFile={onSelectFile}
-                          />
+                          <MovedFileRow key={file.path} file={file} isCurrent={file.path === selectedPath} onSelectFile={onSelectFile} />
                         ))}
                       </div>
                     )}
@@ -396,12 +380,7 @@ export const FileList = memo(function FileList({
                     {showLowTouchItems && (
                       <div className="mf-group-items">
                         {lowTouchFiles.map((file) => (
-                          <LowTouchRow
-                            key={file.path}
-                            file={file}
-                            isCurrent={file.path === selectedPath}
-                            onSelectFile={onSelectFile}
-                          />
+                          <LowTouchRow key={file.path} file={file} isCurrent={file.path === selectedPath} onSelectFile={onSelectFile} />
                         ))}
                       </div>
                     )}

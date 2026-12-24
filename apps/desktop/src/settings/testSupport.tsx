@@ -30,9 +30,11 @@ export function createTestCore(options: MockOptions = {}) {
 
 export const renderWith = (client: CoreClient, ui: ReactNode) => render(<CoreProvider client={client}>{ui}</CoreProvider>)
 
-export const fail = (message: string, code: "internal" | "invalid_input" = "internal") => async () => {
-  throw new AppError(code, message)
-}
+export const fail =
+  (message: string, code: "internal" | "invalid_input" = "internal") =>
+  async () => {
+    throw new AppError(code, message)
+  }
 
 export function deferred() {
   let release!: () => void

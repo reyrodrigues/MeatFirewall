@@ -10,7 +10,6 @@ cleanup()
 const FIXTURE = path.join(import.meta.dir, "../../../../fixtures/1A/legacy")
 const SID = "11111111-aaaa-bbbb-cccc-000000000001"
 
-
 /** Every entry's mode, modification time and content. */
 function fingerprint(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -51,21 +50,42 @@ describe("legacy import", () => {
     })
     const items = skipped.map((s) => `${s.item}: ${s.reason}`).join("\n")
     for (const expected of [
-      "prs/truncated.json: not valid JSON", "prs/empty.json: empty file", "prs/wrong-shape.json: not a PR record",
-      "prs/no-url.json: incomplete PR record", "prs/folder.json: not a regular file", "prs/loop.json: could not be read",
-      "reviewModel: no matching model host", "reviewer chat: the old chat lives in OpenCode", "cache/acme-orphan-9: no imported PR",
-      "cache/acme-gizmos-4/prereview.json: not valid JSON", "remote-context.json: cannot confirm the PR author",
-      "brief for src/stale.ts steps: step notes dropped", "touches/mystery.json: cannot tell which session",
-    ]) expect(items).toContain(expected)
+      "prs/truncated.json: not valid JSON",
+      "prs/empty.json: empty file",
+      "prs/wrong-shape.json: not a PR record",
+      "prs/no-url.json: incomplete PR record",
+      "prs/folder.json: not a regular file",
+      "prs/loop.json: could not be read",
+      "reviewModel: no matching model host",
+      "reviewer chat: the old chat lives in OpenCode",
+      "cache/acme-orphan-9: no imported PR",
+      "cache/acme-gizmos-4/prereview.json: not valid JSON",
+      "remote-context.json: cannot confirm the PR author",
+      "brief for src/stale.ts steps: step notes dropped",
+      "touches/mystery.json: cannot tell which session",
+    ])
+      expect(items).toContain(expected)
 
     const widgets = store.getPR("acme-widgets-7")!
     expect(widgets.sessions.map((s) => s.sessionId)).toEqual([SID])
     expect(widgets.reviewModel).toBeUndefined()
-    expect(widgets).toMatchObject({ branch: "feature/hello", discoveredAt: 1200, createdAt: 900, updatedAt: 2300, contextComment: { id: 99 }, submittedReview: { event: "COMMENT" } })
+    expect(widgets).toMatchObject({
+      branch: "feature/hello",
+      discoveredAt: 1200,
+      createdAt: 900,
+      updatedAt: 2300,
+      contextComment: { id: 99 },
+      submittedReview: { event: "COMMENT" },
+    })
     expect(store.getPR("acme-gizmos-4")?.agent).toBe("manual")
 
     expect(store.listFileStates("acme-widgets-7")).toEqual([
-      { path: "src/big.ts", reviewed: false, verdict: { verdict: "changes", note: "Split this.", at: 2001, diffHash: LEGACY_DIFF_HASH }, progress: { current: 1, reviewed: [0], total: 3 } },
+      {
+        path: "src/big.ts",
+        reviewed: false,
+        verdict: { verdict: "changes", note: "Split this.", at: 2001, diffHash: LEGACY_DIFF_HASH },
+        progress: { current: 1, reviewed: [0], total: 3 },
+      },
       { path: "src/greet.ts", reviewed: false, verdict: { verdict: "approved", at: 2000, diffHash: LEGACY_DIFF_HASH } },
     ])
 
@@ -81,7 +101,12 @@ describe("legacy import", () => {
 
     expect(store.getRemoteContext("acme-gadgets-3")?.author).toBe("octo")
     expect(store.getRemoteContext("acme-gizmos-4")).toBeUndefined()
-    expect(store.listSessions({ since: 0 }).map((s) => s.sessionId).sort()).toEqual([SID, "conv-2"])
+    expect(
+      store
+        .listSessions({ since: 0 })
+        .map((s) => s.sessionId)
+        .sort(),
+    ).toEqual([SID, "conv-2"])
     expect(store.getTouches({ agent: "claude-code", sessionId: SID })?.touches).toHaveLength(1)
     expect(store.badRows()).toEqual([])
     store.close()
@@ -90,7 +115,13 @@ describe("legacy import", () => {
   test("running again changes nothing", () => {
     const { legacyHome, store } = setup()
     const first = importLegacy({ legacyHome, store })
-    const snapshot = () => JSON.stringify([store.listPRs(), store.listFileStates("acme-widgets-7"), store.listBriefs("acme-widgets-7"), store.listSessions({ since: 0 })])
+    const snapshot = () =>
+      JSON.stringify([
+        store.listPRs(),
+        store.listFileStates("acme-widgets-7"),
+        store.listBriefs("acme-widgets-7"),
+        store.listSessions({ since: 0 }),
+      ])
     const before = snapshot()
     const second = importLegacy({ legacyHome, store })
     expect(snapshot()).toBe(before)

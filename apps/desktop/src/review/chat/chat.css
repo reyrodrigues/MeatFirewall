@@ -1,68 +1,382 @@
 /* Ported from docs/design/styles.css (.chat, .msg, .composer). Prefixed mfc- until WP 0C's components exist. */
-.mfc-pane { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--panel); color: var(--text); font-size: var(--fs-body); line-height: 1.45; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
+.mfc-pane {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+}
 /* The shared buttons keep their own look: resetting them made primary labels unreadable. */
-.mfc-pane button:where(:not(.mf-btn, .mf-icon-btn)) { font: inherit; color: inherit; cursor: pointer; }
-.mfc-pane button:disabled { cursor: default; }
-.mfc-pane :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.mfc-list-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.mfc-list { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 16px var(--gutter) 4px; }
-.mfc-list:focus-visible { outline-offset: -2px; }
-.mfc-content { display: flex; flex-direction: column; gap: 18px; padding-bottom: 8px; }
-.mfc-msg { display: flex; flex-direction: column; gap: 4px; max-width: 100%; min-width: 0; }
-.mfc-who { display: flex; gap: 6px; align-items: center; font-size: var(--fs-small); color: var(--faint); min-width: 0; }
-.mfc-who b { color: var(--text-2); font-weight: 550; }
-.mfc-user { align-self: flex-end; max-width: 86%; }
-.mfc-user .mfc-who { justify-content: flex-start; }
-.mfc-user .mfc-bubble { background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px 12px 4px 12px; padding: 9px 13px; font-size: var(--fs-body); line-height: 1.5; color: var(--text); }
-.mfc-bot .mfc-bubble { font-size: var(--fs-body); line-height: 1.6; color: var(--text-2); }
-.mfc-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
-.mfc-md { overflow-wrap: anywhere; min-width: 0; }
-.mfc-md > :first-child { margin-top: 0; }
-.mfc-md > :last-child { margin-bottom: 0; }
-.mfc-md p, .mfc-md ul, .mfc-md ol, .mfc-md pre, .mfc-md blockquote { margin: 0 0 10px; }
-.mfc-md ul, .mfc-md ol { padding-left: 18px; }
-.mfc-md h1, .mfc-md h2, .mfc-md h3, .mfc-md h4, .mfc-md h5, .mfc-md h6 { font-size: var(--fs-body); margin: 10px 0 6px; color: var(--text); }
-.mfc-md blockquote { border-left: 2px solid var(--border-strong); padding-left: 9px; color: var(--muted); }
-.mfc-md code { font-family: var(--mono); font-size: var(--fs-small); color: var(--accent); background: var(--accent-soft); padding: 1px 4px; border-radius: 4px; }
-.mfc-md pre { overflow-x: auto; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
-.mfc-md pre code { display: block; width: max-content; color: var(--text-2); background: none; padding: 0; }
-.mfc-pane .mfc-link, .mfc-pane .mfc-ref { display: inline; border: 0; background: none; padding: 0; color: var(--accent); text-align: left; overflow-wrap: anywhere; }
-.mfc-pane .mfc-link { text-decoration: underline; }
-.mfc-pane .mfc-ref:hover { text-decoration: underline; }
-.mfc-ref code { cursor: pointer; }
-.mfc-noimg { color: var(--faint); }
-.mfc-state { font-size: var(--fs-small); color: var(--muted); }
-.mfc-pane .mfc-thinking__line { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
-.mfc-pane .mfc-thinking__line:hover { color: var(--text-2); }
-.mfc-thinking__line svg { flex: none; }
-.mfc-thinking__line[aria-expanded="true"] svg { transform: rotate(90deg); }
-.mfc-thinking__text { margin: 4px 0 6px 4px; padding-left: 11px; border-left: 2px solid var(--border-strong); color: var(--muted); font-size: var(--fs-small); line-height: 1.55; }
-.mfc-user .mfc-state { align-self: flex-end; }
-.mfc-error { color: var(--red); overflow-wrap: anywhere; }
-.mfc-pane .mfc-small { align-self: flex-start; height: 22px; padding: 0 8px; border-radius: var(--radius-xs); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); font-size: var(--fs-small); }
-.mfc-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.mfc-empty p { margin: 0 0 6px; line-height: 1.5; color: var(--muted); font-size: var(--fs-ui); }
-.mfc-pane .mfc-suggest { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 5px 12px; font-size: var(--fs-ui); text-align: left; }
-.mfc-pane .mfc-suggest:hover { border-color: var(--border-strong); background: var(--surface-2); }
-.mfc-pane .mfc-latest { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); height: 22px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-small); }
-.mfc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.mfc-notice { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px var(--gutter); border-top: 1px solid var(--border); font-size: var(--fs-ui); color: var(--text-2); overflow-wrap: anywhere; }
-.mfc-notice:empty { display: none; }
-.mfc-notice .mfc-small { flex: none; align-self: center; }
-.mfc-action-error { flex: none; margin: 4px var(--gutter) 0; font-size: var(--fs-small); color: var(--red); overflow-wrap: anywhere; }
-.mfc-composer { flex: none; margin: 10px 12px 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; display: flex; flex-direction: column; }
+.mfc-pane button:where(:not(.mf-btn, .mf-icon-btn)) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.mfc-pane button:disabled {
+  cursor: default;
+}
+.mfc-pane :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mfc-list-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mfc-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  padding: 16px var(--gutter) 4px;
+}
+.mfc-list:focus-visible {
+  outline-offset: -2px;
+}
+.mfc-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 8px;
+}
+.mfc-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.mfc-who {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--fs-small);
+  color: var(--faint);
+  min-width: 0;
+}
+.mfc-who b {
+  color: var(--text-2);
+  font-weight: 550;
+}
+.mfc-user {
+  align-self: flex-end;
+  max-width: 86%;
+}
+.mfc-user .mfc-who {
+  justify-content: flex-start;
+}
+.mfc-user .mfc-bubble {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px 12px 4px 12px;
+  padding: 9px 13px;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--text);
+}
+.mfc-bot .mfc-bubble {
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.mfc-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mfc-md {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.mfc-md > :first-child {
+  margin-top: 0;
+}
+.mfc-md > :last-child {
+  margin-bottom: 0;
+}
+.mfc-md p,
+.mfc-md ul,
+.mfc-md ol,
+.mfc-md pre,
+.mfc-md blockquote {
+  margin: 0 0 10px;
+}
+.mfc-md ul,
+.mfc-md ol {
+  padding-left: 18px;
+}
+.mfc-md h1,
+.mfc-md h2,
+.mfc-md h3,
+.mfc-md h4,
+.mfc-md h5,
+.mfc-md h6 {
+  font-size: var(--fs-body);
+  margin: 10px 0 6px;
+  color: var(--text);
+}
+.mfc-md blockquote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: 9px;
+  color: var(--muted);
+}
+.mfc-md code {
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.mfc-md pre {
+  overflow-x: auto;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+.mfc-md pre code {
+  display: block;
+  width: max-content;
+  color: var(--text-2);
+  background: none;
+  padding: 0;
+}
+.mfc-pane .mfc-link,
+.mfc-pane .mfc-ref {
+  display: inline;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.mfc-pane .mfc-link {
+  text-decoration: underline;
+}
+.mfc-pane .mfc-ref:hover {
+  text-decoration: underline;
+}
+.mfc-ref code {
+  cursor: pointer;
+}
+.mfc-noimg {
+  color: var(--faint);
+}
+.mfc-state {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.mfc-pane .mfc-thinking__line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+.mfc-pane .mfc-thinking__line:hover {
+  color: var(--text-2);
+}
+.mfc-thinking__line svg {
+  flex: none;
+}
+.mfc-thinking__line[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.mfc-thinking__text {
+  margin: 4px 0 6px 4px;
+  padding-left: 11px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+}
+.mfc-user .mfc-state {
+  align-self: flex-end;
+}
+.mfc-error {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.mfc-pane .mfc-small {
+  align-self: flex-start;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-small);
+}
+.mfc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mfc-empty p {
+  margin: 0 0 6px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+}
+.mfc-pane .mfc-suggest {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: var(--fs-ui);
+  text-align: left;
+}
+.mfc-pane .mfc-suggest:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.mfc-pane .mfc-latest {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-small);
+}
+.mfc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mfc-notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px var(--gutter);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mfc-notice:empty {
+  display: none;
+}
+.mfc-notice .mfc-small {
+  flex: none;
+  align-self: center;
+}
+.mfc-action-error {
+  flex: none;
+  margin: 4px var(--gutter) 0;
+  font-size: var(--fs-small);
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.mfc-composer {
+  flex: none;
+  margin: 10px 12px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+}
 /* The box is the text field's focus ring. */
-.mfc-composer:has(.mfc-input:focus) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-border); }
-.mfc-pane .mfc-input { display: block; width: 100%; min-height: 46px; margin: 0; padding: 11px 13px 8px; border: 0; border-radius: 13px 13px 0 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); line-height: 20px; resize: none; overflow-y: hidden; caret-color: var(--accent); }
-.mfc-pane .mfc-input::placeholder { color: var(--faint); }
-.mfc-pane .mfc-input:focus-visible { outline: none; }
-.mfc-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px 8px 9px; min-width: 0; }
-.mfc-spacer { flex: 1; }
-.mfc-hint { font-size: var(--fs-small); color: var(--faint); padding-right: 4px; white-space: nowrap; }
-.mfc-pane .mfc-send { flex: none; width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 0; background: var(--accent); color: var(--bg); display: grid; place-items: center; }
-.mfc-pane .mfc-stop { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
-.mfc-flag { padding: 10px 12px 12px; border: 1px solid var(--yellow-border); border-radius: 9px; background: var(--yellow-soft); }
-.mfc-flag .mfc-who > span { color: var(--yellow); }
+.mfc-composer:has(.mfc-input:focus) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+.mfc-pane .mfc-input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 11px 13px 8px;
+  border: 0;
+  border-radius: 13px 13px 0 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+  line-height: 20px;
+  resize: none;
+  overflow-y: hidden;
+  caret-color: var(--accent);
+}
+.mfc-pane .mfc-input::placeholder {
+  color: var(--faint);
+}
+.mfc-pane .mfc-input:focus-visible {
+  outline: none;
+}
+.mfc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 8px 9px;
+  min-width: 0;
+}
+.mfc-spacer {
+  flex: 1;
+}
+.mfc-hint {
+  font-size: var(--fs-small);
+  color: var(--faint);
+  padding-right: 4px;
+  white-space: nowrap;
+}
+.mfc-pane .mfc-send {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  border: 0;
+  background: var(--accent);
+  color: var(--bg);
+  display: grid;
+  place-items: center;
+}
+.mfc-pane .mfc-stop {
+  background: var(--red-soft);
+  color: var(--red);
+  border: 1px solid var(--red-border);
+}
+.mfc-flag {
+  padding: 10px 12px 12px;
+  border: 1px solid var(--yellow-border);
+  border-radius: 9px;
+  background: var(--yellow-soft);
+}
+.mfc-flag .mfc-who > span {
+  color: var(--yellow);
+}
 
 /* In place of the text field, when the reviewer model cannot chat. */
-.mfc-off { padding: 10px var(--gutter); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.mfc-off {
+  padding: 10px var(--gutter);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}

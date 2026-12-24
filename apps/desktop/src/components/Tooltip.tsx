@@ -46,11 +46,7 @@ export function Tooltip({ content, shortcut, placement = "top", children, classN
     >
       {children}
       {open && (
-        <span
-          id={tooltipId}
-          role="tooltip"
-          className={cx("mf-tooltip", `mf-tooltip--${placement}`)}
-        >
+        <span id={tooltipId} role="tooltip" className={cx("mf-tooltip", `mf-tooltip--${placement}`)}>
           <span>{content}</span>
           {shortcut && <Kbd keys={shortcut} />}
         </span>

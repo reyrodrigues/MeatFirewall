@@ -11,12 +11,7 @@ export interface WalkthroughStepsProps {
   className?: string
 }
 
-export function WalkthroughSteps({
-  steps,
-  activeStepIndex,
-  onSelectStep,
-  className,
-}: WalkthroughStepsProps) {
+export function WalkthroughSteps({ steps, activeStepIndex, onSelectStep, className }: WalkthroughStepsProps) {
   if (steps.length === 0) return null
 
   return (
@@ -29,11 +24,7 @@ export function WalkthroughSteps({
           <div key={`${index}-${step.title}`} role="listitem">
             <button
               type="button"
-              className={cx(
-                "mfb-step",
-                isActive && "mfb-step--active",
-                isDone && "mfb-step--done",
-              )}
+              className={cx("mfb-step", isActive && "mfb-step--active", isDone && "mfb-step--done")}
               aria-current={isActive ? "step" : undefined}
               onClick={() => onSelectStep?.(index, step)}
             >

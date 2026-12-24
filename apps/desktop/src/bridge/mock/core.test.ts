@@ -1,5 +1,15 @@
 import { describe, expect, test } from "vitest"
-import { AppError, brief as briefSchema, events, isLargeFile, methods, type EventName, type Input, type Method, type Output } from "@meatfirewall/shared"
+import {
+  AppError,
+  brief as briefSchema,
+  events,
+  isLargeFile,
+  methods,
+  type EventName,
+  type Input,
+  type Method,
+  type Output,
+} from "@meatfirewall/shared"
 import { countLines } from "./diff.ts"
 import { createMockCore, SCENARIOS, type MockCore, type MockOptions } from "./index.ts"
 
@@ -93,7 +103,12 @@ test("every method and event satisfies the contract", async () => {
   await call("data.usage", {})
   await call("data.clearCaches", {})
   await call("connections.list", {})
-  const saved = await call("connections.save", { name: "Mine", kind: "openai-compatible", presetId: "custom", baseUrl: "https://llm.example.com/v1" })
+  const saved = await call("connections.save", {
+    name: "Mine",
+    kind: "openai-compatible",
+    presetId: "custom",
+    baseUrl: "https://llm.example.com/v1",
+  })
   await core.setConnectionKey(saved.connection.id, "test-key")
   await call("connections.test", { id: saved.connection.id })
   await call("models.list", { refresh: true })
@@ -150,11 +165,12 @@ describe.each(SCENARIOS)("scenario %s", (scenario) => {
         if (!b || b.error) continue
         expect(b.diffHash).toBe(row.diffHash)
         const lines = d.diff.split("\n")
-        for (const step of b.steps) for (const [from, to] of step.rows) {
-          expect(from).toBeGreaterThanOrEqual(0)
-          expect(to).toBeGreaterThanOrEqual(from)
-          expect(to).toBeLessThan(lines.length)
-        }
+        for (const step of b.steps)
+          for (const [from, to] of step.rows) {
+            expect(from).toBeGreaterThanOrEqual(0)
+            expect(to).toBeGreaterThanOrEqual(from)
+            expect(to).toBeLessThan(lines.length)
+          }
         if (b.steps.length) {
           const covered = new Set(b.steps.flatMap((s) => s.rows.flatMap(([a, z]) => Array.from({ length: z - a + 1 }, (_, i) => a + i))))
           const firstHunk = lines.findIndex((l) => l.startsWith("@@"))
@@ -204,7 +220,9 @@ test("chunk briefs are cached and prefetch the next one only", async () => {
   await core.idle()
   const again = await call("briefs.chunk", { prId: MAIN, path: "src/chunks.ts", chunkIndex: 0 })
   expect(again).toEqual(first)
-  expect(seen.filter((e) => e.name === "brief.updated").map((e) => briefSchema.parse((e.payload as { brief: unknown }).brief).chunkIndex)).toEqual([1])
+  expect(
+    seen.filter((e) => e.name === "brief.updated").map((e) => briefSchema.parse((e.payload as { brief: unknown }).brief).chunkIndex),
+  ).toEqual([1])
   expect(await code(core.call("briefs.chunk", { prId: MAIN, path: "src/detect.ts", chunkIndex: 0 }))).toBe("invalid_input")
 })
 
@@ -218,7 +236,12 @@ test("chat streams, queues and stops keeping the partial answer", async () => {
   expect([first.message.status, second.message.status]).toEqual(["done", "queued"])
   await core.idle()
   const { messages } = await call("chat.list", { prId: MAIN, path })
-  expect(messages.map((m) => [m.role, m.status])).toEqual([["user", "done"], ["user", "done"], ["assistant", "stopped"], ["assistant", "done"]])
+  expect(messages.map((m) => [m.role, m.status])).toEqual([
+    ["user", "done"],
+    ["user", "done"],
+    ["assistant", "stopped"],
+    ["assistant", "done"],
+  ])
   const [stopped, done] = messages.filter((m) => m.role === "assistant")
   expect(stopped!.text.length).toBeGreaterThan(0)
   expect(stopped!.text.length).toBeLessThan(done!.text.length)
@@ -323,15 +346,32 @@ test("the clock is deterministic and answers are copies", async () => {
 
 test("publishing sends only what was shown, never twice in a row, and resolving posts nothing", async () => {
   const { core, call } = setup({ scenario: "third-party" })
-  for (const f of (await call("prs.get", { prId: WORKER })).files.filter((f) => !f.lowTouch)) await call("verdicts.set", { prId: WORKER, path: f.path, verdict: "approved" })
+  for (const f of (await call("prs.get", { prId: WORKER })).files.filter((f) => !f.lowTouch))
+    await call("verdicts.set", { prId: WORKER, path: f.path, verdict: "approved" })
   const send = async () => {
     const plan = await call("submit.plan", { prId: WORKER })
-    return core.call("submit.review", { prId: WORKER, event: plan.event as "APPROVE" | "REQUEST_CHANGES", body: plan.body, expectedHeadSha: plan.headSha, planHash: plan.planHash })
+    return core.call("submit.review", {
+      prId: WORKER,
+      event: plan.event as "APPROVE" | "REQUEST_CHANGES",
+      body: plan.body,
+      expectedHeadSha: plan.headSha,
+      planHash: plan.planHash,
+    })
   }
   const shown = await call("submit.plan", { prId: WORKER })
   const path = shown.approved[0]!
   await call("verdicts.set", { prId: WORKER, path, verdict: "changes", note: "wait" })
-  expect(await code(core.call("submit.review", { prId: WORKER, event: "APPROVE", body: shown.body, expectedHeadSha: shown.headSha, planHash: shown.planHash }))).toBe("conflict")
+  expect(
+    await code(
+      core.call("submit.review", {
+        prId: WORKER,
+        event: "APPROVE",
+        body: shown.body,
+        expectedHeadSha: shown.headSha,
+        planHash: shown.planHash,
+      }),
+    ),
+  ).toBe("conflict")
   await call("verdicts.set", { prId: WORKER, path, verdict: "approved" })
   await send()
   await call("verdicts.set", { prId: WORKER, path, verdict: "changes", note: "wait" })

@@ -26,7 +26,13 @@ const review = (chat: boolean, autopilot: boolean): Keys => [
   ["Next, previous step of the brief", "n", "N"],
   ...(autopilot ? ([["Start or pause autopilot", "Space", "p"]] satisfies Keys) : []),
   ["Show the brief, the comments, the chat", "b", "c", "t"],
-  ...(chat ? ([["Ask about this file", "T", "i"], ["Talk, while you hold it", "v"], ["Send what you just said", "Enter"]] satisfies Keys) : []),
+  ...(chat
+    ? ([
+        ["Ask about this file", "T", "i"],
+        ["Talk, while you hold it", "v"],
+        ["Send what you just said", "Enter"],
+      ] satisfies Keys)
+    : []),
   ["Back to the diff from a text field", "Esc"],
   ["Search files, text and actions", "/", ":"],
   ["This list", "?"],
@@ -51,7 +57,9 @@ function Group({ title, keys }: { title: string; keys: Keys }) {
         {keys.map(([what, ...pressed]) => (
           <div key={what}>
             <dt>{what}</dt>
-            <dd><Kbd keys={pressed} /></dd>
+            <dd>
+              <Kbd keys={pressed} />
+            </dd>
           </div>
         ))}
       </dl>
@@ -59,14 +67,32 @@ function Group({ title, keys }: { title: string; keys: Keys }) {
   )
 }
 
-export function Shortcuts({ open, letters, own, chat, autopilot, onClose }: { open: boolean; chat: boolean; autopilot: boolean; letters: boolean; own: boolean; onClose(): void }) {
+export function Shortcuts({
+  open,
+  letters,
+  own,
+  chat,
+  autopilot,
+  onClose,
+}: {
+  open: boolean
+  chat: boolean
+  autopilot: boolean
+  letters: boolean
+  own: boolean
+  onClose(): void
+}) {
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="wide"
       title="Keyboard shortcuts"
-      description={letters ? `The keys without ${isWindows ? "Ctrl" : "⌘"} can be turned off in Settings, under General.` : "More keys, after vim, can be turned on in Settings, under General."}
+      description={
+        letters
+          ? `The keys without ${isWindows ? "Ctrl" : "⌘"} can be turned off in Settings, under General.`
+          : "More keys, after vim, can be turned on in Settings, under General."
+      }
     >
       <div className="app-keys">
         {letters && <Group title="In the diff" keys={DIFF} />}

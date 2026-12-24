@@ -4,8 +4,16 @@
 // between the final abort check and the write.
 import { createHash } from "node:crypto"
 import {
-  AppError, isLargeFile, toAppError,
-  type Brief, type BriefsState, type DiffChunk, type LlmMessage, type ModelRef, type PRFile, type PRRecord,
+  AppError,
+  isLargeFile,
+  toAppError,
+  type Brief,
+  type BriefsState,
+  type DiffChunk,
+  type LlmMessage,
+  type ModelRef,
+  type PRFile,
+  type PRRecord,
 } from "@meatfirewall/shared"
 import type { z } from "zod"
 import type { Params, Result } from "../server/dispatch.ts"
@@ -15,14 +23,43 @@ import { diffOf, fileHistory, hashOf, loadHistory, loadPR, requirePR, type Histo
 import { awaitSessions, callModel, isFatal, realSleep, withBackoff, type Reply } from "./llm-call.ts"
 import { batch, JUDGE_SYSTEM, judgePrompt, judgeReply, readable, readVerdicts, saveVerdicts, unjudged } from "./judge.ts"
 import { resolveModel, type Model } from "./models.ts"
-import { BRIEF_SYSTEM, briefBudgets, briefPrefix, chunkBriefPrompt, fileBriefPrompt, overviewPrompt, repairRequest, type BriefContext, type Budgets } from "./prompts.ts"
+import {
+  BRIEF_SYSTEM,
+  briefBudgets,
+  briefPrefix,
+  chunkBriefPrompt,
+  fileBriefPrompt,
+  overviewPrompt,
+  repairRequest,
+  type BriefContext,
+  type Budgets,
+} from "./prompts.ts"
 import { overviewReply, parseReply, stepsReply } from "./reply.ts"
 import { peersFor, remarksOf } from "./peers.ts"
-import { chunkRows, concernRanges, diffScope, fromChunkRelative, normalizeSteps, rangesFromChunk, rangesToChunk, toChunkRelative } from "./steps.ts"
+import {
+  chunkRows,
+  concernRanges,
+  diffScope,
+  fromChunkRelative,
+  normalizeSteps,
+  rangesFromChunk,
+  rangesToChunk,
+  toChunkRelative,
+} from "./steps.ts"
 import { namesForSkipping, triage } from "./triage.ts"
 import type { ReviewDeps } from "./types.ts"
 import type { Wrap } from "./untrusted.ts"
-import { CONTEXT_SYSTEM, contextPrompt, contextReply, lacksContext, purposes, ranking, readWritten, saveWritten, writtenKey } from "./written.ts"
+import {
+  CONTEXT_SYSTEM,
+  contextPrompt,
+  contextReply,
+  lacksContext,
+  purposes,
+  ranking,
+  readWritten,
+  saveWritten,
+  writtenKey,
+} from "./written.ts"
 
 const MAX_ROUNDS = 3
 const MAX_OUTPUT_UNKNOWN = 128_000
@@ -37,7 +74,12 @@ const SMALL_REPLY = 2_000
 const TOO_LARGE = "This file is too large for the model's context. Use a model with a larger context, or run the pre-review again."
 
 /** `redo`: there is a good brief already, written before the authoring history was known. */
-interface Item { file: PRFile; diff: string; hash: string; redo?: boolean }
+interface Item {
+  file: PRFile
+  diff: string
+  hash: string
+  redo?: boolean
+}
 
 interface Run {
   prId: string
@@ -57,7 +99,11 @@ interface Run {
   finished: Promise<void>
 }
 
-interface ChunkJob { prId: string; controller: AbortController; promise: Promise<Brief> }
+interface ChunkJob {
+  prId: string
+  controller: AbortController
+  promise: Promise<Brief>
+}
 
 type State = Pick<BriefsState, "status" | "done" | "total" | "error">
 
@@ -79,15 +125,33 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   // ------------------------------------------------------------ one JSON answer
 
   /** `context` is third-party text every file repeats; `seen` says how much of the diff the prompt shows. */
-  interface Question { system?: string; context: string; prompt: string; shown?: number[]; seen?: { shown: number; total: number } }
+  interface Question {
+    system?: string
+    context: string
+    prompt: string
+    shown?: number[]
+    seen?: { shown: number; total: number }
+  }
 
   /** Sized for the model's window, and asked once more, smaller, when the host says it is too long. */
-  async function askJSON<S extends z.ZodType>(model: Model, build: (budgets: Budgets) => Question, schema: S, signal: AbortSignal): Promise<{ data: z.output<S>; question: Question }> {
+  async function askJSON<S extends z.ZodType>(
+    model: Model,
+    build: (budgets: Budgets) => Question,
+    schema: S,
+    signal: AbortSignal,
+  ): Promise<{ data: z.output<S>; question: Question }> {
     const window = model.info?.contextWindow
     // Room for the reply, within a small window too.
     const ceiling = Math.min(model.info?.maxOutput ?? MAX_OUTPUT_UNKNOWN, window ? Math.max(1024, Math.floor(window / 2)) : Infinity)
-    const wanted = Math.min(deps.store.getSettings().prereview.maxBriefTokens, ceiling, window ? Math.max(1024, Math.floor(window / 4)) : Infinity)
-    const attempts = [1, SMALLER].map((scale) => ({ maxTokens: Math.max(Math.min(1024, wanted), Math.floor(wanted * scale)), budgets: briefBudgets(window, wanted, scale < 1 ? SMALLER_PROMPT : scale) }))
+    const wanted = Math.min(
+      deps.store.getSettings().prereview.maxBriefTokens,
+      ceiling,
+      window ? Math.max(1024, Math.floor(window / 4)) : Infinity,
+    )
+    const attempts = [1, SMALLER].map((scale) => ({
+      maxTokens: Math.max(Math.min(1024, wanted), Math.floor(wanted * scale)),
+      budgets: briefBudgets(window, wanted, scale < 1 ? SMALLER_PROMPT : scale),
+    }))
     if (!window) {
       const small = Math.min(SMALL_REPLY, wanted)
       attempts.push({ maxTokens: small, budgets: briefBudgets(SMALL_WINDOW, small) })
@@ -104,7 +168,14 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   }
 
   /** One request with the truncation retry and one repair of unusable JSON. */
-  async function askOnce<S extends z.ZodType>(model: Model, question: Question, schema: S, startTokens: number, ceiling: number, signal: AbortSignal): Promise<z.output<S>> {
+  async function askOnce<S extends z.ZodType>(
+    model: Model,
+    question: Question,
+    schema: S,
+    startTokens: number,
+    ceiling: number,
+    signal: AbortSignal,
+  ): Promise<z.output<S>> {
     const connectionId = model.ref.connectionId
     // Only our own instructions. What others wrote goes in the user message.
     const system = [{ text: question.system ?? BRIEF_SYSTEM, cache: true }]
@@ -119,7 +190,12 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
             () =>
               deps.llm.limit(
                 connectionId,
-                () => callModel(model.client, { modelId: model.ref.modelId, effort: model.ref.effort, system, messages, maxTokens }, { signal, idleMs, quietMs: deps.quietTimeoutMs }),
+                () =>
+                  callModel(
+                    model.client,
+                    { modelId: model.ref.modelId, effort: model.ref.effort, system, messages, maxTokens },
+                    { signal, idleMs, quietMs: deps.quietTimeoutMs },
+                  ),
                 signal,
               ),
             signal,
@@ -139,7 +215,13 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       }
     }
 
-    const user: LlmMessage = { role: "user", content: [{ type: "text", text: question.context, cache: true }, { type: "text", text: question.prompt }] }
+    const user: LlmMessage = {
+      role: "user",
+      content: [
+        { type: "text", text: question.context, cache: true },
+        { type: "text", text: question.prompt },
+      ],
+    }
     const first = await ask([user])
     const parsed = parseReply(first.text, schema)
     if (parsed.ok) return parsed.data
@@ -157,8 +239,20 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   // ------------------------------------------------------------ brief shapes
 
   const empty = (path: string, diffHash: string): Brief => ({
-    v: 2, path, lowTouch: false, severity: 3, title: "", what: "", why: "", intent: "unexplained",
-    concerns: [], steps: [], sessions: [], diffHash, origin: "local", createdAt: deps.clock.now(),
+    v: 2,
+    path,
+    lowTouch: false,
+    severity: 3,
+    title: "",
+    what: "",
+    why: "",
+    intent: "unexplained",
+    concerns: [],
+    steps: [],
+    sessions: [],
+    diffHash,
+    origin: "local",
+    createdAt: deps.clock.now(),
   })
 
   const lowTouchReason = (file: PRFile, diff: string | undefined): string | undefined =>
@@ -176,7 +270,13 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   }
 
   const lowTouchBrief = (path: string, hash: string, reason: string): Brief => ({
-    ...empty(path, hash), lowTouch: true, lowTouchReason: reason, severity: 0, title: reason, what: reason, intent: "matches",
+    ...empty(path, hash),
+    lowTouch: true,
+    lowTouchReason: reason,
+    severity: 0,
+    title: reason,
+    what: reason,
+    intent: "matches",
   })
 
   /** Changed lines the host gave no diff for: nothing to send a model, but a person must still look. */
@@ -220,8 +320,21 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     }
   }
 
-  const context = (pr: PRRecord, data: PRData, file: PRFile, history: History, chunk?: { label: string; lines: string[] }): BriefContext => ({
-    wrap, pr, data, file, asks: history.asks, origin: history.origin, commits: history.commits, history: fileHistory(deps, pr.id, history, file.path, chunk),
+  const context = (
+    pr: PRRecord,
+    data: PRData,
+    file: PRFile,
+    history: History,
+    chunk?: { label: string; lines: string[] },
+  ): BriefContext => ({
+    wrap,
+    pr,
+    data,
+    file,
+    asks: history.asks,
+    origin: history.origin,
+    commits: history.commits,
+    history: fileHistory(deps, pr.id, history, file.path, chunk),
   })
 
   /** Told to the reader, who would otherwise take the whole diff as reviewed. */
@@ -232,22 +345,44 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const c = context(pr, data, item.file, history)
     const done = (r: z.output<typeof overviewReply> | z.output<typeof stepsReply>): Brief => ({
       ...empty(item.file.path, item.hash),
-      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: r.concerns.map((c) => c.text),
+      severity: r.severity,
+      title: r.title,
+      what: r.what,
+      why: r.why,
+      intent: r.intent,
+      concerns: r.concerns.map((c) => c.text),
       sessions: citedSessions(r.sessions, history, item.file.path),
       model: model.ref.modelId,
     })
     if (isLargeFile(item.file)) {
       const { chunks } = deps.diff.chunkDiff(item.diff)
-      const { data: r, question } = await askJSON(model, (b) => ({ context: briefPrefix(c, b), ...overviewPrompt(c, item.diff, chunks, b) }), overviewReply, signal)
+      const { data: r, question } = await askJSON(
+        model,
+        (b) => ({ context: briefPrefix(c, b), ...overviewPrompt(c, item.diff, chunks, b) }),
+        overviewReply,
+        signal,
+      )
       const brief = done(r)
       const { shown, total } = question.seen!
-      const concerns = shown < total ? [...brief.concerns, `The model saw only ${shown} of ${total} changed lines of this diff.`] : brief.concerns
+      const concerns =
+        shown < total ? [...brief.concerns, `The model saw only ${shown} of ${total} changed lines of this diff.`] : brief.concerns
       return { ...brief, concerns, chunkTitles: chunks.map((chunk, i) => r.chunkTitles[i] || chunk.header) }
     }
     const scope = diffScope(item.diff)
     const rows = [...scope.rows]
-    c.peers = peersFor(deps.store, pr, item.file.path, scope.changed.map((i) => scope.lines[i]!), data.details?.author)
-    const { data: r, question } = await askJSON(model, (b) => ({ context: briefPrefix(c, b), ...fileBriefPrompt(c, item.diff, rows, b) }), stepsReply, signal)
+    c.peers = peersFor(
+      deps.store,
+      pr,
+      item.file.path,
+      scope.changed.map((i) => scope.lines[i]!),
+      data.details?.author,
+    )
+    const { data: r, question } = await askJSON(
+      model,
+      (b) => ({ context: briefPrefix(c, b), ...fileBriefPrompt(c, item.diff, rows, b) }),
+      stepsReply,
+      signal,
+    )
     const shown = question.shown!
     const brief = done(r)
     const saw = new Set(shown)
@@ -278,7 +413,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   }
 
   function noteHistory(pr: PRRecord, brief: Brief, chunkKey?: string): void {
-    if (pr.sessions.length === 0 && !brief.error) deps.store.putCache(pr.id, blindKind(brief.path, chunkKey), { hash: brief.diffHash, alone: lacksContext(deps.store, pr) })
+    if (pr.sessions.length === 0 && !brief.error)
+      deps.store.putCache(pr.id, blindKind(brief.path, chunkKey), { hash: brief.diffHash, alone: lacksContext(deps.store, pr) })
     else if (wasBlind(pr.id, brief.path, brief.diffHash, chunkKey)) forgetBlind(pr.id, brief.path, chunkKey)
   }
 
@@ -300,7 +436,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   }
 
   function noteTooLarge(prId: string, brief: Brief, ref: ModelRef, chunkKey?: string): void {
-    if (brief.error === TOO_LARGE) deps.store.putCache(prId, tooLargeKind(brief.path, chunkKey), { hash: brief.diffHash, asked: askedOf(ref) })
+    if (brief.error === TOO_LARGE)
+      deps.store.putCache(prId, tooLargeKind(brief.path, chunkKey), { hash: brief.diffHash, asked: askedOf(ref) })
   }
 
   /** Whether the same request was already found not to fit. */
@@ -312,7 +449,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
 
   // ------------------------------------------------------------ the background run
 
-  const emitProgress = (prId: string, s: State) => deps.events.emit("briefs.progress", { prId, status: s.status, done: s.done, total: s.total })
+  const emitProgress = (prId: string, s: State) =>
+    deps.events.emit("briefs.progress", { prId, status: s.status, done: s.done, total: s.total })
   const running = (run: Run): State => ({ status: "running", done: run.done, total: run.total, error: null })
   const live = (run: Run) => !run.controller.signal.aborted && deps.store.getPR(run.prId) !== undefined
 
@@ -326,7 +464,10 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     if (!live(run)) return { pr, data, queue, blind }
     const ref = run.override ?? pr.reviewModel ?? deps.store.getSettings().reviewerModel
     run.headSha = data.details?.headSha
-    deps.store.deleteBriefsExcept(pr.id, data.files.map((f) => f.path))
+    deps.store.deleteBriefsExcept(
+      pr.id,
+      data.files.map((f) => f.path),
+    )
     const storedByPath = new Map(deps.store.listBriefs(pr.id).map((b) => [b.path, b]))
     run.total = data.files.length
     run.done = 0
@@ -338,11 +479,18 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       const reason = lowTouchReason(file, diff)
       let fresh: Brief | undefined
       if (reason) {
-        if (!(stored?.lowTouch && stored.diffHash === hash && stored.lowTouchReason === reason)) fresh = lowTouchBrief(file.path, hash, reason)
+        if (!(stored?.lowTouch && stored.diffHash === hash && stored.lowTouchReason === reason))
+          fresh = lowTouchBrief(file.path, hash, reason)
       } else if (!run.force && tooLarge(pr.id, stored, hash, ref)) {
         // Nothing has changed that would make it fit.
       } else if (!(isCurrent(stored, hash) && (!run.force || run.written.has(`${file.path}\0${hash}`)))) {
-        fresh = diff ? (run.force ? undefined : importedBrief(pr.id, item)) : file.status === "removed" ? undefined : unseenBrief(file, hash)
+        fresh = diff
+          ? run.force
+            ? undefined
+            : importedBrief(pr.id, item)
+          : file.status === "removed"
+            ? undefined
+            : unseenBrief(file, hash)
         if (!fresh) {
           queue.push(item)
           continue
@@ -373,7 +521,13 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const file = fresh.files.find((f) => f.path === item.file.path)
     if (!file) return false
     // Comparing the head first avoids calling a failed diff download a change.
-    const same = fresh.details?.headSha === planned.details?.headSha && file.patch === item.file.patch && file.sha === item.file.sha && file.status === item.file.status && file.additions === item.file.additions && file.deletions === item.file.deletions
+    const same =
+      fresh.details?.headSha === planned.details?.headSha &&
+      file.patch === item.file.patch &&
+      file.sha === item.file.sha &&
+      file.status === item.file.status &&
+      file.additions === item.file.additions &&
+      file.deletions === item.file.deletions
     return same || hashOf(deps, fresh, file) === item.hash
   }
 
@@ -390,14 +544,30 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     if (history.origin === "recorded") return false
     const signal = run.controller.signal
     try {
-      const commits = history.commits ?? (await Promise.resolve().then(() => deps.github.commits(pr)).catch(() => []))
+      const commits =
+        history.commits ??
+        (await Promise.resolve()
+          .then(() => deps.github.commits(pr))
+          .catch(() => []))
       const shown = data.files.flatMap((file) => {
         const diff = diffOf(deps, data, file)
         return diff && lowTouchReason(file, diff) === undefined ? [{ file, diff }] : []
       })
-      const { data: r } = await askJSON(model, (b) => ({ system: CONTEXT_SYSTEM, ...contextPrompt(wrap, { pr, data, commits, shown }, b) }), contextReply, signal)
+      const { data: r } = await askJSON(
+        model,
+        (b) => ({ system: CONTEXT_SYSTEM, ...contextPrompt(wrap, { pr, data, commits, shown }, b) }),
+        contextReply,
+        signal,
+      )
       if (!live(run)) return false
-      saveWritten(deps.store, pr.id, key, { ...r, files: purposes(r.files, data.files), ...ranking(r, data.files), commits: commits.length, model: model.ref.modelId, createdAt: deps.clock.now() })
+      saveWritten(deps.store, pr.id, key, {
+        ...r,
+        files: purposes(r.files, data.files),
+        ...ranking(r, data.files),
+        commits: commits.length,
+        model: model.ref.modelId,
+        createdAt: deps.clock.now(),
+      })
       run.wroteContext = key
       deps.events.emit("pr.updated", { prId: pr.id })
       return true
@@ -478,7 +648,11 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     if (queue.length === 0) {
       // Briefed before, but perhaps never told what it is for. Nobody asked, so no model is no error.
       let any: Model | undefined
-      try { any = resolveModel(deps, record, run.override) } catch { return }
+      try {
+        any = resolveModel(deps, record, run.override)
+      } catch {
+        return
+      }
       await writeContext(run, record, data, any)
       return
     }
@@ -500,7 +674,12 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     ])
   }
 
-  async function execute(run: Run, previous: Promise<void> | undefined, planned: () => void, plannedFailed: (e: AppError) => void): Promise<void> {
+  async function execute(
+    run: Run,
+    previous: Promise<void> | undefined,
+    planned: () => void,
+    plannedFailed: (e: AppError) => void,
+  ): Promise<void> {
     let isPlanned = false
     const ready = () => {
       isPlanned = true
@@ -515,7 +694,10 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
         await pass(run, ready)
         if (!live(run)) break
         if (!run.stale) {
-          const head = await deps.github.details(requirePR(deps, run.prId)).then((r) => r.data.headSha, () => undefined)
+          const head = await deps.github.details(requirePR(deps, run.prId)).then(
+            (r) => r.data.headSha,
+            () => undefined,
+          )
           if (!head || !run.headSha || head === run.headSha) break
         }
       }
@@ -569,7 +751,10 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const pr = requirePR(deps, input.prId)
     const existing = runs.get(pr.id)
     if (existing && !input.force) {
-      const head = await deps.github.details(pr).then((r) => r.data.headSha, () => undefined)
+      const head = await deps.github.details(pr).then(
+        (r) => r.data.headSha,
+        () => undefined,
+      )
       // Someone else started or finished a run while we looked: decide again.
       if (runs.get(pr.id) !== existing) return start(input)
       if (!head || !existing.headSha || head === existing.headSha) return { started: false, remoteContext: await remoteInfo(pr) }
@@ -584,8 +769,15 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       abortChunks(pr.id)
     }
     const run: Run = {
-      prId: pr.id, controller: new AbortController(), force, override: input.model,
-      done: 0, total: 0, stale: false, written: new Set(), finished: Promise.resolve(),
+      prId: pr.id,
+      controller: new AbortController(),
+      force,
+      override: input.model,
+      done: 0,
+      total: 0,
+      stale: false,
+      written: new Set(),
+      finished: Promise.resolve(),
     }
     runs.set(pr.id, run)
     states.delete(pr.id)
@@ -611,7 +803,11 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const order = fileInfo
       ? orderFiles(
           fileInfo.map(({ file: f, diff, hash }) => ({
-            path: f.path, additions: f.additions, deletions: f.deletions, diffHash: hash, lowTouch: (lowTouchReason(f, diff) ?? ranked.skipReason(f, diff, hash)) !== undefined,
+            path: f.path,
+            additions: f.additions,
+            deletions: f.deletions,
+            diffHash: hash,
+            lowTouch: (lowTouchReason(f, diff) ?? ranked.skipReason(f, diff, hash)) !== undefined,
           })),
           briefs,
           ranked.order,
@@ -621,13 +817,22 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const run = runs.get(prId)
     const state: State = run
       ? running(run)
-      : (states.get(prId)?.status === "error" ? states.get(prId)! : { status: total > 0 && briefs.length >= total ? "done" : "idle", done: briefs.length, total, error: null })
+      : states.get(prId)?.status === "error"
+        ? states.get(prId)!
+        : { status: total > 0 && briefs.length >= total ? "done" : "idle", done: briefs.length, total, error: null }
     return { ...state, briefs, order }
   }
 
   // ------------------------------------------------------------ chunk briefs
 
-  interface Located { pr: PRRecord; data: PRData; file: PRFile; diff: string; preambleEnd: number; chunks: DiffChunk[] }
+  interface Located {
+    pr: PRRecord
+    data: PRData
+    file: PRFile
+    diff: string
+    preambleEnd: number
+    chunks: DiffChunk[]
+  }
 
   async function locate(prId: string, path: string): Promise<Located> {
     const pr = requirePR(deps, prId)
@@ -641,14 +846,22 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
 
   function chunkKey(file: PRFile, diff: string, chunk: DiffChunk): string {
     const lines = diff.split("\n")
-    const content = chunkRows(diff, chunk).map((i) => lines[i]).join("\n")
+    const content = chunkRows(diff, chunk)
+      .map((i) => lines[i])
+      .join("\n")
     return createHash("sha1").update(`${file.path}|${file.status}|${content}`).digest("hex").slice(0, 16)
   }
 
   /** A stored chunk brief placed at the chunk's current position. */
   const present = (brief: Brief, diff: string, chunk: DiffChunk): Brief => {
     const placed = chunkRows(diff, chunk)
-    return { ...brief, chunkIndex: chunk.index, steps: fromChunkRelative(brief.steps, placed), concernRows: brief.concernRows?.map((r) => rangesFromChunk(r, placed)), remarks: brief.remarks?.map((r) => ({ ...r, rows: rangesFromChunk(r.rows, placed) })) }
+    return {
+      ...brief,
+      chunkIndex: chunk.index,
+      steps: fromChunkRelative(brief.steps, placed),
+      concernRows: brief.concernRows?.map((r) => rangesFromChunk(r, placed)),
+      remarks: brief.remarks?.map((r) => ({ ...r, rows: rangesFromChunk(r.rows, placed) })),
+    }
   }
 
   /** Where the chunk with this content is now; `index` wins when two chunks are the same. */
@@ -665,18 +878,35 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const c = context(pr, data, file, history, { label, lines: deps.diff.changedLines(deps.diff.chunkText(diff, at.preambleEnd, chunk)) })
     const scope = diffScope(diff, chunk)
     const rows = [...scope.rows]
-    c.peers = peersFor(deps.store, pr, file.path, scope.changed.map((i) => scope.lines[i]!), data.details?.author)
+    c.peers = peersFor(
+      deps.store,
+      pr,
+      file.path,
+      scope.changed.map((i) => scope.lines[i]!),
+      data.details?.author,
+    )
     const save = (brief: Brief) => {
       if (signal.aborted || !deps.store.getPR(pr.id)) throw new AppError("aborted", "Stopped")
       if (!putBrief(pr.id, brief, key)) throw new AppError("aborted", "Stopped")
     }
     let answer
     try {
-      answer = await askJSON(model, (b) => ({ context: briefPrefix(c, b), ...chunkBriefPrompt(c, diff, rows, label, deps.store.getBrief(pr.id, file.path), b) }), stepsReply, signal)
+      answer = await askJSON(
+        model,
+        (b) => ({ context: briefPrefix(c, b), ...chunkBriefPrompt(c, diff, rows, label, deps.store.getBrief(pr.id, file.path), b) }),
+        stepsReply,
+        signal,
+      )
     } catch (err) {
       // Kept, unless a good one is there, so that focusing the chunk does not pay again.
       if (toAppError(err).message === TOO_LARGE && !isCurrent(deps.store.getBrief(pr.id, file.path, key), key)) {
-        const failed = { ...empty(file.path, key), chunkIndex: chunk.index, title: "The brief for this chunk failed", model: model.ref.modelId, error: TOO_LARGE }
+        const failed = {
+          ...empty(file.path, key),
+          chunkIndex: chunk.index,
+          title: "The brief for this chunk failed",
+          model: model.ref.modelId,
+          error: TOO_LARGE,
+        }
         save(failed)
         noteTooLarge(pr.id, failed, model.ref, key)
       }
@@ -689,7 +919,16 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const brief: Brief = {
       ...empty(file.path, key),
       chunkIndex: chunk.index,
-      severity: r.severity, title: r.title, what: r.what, why: r.why, intent: r.intent, concerns: partly(r.concerns.map((c) => c.text), shown, rows.length),
+      severity: r.severity,
+      title: r.title,
+      what: r.what,
+      why: r.why,
+      intent: r.intent,
+      concerns: partly(
+        r.concerns.map((c) => c.text),
+        shown,
+        rows.length,
+      ),
       concernRows: r.concerns.map((c) => rangesToChunk(concernRanges(c.rows, scope, saw), placed)),
       ...remarksOf(r.remarks, c.peers, (said) => rangesToChunk(concernRanges(said, scope, saw), placed)),
       steps: toChunkRelative(normalizeSteps(r.steps, scope, saw), placed),
@@ -728,7 +967,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     // No await between looking and registering: concurrent requests share one job.
     const stored = usable()
     if (stored && !stored.error && !(outdated && wasBlind(prId, path, key, key))) return { brief: present(stored, at.diff, chunk), at }
-    if (tooLarge(prId, stored, key, at.pr.reviewModel ?? deps.store.getSettings().reviewerModel, key)) throw new AppError("llm_context_too_long", TOO_LARGE)
+    if (tooLarge(prId, stored, key, at.pr.reviewModel ?? deps.store.getSettings().reviewerModel, key))
+      throw new AppError("llm_context_too_long", TOO_LARGE)
     const jobKey = `${prId}\0${path}\0${key}`
     let job = chunkJobs.get(jobKey)
     if (!job) {
@@ -771,7 +1011,11 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const { brief, at } = await ensureChunk(prId, path, chunkIndex)
     // Only a direct request prefetches, and only the next chunk.
     if (chunkIndex + 1 < at.chunks.length) {
-      track(ensureChunk(prId, path, chunkIndex + 1).catch((err) => deps.logger.warn("chunk prefetch failed", { prId, code: toAppError(err).code })))
+      track(
+        ensureChunk(prId, path, chunkIndex + 1).catch((err) =>
+          deps.logger.warn("chunk prefetch failed", { prId, code: toAppError(err).code }),
+        ),
+      )
     }
     return { brief }
   }
@@ -791,7 +1035,12 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
       if (!asked.length || controller.signal.aborted) return
       const model = resolveModel(deps, pr)
       const data = await loadPR(deps, pr)
-      const { data: reply } = await askJSON(model, (b) => ({ system: JUDGE_SYSTEM, ...judgePrompt(wrap, pr, data, asked, b) }), judgeReply, controller.signal)
+      const { data: reply } = await askJSON(
+        model,
+        (b) => ({ system: JUDGE_SYSTEM, ...judgePrompt(wrap, pr, data, asked, b) }),
+        judgeReply,
+        controller.signal,
+      )
       if (controller.signal.aborted || !deps.store.getPR(prId)) return
       saveVerdicts(deps.store, prId, all, asked, reply)
       deps.events.emit("comments.changed", { prId })
@@ -825,7 +1074,11 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     },
     async idle(): Promise<void> {
       for (;;) {
-        const pending: Promise<unknown>[] = [...[...runs.values()].map((r) => r.finished), ...[...chunkJobs.values(), ...judging.values()].map((j) => j.promise), ...background]
+        const pending: Promise<unknown>[] = [
+          ...[...runs.values()].map((r) => r.finished),
+          ...[...chunkJobs.values(), ...judging.values()].map((j) => j.promise),
+          ...background,
+        ]
         if (pending.length === 0) return
         await Promise.allSettled(pending)
       }

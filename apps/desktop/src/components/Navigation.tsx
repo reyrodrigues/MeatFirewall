@@ -18,14 +18,7 @@ export interface TabsProps {
   className?: string
 }
 
-export function Tabs({
-  items,
-  activeId: controlledId,
-  defaultActiveId,
-  onChange,
-  "aria-label": ariaLabel,
-  className,
-}: TabsProps) {
+export function Tabs({ items, activeId: controlledId, defaultActiveId, onChange, "aria-label": ariaLabel, className }: TabsProps) {
   const baseId = useId()
   const [uncontrolledId, setUncontrolledId] = useState(defaultActiveId ?? items[0]?.id ?? "")
   const activeId = controlledId ?? uncontrolledId
@@ -86,11 +79,7 @@ export function Tabs({
         })}
       </div>
       {activeItem && activeItem.content !== undefined && (
-        <div
-          id={`${baseId}-panel-${activeItem.id}`}
-          role="tabpanel"
-          aria-labelledby={`${baseId}-tab-${activeItem.id}`}
-        >
+        <div id={`${baseId}-panel-${activeItem.id}`} role="tabpanel" aria-labelledby={`${baseId}-tab-${activeItem.id}`}>
           {activeItem.content}
         </div>
       )}

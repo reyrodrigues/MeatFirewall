@@ -14,7 +14,11 @@ export interface Rule {
   /** Answer only this many times. */
   times?: number
 }
-export interface Call { args: string[]; stdin: string; cwd: string }
+export interface Call {
+  args: string[]
+  stdin: string
+  cwd: string
+}
 
 const SCRIPT = `
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
@@ -49,14 +53,27 @@ export function fakeGh() {
   writeFileSync(join(dir, "rules.json"), "[]")
   writeFileSync(join(dir, "calls.jsonl"), "")
   const gh = script(join(dir, "gh"), `#!/bin/sh\nexec "${process.execPath}" "${join(dir, "fake.ts")}" "${dir}" "$@"\n`)
-  const tools = createToolRunner({ overrides: () => ({ gh }), home, env: { PATH: "/usr/bin:/bin", HOME: home, SHELL: "/bin/sh" }, wellKnownDirs: [] })
+  const tools = createToolRunner({
+    overrides: () => ({ gh }),
+    home,
+    env: { PATH: "/usr/bin:/bin", HOME: home, SHELL: "/bin/sh" },
+    wellKnownDirs: [],
+  })
   return {
     dir,
     home,
     gh,
     tools,
-    rules(...rules: Rule[]) { writeFileSync(join(dir, "rules.json"), JSON.stringify(rules)) },
-    calls: (): Call[] => readFileSync(join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Call),
-    reset() { writeFileSync(join(dir, "calls.jsonl"), "") },
+    rules(...rules: Rule[]) {
+      writeFileSync(join(dir, "rules.json"), JSON.stringify(rules))
+    },
+    calls: (): Call[] =>
+      readFileSync(join(dir, "calls.jsonl"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as Call),
+    reset() {
+      writeFileSync(join(dir, "calls.jsonl"), "")
+    },
   }
 }

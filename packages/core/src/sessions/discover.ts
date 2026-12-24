@@ -61,7 +61,10 @@ async function claudeCwd(file: string): Promise<string | undefined> {
     handle = await open(file, "r")
     const buf = Buffer.alloc(256 * 1024)
     const { bytesRead } = await handle.read(buf, 0, buf.length, 0)
-    const m = buf.subarray(0, bytesRead).toString("utf8").match(/"cwd":"((?:[^"\\]|\\.)*)"/)
+    const m = buf
+      .subarray(0, bytesRead)
+      .toString("utf8")
+      .match(/"cwd":"((?:[^"\\]|\\.)*)"/)
     if (!m || m[1] === undefined) return undefined
     const decoded: unknown = JSON.parse(`"${m[1]}"`)
     return typeof decoded === "string" ? decoded : undefined
@@ -265,8 +268,7 @@ export async function discoverSessions(
   }
   const validPrDir = pr.directory && (await matches(pr.directory)) ? pr.directory : undefined
   if (validPrDir) roots.add(validPrDir)
-  const directory =
-    validPrDir ?? [...roots].sort((a, b) => Number(isWorktree(a)) - Number(isWorktree(b)) || a.length - b.length)[0]
+  const directory = validPrDir ?? [...roots].sort((a, b) => Number(isWorktree(a)) - Number(isWorktree(b)) || a.length - b.length)[0]
 
   const ocRefs: SessionRef[] = []
   const ocUpdated = new Map<string, number>()
@@ -305,14 +307,25 @@ export async function discoverSessions(
       let touches
       if (ref.agent === "claude-code") {
         let rawText: string | undefined
-        touches = await claudeTouches(ref, store, (raw) => { rawText = raw }, homeDir)
+        touches = await claudeTouches(
+          ref,
+          store,
+          (raw) => {
+            rawText = raw
+          },
+          homeDir,
+        )
         const safePath = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true, sessionId: ref.sessionId })
         const [mentions, onBranch] = await fileMentions(safePath, needles, rawText)
         if (mentions) evidence.push("mentions PR")
         if (onBranch) evidence.push(`on branch ${branch}`)
       } else if (ref.agent === "antigravity") {
         let rawText: string | undefined
-        touches = await antigravityTouches(ref, store, homeDir, { onMainRead: (raw) => { rawText = raw } })
+        touches = await antigravityTouches(ref, store, homeDir, {
+          onMainRead: (raw) => {
+            rawText = raw
+          },
+        })
         const safePath = antigravityTranscript(ref.sessionId, ref.transcriptPath, homeDir)
         if ((await fileMentions(safePath, [url], rawText))[0]) evidence.push("mentions PR")
       } else if (ref.agent === "opencode") {

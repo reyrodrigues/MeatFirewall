@@ -12,15 +12,32 @@ afterEach(() => {
 })
 
 const F = (path: string, o: Partial<FileRow> = {}): FileRow => ({
-  path, previousPath: null, status: "modified", additions: 2, deletions: 1, hasDiff: true, sessionCount: 1,
-  large: false, pureRename: false, lowTouch: false, lowTouchReason: null, diffHash: "h", reviewed: false,
-  verdict: null, verdictStale: false, progress: null, ...o,
+  path,
+  previousPath: null,
+  status: "modified",
+  additions: 2,
+  deletions: 1,
+  hasDiff: true,
+  sessionCount: 1,
+  large: false,
+  pureRename: false,
+  lowTouch: false,
+  lowTouchReason: null,
+  diffHash: "h",
+  reviewed: false,
+  verdict: null,
+  verdictStale: false,
+  progress: null,
+  ...o,
 })
 
 function held() {
   let settle!: { resolve: (v: unknown) => void; reject: (e: unknown) => void }
   const core = {
-    call: () => new Promise((resolve, reject) => { settle = { resolve, reject } }),
+    call: () =>
+      new Promise((resolve, reject) => {
+        settle = { resolve, reject }
+      }),
     on: () => () => {},
     setConnectionKey: async () => {},
   } as unknown as CoreClient
@@ -29,7 +46,9 @@ function held() {
 
 function setup(core: CoreClient = createMockCore({ latencyMs: 0 }), props: object = {}) {
   const ui = (f: FileRow, extra: object = {}) => (
-    <CoreProvider client={core}><VerdictBar prId="p" file={f} diffHash="h" {...props} {...extra} /></CoreProvider>
+    <CoreProvider client={core}>
+      <VerdictBar prId="p" file={f} diffHash="h" {...props} {...extra} />
+    </CoreProvider>
   )
   const view = render(ui(F("a.ts")))
   return { show: (f: FileRow, extra?: object) => view.rerender(ui(f, extra)), ...view }

@@ -2,7 +2,10 @@
 import { useCallback, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from "react"
 
 export type Side = "files" | "brief"
-interface Panel { width?: number; hidden?: boolean }
+interface Panel {
+  width?: number
+  hidden?: boolean
+}
 type Panels = Record<Side, Panel>
 
 const KEY = "mf.panels"
@@ -42,7 +45,15 @@ export function usePanels() {
 }
 
 /** The edge between a panel and the diff. Drag it, or move it with the arrow keys; a double click puts it back. */
-export function PanelEdge({ side, box, onWidth }: { side: Side; box: RefObject<HTMLElement | null>; onWidth(width: number | undefined): void }) {
+export function PanelEdge({
+  side,
+  box,
+  onWidth,
+}: {
+  side: Side
+  box: RefObject<HTMLElement | null>
+  onWidth(width: number | undefined): void
+}) {
   const panel = () => box.current?.querySelector<HTMLElement>(side === "files" ? ".review-left" : ".review-right")
   const set = (width: number) => onWidth(Math.round(Math.min(MAX, Math.max(MIN, width))))
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {

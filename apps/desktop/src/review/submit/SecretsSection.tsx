@@ -42,12 +42,7 @@ export function SecretsSection({ secrets, keepSecrets, onToggleKeep, disabled = 
                 {finding.where} · <code>{finding.preview}</code>
               </div>
             </div>
-            <Checkbox
-              checked={kept}
-              disabled={disabled}
-              label="Send as it is"
-              onChange={(next) => onToggleKeep(finding.id, next)}
-            />
+            <Checkbox checked={kept} disabled={disabled} label="Send as it is" onChange={(next) => onToggleKeep(finding.id, next)} />
           </div>
         )
       })}

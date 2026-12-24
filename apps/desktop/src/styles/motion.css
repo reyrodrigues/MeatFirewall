@@ -7,53 +7,153 @@
 }
 
 /* ---------- the bricks ---------- */
-.mf-brick { width: 18px; height: 10px; flex: none; fill: transparent; stroke: var(--border-strong); stroke-width: 1; }
-.mf-brick[data-state="approved"] { fill: #d8564a; stroke: #ef8a7a; }
-.mf-brick[data-fresh] { animation: mf-brick-lay 280ms var(--ease-out); }
+.mf-brick {
+  width: 18px;
+  height: 10px;
+  flex: none;
+  fill: transparent;
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.mf-brick[data-state="approved"] {
+  fill: #d8564a;
+  stroke: #ef8a7a;
+}
+.mf-brick[data-fresh] {
+  animation: mf-brick-lay 280ms var(--ease-out);
+}
 @keyframes mf-brick-lay {
-  from { transform: translateY(-12px); opacity: 0; }
+  from {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
   /* Meat gives a little when it lands. */
-  60% { transform: translateY(0) scale(1.08, 0.82); opacity: 1; }
-  to { transform: none; }
+  60% {
+    transform: translateY(0) scale(1.08, 0.82);
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
 }
 
 /* ---------- the fire ---------- */
-.logo { overflow: visible; }
-.logo__fire { transform-origin: 12px 14px; }
-/* Poke the fire and it answers, once. */
-.brand:hover .logo__fire:not([data-flare]) { animation: logo-poke 520ms var(--ease-out); }
-@keyframes logo-poke {
-  35% { transform: scale(1.04, 1.14) skewX(-3deg); }
-  65% { transform: scale(0.99, 1.04) skewX(2deg); }
+.logo {
+  overflow: visible;
 }
-.logo__fire[data-flare] { animation: logo-flare 760ms var(--ease-out); }
+.logo__fire {
+  transform-origin: 12px 14px;
+}
+/* Poke the fire and it answers, once. */
+.brand:hover .logo__fire:not([data-flare]) {
+  animation: logo-poke 520ms var(--ease-out);
+}
+@keyframes logo-poke {
+  35% {
+    transform: scale(1.04, 1.14) skewX(-3deg);
+  }
+  65% {
+    transform: scale(0.99, 1.04) skewX(2deg);
+  }
+}
+.logo__fire[data-flare] {
+  animation: logo-flare 760ms var(--ease-out);
+}
 @keyframes logo-flare {
-  0% { transform: none; filter: none; }
-  25% { transform: scale(1.12, 1.34); filter: brightness(1.35); }
-  50% { transform: scale(0.97, 1.08) skewX(-4deg); filter: brightness(1.15); }
-  72% { transform: scale(1.04, 1.16) skewX(3deg); filter: brightness(1.2); }
-  100% { transform: none; filter: none; }
+  0% {
+    transform: none;
+    filter: none;
+  }
+  25% {
+    transform: scale(1.12, 1.34);
+    filter: brightness(1.35);
+  }
+  50% {
+    transform: scale(0.97, 1.08) skewX(-4deg);
+    filter: brightness(1.15);
+  }
+  72% {
+    transform: scale(1.04, 1.16) skewX(3deg);
+    filter: brightness(1.2);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
 }
 
 /* ---------- arrivals ---------- */
-.mf-modal-backdrop { animation: mf-fade 140ms ease-out; }
-.mf-modal-backdrop > .mf-card { animation: mf-rise 220ms var(--ease-out); }
-.mf-popover { animation: mf-unfold 150ms var(--ease-out); }
-.mf-popover--bottom { transform-origin: top; }
-.mf-popover--top { transform-origin: bottom; }
-.app-toast { animation: mf-rise 200ms var(--ease-out); }
-.app-spoken { animation: mf-drop 180ms var(--ease-out); }
-.mf-saved { animation: mf-brick-lay 280ms var(--ease-out); }
+.mf-modal-backdrop {
+  animation: mf-fade 140ms ease-out;
+}
+.mf-modal-backdrop > .mf-card {
+  animation: mf-rise 220ms var(--ease-out);
+}
+.mf-popover {
+  animation: mf-unfold 150ms var(--ease-out);
+}
+.mf-popover--bottom {
+  transform-origin: top;
+}
+.mf-popover--top {
+  transform-origin: bottom;
+}
+.app-toast {
+  animation: mf-rise 200ms var(--ease-out);
+}
+.app-spoken {
+  animation: mf-drop 180ms var(--ease-out);
+}
+.mf-saved {
+  animation: mf-brick-lay 280ms var(--ease-out);
+}
 /* Embers under the briefs being written: still burning, still working. */
-@keyframes mfb-embers { 50% { filter: brightness(1.25); } }
-@keyframes mf-fade { from { opacity: 0; } }
-@keyframes mf-rise { from { opacity: 0; translate: 0 8px; } }
-@keyframes mf-drop { from { opacity: 0; translate: 0 -10px; } }
-@keyframes mf-unfold { from { opacity: 0; scale: 1 0.96; } }
+@keyframes mfb-embers {
+  50% {
+    filter: brightness(1.25);
+  }
+}
+@keyframes mf-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mf-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes mf-drop {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+}
+@keyframes mf-unfold {
+  from {
+    opacity: 0;
+    scale: 1 0.96;
+  }
+}
 
 /* The ten seconds a spoken question waits. It is information, so reduced motion keeps it, in steps. */
-.app-spoken__time { position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; border-radius: 1px; background: var(--accent); transform-origin: left; animation: mf-run-out 10s linear forwards; }
-@keyframes mf-run-out { to { transform: scaleX(0); } }
+.app-spoken__time {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: mf-run-out 10s linear forwards;
+}
+@keyframes mf-run-out {
+  to {
+    transform: scaleX(0);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .mf-brick[data-fresh],
@@ -61,12 +161,31 @@
   .mf-modal-backdrop > .mf-card,
   .mf-popover,
   .app-toast,
-  .app-spoken { animation: mf-fade 160ms ease-out; }
-  .logo__fire[data-flare] { animation: logo-glow 900ms ease-out; }
-  .app-spoken__time { animation-timing-function: steps(10); }
-  .mfb-progress-fill { animation: none; transition: none; }
-  .mf-switch::after { transition: background-color 140ms ease; }
-  .mf-switch:active:not(:disabled)::after { scale: none; }
-  .brand:hover .logo__fire:not([data-flare]) { animation: logo-glow 520ms ease-out; }
+  .app-spoken {
+    animation: mf-fade 160ms ease-out;
+  }
+  .logo__fire[data-flare] {
+    animation: logo-glow 900ms ease-out;
+  }
+  .app-spoken__time {
+    animation-timing-function: steps(10);
+  }
+  .mfb-progress-fill {
+    animation: none;
+    transition: none;
+  }
+  .mf-switch::after {
+    transition: background-color 140ms ease;
+  }
+  .mf-switch:active:not(:disabled)::after {
+    scale: none;
+  }
+  .brand:hover .logo__fire:not([data-flare]) {
+    animation: logo-glow 520ms ease-out;
+  }
 }
-@keyframes logo-glow { 30% { filter: brightness(1.4); } }
+@keyframes logo-glow {
+  30% {
+    filter: brightness(1.4);
+  }
+}

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest"
 import { initialReviewState, reviewReducer, shownFor, type ReviewAction, type ReviewState } from "./reviewState.ts"
 
 const run = (...actions: ReviewAction[]) => actions.reduce<ReviewState>(reviewReducer, initialReviewState)
-const shown = (epoch: number, prId: string, path: string, hash: string): ReviewAction => ({ type: "diffShown", diff: { epoch, prId, path, hash, chunks: [] } })
+const shown = (epoch: number, prId: string, path: string, hash: string): ReviewAction => ({
+  type: "diffShown",
+  diff: { epoch, prId, path, hash, chunks: [] },
+})
 
 describe("review state", () => {
   const a = run({ type: "selectPr", prId: "p" }, { type: "selectFile", prId: "p", path: "a" })
@@ -21,7 +24,11 @@ describe("review state", () => {
   })
 
   it("does not revive a hash after A → B → A", () => {
-    const back = [shown(a.epoch, "p", "a", "ha"), { type: "selectFile", prId: "p", path: "b" } as const, { type: "selectFile", prId: "p", path: "a" } as const].reduce(reviewReducer, a)
+    const back = [
+      shown(a.epoch, "p", "a", "ha"),
+      { type: "selectFile", prId: "p", path: "b" } as const,
+      { type: "selectFile", prId: "p", path: "a" } as const,
+    ].reduce(reviewReducer, a)
     expect(shownFor(back, "p", "a")).toBeNull()
     // The first visit's answer arriving now is still too old.
     expect(shownFor(reviewReducer(back, shown(a.epoch, "p", "a", "ha")), "p", "a")).toBeNull()

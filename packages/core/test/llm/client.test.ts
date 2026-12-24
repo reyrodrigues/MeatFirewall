@@ -67,7 +67,9 @@ describe("errors and retries", () => {
   })
 
   test("retries a rate limit that only mentions a billing page", async () => {
-    const h = host((_, n) => (n === 1 ? err("Rate limit reached. Upgrade at https://example.test/settings/billing", 429) : play("openai-no-usage.sse")))
+    const h = host((_, n) =>
+      n === 1 ? err("Rate limit reached. Upgrade at https://example.test/settings/billing", 429) : play("openai-no-usage.sse"),
+    )
     await collect(setup(h.url).client().stream(request()))
     expect(h.seen.length).toBe(2)
   })
@@ -86,7 +88,12 @@ describe("errors and retries", () => {
     expect((await events.next()).value).toEqual({ type: "text", delta: "a" })
     const next = events.next()
     controller.abort()
-    expect(await next.then(() => "no", (e) => e.code)).toBe("aborted")
+    expect(
+      await next.then(
+        () => "no",
+        (e) => e.code,
+      ),
+    ).toBe("aborted")
     await eventually(() => h.seen[0]!.signal.aborted)
   })
 
@@ -129,15 +136,39 @@ describe("keys and addresses", () => {
   })
 
   test("follows a same-origin 307 with the key", async () => {
-    const h = host((req) => (req.path === "/v1/chat/completions" ? new Response(null, { status: 307, headers: { location: "/v2/chat" } }) : play("openai-no-usage.sse")))
+    const h = host((req) =>
+      req.path === "/v1/chat/completions"
+        ? new Response(null, { status: 307, headers: { location: "/v2/chat" } })
+        : play("openai-no-usage.sse"),
+    )
     await collect(setup(h.url).client().stream(request()))
     expect(h.seen[1]!.headers.get("authorization")).toBe(`Bearer ${KEY}`)
   })
 
   test("plain http only to this machine or a private network", () => {
-    for (const url of ["http://localhost:1", "http://127.0.0.1", "http://[::1]:5", "http://192.168.1.9:11434/v1", "http://10.0.0.2", "http://172.20.0.1", "http://box.local", "https://example.com/v1/"])
+    for (const url of [
+      "http://localhost:1",
+      "http://127.0.0.1",
+      "http://[::1]:5",
+      "http://192.168.1.9:11434/v1",
+      "http://10.0.0.2",
+      "http://172.20.0.1",
+      "http://box.local",
+      "https://example.com/v1/",
+    ])
       expect(checkBaseUrl(url).ok).toBe(true)
-    for (const url of ["http://example.com", "http://172.32.0.1", "http://8.8.8.8", "http://10.example.com", "http://localhost.evil.com", "http://[2001:db8::1]", "ftp://x", "https://u:p@x.com", "https://x.com/?key=1", "https://{resource}.openai.azure.com"])
+    for (const url of [
+      "http://example.com",
+      "http://172.32.0.1",
+      "http://8.8.8.8",
+      "http://10.example.com",
+      "http://localhost.evil.com",
+      "http://[2001:db8::1]",
+      "ftp://x",
+      "https://u:p@x.com",
+      "https://x.com/?key=1",
+      "https://{resource}.openai.azure.com",
+    ])
       expect(checkBaseUrl(url).ok).toBe(false)
   })
 
@@ -193,10 +224,14 @@ describe("keys and addresses", () => {
 
 describe("parallel limit", () => {
   const job = (llm: ReturnType<typeof setup>["llm"], order: number[], n: number, gates: (() => void)[], fail = false) =>
-    llm.limit("c1", () => new Promise<void>((resolve, reject) => {
-      order.push(n)
-      gates.push(() => (fail ? reject(new Error("x")) : resolve()))
-    }))
+    llm.limit(
+      "c1",
+      () =>
+        new Promise<void>((resolve, reject) => {
+          order.push(n)
+          gates.push(() => (fail ? reject(new Error("x")) : resolve()))
+        }),
+    )
 
   test("runs in arrival order and frees the slot after an error", async () => {
     const { llm } = setup("https://example.test/v1", { maxParallel: 2 })
@@ -230,7 +265,10 @@ describe("parallel limit", () => {
     expect(ran).toBe(false)
   })
 
-  test.each([["openai", 3], ["qwen-token-plan", 2]])("%s starts at %i", async (presetId, limit) => {
+  test.each([
+    ["openai", 3],
+    ["qwen-token-plan", 2],
+  ])("%s starts at %i", async (presetId, limit) => {
     const { llm } = setup("https://example.test/v1", { presetId })
     const order: number[] = []
     const gates: (() => void)[] = []
@@ -282,14 +320,43 @@ describe("connection test", () => {
 describe("catalogue", () => {
   test("has every host in the plan, each with a usable address", () => {
     expect(PROVIDER_PRESETS.map((p) => p.id)).toEqual([
-      "anthropic", "openai", "gemini", "azure-openai", "claude-code", "antigravity", "codex", "openrouter", "deepinfra", "fireworks", "cerebras", "groq", "together",
-      "mistral", "zai", "qwen", "deepseek", "moonshot", "qwen-token-plan", "kimi-coding-plan", "mistral-vibe", "zai-coding-plan", "ollama", "lmstudio", "custom",
+      "anthropic",
+      "openai",
+      "gemini",
+      "azure-openai",
+      "claude-code",
+      "antigravity",
+      "codex",
+      "openrouter",
+      "deepinfra",
+      "fireworks",
+      "cerebras",
+      "groq",
+      "together",
+      "mistral",
+      "zai",
+      "qwen",
+      "deepseek",
+      "moonshot",
+      "qwen-token-plan",
+      "kimi-coding-plan",
+      "mistral-vibe",
+      "zai-coding-plan",
+      "ollama",
+      "lmstudio",
+      "custom",
     ])
     for (const p of PROVIDER_PRESETS.filter((p) => p.id !== "custom" && !p.cli)) {
       for (const url of [p.baseUrl, ...(p.regions ?? []).map((r) => r.baseUrl)])
         expect(checkBaseUrl(resolveBaseUrl(url, { resource: "my-res" })!).ok).toBe(true)
     }
-    expect(PROVIDER_PRESETS.filter((p) => p.termsWarning).map((p) => p.id)).toEqual(["claude-code", "antigravity", "codex", "qwen-token-plan", "zai-coding-plan"])
+    expect(PROVIDER_PRESETS.filter((p) => p.termsWarning).map((p) => p.id)).toEqual([
+      "claude-code",
+      "antigravity",
+      "codex",
+      "qwen-token-plan",
+      "zai-coding-plan",
+    ])
     expect(resolveBaseUrl(getPreset("azure-openai")!.baseUrl, { resource: "evil.com/x" })).toBeUndefined()
   })
 })

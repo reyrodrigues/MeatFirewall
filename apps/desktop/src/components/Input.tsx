@@ -1,11 +1,4 @@
-import {
-  forwardRef,
-  useId,
-  type InputHTMLAttributes,
-  type ReactNode,
-  type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
-} from "react"
+import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 import { cx } from "./cx"
 import { IconButton } from "./Button"
 import { Kbd } from "./Tooltip"
@@ -21,19 +14,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  {
-    label,
-    help,
-    error,
-    size = "md",
-    leftIcon,
-    rightSlot,
-    id: providedId,
-    disabled,
-    className,
-    wrapperClassName,
-    ...rest
-  },
+  { label, help, error, size = "md", leftIcon, rightSlot, id: providedId, disabled, className, wrapperClassName, ...rest },
   ref,
 ) {
   const generatedId = useId()
@@ -121,11 +102,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
       }
       rightSlot={
         value ? (
-          <IconButton
-            size="sm"
-            aria-label={clearLabel}
-            onClick={() => onValueChange("")}
-          >
+          <IconButton size="sm" aria-label={clearLabel} onClick={() => onValueChange("")}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>

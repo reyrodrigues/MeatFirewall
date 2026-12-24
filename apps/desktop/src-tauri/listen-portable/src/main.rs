@@ -34,7 +34,12 @@ fn emit(event: Value) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    let value = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
     if args.iter().any(|a| a == "--list") {
         return emit(json!({ "type": "devices", "devices": microphone::list() }));
     }
@@ -56,13 +61,17 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
     let names = hotwords.clone();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+            let Ok(message) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
             if message["finish"] == true {
                 // People let go of the key on the last syllable.
                 std::thread::sleep(Duration::from_millis(250));
                 let _ = last.send(Heard::Finish);
             }
-            let Some(list) = message["words"].as_array() else { continue };
+            let Some(list) = message["words"].as_array() else {
+                continue;
+            };
             let words: Vec<String> = list.iter().filter_map(|w| w.as_str().map(str::to_owned)).collect();
             *names.lock().unwrap() = recogniser::hints(&words).into();
             let _ = first_words.try_send(());
@@ -73,7 +82,9 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
         }
     });
 
-    let folder = folder.or_else(model::folder).ok_or_else(|| Failure("model", "There is no folder to keep the speech model in.".into()))?;
+    let folder = folder
+        .or_else(model::folder)
+        .ok_or_else(|| Failure("model", "There is no folder to keep the speech model in.".into()))?;
     if !model::installed(&folder) {
         if !ask {
             return Err(Failure("model", "The speech model is not on this computer yet.".into()));
@@ -81,11 +92,13 @@ fn listen(ask: bool, folder: Option<PathBuf>, file: Option<String>, device: Opti
         emit(json!({ "type": "state", "state": "preparing" }));
         model::fetch(&folder).map_err(|e| Failure("model", format!("The speech model could not be fetched: {e}")))?;
     }
-    let recogniser = Recogniser::open(&folder).ok_or_else(|| Failure("model", "The speech model could not be opened.".into()))?;
+    let recogniser =
+        Recogniser::open(&folder).ok_or_else(|| Failure("model", "The speech model could not be opened.".into()))?;
 
     if let Some(path) = file {
         let _ = got_words.recv_timeout(Duration::from_secs(2));
-        let wave = sherpa_onnx::Wave::read(&path).ok_or_else(|| Failure("microphone", "Unreadable recording.".into()))?;
+        let wave =
+            sherpa_onnx::Wave::read(&path).ok_or_else(|| Failure("microphone", "Unreadable recording.".into()))?;
         let rate = wave.sample_rate() as u32;
         let samples = wave.samples().to_vec();
         std::thread::spawn(move || {

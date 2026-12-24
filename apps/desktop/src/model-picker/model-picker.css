@@ -40,7 +40,9 @@
   text-align: left;
   cursor: pointer;
   font: inherit;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
 }
 
 .mf-mp-row:hover {

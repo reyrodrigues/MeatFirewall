@@ -14,8 +14,18 @@ export function classifyGh(err: unknown): AppError {
   const stderr = typeof app.details?.stderr === "string" ? app.details.stderr : undefined
   if (app.code !== "github" || stderr === undefined) return app
 
-  const status = Number(stderr.match(/\(HTTP (\d{3})\)|\bHTTP (\d{3})\b/)?.slice(1).find(Boolean)) || undefined
-  const line = stderr.split("\n").find((l) => l.trim())?.trim() ?? ""
+  const status =
+    Number(
+      stderr
+        .match(/\(HTTP (\d{3})\)|\bHTTP (\d{3})\b/)
+        ?.slice(1)
+        .find(Boolean),
+    ) || undefined
+  const line =
+    stderr
+      .split("\n")
+      .find((l) => l.trim())
+      ?.trim() ?? ""
   const said = redact(line.replace(/^gh:\s*/, "").replace(/\s*\(HTTP \d{3}\)\s*$/, "")).slice(0, 500)
   const details = { status, exitCode: app.details?.exitCode }
 
@@ -30,7 +40,6 @@ export function classifyGh(err: unknown): AppError {
     if (NETWORK.test(stderr) || NO_ANSWER.test(stderr)) return new AppError("network", "The connection to GitHub failed.", details)
   }
   // A gateway or server error means GitHub cannot be reached, whatever the body says.
-  if (status && status >= 500)
-    return new AppError("network", `GitHub is not responding (HTTP ${status}).`, details)
+  if (status && status >= 500) return new AppError("network", `GitHub is not responding (HTTP ${status}).`, details)
   return new AppError("github", said ? `GitHub: ${said}` : "GitHub request failed.", details)
 }

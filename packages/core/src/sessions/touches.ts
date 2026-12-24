@@ -117,11 +117,7 @@ function patchPaths(patch: string): { path: string; op: FileTouch["op"] }[] {
 }
 
 /** Normalize one tool call (any agent, after name/arg mapping) into zero or more touches. */
-export function touchesFromTool(
-  name: string,
-  input: unknown,
-  base: Omit<FileTouch, "path" | "op" | "tool">,
-): FileTouch[] {
+export function touchesFromTool(name: string, input: unknown, base: Omit<FileTouch, "path" | "op" | "tool">): FileTouch[] {
   const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>
   const tool = name
   const lower = name.toLowerCase()
@@ -160,21 +156,13 @@ export function touchesFromTool(
     case "patch":
     case "apply_patch": {
       const text =
-        typeof i.patchText === "string"
-          ? i.patchText
-          : typeof i.patch === "string"
-            ? i.patch
-            : typeof i.input === "string"
-              ? i.input
-              : ""
+        typeof i.patchText === "string" ? i.patchText : typeof i.patch === "string" ? i.patch : typeof i.input === "string" ? i.input : ""
       return patchPaths(text).map((p) => ({ ...base, path: p.path, op: p.op, tool, change: clip(text, CHANGE_MAX) }))
     }
     case "bash":
     case "shell": {
       const command = typeof i.command === "string" ? i.command : ""
-      const { segments, targets, scripts } = command
-        ? mutatingSegments(command)
-        : { segments: [], targets: [], scripts: [] }
+      const { segments, targets, scripts } = command ? mutatingSegments(command) : { segments: [], targets: [], scripts: [] }
       if (segments.length === 0) return []
       return [
         {
@@ -332,7 +320,12 @@ async function claudeSignature(files: { file: string }[]): Promise<string> {
   return parts.join("|")
 }
 
-export async function claudeTouches(ref: SessionRef, store?: TouchStore, onMainRead?: (raw: string) => void, homeDir = homedir()): Promise<FileTouch[]> {
+export async function claudeTouches(
+  ref: SessionRef,
+  store?: TouchStore,
+  onMainRead?: (raw: string) => void,
+  homeDir = homedir(),
+): Promise<FileTouch[]> {
   const safe = safeTranscriptPath("claude-code", ref.transcriptPath, homeDir, { mustExist: true, sessionId: ref.sessionId })
   if (!safe) return []
   const files = await claudeFiles(safe, homeDir)
@@ -357,11 +350,7 @@ export async function claudeTouches(ref: SessionRef, store?: TouchStore, onMainR
 // Mapping touches onto PR files
 
 /** `git rev-parse --show-toplevel` for a directory (cached; null when not a repo or gone). */
-export async function gitRoot(
-  tools: ToolRunner,
-  dir: string | undefined,
-  cache: Map<string, string | null>,
-): Promise<string | null> {
+export async function gitRoot(tools: ToolRunner, dir: string | undefined, cache: Map<string, string | null>): Promise<string | null> {
   if (!dir) return null
   if (cache.has(dir)) return cache.get(dir) ?? null
   let root: string | null = null
@@ -547,11 +536,7 @@ export function touchMatchesChunk(touch: FileTouch, chunk: { added: Set<string>;
  * are shown; if none do, the whole file history is shown with a note. When over
  * budget, the oldest edits are dropped first.
  */
-export function renderFileHistory(
-  filePath: string,
-  links: FileSessionLink[],
-  chunk?: { label: string; lines: string[] },
-): string {
+export function renderFileHistory(filePath: string, links: FileSessionLink[], chunk?: { label: string; lines: string[] }): string {
   if (links.length === 0) {
     return `No captured authoring session edited ${filePath}. Its changes are unexplained by the history: they may come from a human, a tool run, a merge, or an uncaptured session. Call this out when reviewing it.`
   }
@@ -575,10 +560,8 @@ export function renderFileHistory(
     `\n### ${link.agent} session ${link.sessionId} — ${link.edits} edit${link.edits === 1 ? "" : "s"} to this file${link.shellMentions ? `, ${link.shellMentions} shell command(s) naming it` : ""}`
   const formatPrompt = (t: FileTouch) =>
     `  ${t.subagent ? "Subagent assignment" : "User instruction"} in effect:\n  > ${t.prompt!.replace(/\n/g, "\n  > ")}`
-  const formatRationale = (t: FileTouch) =>
-    `  Agent said just before:\n  > ${t.rationale!.replace(/\n/g, "\n  > ")}`
-  const omittedLine = (dropped: number) =>
-    `[${dropped} older edit(s) omitted to fit the context budget; most recent kept]`
+  const formatRationale = (t: FileTouch) => `  Agent said just before:\n  > ${t.rationale!.replace(/\n/g, "\n  > ")}`
+  const omittedLine = (dropped: number) => `[${dropped} older edit(s) omitted to fit the context budget; most recent kept]`
 
   const totalTouches = scoped.reduce((n, l) => n + l.touches.length, 0)
   if (totalTouches === 0) return header

@@ -66,7 +66,16 @@ describe("draft store", () => {
   const storage = (over: Partial<Storage>) => ({ getItem: () => null, setItem() {}, removeItem() {}, ...over }) as Storage
 
   it("keeps working when storage is full or blocked", () => {
-    const store = createDraftStore(storage({ setItem: () => { throw new Error("quota") }, getItem: () => { throw new Error("blocked") } }))
+    const store = createDraftStore(
+      storage({
+        setItem: () => {
+          throw new Error("quota")
+        },
+        getItem: () => {
+          throw new Error("blocked")
+        },
+      }),
+    )
     store.set("k", "v")
     expect(store.get("k")).toBe("v")
     expect(store.get("other")).toBeUndefined()
@@ -74,7 +83,11 @@ describe("draft store", () => {
 
   it("reads what an earlier store saved", () => {
     const map = new Map<string, string>()
-    const shared = storage({ getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) })
+    const shared = storage({
+      getItem: (k) => map.get(k) ?? null,
+      setItem: (k, v) => void map.set(k, v),
+      removeItem: (k) => void map.delete(k),
+    })
     createDraftStore(shared).set("k", "v")
     expect(createDraftStore(shared).get("k")).toBe("v")
     createDraftStore(shared).remove("k")

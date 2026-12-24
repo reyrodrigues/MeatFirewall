@@ -18,7 +18,10 @@ test("colleagues' reviews are imported in the settings, and new briefs say what 
   await expect(first.getByRole("status")).toContainText("214 comments")
   // The others, one by one: a list the person can choose from.
   for (let left = await list.getByRole("button", { name: /^Import/ }).count(); left > 0; left--) {
-    await list.getByRole("button", { name: /^Import/ }).first().click()
+    await list
+      .getByRole("button", { name: /^Import/ })
+      .first()
+      .click()
     await expect(list.getByRole("button", { name: /^Import/ })).toHaveCount(left - 1)
   }
   await expect(list).toContainText("214 comments by @mira, @jonas, @ada-l, @teo and 1 more, imported")

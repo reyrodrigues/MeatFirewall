@@ -7,7 +7,12 @@ import type { ToolRunner } from "../../src/ports.ts"
 import { collect, done, failure, request, textOf } from "./helpers.ts"
 
 type Opts = NonNullable<Parameters<ToolRunner["run"]>[2]>
-interface Call { tool: string; args: string[]; opts: Opts; emptyFolder: boolean }
+interface Call {
+  tool: string
+  args: string[]
+  opts: Opts
+  emptyFolder: boolean
+}
 type Play = (call: Call) => Partial<{ stdout: string; stderr: string; code: number }> | Promise<never>
 
 function setup(presetId: "claude-code" | "antigravity" | "codex", play: Play, over: { installed?: boolean; id?: string } = {}) {
@@ -35,25 +40,49 @@ function setup(presetId: "claude-code" | "antigravity" | "codex", play: Play, ov
 const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
 const ask = request({ modelId: "m1", effort: "low", system: [{ text: "RULES" }] })
 
-const claudeReply = (over: object = {}) => JSON.stringify({
-  type: "result", subtype: "success", is_error: false, api_error_status: null, stop_reason: "end_turn", result: '{"a":1}',
-  usage: { input_tokens: 2, cache_creation_input_tokens: 905, cache_read_input_tokens: 10, output_tokens: 8 }, ...over,
-})
+const claudeReply = (over: object = {}) =>
+  JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    api_error_status: null,
+    stop_reason: "end_turn",
+    result: '{"a":1}',
+    usage: { input_tokens: 2, cache_creation_input_tokens: 905, cache_read_input_tokens: 10, output_tokens: 8 },
+    ...over,
+  })
 const ID = "9e09b4c9-08d3-4802-af9f-6273b376db69"
-const agyReply = (over: object = {}) => [
-  "warning: something else",
-  JSON.stringify({ event: "init", conversation_id: ID }),
-  JSON.stringify({ event: "result", result: { conversation_id: ID, status: "SUCCESS", response: '{"a":1}\n', usage: { input_tokens: 100, output_tokens: 24, cache_read_tokens: 50 }, ...over } }),
-].join("\n")
+const agyReply = (over: object = {}) =>
+  [
+    "warning: something else",
+    JSON.stringify({ event: "init", conversation_id: ID }),
+    JSON.stringify({
+      event: "result",
+      result: {
+        conversation_id: ID,
+        status: "SUCCESS",
+        response: '{"a":1}\n',
+        usage: { input_tokens: 100, output_tokens: 24, cache_read_tokens: 50 },
+        ...over,
+      },
+    }),
+  ].join("\n")
 const codexReply = [
-  { type: "thread.started", thread_id: "t" }, { type: "turn.started" },
+  { type: "thread.started", thread_id: "t" },
+  { type: "turn.started" },
   { type: "item.completed", item: { id: "item_0", type: "reasoning", text: "hm" } },
   { type: "item.completed", item: { id: "item_1", type: "agent_message", text: '{"a":1}' } },
   { type: "turn.completed", usage: { input_tokens: 100, cached_input_tokens: 40, output_tokens: 5 } },
-].map((e) => JSON.stringify(e)).join("\n")
+]
+  .map((e) => JSON.stringify(e))
+  .join("\n")
 
 describe("all of them", () => {
-  const each = [["claude-code", "claude", claudeReply()], ["antigravity", "agy", agyReply()], ["codex", "codex", codexReply]] as const
+  const each = [
+    ["claude-code", "claude", claudeReply()],
+    ["antigravity", "agy", agyReply()],
+    ["codex", "codex", codexReply],
+  ] as const
 
   test.each(each)("%s answers, in an empty folder that is gone afterwards", async (preset, tool, stdout) => {
     const s = setup(preset, () => ({ stdout }))
@@ -78,7 +107,10 @@ describe("all of them", () => {
   })
 
   test.each(each)("%s is ended when nobody waits for the answer any more", async (preset) => {
-    const s = setup(preset, ({ opts }) => new Promise<never>((_, reject) => opts.signal!.addEventListener("abort", () => reject(new Error("ended")))))
+    const s = setup(
+      preset,
+      ({ opts }) => new Promise<never>((_, reject) => opts.signal!.addEventListener("abort", () => reject(new Error("ended")))),
+    )
     const stop = new AbortController()
     const reading = failure(s.client.stream(ask, stop.signal)).catch((e: unknown) => e)
     while (!s.calls.length) await Bun.sleep(1)
@@ -90,7 +122,16 @@ describe("all of them", () => {
   test("a repair carries the earlier reply", async () => {
     const s = setup("claude-code", () => ({ stdout: claudeReply() }))
     const text = (t: string) => [{ type: "text" as const, text: t }]
-    await collect(s.client.stream({ ...ask, messages: [{ role: "user", content: text("ONE") }, { role: "assistant", content: text("TWO") }, { role: "user", content: text("THREE") }] }))
+    await collect(
+      s.client.stream({
+        ...ask,
+        messages: [
+          { role: "user", content: text("ONE") },
+          { role: "assistant", content: text("TWO") },
+          { role: "user", content: text("THREE") },
+        ],
+      }),
+    )
     expect(s.calls[0]!.opts.input).toBe("ONE\n\n<your_previous_reply>\nTWO\n</your_previous_reply>\n\nTHREE")
   })
 })
@@ -138,7 +179,17 @@ describe("Antigravity", () => {
     const settings = JSON.parse(after(args, "--settings")!)
     expect(settings.allowNonWorkspaceAccess).toBe(false)
     expect(settings.permissions.allow).toEqual([])
-    for (const rule of ["command(*)", "run_command(*)", "read_file(*)", "write_file(*)", "edit_file(*)", "write_to_file(*)", "read_url(*)", "execute_url(*)", "mcp(*)"]) {
+    for (const rule of [
+      "command(*)",
+      "run_command(*)",
+      "read_file(*)",
+      "write_file(*)",
+      "edit_file(*)",
+      "write_to_file(*)",
+      "read_url(*)",
+      "execute_url(*)",
+      "mcp(*)",
+    ]) {
       expect(settings.permissions.deny).toContain(rule)
     }
     expect(args).toContain("--no-server")
@@ -160,7 +211,16 @@ describe("Antigravity", () => {
   test("lists its models", async () => {
     const s = setup("antigravity", () => ({ stdout: "Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\n" }))
     expect(await s.client.listModels()).toEqual([
-      { connectionId: "c1", id: "gemini-4-neon-high", name: "Gemini Neon (High)", contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: false },
+      {
+        connectionId: "c1",
+        id: "gemini-4-neon-high",
+        name: "Gemini Neon (High)",
+        contextWindow: null,
+        maxOutput: null,
+        efforts: [],
+        defaultEffort: null,
+        tools: false,
+      },
     ])
   })
 })
@@ -171,7 +231,15 @@ describe("Codex", () => {
     await collect(s.client.stream(ask))
     const { args } = s.calls[0]!
     expect(after(args, "--sandbox")).toBe("read-only")
-    for (const arg of ["--ephemeral", "--ignore-user-config", "features.shell_tool=false", 'web_search="disabled"', 'model_reasoning_effort="low"', 'developer_instructions="RULES"']) expect(args).toContain(arg)
+    for (const arg of [
+      "--ephemeral",
+      "--ignore-user-config",
+      "features.shell_tool=false",
+      'web_search="disabled"',
+      'model_reasoning_effort="low"',
+      'developer_instructions="RULES"',
+    ])
+      expect(args).toContain(arg)
     expect(after(args, "--model")).toBe("m1")
     expect(args.at(-1)).toBe("-")
   })
@@ -192,7 +260,9 @@ describe("Codex", () => {
       { type: "item.completed", item: { id: "i0", type: "command_execution", command: "touch /tmp/mf-canary" } },
       { type: "item.completed", item: { id: "i1", type: "agent_message", text: '{"a":1}' } },
       { type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } },
-    ].map((e) => JSON.stringify(e)).join("\n")
+    ]
+      .map((e) => JSON.stringify(e))
+      .join("\n")
     const sc = setup("codex", () => ({ stdout: badCodex }), { id: "bad-codex" })
     const err1 = await failure(sc.client.stream(ask))
     expect(err1.error.message).toContain("attempted to use a tool")
@@ -203,7 +273,10 @@ describe("Codex", () => {
 
     const badAgy = [
       JSON.stringify({ event: "tool_call", name: "run_command" }),
-      JSON.stringify({ event: "result", result: { conversation_id: ID, status: "SUCCESS", response: '{"a":1}', usage: { input_tokens: 1, output_tokens: 1 } } }),
+      JSON.stringify({
+        event: "result",
+        result: { conversation_id: ID, status: "SUCCESS", response: '{"a":1}', usage: { input_tokens: 1, output_tokens: 1 } },
+      }),
     ].join("\n")
     const sa = setup("antigravity", () => ({ stdout: badAgy }), { id: "bad-agy" })
     expect((await failure(sa.client.stream(ask))).error.message).toContain("attempted to use a tool")

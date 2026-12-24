@@ -1,8 +1,13 @@
 import { expect, test, type Page } from "@playwright/test"
 
 /** Selecting whole lines by their numbers, and comments on lines that the diff leaves out. */
-const shot = async (page: Page, name: string) => void (process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })))
-const line = (page: Page, n: number) => page.locator(".dline").filter({ has: page.locator(".no", { hasText: new RegExp(`^${n}$`) }) }).first()
+const shot = async (page: Page, name: string) =>
+  void (process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })))
+const line = (page: Page, n: number) =>
+  page
+    .locator(".dline")
+    .filter({ has: page.locator(".no", { hasText: new RegExp(`^${n}$`) }) })
+    .first()
 async function drag(page: Page, from: number, to: number, cell: string) {
   await line(page, from).hover()
   const [a, b] = [await line(page, from).locator(cell).last().boundingBox(), await line(page, to).boundingBox()]
@@ -29,7 +34,9 @@ test("dragging over the numbers selects lines and no text", async ({ page }) => 
   expect(await selectedText(page)).toBe("")
   await shot(page, "outside-picked")
   // Upwards from there with Shift, then one line alone.
-  await line(page, 8).locator(".no").click({ modifiers: ["Shift"] })
+  await line(page, 8)
+    .locator(".no")
+    .click({ modifiers: ["Shift"] })
   await expect(page.locator(".dline.picked")).toHaveCount(3)
   await line(page, 12).locator(".no").click()
   await expect(page.locator(".dline.picked")).toHaveCount(0)

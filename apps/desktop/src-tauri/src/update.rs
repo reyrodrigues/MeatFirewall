@@ -38,7 +38,10 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
     if supported {
         app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
     }
-    app.manage(Updates { supported, ..Default::default() });
+    app.manage(Updates {
+        supported,
+        ..Default::default()
+    });
     Ok(())
 }
 
@@ -76,7 +79,10 @@ pub async fn update_check(app: AppHandle, updates: State<'_, Updates>) -> Result
         return Ok(status(&app, false, None));
     }
     if std::env::current_exe().is_ok_and(|p| cannot_replace(&p)) {
-        return Err(AppError::new("internal", "Move MeatFirewall to the Applications folder and open it from there. It cannot update itself from here."));
+        return Err(AppError::new(
+            "internal",
+            "Move MeatFirewall to the Applications folder and open it from there. It cannot update itself from here.",
+        ));
     }
     let mut ready = updates.ready.lock().await;
     let cannot_check = |e| failed(&app, "network", "Could not check for updates. Try again later.", e);
@@ -98,10 +104,14 @@ pub async fn update_check(app: AppHandle, updates: State<'_, Updates>) -> Result
         if ready.as_ref().is_none_or(|(have, _)| have.version != update.version) {
             // The check's own limit is too short for the download on a slow line.
             update.timeout = Some(Duration::from_secs(30 * 60));
-            let bytes = update
-                .download(|_, _| {}, || {})
-                .await
-                .map_err(|e| failed(&app, "network", "The update could not be downloaded or its signature is wrong. Nothing was changed.", e))?;
+            let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| {
+                failed(
+                    &app,
+                    "network",
+                    "The update could not be downloaded or its signature is wrong. Nothing was changed.",
+                    e,
+                )
+            })?;
             *ready = Some((update, bytes));
         }
     }
@@ -119,7 +129,14 @@ pub async fn update_install(app: AppHandle, updates: State<'_, Updates>) -> Resu
     })
     .await
     .unwrap_or_else(|e| Err(e.to_string()));
-    result.map_err(|e| failed(&app, "internal", "The update could not be installed. Download the new version instead.", e))?;
+    result.map_err(|e| {
+        failed(
+            &app,
+            "internal",
+            "The update could not be installed. Download the new version instead.",
+            e,
+        )
+    })?;
     // Through the normal exit, which closes the microphone and lets the core finish.
     app.request_restart();
     Ok(())
@@ -133,9 +150,18 @@ mod tests {
     fn an_app_that_macos_moved_cannot_be_replaced() {
         for (path, stuck) in [
             ("/Applications/MeatFirewall.app/Contents/MacOS/meatfirewall", false),
-            ("/Users/a/Applications/MeatFirewall.app/Contents/MacOS/meatfirewall", false),
-            ("/Volumes/MeatFirewall/MeatFirewall.app/Contents/MacOS/meatfirewall", true),
-            ("/private/var/folders/x/T/AppTranslocation/1-2/d/MeatFirewall.app/Contents/MacOS/meatfirewall", true),
+            (
+                "/Users/a/Applications/MeatFirewall.app/Contents/MacOS/meatfirewall",
+                false,
+            ),
+            (
+                "/Volumes/MeatFirewall/MeatFirewall.app/Contents/MacOS/meatfirewall",
+                true,
+            ),
+            (
+                "/private/var/folders/x/T/AppTranslocation/1-2/d/MeatFirewall.app/Contents/MacOS/meatfirewall",
+                true,
+            ),
         ] {
             assert_eq!(cannot_replace(Path::new(path)), stuck, "{path}");
         }
@@ -143,7 +169,14 @@ mod tests {
 
     #[test]
     fn the_status_has_the_names_the_window_reads() {
-        let status = UpdateStatus { supported: true, current: "0.1.0".into(), ready: Some("0.2.0".into()) };
-        assert_eq!(serde_json::to_value(status).unwrap(), serde_json::json!({ "supported": true, "current": "0.1.0", "ready": "0.2.0" }));
+        let status = UpdateStatus {
+            supported: true,
+            current: "0.1.0".into(),
+            ready: Some("0.2.0".into()),
+        };
+        assert_eq!(
+            serde_json::to_value(status).unwrap(),
+            serde_json::json!({ "supported": true, "current": "0.1.0", "ready": "0.2.0" })
+        );
     }
 }

@@ -15,10 +15,24 @@ const reviewer = () => {
   return w
 }
 const context = (w: World, over: Partial<ReviewContext> = {}): ReviewContext => ({
-  ...(minimal as unknown as ReviewContext), createdAt: 1, note: "All good",
+  ...(minimal as unknown as ReviewContext),
+  createdAt: 1,
+  note: "All good",
   sessions: [{ agent: "claude-code", id: "11111111-2222", asks: ["Add a greeting"], editedFiles: 1 }],
-  files: { "src/a.ts": { hash: w.hash("src/a.ts"), severity: 2, title: "Greets", why: "asked", intent: "matches", concerns: [], steps: [{ index: 0, note: "the hello" }], edits: [{ s: "11111111", op: "edit", prompt: "greet" }] } },
-  qa: [{ q: "ok?", a: "yes" }], ...over,
+  files: {
+    "src/a.ts": {
+      hash: w.hash("src/a.ts"),
+      severity: 2,
+      title: "Greets",
+      why: "asked",
+      intent: "matches",
+      concerns: [],
+      steps: [{ index: 0, note: "the hello" }],
+      edits: [{ s: "11111111", op: "edit", prompt: "greet" }],
+    },
+  },
+  qa: [{ q: "ok?", a: "yes" }],
+  ...over,
 })
 const body = (c: ReviewContext) => renderContextComment(c).body
 
@@ -65,7 +79,17 @@ describe("import", () => {
   })
 
   test("garbage is refused without throwing", () => {
-    for (const payload of ["", "nonsense", "gz:%%%", "null", "[]", "{}", '{"v":2,"tool":"meatfirewall"}', "[".repeat(100_000), JSON.stringify({ ...minimal, files: [] })])
+    for (const payload of [
+      "",
+      "nonsense",
+      "gz:%%%",
+      "null",
+      "[]",
+      "{}",
+      '{"v":2,"tool":"meatfirewall"}',
+      "[".repeat(100_000),
+      JSON.stringify({ ...minimal, files: [] }),
+    ])
       expect(parseContextComment(wrap(payload))).toBeUndefined()
     expect(parseContextComment(`quoting ${wrap(JSON.stringify(minimal))}`)).toBeUndefined()
     expect(parseContextComment(wrap(JSON.stringify(minimal)).replace(/\n/g, "\r\n"))).toBeDefined()

@@ -1,8 +1,12 @@
 /** `path/to/file.ts:12` references, and the only links we are willing to open. */
 
-export interface FileRef { path: string; line: number }
+export interface FileRef {
+  path: string
+  line: number
+}
 
-const EXT = "(?:ts|tsx|js|jsx|mjs|cjs|json|md|mdx|css|scss|html|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|zsh|sql|toml|yaml|yml|xml|svelte|vue|lock|txt)"
+const EXT =
+  "(?:ts|tsx|js|jsx|mjs|cjs|json|md|mdx|css|scss|html|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|zsh|sql|toml|yaml|yml|xml|svelte|vue|lock|txt)"
 const PATH = `(?:[\\w@.+-]+/)*[\\w@.+-]*\\.${EXT}`
 const SEARCH = new RegExp(`(?<![\\w./:@+-])(${PATH}):(\\d+)(?:-\\d+)?(?![\\w-])`, "g")
 
@@ -13,7 +17,8 @@ function safe(path: string) {
 
 export function findFileRefs(text: string): { index: number; raw: string; ref: FileRef }[] {
   return [...text.matchAll(SEARCH)].flatMap((m) =>
-    safe(m[1]!) ? [{ index: m.index, raw: m[0], ref: { path: m[1]!, line: Number(m[2]) } }] : [])
+    safe(m[1]!) ? [{ index: m.index, raw: m[0], ref: { path: m[1]!, line: Number(m[2]) } }] : [],
+  )
 }
 
 export function parseFileRef(text: string): FileRef | null {

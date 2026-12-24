@@ -12,7 +12,11 @@ const params = new URLSearchParams(location.search)
 const core = new ScriptedCore()
 if (params.has("seed")) core.history.push(...(seed as ChatMessage[]))
 
-interface View { prId: string; path: string; chunkIndex?: number }
+interface View {
+  prId: string
+  path: string
+  chunkIndex?: number
+}
 const initial: View = { prId: "rey-example-1", path: "src/reviewer.ts" }
 const log: string[] = []
 let show: (next: Partial<View>) => void = () => {}
@@ -23,11 +27,17 @@ let renders = 0
 const harness = {
   core,
   log,
-  get renders() { return renders },
+  get renders() {
+    return renders
+  },
   /** Shown when this returns, as after a click: a key pressed next belongs to the new file. */
   show: (next: Partial<View>) => flushSync(() => show(next)),
-  startRerender(everyMs = 100) { rerender = setInterval(() => tick(), everyMs) },
-  stopRerender() { clearInterval(rerender) },
+  startRerender(everyMs = 100) {
+    rerender = setInterval(() => tick(), everyMs)
+  },
+  stopRerender() {
+    clearInterval(rerender)
+  },
 }
 export type Harness = typeof harness
 ;(window as unknown as { h: Harness }).h = harness
@@ -71,4 +81,8 @@ function App() {
   )
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)

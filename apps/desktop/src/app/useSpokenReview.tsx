@@ -11,7 +11,12 @@ import type { TextFieldHandle } from "../review/chat/index.ts"
 import { parseAct } from "../voice/verdicts.ts"
 
 type Target = "approve" | "changes" | "clear" | "save-note" | "cancel-note" | "open-submit" | "publish"
-interface Ask { press: Target; question: string; yes: string; where: string }
+interface Ask {
+  press: Target
+  question: string
+  yes: string
+  where: string
+}
 
 const ASK_MS = 10_000
 
@@ -95,11 +100,15 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
         // In a low window the whole card scrolls, not its middle.
         const card = document.querySelector(".mf-modal-backdrop > .mf-card")
         scroll(card && card.scrollHeight > card.clientHeight + 1 ? card : card?.querySelector(".mf-card__body"), act === "down" ? 1 : -1)
-      }
-      else if (act === "publish") {
+      } else if (act === "publish") {
         if (!byKey) return `Hold V and say “${own ? "upload" : "publish"}”.`
         if (!button("publish")) return "This cannot be published yet. See the dialog for why."
-        setAsk({ press: "publish", question: own ? "Upload this to GitHub?" : "Publish this to GitHub?", yes: own ? "Upload" : "Publish", where: place })
+        setAsk({
+          press: "publish",
+          question: own ? "Upload this to GitHub?" : "Publish this to GitHub?",
+          yes: own ? "Upload" : "Publish",
+          where: place,
+        })
       } else return `Heard “${text}”. Say “scroll down” or “cancel”, or hold V and say “${own ? "upload" : "publish"}”.`
       return ""
     }
@@ -108,7 +117,12 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
       if (!byKey) return "Hold V for verdicts and publishing."
       if (!button(act)) return act === "clear" ? "There is no verdict to clear." : "The diff is not on screen yet."
       onShow("diff")
-      setAsk({ press: act, question: act === "approve" ? (own ? `Mark ${path} as checked?` : `Approve ${path}?`) : `Clear the verdict on ${path}?`, yes: act === "approve" ? (own ? "Looks good" : "Approve") : "Clear", where: place })
+      setAsk({
+        press: act,
+        question: act === "approve" ? (own ? `Mark ${path} as checked?` : `Approve ${path}?`) : `Clear the verdict on ${path}?`,
+        yes: act === "approve" ? (own ? "Looks good" : "Approve") : "Clear",
+        where: place,
+      })
       return ""
     }
     if (act === "changes") {
@@ -142,7 +156,10 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
 export function SpokenPrompt({ spoken, caption }: { spoken: ReturnType<typeof useSpokenReview>; caption: string }) {
   const { asking, mode, own, confirm, cancel } = spoken
   if (!asking && !mode) return null
-  const hint = mode === "note" ? `Say what ${own ? "they should look at" : "needs to change"}, then hold V and say “save”, or say “cancel”.` : `Say “scroll down” or “cancel”, or hold V and say “${own ? "upload" : "publish"}”.`
+  const hint =
+    mode === "note"
+      ? `Say what ${own ? "they should look at" : "needs to change"}, then hold V and say “save”, or say “cancel”.`
+      : `Say “scroll down” or “cancel”, or hold V and say “${own ? "upload" : "publish"}”.`
   return createPortal(
     <div className="app-spoken" role={asking ? "alert" : "status"} data-asking={asking ? "" : undefined}>
       <span className="app-spoken__text">
@@ -157,8 +174,12 @@ export function SpokenPrompt({ spoken, caption }: { spoken: ReturnType<typeof us
       {asking && (
         <>
           <span key={asking.where + asking.press} className="app-spoken__time" aria-hidden="true" />
-          <Button size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
-          <Button size="sm" variant="primary" onClick={confirm}>{asking.yes}</Button>
+          <Button size="sm" variant="ghost" onClick={cancel}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="primary" onClick={confirm}>
+            {asking.yes}
+          </Button>
         </>
       )}
     </div>,

@@ -11,7 +11,8 @@ const rowOf = (view: any, path: string) => view.files.find((f: any) => f.path ==
 const bare = (path: string, extra = {}) => file(path, { additions: 0, deletions: 0, patch: undefined, sha: "a".repeat(40), ...extra })
 const renamed = (from: string, to: string, similarity: number) =>
   `diff --git a/${from} b/${to}\nsimilarity index ${similarity}%\nrename from ${from}\nrename to ${to}`
-const binary = (path: string) => `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\nBinary files a/${path} and b/${path} differ`
+const binary = (path: string) =>
+  `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\nBinary files a/${path} and b/${path} differ`
 
 describe("1: a file without a diff is low touch only when it is proven binary", () => {
   test("a source file GitHub gave no diff for needs a verdict", () => {
@@ -34,8 +35,21 @@ describe("1: a file without a diff is low touch only when it is proven binary", 
     const first = rowOf(await t.call("prs.get", PR), "src/auth.ts")
     expect(first).toMatchObject({ lowTouch: false, lowTouchReason: null, noDiffReason: "GitHub gave no diff" })
     t.store.putBrief("o-r-1", {
-      v: 2, path: "src/auth.ts", lowTouch: true, lowTouchReason: "Binary: there is no text to show.", severity: 0, title: "Binary", what: "", why: "",
-      intent: "matches", concerns: [], steps: [], sessions: [], diffHash: first.diffHash, origin: "local", createdAt: 1,
+      v: 2,
+      path: "src/auth.ts",
+      lowTouch: true,
+      lowTouchReason: "Binary: there is no text to show.",
+      severity: 0,
+      title: "Binary",
+      what: "",
+      why: "",
+      intent: "matches",
+      concerns: [],
+      steps: [],
+      sessions: [],
+      diffHash: first.diffHash,
+      origin: "local",
+      createdAt: 1,
     })
     expect(rowOf(await t.call("prs.get", PR), "src/auth.ts").lowTouch).toBe(false)
   })
@@ -72,14 +86,22 @@ describe("2: a pure rename is proven by the diff", () => {
   test("a rename without a diff is listed as unseen when publishing", async () => {
     const w = World.ready()
     w.github.author = "other"
-    w.github.fileList.push({ path: "bin/new.wasm", previousPath: "bin/old.wasm", status: "renamed", additions: 0, deletions: 0, sha: "c".repeat(40) })
+    w.github.fileList.push({
+      path: "bin/new.wasm",
+      previousPath: "bin/old.wasm",
+      status: "renamed",
+      additions: 0,
+      deletions: 0,
+      sha: "c".repeat(40),
+    })
     expect((await w.publish.plan(w.input)).unseen).toEqual(["bin/new.wasm"])
   })
 })
 
 describe("3: a reviewed chunk stays reviewed only while its code is the same", () => {
   // The fake splits every ten lines into a chunk. The first block is short by the two header lines, so chunk i holds word i.
-  const chunked = (words: string[]) => diffOf("big.ts", words.flatMap((w, n) => Array.from({ length: n ? 10 : 8 }, (_, i) => `+${w} ${i}`)).join("\n"))
+  const chunked = (words: string[]) =>
+    diffOf("big.ts", words.flatMap((w, n) => Array.from({ length: n ? 10 : 8 }, (_, i) => `+${w} ${i}`)).join("\n"))
   const at = async (words: string[], reviewed: number[]) => {
     const t = setup()
     t.addPR()

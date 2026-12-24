@@ -9,7 +9,11 @@ const compareRanks = (a: number, b: number) => (a === b ? 0 : a - b)
  * `files` carry their current diff hash and whether they are low-touch. Where the model ranked the
  * files, `priority` replaces severity: most important first, then those it left out.
  */
-export function orderFiles(files: (Pick<PRFile, "path" | "additions" | "deletions"> & { diffHash: string; lowTouch: boolean })[], briefs: Brief[], priority: readonly string[] = []): string[] {
+export function orderFiles(
+  files: (Pick<PRFile, "path" | "additions" | "deletions"> & { diffHash: string; lowTouch: boolean })[],
+  briefs: Brief[],
+  priority: readonly string[] = [],
+): string[] {
   const byPath = new Map(briefs.map((b) => [b.path, b]))
   const place = new Map(priority.map((p, i) => [p, i]))
   const rank = (f: (typeof files)[number]) => {

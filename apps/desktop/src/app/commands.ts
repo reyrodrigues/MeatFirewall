@@ -9,7 +9,19 @@ import { hasCommandKey } from "../platform.ts"
 import { isTauri } from "./client.ts"
 import { zoom, type ZoomStep } from "./zoom.ts"
 
-export type Command = "new-pr" | "find" | "search" | "approve" | "request-changes" | "settings" | "zoom-in" | "zoom-out" | "zoom-reset" | "toggle-files" | "toggle-brief" | "back"
+export type Command =
+  | "new-pr"
+  | "find"
+  | "search"
+  | "approve"
+  | "request-changes"
+  | "settings"
+  | "zoom-in"
+  | "zoom-out"
+  | "zoom-reset"
+  | "toggle-files"
+  | "toggle-brief"
+  | "back"
 export const MENU_EVENT = "menu://command"
 /** A key press and the menu event it also caused arrive well inside this. */
 export const DEDUPE_MS = 400
@@ -33,7 +45,11 @@ const KEYS: Record<Command, { key: string; shift?: boolean; also?: string }> = {
 export function commandFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): Command | null {
   if (!hasCommandKey(e)) return null
   const key = e.key.toLowerCase()
-  return (Object.keys(KEYS) as Command[]).find((c) => (KEYS[c].key === key || KEYS[c].also === key) && (KEYS[c].shift ?? e.shiftKey) === e.shiftKey) ?? null
+  return (
+    (Object.keys(KEYS) as Command[]).find(
+      (c) => (KEYS[c].key === key || KEYS[c].also === key) && (KEYS[c].shift ?? e.shiftKey) === e.shiftKey,
+    ) ?? null
+  )
 }
 
 export interface CommandOptions {

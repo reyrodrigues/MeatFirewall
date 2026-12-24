@@ -15,7 +15,10 @@ async function redoAll(page: Page, field: Locator, value: string) {
 
 const SENTENCE = "The quick brown fox jumps over the lazy dog, 123 times; then it rests."
 
-for (const [name, query] of [["composer", ""], ["TextField", "?field"]] as const) {
+for (const [name, query] of [
+  ["composer", ""],
+  ["TextField", "?field"],
+] as const) {
   test.describe(name, () => {
     test("type, including in the middle", async ({ page }) => {
       const field = await open(page, query)
@@ -131,7 +134,12 @@ for (const [name, query] of [["composer", ""], ["TextField", "?field"]] as const
         el.dispatchEvent(legacy)
         const afterEnd = key({ keyCode: 13 })
         el.dispatchEvent(afterEnd)
-        return { during: during.defaultPrevented, legacy: legacy.defaultPrevented, afterEnd: afterEnd.defaultPrevented, code: legacy.keyCode }
+        return {
+          during: during.defaultPrevented,
+          legacy: legacy.defaultPrevented,
+          afterEnd: afterEnd.defaultPrevented,
+          code: legacy.keyCode,
+        }
       })
       expect(prevented).toEqual({ during: false, legacy: false, afterEnd: false, code: 229 })
       await expectText(field, committed)
@@ -169,10 +177,13 @@ for (const [name, query] of [["composer", ""], ["TextField", "?field"]] as const
 test.describe("composer only", () => {
   test("typing while a response streams at high speed", async ({ page }) => {
     const field = await open(page)
-    await page.evaluate(([pr, path]) => {
-      const id = window.h.core.answer(pr!, path!)
-      window.h.core.stream(id, "streamed words and more\n\n", 800, 2)
-    }, [PR, A])
+    await page.evaluate(
+      ([pr, path]) => {
+        const id = window.h.core.answer(pr!, path!)
+        window.h.core.stream(id, "streamed words and more\n\n", 800, 2)
+      },
+      [PR, A],
+    )
     await page.keyboard.type(SENTENCE, { delay: 5 })
     for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft")
     await page.keyboard.type("!!", { delay: 30 })
@@ -223,7 +234,10 @@ test.describe("composer only", () => {
 
   test("a failed send gives the text back, in front of anything typed since", async ({ page }) => {
     const field = await open(page)
-    await page.evaluate(() => { window.h.core.holdSends = true; window.h.core.failures["chat.send"] = "no model" })
+    await page.evaluate(() => {
+      window.h.core.holdSends = true
+      window.h.core.failures["chat.send"] = "no model"
+    })
     await page.keyboard.type("question")
     await page.keyboard.press("Enter")
     await expectText(field, "")
@@ -236,7 +250,10 @@ test.describe("composer only", () => {
 
   test("a failed send returns to the file it was for", async ({ page }) => {
     const field = await open(page)
-    await page.evaluate(() => { window.h.core.holdSends = true; window.h.core.failures["chat.send"] = "offline" })
+    await page.evaluate(() => {
+      window.h.core.holdSends = true
+      window.h.core.failures["chat.send"] = "offline"
+    })
     await page.keyboard.type("for A")
     await page.keyboard.press("Enter")
     await show(page, { path: B })
@@ -253,7 +270,9 @@ test.describe("composer only", () => {
 test.describe("quitting and restarting", () => {
   test("a question the core never received comes back after a relaunch, unsent", async ({ page }) => {
     const field = await open(page)
-    await page.evaluate(() => { window.h.core.holdSends = true })
+    await page.evaluate(() => {
+      window.h.core.holdSends = true
+    })
     await page.keyboard.type("a long question")
     await page.keyboard.press("Enter")
     await expectText(field, "")

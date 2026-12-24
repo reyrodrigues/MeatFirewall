@@ -1,9 +1,27 @@
 /** `createLlm`: connections, keys in memory, retries, the parallel limit and the connection test. */
-import { AppError, type Connection, type LlmClient, type LlmEvent, type LlmRequest, type LlmTestResult, type ModelInfo } from "@meatfirewall/shared"
+import {
+  AppError,
+  type Connection,
+  type LlmClient,
+  type LlmEvent,
+  type LlmRequest,
+  type LlmTestResult,
+  type ModelInfo,
+} from "@meatfirewall/shared"
 import { checkBaseUrl, presetFor } from "@meatfirewall/shared/catalogue"
 import type { Clock, Llm, Logger, ToolRunner } from "../ports.ts"
 import { sleep as defaultSleep } from "../server/async.ts"
-import { HEARTBEAT, noteRefused, parseData, PROGRESS, QUIET_LIMIT_MS, quietError, unreadable, type Adapter, type Target } from "./adapter.ts"
+import {
+  HEARTBEAT,
+  noteRefused,
+  parseData,
+  PROGRESS,
+  QUIET_LIMIT_MS,
+  quietError,
+  unreadable,
+  type Adapter,
+  type Target,
+} from "./adapter.ts"
 import { anthropic } from "./anthropic.ts"
 import { createCli } from "./cli.ts"
 import { appErrorFor, HostFailure, hostFailure, hostKind, rejectedSetting, retryable } from "./errors.ts"
@@ -83,7 +101,8 @@ export function createLlm(options: LlmOptions): Llm {
         throw new AppError("no_model", `The address of ${connection.name} changed. Enter its API key again.`)
       }
     }
-    if (!secret && (preset.keyRequired || connection.hasKey)) throw new AppError("no_model", `${connection.name} has no API key. Add one in Settings.`)
+    if (!secret && (preset.keyRequired || connection.hasKey))
+      throw new AppError("no_model", `${connection.name} has no API key. Add one in Settings.`)
     const cached = models.get(id)
     if (cached && cached.address !== checked.url) models.delete(id)
     const model = modelId === undefined ? undefined : models.get(id)?.byId.get(modelId)
@@ -128,12 +147,17 @@ export function createLlm(options: LlmOptions): Llm {
   }
 
   const pushedBack = (err: unknown, t: Target) =>
-    err instanceof HostFailure && (err.info.status === 429 || err.info.status >= 500 || (err.info.status === 0 && retryable(err, kindOf(t))))
+    err instanceof HostFailure &&
+    (err.info.status === 429 || err.info.status >= 500 || (err.info.status === 0 && retryable(err, kindOf(t))))
 
   async function getJson(t: Target, url: string, signal?: AbortSignal): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
       try {
-        const res = await exchange(url, { method: "GET", headers: { accept: "application/json", ...adapterOf(t).headers(t) } }, http(t, signal))
+        const res = await exchange(
+          url,
+          { method: "GET", headers: { accept: "application/json", ...adapterOf(t).headers(t) } },
+          http(t, signal),
+        )
         try {
           const raw = await res.text()
           try {
@@ -168,7 +192,16 @@ export function createLlm(options: LlmOptions): Llm {
     }
     for (const modelId of manual) {
       if (listed.some((m) => m.id === modelId)) continue
-      listed.push({ connectionId: id, id: modelId, name: modelId, contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: null })
+      listed.push({
+        connectionId: id,
+        id: modelId,
+        name: modelId,
+        contextWindow: null,
+        maxOutput: null,
+        efforts: [],
+        defaultEffort: null,
+        tools: null,
+      })
     }
     models.set(id, { address: t.baseUrl, byId: new Map(listed.map((m) => [m.id, m])) })
     return listed
@@ -184,7 +217,7 @@ export function createLlm(options: LlmOptions): Llm {
     const dropped = new Set(refused.get(memoryKey))
     let shown = false
 
-    for (let attempt = 0; ; ) {
+    for (let attempt = 0; ;) {
       const prepared = adapter.prepare(t, req, dropped)
       try {
         const res = await exchange(
@@ -204,7 +237,8 @@ export function createLlm(options: LlmOptions): Llm {
             if (body?.error) throw hostFailure(0, body)
             throw unreadable(t.connection.name)
           }
-          if (type.includes("text/html")) throw new AppError("invalid_url", `${t.connection.name} answered with a web page. Check the connection's address.`)
+          if (type.includes("text/html"))
+            throw new AppError("invalid_url", `${t.connection.name} answered with a web page. Check the connection's address.`)
           for await (const event of adapter.events(parseSse(res.body(), { comments: true }), t, req)) {
             if (signal?.aborted) throw new AppError("aborted", "Stopped")
             if (event !== HEARTBEAT && event !== PROGRESS) shown = true
@@ -241,7 +275,8 @@ export function createLlm(options: LlmOptions): Llm {
           }
         }
         const error = publicError(err, t, signal)
-        if (error.code !== "aborted") logger.warn("llm request failed", { connectionId: id, modelId: req.modelId, code: error.code, status: error.details?.status })
+        if (error.code !== "aborted")
+          logger.warn("llm request failed", { connectionId: id, modelId: req.modelId, code: error.code, status: error.details?.status })
         throw error
       }
     }
@@ -273,7 +308,16 @@ export function createLlm(options: LlmOptions): Llm {
       try {
         const quiet = options.quietTimeoutMs ?? QUIET_LIMIT_MS
         let heard = clock.now()
-        for await (const event of stream(id, { modelId, system: [], messages: [{ role: "user", content: [{ type: "text", text: "Reply with OK." }] }], maxTokens: TEST_TOKENS }, signal)) {
+        for await (const event of stream(
+          id,
+          {
+            modelId,
+            system: [],
+            messages: [{ role: "user", content: [{ type: "text", text: "Reply with OK." }] }],
+            maxTokens: TEST_TOKENS,
+          },
+          signal,
+        )) {
           // Only that it finishes matters, and that it does not just stay open.
           if (event !== HEARTBEAT) heard = clock.now()
           else if (clock.now() - heard >= quiet) throw quietError(quiet)
@@ -282,13 +326,18 @@ export function createLlm(options: LlmOptions): Llm {
       } catch (err) {
         // A bare 404 can mean a wrong address or a wrong model: the model list tells them apart.
         if (err instanceof AppError && err.code === "invalid_url" && err.details?.status === 404) {
-          const listing = await check().then(() => true, () => false)
+          const listing = await check().then(
+            () => true,
+            () => false,
+          )
           if (listing) return result(new AppError("llm_model_not_found", `${t.connection.name} does not offer that model.`))
         }
         throw err
       }
     } catch (err) {
-      return result(t ? publicError(err, t, signal) : err instanceof AppError ? err : new AppError("internal", "The test could not be run."))
+      return result(
+        t ? publicError(err, t, signal) : err instanceof AppError ? err : new AppError("internal", "The test could not be run."),
+      )
     }
   }
 

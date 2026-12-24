@@ -12,7 +12,12 @@ setDefaultTimeout(30_000)
 function realDiff(quotePath: boolean) {
   const repo = tempDir()
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" }
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", `core.quotePath=${quotePath}`, ...args], { cwd: repo, encoding: "utf8", env })
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", `core.quotePath=${quotePath}`, ...args],
+      { cwd: repo, encoding: "utf8", env },
+    )
   const put = (path: string, text: string | Buffer) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true })
     writeFileSync(join(repo, path), text)
@@ -47,7 +52,20 @@ function realDiff(quotePath: boolean) {
 }
 
 describe("splitDiff", () => {
-  const expected = ["gone.txt", "new näme.txt", "moved.txt", "run.sh", "headers.md", "x b/y.txt", "img.bin", "café ü.txt", "tab\there.txt", 'q"uote.txt', "empty new", "new.txt"].sort()
+  const expected = [
+    "gone.txt",
+    "new näme.txt",
+    "moved.txt",
+    "run.sh",
+    "headers.md",
+    "x b/y.txt",
+    "img.bin",
+    "café ü.txt",
+    "tab\there.txt",
+    'q"uote.txt',
+    "empty new",
+    "new.txt",
+  ].sort()
 
   for (const quotePath of [true, false]) {
     test(`keys every kind of change by its new path (core.quotePath=${quotePath})`, () => {
@@ -71,17 +89,46 @@ describe("splitDiff", () => {
 describe("parsePRUrl", () => {
   test("accepts pull request addresses with the usual suffixes", () => {
     const want = { id: "Octo-re.po-12", url: "https://github.com/Octo/re.po/pull/12", owner: "Octo", repo: "re.po", number: 12 }
-    for (const suffix of ["", "/", "/files", "/files#diff-abc", "/commits/0123abc", "/changes", "/checks?check_run_id=1", "?w=1", "#issuecomment-1"])
+    for (const suffix of [
+      "",
+      "/",
+      "/files",
+      "/files#diff-abc",
+      "/commits/0123abc",
+      "/changes",
+      "/checks?check_run_id=1",
+      "?w=1",
+      "#issuecomment-1",
+    ])
       expect(parsePRUrl(`  https://github.com/Octo/re.po/pull/12${suffix} `)).toEqual(want)
   })
 
   test("rejects everything else", () => {
     for (const bad of [
-      "http://github.com/o/r/pull/1", "https://www.github.com/o/r/pull/1", "https://github.com.evil.com/o/r/pull/1", "https://evil.com/https://github.com/o/r/pull/1",
-      "https://user@github.com/o/r/pull/1", "https://github.com:443/o/r/pull/1", "git@github.com:o/r.git", "github.com/o/r/pull/1",
-      "https://github.com/o/r/pull/0", "https://github.com/o/r/pull/-1", "https://github.com/o/r/pull/1e3", "https://github.com/o/r/pull/12abc", "https://github.com/o/r/pull/1234567890",
-      "https://github.com/o/../pull/1", "https://github.com/../r/pull/1", "https://github.com/o/%2e%2e/pull/1", "https://github.com/o/r%2Fx/pull/1", "https://github.com/o\\x/r/pull/1",
-      "https://github.com/-o/r/pull/1", "https://github.com/o/r/issues/1", "https://github.com/o/r/pull/1/evil", "https://github.com/o/r/pull/1 extra", "",
-    ]) expect(() => parsePRUrl(bad), bad).toThrow()
+      "http://github.com/o/r/pull/1",
+      "https://www.github.com/o/r/pull/1",
+      "https://github.com.evil.com/o/r/pull/1",
+      "https://evil.com/https://github.com/o/r/pull/1",
+      "https://user@github.com/o/r/pull/1",
+      "https://github.com:443/o/r/pull/1",
+      "git@github.com:o/r.git",
+      "github.com/o/r/pull/1",
+      "https://github.com/o/r/pull/0",
+      "https://github.com/o/r/pull/-1",
+      "https://github.com/o/r/pull/1e3",
+      "https://github.com/o/r/pull/12abc",
+      "https://github.com/o/r/pull/1234567890",
+      "https://github.com/o/../pull/1",
+      "https://github.com/../r/pull/1",
+      "https://github.com/o/%2e%2e/pull/1",
+      "https://github.com/o/r%2Fx/pull/1",
+      "https://github.com/o\\x/r/pull/1",
+      "https://github.com/-o/r/pull/1",
+      "https://github.com/o/r/issues/1",
+      "https://github.com/o/r/pull/1/evil",
+      "https://github.com/o/r/pull/1 extra",
+      "",
+    ])
+      expect(() => parsePRUrl(bad), bad).toThrow()
   })
 })

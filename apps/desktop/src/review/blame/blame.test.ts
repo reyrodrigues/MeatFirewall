@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest"
 import { age, commitsOf, nameLines } from "./blame.ts"
 
 const at = (side: "old" | "new", line: number): DiffLine => ({ row: 0, side, line, other: 0, text: "" })
-const range = (start: number, end: number, sha: string, when: number): BlameRange => ({ start, end, sha, at: when, url: "", title: "", author: "" })
+const range = (start: number, end: number, sha: string, when: number): BlameRange => ({
+  start,
+  end,
+  sha,
+  at: when,
+  url: "",
+  title: "",
+  author: "",
+})
 
 describe("blame", () => {
   it("names the lines as the file has them now, and removed ones only on their own", () => {
@@ -21,6 +29,12 @@ describe("blame", () => {
   it("says how long ago", () => {
     const day = 86_400_000
     const now = 1000 * day
-    expect([0, 1, 12, 90, 800].map((d) => age(now - d * day, now))).toEqual(["today", "yesterday", "12 days ago", "3 months ago", "2 years ago"])
+    expect([0, 1, 12, 90, 800].map((d) => age(now - d * day, now))).toEqual([
+      "today",
+      "yesterday",
+      "12 days ago",
+      "3 months ago",
+      "2 years ago",
+    ])
   })
 })

@@ -1,15 +1,33 @@
 import { describe, expect, test } from "bun:test"
 import { searchPR, type Brief, type ChatMessage } from "@meatfirewall/shared"
 
-const diff = ["diff --git a/x b/x", "--- a/x token", "+++ b/x token", "@@ -10,3 +10,4 @@ token()", " the token stays", "--- old token", "+new Token", "+plain", " end", "\\ No newline at end of file", "@@ -40 +41 @@", "-a", "+last token"].join("\n")
-const search = (query: string, over: Partial<Parameters<typeof searchPR>[0]> = {}) => searchPR({ files: [{ path: "x", diff, chunks: [] }], briefs: [], messages: [], ...over }, query)
+const diff = [
+  "diff --git a/x b/x",
+  "--- a/x token",
+  "+++ b/x token",
+  "@@ -10,3 +10,4 @@ token()",
+  " the token stays",
+  "--- old token",
+  "+new Token",
+  "+plain",
+  " end",
+  "\\ No newline at end of file",
+  "@@ -40 +41 @@",
+  "-a",
+  "+last token",
+].join("\n")
+const search = (query: string, over: Partial<Parameters<typeof searchPR>[0]> = {}) =>
+  searchPR({ files: [{ path: "x", diff, chunks: [] }], briefs: [], messages: [], ...over }, query)
 const message = (id: string, text: string, createdAt: number, path = "x") => ({ id, path, text, createdAt, role: "user" }) as ChatMessage
 
 describe("searchPR", () => {
   test("finds code lines only, changed ones first, with their row and line number", () => {
     expect(search("TOKEN").hits.map((h) => [h.row, h.line, h.change, h.text])).toEqual([
       // "--- old token" is a removed line, not a file header.
-      [5, 11, "del", "-- old token"], [6, 11, "add", "new Token"], [12, 41, "add", "last token"], [4, 10, "same", "the token stays"],
+      [5, 11, "del", "-- old token"],
+      [6, 11, "add", "new Token"],
+      [12, 41, "add", "last token"],
+      [4, 10, "same", "the token stays"],
     ])
   })
 
@@ -20,8 +38,15 @@ describe("searchPR", () => {
 
   test("searches briefs and chat, newest message first, and nothing of files that left the PR", () => {
     const brief = { path: "x", title: "T", what: "", why: "because of Redis", concerns: [], steps: [] } as unknown as Brief
-    const { hits } = search("redis", { briefs: [brief, { ...brief, path: "gone" }], messages: [message("1", "redis?", 1), message("2", "Redis again", 2), message("3", "redis", 3, "gone")] })
-    expect(hits.map((h) => [h.kind, h.messageId])).toEqual([["brief", undefined], ["chat", "2"], ["chat", "1"]])
+    const { hits } = search("redis", {
+      briefs: [brief, { ...brief, path: "gone" }],
+      messages: [message("1", "redis?", 1), message("2", "Redis again", 2), message("3", "redis", 3, "gone")],
+    })
+    expect(hits.map((h) => [h.kind, h.messageId])).toEqual([
+      ["brief", undefined],
+      ["chat", "2"],
+      ["chat", "1"],
+    ])
   })
 
   test("says when there is more than it lists, and takes any text literally", () => {
@@ -44,9 +69,8 @@ describe("searchPR", () => {
     const computed: string[] = []
     const files = Array.from({ length: 15 }, (_, i) => ({
       path: `f${i}.ts`,
-      diff: i === 0
-        ? "@@ -0,0 +1 @@\n+nothing here"
-        : ["@@ -0,0 +1,8 @@", ...Array.from({ length: 6 }, (_, k) => `+hit_${i}_${k}`)].join("\n"),
+      diff:
+        i === 0 ? "@@ -0,0 +1 @@\n+nothing here" : ["@@ -0,0 +1,8 @@", ...Array.from({ length: 6 }, (_, k) => `+hit_${i}_${k}`)].join("\n"),
       chunks: () => {
         computed.push(`f${i}.ts`)
         return [{ ranges: [[0, 10]] }] as never

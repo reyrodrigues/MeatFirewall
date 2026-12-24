@@ -2,7 +2,19 @@
 import type { PRView } from "@meatfirewall/shared"
 import { Button, MarkdownView, Modal } from "../components/index.ts"
 
-export function Description({ view, host, open, onClose, onOpenExternalUrl }: { view: PRView | undefined; host: string; open: boolean; onClose(): void; onOpenExternalUrl(url: string): void }) {
+export function Description({
+  view,
+  host,
+  open,
+  onClose,
+  onOpenExternalUrl,
+}: {
+  view: PRView | undefined
+  host: string
+  open: boolean
+  onClose(): void
+  onOpenExternalUrl(url: string): void
+}) {
   const details = view?.details
   if (!view || !details) return null
   // Templates leave their instructions behind in comments, which GitHub does not show either.
@@ -17,7 +29,11 @@ export function Description({ view, host, open, onClose, onOpenExternalUrl }: { 
       footer={<Button onClick={() => onOpenExternalUrl(view.pr.url)}>Open on {host}</Button>}
     >
       <div className="app-description" role="region" aria-label="Description" tabIndex={0}>
-        {body ? <MarkdownView content={body} onOpenExternalUrl={onOpenExternalUrl} /> : <p className="mf-muted-note">The author wrote no description.</p>}
+        {body ? (
+          <MarkdownView content={body} onOpenExternalUrl={onOpenExternalUrl} />
+        ) : (
+          <p className="mf-muted-note">The author wrote no description.</p>
+        )}
       </div>
     </Modal>
   )

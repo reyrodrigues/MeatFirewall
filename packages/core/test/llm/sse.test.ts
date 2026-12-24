@@ -24,7 +24,7 @@ describe("SSE parser", () => {
   })
 
   test("marks an event the stream ended inside", () => {
-    expect(parse([new TextEncoder().encode("data: a\n\ndata: {\"cu")])).toEqual([
+    expect(parse([new TextEncoder().encode('data: a\n\ndata: {"cu')])).toEqual([
       { event: "", data: "a" },
       { event: "", data: '{"cu', unterminated: true },
     ])

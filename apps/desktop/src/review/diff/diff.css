@@ -35,7 +35,10 @@
   font-size: var(--fs-small);
   font-weight: 500;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 .mf-ask-btn:hover {
@@ -109,8 +112,15 @@
 }
 
 /* Not text: dragging over these selects whole lines. */
-.dline .no, .dline .sign, .mf-pin-cell { -webkit-user-select: none; user-select: none; }
-.mf-diff-row .no { cursor: pointer; }
+.dline .no,
+.dline .sign,
+.mf-pin-cell {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.mf-diff-row .no {
+  cursor: pointer;
+}
 
 /* Whole lines selected, above their own colour. */
 .dline.picked {
@@ -427,31 +437,142 @@
 }
 
 /* ---------- agent sessions ---------- */
-.mf-chip-btn { padding: 0; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
-.mf-chip-btn:is(:hover, [aria-expanded="true"]) .mf-chip { border-color: var(--border-strong); color: var(--text); }
-.mf-chip-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.mf-session-panel { width: min(360px, 80vw); white-space: normal; }
-.mf-session { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; color: var(--text-2); font-size: var(--fs-ui); line-height: 1.5; }
-.mf-session b { color: var(--text); font-weight: 600; }
-.mf-session__meta, .mf-session__label { color: var(--muted); font-size: var(--fs-small); }
-.mf-session__label { margin-top: 6px; }
-.mf-session ul { align-self: stretch; max-height: 220px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.mf-session li { padding: 6px 0; overflow-wrap: anywhere; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
-.mf-session li + li { border-top: 1px solid var(--border); }
-.mf-session .mf-btn { margin-top: 8px; }
+.mf-chip-btn {
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.mf-chip-btn:is(:hover, [aria-expanded="true"]) .mf-chip {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.mf-chip-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-session-panel {
+  width: min(360px, 80vw);
+  white-space: normal;
+}
+.mf-session {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+}
+.mf-session b {
+  color: var(--text);
+  font-weight: 600;
+}
+.mf-session__meta,
+.mf-session__label {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.mf-session__label {
+  margin-top: 6px;
+}
+.mf-session ul {
+  align-self: stretch;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.mf-session li {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.mf-session li + li {
+  border-top: 1px solid var(--border);
+}
+.mf-session .mf-btn {
+  margin-top: 8px;
+}
 
 /* ---------- more of the file ---------- */
-.mf-gap { display: inline-flex; gap: 4px; font-family: var(--sans); }
-.mf-gap-btn { display: inline-flex; align-items: center; padding: 0 7px; height: 19px; line-height: 1; border: 1px solid var(--border-strong); border-radius: 5px; background: none; color: var(--text-2); font-family: var(--sans); font-size: 11px; cursor: pointer; white-space: nowrap; }
-.mf-gap-btn:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
-.mf-gap-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.mf-gap-btn:disabled { opacity: 0.5; cursor: default; }
+.mf-gap {
+  display: inline-flex;
+  gap: 4px;
+  font-family: var(--sans);
+}
+.mf-gap-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  height: 19px;
+  line-height: 1;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: none;
+  color: var(--text-2);
+  font-family: var(--sans);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mf-gap-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.mf-gap-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mf-gap-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 /* In the whole file green says what changed, also in the step being read, which keeps its bar. */
-.mf-full .dline.add, .app-diff[data-mark] .mf-full .dline.add { background-color: rgba(103, 192, 141, 0.17); }
+.mf-full .dline.add,
+.app-diff[data-mark] .mf-full .dline.add {
+  background-color: rgba(103, 192, 141, 0.17);
+}
 /* The lines of the comment that is open. */
-.dline.noted { box-shadow: inset 3px 0 0 var(--accent); }
-.mf-view-switch { flex: none; display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 7px; }
-.mf-view-switch button { padding: 2px 9px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; font-family: var(--sans); font-size: var(--fs-small); cursor: pointer; white-space: nowrap; }
-.mf-view-switch button:hover { color: var(--text); }
-.mf-view-switch button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
-.mf-view-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dline.noted {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.mf-view-switch {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.mf-view-switch button {
+  padding: 2px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-family: var(--sans);
+  font-size: var(--fs-small);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mf-view-switch button:hover {
+  color: var(--text);
+}
+.mf-view-switch button[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.mf-view-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

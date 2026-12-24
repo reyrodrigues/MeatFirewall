@@ -104,7 +104,12 @@ export const RATE_LIMIT_ATTEMPTS = 3
 const MAX_WAIT_MS = 60_000
 
 /** Retries `llm_rate_limit`, honouring `details.retryAfterMs`. `mayRetry` guards partial output. */
-export async function withBackoff<T>(fn: () => Promise<T>, signal: AbortSignal, sleep: Sleep, mayRetry: () => boolean = () => true): Promise<T> {
+export async function withBackoff<T>(
+  fn: () => Promise<T>,
+  signal: AbortSignal,
+  sleep: Sleep,
+  mayRetry: () => boolean = () => true,
+): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn()
@@ -125,7 +130,11 @@ export const isFatal = (err: AppError): boolean => err.code === "llm_auth" || er
 const DISCOVERY_LIMIT_MS = 20_000
 
 /** Waits, within limits, for the PR's checkout and the sessions that wrote it to be found. */
-export async function awaitSessions(deps: Pick<ReviewDeps, "discovery" | "discoveryTimeoutMs">, prId: string, signal: AbortSignal): Promise<void> {
+export async function awaitSessions(
+  deps: Pick<ReviewDeps, "discovery" | "discoveryTimeoutMs">,
+  prId: string,
+  signal: AbortSignal,
+): Promise<void> {
   if (!deps.discovery) return
   await bounded(deps.discovery(prId), signal, deps.discoveryTimeoutMs ?? DISCOVERY_LIMIT_MS).catch(() => {})
 }

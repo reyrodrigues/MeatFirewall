@@ -52,7 +52,8 @@ function wrap(base: MockCore) {
 
 async function approveAll(base: MockCore, prId: string) {
   const view = await base.call("prs.get", { prId })
-  for (const f of view.files) if (!f.lowTouch) await base.call("verdicts.set", { prId, path: f.path, diffHash: f.diffHash, verdict: "approved" })
+  for (const f of view.files)
+    if (!f.lowTouch) await base.call("verdicts.set", { prId, path: f.path, diffHash: f.diffHash, verdict: "approved" })
 }
 
 async function open(prId: string, core: ReturnType<typeof wrap>, props: Partial<SubmitDialogProps> = {}) {
@@ -61,13 +62,23 @@ async function open(prId: string, core: ReturnType<typeof wrap>, props: Partial<
   const onContextPublished = vi.fn()
   render(
     <CoreProvider client={core.client}>
-      <SubmitDialog open prId={prId} onClose={onClose} onReviewPublished={onReviewPublished} onContextPublished={onContextPublished} {...props} />
+      <SubmitDialog
+        open
+        prId={prId}
+        onClose={onClose}
+        onReviewPublished={onReviewPublished}
+        onContextPublished={onContextPublished}
+        {...props}
+      />
     </CoreProvider>,
   )
   return { onClose, onReviewPublished, onContextPublished }
 }
 
-const publishButton = () => screen.findByRole("button", { name: /^(Publish (approval|change requests|comment review)|Upload context|Update context)$/ }) as Promise<HTMLButtonElement>
+const publishButton = () =>
+  screen.findByRole("button", {
+    name: /^(Publish (approval|change requests|comment review)|Upload context|Update context)$/,
+  }) as Promise<HTMLButtonElement>
 const ready = async () => {
   const button = await publishButton()
   await waitFor(() => expect(button.disabled).toBe(false))
@@ -141,7 +152,13 @@ describe("only what was shown is published", () => {
     const button = await ready()
     const view = await core.base.call("prs.get", { prId: OTHER })
     const file = view.files.find((f) => !f.lowTouch)!
-    await core.base.call("verdicts.set", { prId: OTHER, path: file.path, diffHash: file.diffHash, verdict: "changes", note: "added after you looked" })
+    await core.base.call("verdicts.set", {
+      prId: OTHER,
+      path: file.path,
+      diffHash: file.diffHash,
+      verdict: "changes",
+      note: "added after you looked",
+    })
     const plans = core.sent("submit.plan").length
 
     await userEvent.click(button)
@@ -198,7 +215,8 @@ describe("only what was shown is published", () => {
   it("retrying comments that did not reach their lines sends what was agreed to, and nothing else", async () => {
     const core = await kind(SELF, "self")
     let failing = true
-    core.hooks["submit.context"] = async (_i, real) => (failing ? { ...(await real()), posted: 0, commentsError: "GitHub is slow." } : real())
+    core.hooks["submit.context"] = async (_i, real) =>
+      failing ? { ...(await real()), posted: 0, commentsError: "GitHub is slow." } : real()
     const ui = await open(SELF, core)
     await userEvent.click(await ready())
     expect((await screen.findByTestId("partial-failure-recovery")).textContent).toContain("GitHub is slow.")
@@ -220,19 +238,22 @@ describe("only what was shown is published", () => {
 })
 
 describe("the commit on screen", () => {
-  it.each(KINDS)("%s review: a moved head refreshes, lists every changed file and publishes nothing", async (_n, prId, scenario, method) => {
-    const core = await kind(prId, scenario)
-    const before = await core.base.call("prs.get", { prId })
-    const low = before.files.find((f) => f.lowTouch)!
-    core.base.pushCommit(prId, low.path)
-    await open(prId, core, { shownHeadSha: before.details!.headSha, shownFiles: before.files })
+  it.each(KINDS)(
+    "%s review: a moved head refreshes, lists every changed file and publishes nothing",
+    async (_n, prId, scenario, method) => {
+      const core = await kind(prId, scenario)
+      const before = await core.base.call("prs.get", { prId })
+      const low = before.files.find((f) => f.lowTouch)!
+      core.base.pushCommit(prId, low.path)
+      await open(prId, core, { shownHeadSha: before.details!.headSha, shownFiles: before.files })
 
-    expect(await screen.findByText(/nothing was published: new commits arrived/i)).toBeTruthy()
-    await waitFor(() => expect(screen.getAllByText(low.path).length).toBeGreaterThan(0))
-    expect(core.sent("prs.refresh").length).toBeGreaterThan(0)
-    expect((await publishButton()).disabled).toBe(true)
-    expect(core.sent(method)).toHaveLength(0)
-  })
+      expect(await screen.findByText(/nothing was published: new commits arrived/i)).toBeTruthy()
+      await waitFor(() => expect(screen.getAllByText(low.path).length).toBeGreaterThan(0))
+      expect(core.sent("prs.refresh").length).toBeGreaterThan(0)
+      expect((await publishButton()).disabled).toBe(true)
+      expect(core.sent(method)).toHaveLength(0)
+    },
+  )
 
   it("says so when it cannot tell which files changed", async () => {
     const core = await kind(OTHER, "third-party")
@@ -281,23 +302,30 @@ describe("the core restarting", () => {
     await waitFor(() => expect(core.sent(read).length).toBe(before + 1))
   })
 
-  it.each(KINDS)("%s review: a publish cut off by the core dying ends as maybe posted, and is not repeated", async (_n, prId, scenario, method) => {
-    const core = await kind(prId, scenario)
-    let settle!: (v: unknown) => void
-    core.hooks[method] = () => new Promise((resolve) => (settle = resolve))
-    const ui = await open(prId, core)
-    await userEvent.click(await ready())
-    await core.setState("restarting")
-    expect(await screen.findByText(MAYBE)).toBeTruthy()
-    // Even an answer that still turns up is not taken for success.
-    await act(async () => settle(method === "submit.review" ? { ok: true } : { url: "https://x.test/1", resolved: true, updated: false, chars: 1, posted: 0 }))
-    await core.setState("running")
-    expect(screen.getByText(MAYBE)).toBeTruthy()
-    expect(ui.onClose).not.toHaveBeenCalled()
-    expect(ui.onReviewPublished).not.toHaveBeenCalled()
-    expect(ui.onContextPublished).not.toHaveBeenCalled()
-    expect(core.sent(method)).toHaveLength(1)
-  })
+  it.each(KINDS)(
+    "%s review: a publish cut off by the core dying ends as maybe posted, and is not repeated",
+    async (_n, prId, scenario, method) => {
+      const core = await kind(prId, scenario)
+      let settle!: (v: unknown) => void
+      core.hooks[method] = () => new Promise((resolve) => (settle = resolve))
+      const ui = await open(prId, core)
+      await userEvent.click(await ready())
+      await core.setState("restarting")
+      expect(await screen.findByText(MAYBE)).toBeTruthy()
+      // Even an answer that still turns up is not taken for success.
+      await act(async () =>
+        settle(
+          method === "submit.review" ? { ok: true } : { url: "https://x.test/1", resolved: true, updated: false, chars: 1, posted: 0 },
+        ),
+      )
+      await core.setState("running")
+      expect(screen.getByText(MAYBE)).toBeTruthy()
+      expect(ui.onClose).not.toHaveBeenCalled()
+      expect(ui.onReviewPublished).not.toHaveBeenCalled()
+      expect(ui.onContextPublished).not.toHaveBeenCalled()
+      expect(core.sent(method)).toHaveLength(1)
+    },
+  )
 
   it.each([
     ["internal", "The core stopped before answering"],

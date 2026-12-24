@@ -85,7 +85,10 @@ describe("useQuery", () => {
 test("useEvent keeps one subscription, uses the latest callback and cleans up", () => {
   const { listeners, wrapper } = fake()
   const got: string[] = []
-  const { rerender, unmount } = renderHook(({ tag }) => useEvent("pr.updated", (p) => got.push(`${tag}:${p.prId}`)), { wrapper, initialProps: { tag: "one" } })
+  const { rerender, unmount } = renderHook(({ tag }) => useEvent("pr.updated", (p) => got.push(`${tag}:${p.prId}`)), {
+    wrapper,
+    initialProps: { tag: "one" },
+  })
   rerender({ tag: "two" })
   expect(listeners.size).toBe(1)
   for (const cb of listeners) cb({ prId: "x" } as never)

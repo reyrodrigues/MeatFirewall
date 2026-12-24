@@ -19,10 +19,12 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 const text = (max: number) => z.string().transform((s) => clip(clean(s), max))
 const list = <T extends z.ZodType>(item: T, max: number) =>
-  z.array(z.unknown()).transform((items) => items.slice(0, max).flatMap((i) => {
-    const r = item.safeParse(i)
-    return r.success ? [r.data] : []
-  }))
+  z.array(z.unknown()).transform((items) =>
+    items.slice(0, max).flatMap((i) => {
+      const r = item.safeParse(i)
+      return r.success ? [r.data] : []
+    }),
+  )
 const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
 const row = z.tuple([z.number().int().min(0).max(10_000_000), z.number().int().min(0).max(10_000_000)]).refine(([a, b]) => a <= b)
 
@@ -45,10 +47,29 @@ const file = z.object({
   stepsV2: opt(list(z.object({ title: text(300), note: text(1000), rows: z.array(row).min(1).max(100) }), 20)),
   chunkTitles: opt(list(text(200), 500)),
   // The quote is compared with the code, so it is taken as it is or not at all.
-  comments: opt(list(z.object({ side: z.enum(["old", "new"]), line: z.number().int().min(1).max(10_000_000), startLine: opt(z.number().int().min(1).max(10_000_000)), quote: opt(z.string().max(1000)), body: text(4000) }), 200)),
+  comments: opt(
+    list(
+      z.object({
+        side: z.enum(["old", "new"]),
+        line: z.number().int().min(1).max(10_000_000),
+        startLine: opt(z.number().int().min(1).max(10_000_000)),
+        quote: opt(z.string().max(1000)),
+        body: text(4000),
+      }),
+      200,
+    ),
+  ),
 })
 
-const sentences = z.unknown().transform((v): Record<string, string> => (isObject(v) ? Object.fromEntries(Object.entries(v).slice(0, MAX_FILES).flatMap(([p, s]) => (p.length <= 1000 && typeof s === "string" && s.trim() ? [[p, clip(clean(s), 400)]] : []))) : {}))
+const sentences = z.unknown().transform((v): Record<string, string> =>
+  isObject(v)
+    ? Object.fromEntries(
+        Object.entries(v)
+          .slice(0, MAX_FILES)
+          .flatMap(([p, s]) => (p.length <= 1000 && typeof s === "string" && s.trim() ? [[p, clip(clean(s), 400)]] : [])),
+      )
+    : {},
+)
 const inferred = z.object({
   key: z.string().max(64),
   context: z.object({
@@ -77,7 +98,10 @@ const context = z.object({
   by: opt(text(100)),
   model: opt(text(200)),
   note: opt(text(4000)),
-  sessions: list(z.object({ agent: text(32), id: text(128), asks: list(text(2000), 20), editedFiles: z.number().int().min(0).catch(0) }), 100).catch([]),
+  sessions: list(
+    z.object({ agent: text(32), id: text(128), asks: list(text(2000), 20), editedFiles: z.number().int().min(0).catch(0) }),
+    100,
+  ).catch([]),
   files: z.unknown(),
   inferred: opt(inferred),
   qa: list(z.object({ path: opt(z.string().max(1000)), q: text(2000), a: text(4000) }), 50).catch([]),
@@ -93,7 +117,9 @@ export function parseContextComment(body: string, marker = MARKER): ReviewContex
   if (to < 0) return undefined
   try {
     const raw = body.slice(from, to).trim()
-    const json = raw.startsWith("gz:") ? gunzipSync(Buffer.from(raw.slice(3), "base64"), { maxOutputLength: PAYLOAD_LIMIT }).toString("utf8") : raw
+    const json = raw.startsWith("gz:")
+      ? gunzipSync(Buffer.from(raw.slice(3), "base64"), { maxOutputLength: PAYLOAD_LIMIT }).toString("utf8")
+      : raw
     if (Buffer.byteLength(json) > PAYLOAD_LIMIT) return undefined
     const value: unknown = JSON.parse(json, (key, v) => (key === "__proto__" ? undefined : v))
     return validateContext(value)
@@ -117,7 +143,12 @@ export function validateContext(value: unknown): ReviewContext | undefined {
 /** The PR a context says it belongs to, as owner/repo/number. */
 export function sameRepoPR(url: string, pr: PRKey): boolean {
   const parsed = tryParsePRUrl(url)
-  return Boolean(parsed && parsed.owner.toLowerCase() === pr.owner.toLowerCase() && parsed.repo.toLowerCase() === pr.repo.toLowerCase() && parsed.number === pr.number)
+  return Boolean(
+    parsed &&
+    parsed.owner.toLowerCase() === pr.owner.toLowerCase() &&
+    parsed.repo.toLowerCase() === pr.repo.toLowerCase() &&
+    parsed.number === pr.number,
+  )
 }
 
 /** A MeatFirewall comment written by `login`: the newest one. The marker must open the comment, so that one merely quoting it is never picked. */
@@ -133,13 +164,18 @@ export function findContextComment(comments: IssueComment[], login: string): Iss
  * Rows are written only after the author check: here, and by the legacy import. The shape is
  * still checked on every read, since it is data from outside.
  */
-export function storedContext(store: Pick<Store, "getRemoteContext">, prId: string): (RemoteContextRow & { context: ReviewContext }) | undefined {
+export function storedContext(
+  store: Pick<Store, "getRemoteContext">,
+  prId: string,
+): (RemoteContextRow & { context: ReviewContext }) | undefined {
   const found = store.getRemoteContext(prId)
   const context = found && validateContext(found.context)
   return found && context ? { ...found, context } : undefined
 }
 
-export function contextReader(store: Pick<Store, "getRemoteContext" | "remoteContextVersion">): RemoteContextReader & { invalidate(prId: string): void } {
+export function contextReader(
+  store: Pick<Store, "getRemoteContext" | "remoteContextVersion">,
+): RemoteContextReader & { invalidate(prId: string): void } {
   const MAX_CACHED = 100
   const cache = new Map<string, { version: string | number; value: (RemoteContextRow & { context: ReviewContext }) | undefined }>()
   const load = (prId: string) => {
@@ -219,28 +255,43 @@ export function contextReader(store: Pick<Store, "getRemoteContext" | "remoteCon
       const parts = [
         `Authoring context imported from @${remote.author}'s MeatFirewall comment (${remote.url}). The reviewer does not have the original transcripts; this is the author's distilled record.`,
         ...(c.note ? [`### The author's summary\n${c.note}`] : []),
-        ...(c.inferred ? [`### What it is for, worked out by a model and not told by the author\n${renderWritten(c.inferred.context)}`] : []),
-        ...c.sessions.map((s) => `### Session ${s.id.slice(0, 8)} (${s.agent}, edited ${s.editedFiles} PR files)\n${s.asks.map((a) => `- user: ${a}`).join("\n")}`),
+        ...(c.inferred
+          ? [`### What it is for, worked out by a model and not told by the author\n${renderWritten(c.inferred.context)}`]
+          : []),
+        ...c.sessions.map(
+          (s) =>
+            `### Session ${s.id.slice(0, 8)} (${s.agent}, edited ${s.editedFiles} PR files)\n${s.asks.map((a) => `- user: ${a}`).join("\n")}`,
+        ),
       ]
-      if (c.qa.length) parts.push(`### The author's Q&A with their reviewer\n${c.qa.map((q) => `- ${q.path ? `[${q.path}] ` : ""}Q: ${q.q}\n  A: ${q.a}`).join("\n")}`)
+      if (c.qa.length)
+        parts.push(
+          `### The author's Q&A with their reviewer\n${c.qa.map((q) => `- ${q.path ? `[${q.path}] ` : ""}Q: ${q.q}\n  A: ${q.a}`).join("\n")}`,
+        )
       return parts.join("\n\n").slice(0, 60_000)
     },
 
     forReviewer(prId) {
       const c = load(prId)?.context
       if (!c) return undefined
-      const flags = Object.entries(c.files).flatMap(([path, f]) => (f.verdict === "changes" ? [{ path, note: f.note ?? "", diffHash: f.hash }] : []))
+      const flags = Object.entries(c.files).flatMap(([path, f]) =>
+        f.verdict === "changes" ? [{ path, note: f.note ?? "", diffHash: f.hash }] : [],
+      )
       const comments = Object.entries(c.files).flatMap(([path, f]) => (f.comments ?? []).filter((x) => x.body).map((x) => ({ path, ...x })))
       return { note: c.note, flags, comments }
     },
 
     asks(prId) {
       const out = (load(prId)?.context.sessions ?? [])
-        .map((s) => `- ${s.agent} ${s.id.slice(0, 8)}: ${s.asks.slice(0, 3).map((a) => `"${a.replace(/\s+/g, " ").slice(0, 400)}"`).join(" → ")}`)
+        .map(
+          (s) =>
+            `- ${s.agent} ${s.id.slice(0, 8)}: ${s.asks
+              .slice(0, 3)
+              .map((a) => `"${a.replace(/\s+/g, " ").slice(0, 400)}"`)
+              .join(" → ")}`,
+        )
         .join("\n")
         .slice(0, 6000)
       return out || undefined
     },
   }
 }
-

@@ -14,9 +14,16 @@ export interface SecretFinding {
   preview: string
 }
 
-export interface SecretSource { where: string; text: string }
+export interface SecretSource {
+  where: string
+  text: string
+}
 
-interface Span { start: number; end: number; kind: string }
+interface Span {
+  start: number
+  end: number
+  kind: string
+}
 
 interface Rule {
   kind: string
@@ -39,10 +46,14 @@ const plausibleValue = (v: string, quoted: boolean): boolean => {
   return /[0-9!@#$%^&*+/=~\\-]/.test(v) || v.length >= 16
 }
 
-const SECRET_NAME = "(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?|auth[_-]?key)"
+const SECRET_NAME =
+  "(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?|auth[_-]?key)"
 
 const RULES: Rule[] = [
-  { kind: "private key", re: /-----BEGIN[A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END[A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g },
+  {
+    kind: "private key",
+    re: /-----BEGIN[A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END[A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g,
+  },
   { kind: "AWS access key", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { kind: "GitHub token", re: /\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})/g },
   { kind: "GitLab token", re: /\bglpat-[A-Za-z0-9_-]{16,}/g },
@@ -55,19 +66,43 @@ const RULES: Rule[] = [
   { kind: "webhook URL", re: /https:\/\/(?:hooks\.slack\.com\/services|discord(?:app)?\.com\/api\/webhooks)\/[A-Za-z0-9_\/-]{10,}/g },
   { kind: "SendGrid key", re: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g },
   { kind: "JSON web token", re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}/g },
-  { kind: "connection string", re: /\b[a-z][a-z0-9+.-]{1,30}:\/\/[^\s\/"'`<>:@]{0,100}:[^\s\/"'`<>]{1,200}@[^\s"'`<>]{1,300}/gi, accept: (v) => !/:\/\/[^@]*:(?:\$\{|<|\*{3}|\[redacted)/i.test(v) },
+  {
+    kind: "connection string",
+    re: /\b[a-z][a-z0-9+.-]{1,30}:\/\/[^\s\/"'`<>:@]{0,100}:[^\s\/"'`<>]{1,200}@[^\s"'`<>]{1,300}/gi,
+    accept: (v) => !/:\/\/[^@]*:(?:\$\{|<|\*{3}|\[redacted)/i.test(v),
+  },
   // Query-string and ADO-style connection strings.
-  { kind: "connection string password", re: /(?:AccountKey|SharedAccessKey|Password|Pwd)=([^;\s"'&]{4,200})/g, group: 1, accept: (v) => !PLACEHOLDER.test(v) },
+  {
+    kind: "connection string password",
+    re: /(?:AccountKey|SharedAccessKey|Password|Pwd)=([^;\s"'&]{4,200})/g,
+    group: 1,
+    accept: (v) => !PLACEHOLDER.test(v),
+  },
   {
     kind: "authorization header",
     re: /\b(?:proxy-authorization|authorization|x-api-key|api-key|x-auth-token|x-goog-api-key)["']?(?:\s*[:=]\s*|\s+(?:value|is)\s+)["']?(?:(?:bearer|basic|token|apikey)\s+)?([A-Za-z0-9._~+\/=-]{8,})/gi,
     group: 1,
     accept: (v) => !EXPRESSION.test(v) && !CODE_WORDS.test(v) && !/^(?:bearer|basic|token|value|is)$/i.test(v),
   },
-  { kind: "authorization header", re: /\bbearer\s+([A-Za-z0-9._~+\/=-]{16,})/gi, group: 1, accept: (v) => /[0-9._+\/=-]/.test(v) && !EXPRESSION.test(v) },
+  {
+    kind: "authorization header",
+    re: /\bbearer\s+([A-Za-z0-9._~+\/=-]{16,})/gi,
+    group: 1,
+    accept: (v) => /[0-9._+\/=-]/.test(v) && !EXPRESSION.test(v),
+  },
   { kind: "cookie", re: /\b(?:set-cookie|cookie)["']?\s*:\s*["']?([^\r\n"']{8,})/gi, group: 1, accept: (v) => v.includes("=") },
-  { kind: "command password", re: /(?:\s-u|\s--user)[\s=]+["']?[^\s:"']{1,100}:([^\s"']{3,})/g, group: 1, accept: (v) => !PLACEHOLDER.test(v) },
-  { kind: "command password", re: /--(?:password|token|secret|api-key)[\s=]+["']?([^\s"']{4,})/gi, group: 1, accept: (v) => !PLACEHOLDER.test(v) },
+  {
+    kind: "command password",
+    re: /(?:\s-u|\s--user)[\s=]+["']?[^\s:"']{1,100}:([^\s"']{3,})/g,
+    group: 1,
+    accept: (v) => !PLACEHOLDER.test(v),
+  },
+  {
+    kind: "command password",
+    re: /--(?:password|token|secret|api-key)[\s=]+["']?([^\s"']{4,})/gi,
+    group: 1,
+    accept: (v) => !PLACEHOLDER.test(v),
+  },
   // name = "value"  |  "name": "value"
   {
     kind: "password or secret",
@@ -100,7 +135,8 @@ const RULES: Rule[] = [
       !/^--/.test(v) &&
       !/^https?:\/\//i.test(v) &&
       !/[a-z]+\/[a-z]+/i.test(v) &&
-      ((/[0-9]/.test(v) && /[A-Za-z]/.test(v)) || (v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v) && classTransitions(v) >= 0.35 && entropy(v) >= 3.5)),
+      ((/[0-9]/.test(v) && /[A-Za-z]/.test(v)) ||
+        (v.length >= 16 && /[a-z]/.test(v) && /[A-Z]/.test(v) && classTransitions(v) >= 0.35 && entropy(v) >= 3.5)),
   },
   // Lowercase or uppercase base32 next to totp/2fa/otp/secret.
   {
@@ -169,7 +205,7 @@ function envSpans(text: string): Span[] {
     offset += line.length + 1
   }
   const out: Span[] = []
-  for (let i = 0; i < parsed.length; ) {
+  for (let i = 0; i < parsed.length;) {
     let j = i
     while (j < parsed.length && parsed[j]) j++
     const block = j - i >= 3
@@ -177,7 +213,8 @@ function envSpans(text: string): Span[] {
       const p = parsed[k]!
       const value = text.slice(p.start, p.end)
       if (!value || PLACEHOLDER.test(value)) continue
-      if (ENV_SECRET_NAME.test(p.name) ? value.length >= 3 && !EXPRESSION.test(value) : block && value.length >= 6) out.push({ start: p.start, end: p.end, kind: ".env value" })
+      if (ENV_SECRET_NAME.test(p.name) ? value.length >= 3 && !EXPRESSION.test(value) : block && value.length >= 6)
+        out.push({ start: p.start, end: p.end, kind: ".env value" })
     }
     i = j + 1
   }
@@ -245,7 +282,13 @@ function maybeBase64(raw: string): boolean {
   if (trimmed.length % 4 === 1) return false
   if (/^[0-9a-f_-]+$/i.test(trimmed) || /^[a-z0-9/_-]+$/.test(trimmed) || /^[A-Z0-9/_-]+$/.test(trimmed)) return false
   if (trimmed.includes("/") && (trimmed.includes("-") || trimmed.includes("_"))) return false
-  if (trimmed.includes("/") && trimmed.split("/").every((seg) => seg.length > 0 && (/^[a-z0-9_-]+$/.test(seg) || /^(?:[a-z]+|[A-Z][a-z]+)(?:[A-Z][a-z0-9]+)*$/.test(seg)))) return false
+  if (
+    trimmed.includes("/") &&
+    trimmed
+      .split("/")
+      .every((seg) => seg.length > 0 && (/^[a-z0-9_-]+$/.test(seg) || /^(?:[a-z]+|[A-Z][a-z]+)(?:[A-Z][a-z0-9]+)*$/.test(seg)))
+  )
+    return false
   if (!/[+/=_-]/.test(raw) && /^(?:[a-z]+|[A-Z][a-z]+)(?:[A-Z][a-z0-9]+)+$/.test(trimmed)) return false
   return true
 }
@@ -319,7 +362,10 @@ export class Redactor {
   private scanned = new Map<string, Span[]>()
   private allow: ReadonlySet<string>
 
-  constructor(private keep: ReadonlySet<string> = new Set(), allow: ReadonlySet<string> = new Set()) {
+  constructor(
+    private keep: ReadonlySet<string> = new Set(),
+    allow: ReadonlySet<string> = new Set(),
+  ) {
     this.allow = allow
   }
 

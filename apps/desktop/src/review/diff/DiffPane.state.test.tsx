@@ -9,12 +9,35 @@ afterEach(cleanup)
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 20)))
 
 const row = (path: string, extra: Partial<FileRow> = {}): FileRow => ({
-  path, previousPath: null, status: "modified", additions: 900, deletions: 200, hasDiff: true, sessionCount: 0, large: true,
-  pureRename: false, lowTouch: false, lowTouchReason: null, diffHash: "h", reviewed: false, verdict: null, verdictStale: false, progress: null, ...extra,
+  path,
+  previousPath: null,
+  status: "modified",
+  additions: 900,
+  deletions: 200,
+  hasDiff: true,
+  sessionCount: 0,
+  large: true,
+  pureRename: false,
+  lowTouch: false,
+  lowTouchReason: null,
+  diffHash: "h",
+  reviewed: false,
+  verdict: null,
+  verdictStale: false,
+  progress: null,
+  ...extra,
 })
 
 const DIFF = "@@ -1,3 +1,3 @@\n+one\n+two\n+three"
-const chunks = [0, 1, 2].map((index) => ({ index, header: "@@", startLine: index + 1, endLine: index + 2, additions: 1, deletions: 0, ranges: [[index + 1, index + 2]] }))
+const chunks = [0, 1, 2].map((index) => ({
+  index,
+  header: "@@",
+  startLine: index + 1,
+  endLine: index + 2,
+  additions: 1,
+  deletions: 0,
+  ranges: [[index + 1, index + 2]],
+}))
 
 /** Each file is large with three chunks; answers can be changed and held by hand. */
 class Fake {
@@ -37,10 +60,19 @@ class Fake {
       const id = `${input.prId}/${input.path}`
       // What the core knew when it was asked.
       const answer =
-        method === "files.diff" ? { diff: this.diff, diffHash: this.hash[id] ?? "h1", large: this.large, chunks: this.large && this.diff ? chunks : [], progress: this.large ? this.progress(input.prId, input.path) : null }
-        : method === "files.sessions" ? { sessions: [] }
-        : method === "files.focus" ? ((this.current[id] = input.chunkIndex), { progress: this.progress(input.prId, input.path) })
-        : { brief: { path: input.path, chunkIndex: input.chunkIndex, title: `brief ${input.path} ${input.chunkIndex}` } }
+        method === "files.diff"
+          ? {
+              diff: this.diff,
+              diffHash: this.hash[id] ?? "h1",
+              large: this.large,
+              chunks: this.large && this.diff ? chunks : [],
+              progress: this.large ? this.progress(input.prId, input.path) : null,
+            }
+          : method === "files.sessions"
+            ? { sessions: [] }
+            : method === "files.focus"
+              ? ((this.current[id] = input.chunkIndex), { progress: this.progress(input.prId, input.path) })
+              : { brief: { path: input.path, chunkIndex: input.chunkIndex, title: `brief ${input.path} ${input.chunkIndex}` } }
       if (this.hold.has(method)) await new Promise<void>((r) => this.held.push(r))
       if (method === "briefs.chunk" && this.failBriefs > 0) {
         this.failBriefs--
@@ -69,7 +101,9 @@ class Fake {
 
 function show(fake: Fake, props: Partial<DiffPaneProps> = {}) {
   const tree = (p: Partial<DiffPaneProps>) => (
-    <CoreProvider client={fake.client}><DiffPane prId="p1" file={row("a.ts")} {...p} /></CoreProvider>
+    <CoreProvider client={fake.client}>
+      <DiffPane prId="p1" file={row("a.ts")} {...p} />
+    </CoreProvider>
   )
   const view = render(tree(props))
   return { ...view, change: (next: Partial<DiffPaneProps>) => view.rerender(tree(next)) }

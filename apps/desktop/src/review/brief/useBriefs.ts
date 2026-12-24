@@ -41,9 +41,7 @@ export function useBriefs(prId: string | null): UseBriefsResult {
     if (current.current !== id) return
     setStored((prev) => {
       const entry =
-        prev?.prId === id
-          ? prev
-          : { prId: id, state: null, orderSynced: true, loading: true, loadError: null, startError: null }
+        prev?.prId === id ? prev : { prId: id, state: null, orderSynced: true, loading: true, loadError: null, startError: null }
       return { ...entry, ...change(entry) }
     })
   }, [])

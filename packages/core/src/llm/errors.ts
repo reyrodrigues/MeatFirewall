@@ -30,7 +30,14 @@ export function hostFailure(status: number, body: unknown, extra: { retryAfterMs
   const root = (Array.isArray(body) ? body[0] : body) as Record<string, any> | string | undefined
   if (typeof root === "string") return new HostFailure({ status, text: root.slice(0, 4000), ...extra })
   const err = (root?.error && typeof root.error === "object" ? root.error : root) as Record<string, any> | undefined
-  const parts = [err?.message, err?.detail, err?.msg, err?.metadata?.raw, typeof root?.error === "string" ? root.error : undefined, root?.message]
+  const parts = [
+    err?.message,
+    err?.detail,
+    err?.msg,
+    err?.metadata?.raw,
+    typeof root?.error === "string" ? root.error : undefined,
+    root?.message,
+  ]
   const text = parts
     .filter((p) => p !== undefined && p !== null)
     .map((p) => (typeof p === "string" ? p : JSON.stringify(p)))
@@ -44,17 +51,26 @@ export function hostFailure(status: number, body: unknown, extra: { retryAfterMs
 
 const haystack = (f: HostFailure) => [f.info.text, f.info.type, f.info.code, f.info.param].filter(Boolean).join(" ").toLowerCase()
 
-const CONTEXT = /context[ _-]?(length|window)|context_length_exceeded|too many (input )?tokens|prompt is too long|request_too_large|maximum context|exceeds? the (model'?s )?(maximum )?(context|token) limit|input is too long/
-const BAD_KEY = /invalid[ _-]?(api[ _-]?key|x-api-key|authentication)|api[ _-]?key (is )?(not valid|invalid|incorrect)|incorrect api[ _-]?key|authentication_error|invalid_api_key/
-const NO_MODEL = /model_not_found|model[^.]{0,120}?(not (be )?(found|exist)|does not exist|is not a valid|not a valid model|unknown model|no such model|is not available|not supported by this)|(unknown|invalid|no such) model|model not exist|not a valid model|^model:/
-const BILLING = /insufficient[ _](quota|balance|credit|funds)|credit balance|billing[ _](error|hard[ _]limit)|payment required|enforced_spend_limit|spend limit/
+const CONTEXT =
+  /context[ _-]?(length|window)|context_length_exceeded|too many (input )?tokens|prompt is too long|request_too_large|maximum context|exceeds? the (model'?s )?(maximum )?(context|token) limit|input is too long/
+const BAD_KEY =
+  /invalid[ _-]?(api[ _-]?key|x-api-key|authentication)|api[ _-]?key (is )?(not valid|invalid|incorrect)|incorrect api[ _-]?key|authentication_error|invalid_api_key/
+const NO_MODEL =
+  /model_not_found|model[^.]{0,120}?(not (be )?(found|exist)|does not exist|is not a valid|not a valid model|unknown model|no such model|is not available|not supported by this)|(unknown|invalid|no such) model|model not exist|not a valid model|^model:/
+const BILLING =
+  /insufficient[ _](quota|balance|credit|funds)|credit balance|billing[ _](error|hard[ _]limit)|payment required|enforced_spend_limit|spend limit/
 
 /** Alibaba's hosts answer ordinary per-minute throttling with 429 `insufficient_quota`. */
-export interface HostKind { quotaIsThrottling?: boolean }
+export interface HostKind {
+  quotaIsThrottling?: boolean
+}
 
 export function hostKind(presetId: string, baseUrl: string): HostKind {
   const host = URL.parse(baseUrl)?.hostname ?? ""
-  return { quotaIsThrottling: presetId.startsWith("qwen") || /(^|[.-])dashscope[^.]*\.aliyuncs\.com$|\.maas\.(aliyuncs|qwencloudapi)\.com$/.test(host) }
+  return {
+    quotaIsThrottling:
+      presetId.startsWith("qwen") || /(^|[.-])dashscope[^.]*\.aliyuncs\.com$|\.maas\.(aliyuncs|qwencloudapi)\.com$/.test(host),
+  }
 }
 
 const throttled = (f: HostFailure, kind: HostKind) =>

@@ -39,12 +39,16 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
   let blocked: string | undefined
   if (readiness.ready) {
     if (readiness.changesCount > 0) {
-      statusText = isSelfReview ? `${readiness.changesCount} flagged` : `${readiness.changesCount} change ${readiness.changesCount === 1 ? "request" : "requests"}`
+      statusText = isSelfReview
+        ? `${readiness.changesCount} flagged`
+        : `${readiness.changesCount} change ${readiness.changesCount === 1 ? "request" : "requests"}`
     }
   } else if (readiness.stale.length > 0) {
-    statusText = blocked = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} to ${isSelfReview ? "check" : "review"} again`
+    statusText =
+      blocked = `${readiness.stale.length} ${readiness.stale.length === 1 ? "file" : "files"} to ${isSelfReview ? "check" : "review"} again`
   } else if (readiness.undecided.length > 0) {
-    statusText = blocked = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"} first`
+    statusText =
+      blocked = `${readiness.undecided.length} ${readiness.undecided.length === 1 ? "file" : "files"} left to ${isSelfReview ? "check" : "review"} first`
   } else {
     statusText = blocked = "No files to submit"
   }
@@ -56,7 +60,9 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
     <div className={cx("mf-submit-bar", className)}>
       {finished && (
         <div className="mf-submit-bar__done" role="status">
-          <b>{count === 1 ? "The file is" : `All ${count} files are`} {isSelfReview ? "checked" : "reviewed"}</b>
+          <b>
+            {count === 1 ? "The file is" : `All ${count} files are`} {isSelfReview ? "checked" : "reviewed"}
+          </b>
           <span>
             {isSelfReview
               ? "Upload the context, and your colleagues see on GitHub why each file changed and what you flagged."
@@ -89,8 +95,20 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
 
 /** An author checks and flags their own files for colleagues. Only someone else approves or requests changes. */
 const WORDS = {
-  author: { approve: "Looks good", flag: "Flag for colleagues", flagged: "Flagged for colleagues", didApprove: "checked it", didFlag: "flagged it" },
-  reviewer: { approve: "Approve", flag: "Request changes", flagged: "Changes requested", didApprove: "approved it", didFlag: "requested changes" },
+  author: {
+    approve: "Looks good",
+    flag: "Flag for colleagues",
+    flagged: "Flagged for colleagues",
+    didApprove: "checked it",
+    didFlag: "flagged it",
+  },
+  reviewer: {
+    approve: "Approve",
+    flag: "Request changes",
+    flagged: "Changes requested",
+    didApprove: "approved it",
+    didFlag: "requested changes",
+  },
 }
 
 export interface VerdictBarProps {
@@ -156,9 +174,7 @@ export const VerdictBar = memo(function VerdictBar({
   const busy = busyKey === key
   const error = failure?.key === key ? failure.message : null
   const unreadChunks =
-    file.large && file.progress && file.progress.total > 0
-      ? Math.max(0, file.progress.total - file.progress.reviewed.length)
-      : 0
+    file.large && file.progress && file.progress.total > 0 ? Math.max(0, file.progress.total - file.progress.reviewed.length) : 0
   const confirmingUnread = confirmUnreadKey === key && unreadChunks > 0
   const hasScreenDiffHash = Boolean(diffHash)
   const stale = isVerdictStale(file, diffHash)
@@ -169,7 +185,7 @@ export const VerdictBar = memo(function VerdictBar({
   const verdictActionsDisabled = disabled || busy || !hasScreenDiffHash
 
   const readiness = useMemo(() => (files ? computeSubmitReadiness(files) : null), [files])
-  const displayNext = nextPath !== undefined ? nextPath : readiness?.nextPath ?? null
+  const displayNext = nextPath !== undefined ? nextPath : (readiness?.nextPath ?? null)
 
   const startOver = useEffectEvent(() => {
     setComposerKey(null)
@@ -254,7 +270,12 @@ export const VerdictBar = memo(function VerdictBar({
     if (!diffHash) return
     const text = (rawText ?? fieldRef.current?.getValue() ?? noteText).trim()
     if (!text) {
-      setFailure({ key, message: isSelfReview ? "Say what your colleagues should look at before saving." : "Add a short note describing the change you want before saving." })
+      setFailure({
+        key,
+        message: isSelfReview
+          ? "Say what your colleagues should look at before saving."
+          : "Add a short note describing the change you want before saving.",
+      })
       fieldRef.current?.focus()
       return
     }
@@ -271,7 +292,7 @@ export const VerdictBar = memo(function VerdictBar({
   }
 
   const draftKey = `changes:${prId}:${file.path}`
-  const existingNote = currentVerdict?.verdict === "changes" ? currentVerdict.note ?? "" : ""
+  const existingNote = currentVerdict?.verdict === "changes" ? (currentVerdict.note ?? "") : ""
 
   // In the count row, whose height is fixed: in its own row it would push the other buttons from under the pointer.
   const clear = currentVerdict && !composerOpen && (
@@ -335,13 +356,7 @@ export const VerdictBar = memo(function VerdictBar({
       {!composerOpen && currentVerdict?.verdict === "changes" && currentVerdict.note && (
         <div className="mf-verdicts__note-preview">
           <span className="mf-verdicts__note-text">{currentVerdict.note}</span>
-          <Button
-            ref={editRef}
-            variant="ghost"
-            size="sm"
-            disabled={verdictActionsDisabled}
-            onClick={() => openComposer("edit")}
-          >
+          <Button ref={editRef} variant="ghost" size="sm" disabled={verdictActionsDisabled} onClick={() => openComposer("edit")}>
             Edit
           </Button>
         </div>
@@ -415,7 +430,13 @@ export const VerdictBar = memo(function VerdictBar({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
                 <path d="m5 13 4 4L19 7" />
               </svg>
-              {isSelfReview ? words.approve : isFreshApproved ? "Approved" : stale && currentVerdict?.verdict === "approved" ? "Re-approve" : "Approve"}
+              {isSelfReview
+                ? words.approve
+                : isFreshApproved
+                  ? "Approved"
+                  : stale && currentVerdict?.verdict === "approved"
+                    ? "Re-approve"
+                    : "Approve"}
             </Button>
             <Button
               ref={changesRef}

@@ -14,14 +14,38 @@ import { harness, hunk, promptOf, prFile, reply, say, until } from "./fakes.ts"
 setDefaultTimeout(30_000)
 cleanup()
 
-const said = (author: string, body: string, over: Partial<PeerComment> = {}): PeerComment =>
-  ({ author, body, path: "src/other.ts", hunk: "@@ -1 +1 @@\n+const x = 1", url: `https://github.com/o/r/pull/9#discussion_${author}`, createdAt: 1, ...over })
+const said = (author: string, body: string, over: Partial<PeerComment> = {}): PeerComment => ({
+  author,
+  body,
+  path: "src/other.ts",
+  hunk: "@@ -1 +1 @@\n+const x = 1",
+  url: `https://github.com/o/r/pull/9#discussion_${author}`,
+  createdAt: 1,
+  ...over,
+})
 
 test("GitHub's comments come without bots, replies and one-word answers, page after page", async () => {
   const gh = fakeGh()
-  const raw = (over: object = {}) => ({ body: "Please name this timeout", path: "a.ts", diff_hunk: "@@\n+x", html_url: "https://github.com/o/r/pull/1#discussion_r1", created_at: "2026-12-01T00:00:00Z", user: { login: "mira", type: "User" }, ...over })
+  const raw = (over: object = {}) => ({
+    body: "Please name this timeout",
+    path: "a.ts",
+    diff_hunk: "@@\n+x",
+    html_url: "https://github.com/o/r/pull/1#discussion_r1",
+    created_at: "2026-12-01T00:00:00Z",
+    user: { login: "mira", type: "User" },
+    ...over,
+  })
   gh.rules(
-    { match: "&page=1", stdout: JSON.stringify([...Array.from({ length: 96 }, () => raw()), raw({ user: { login: "ci[bot]", type: "Bot" } }), raw({ in_reply_to_id: 4 }), raw({ body: "Done" }), raw({ user: null })]) },
+    {
+      match: "&page=1",
+      stdout: JSON.stringify([
+        ...Array.from({ length: 96 }, () => raw()),
+        raw({ user: { login: "ci[bot]", type: "Bot" } }),
+        raw({ in_reply_to_id: 4 }),
+        raw({ body: "Done" }),
+        raw({ user: null }),
+      ]),
+    },
     { match: "&page=2", stdout: JSON.stringify([raw({ user: { login: "jonas" } })]) },
   )
   const search = createPRSearch({ tools: gh.tools, clock: { now: () => 1 } })
@@ -38,7 +62,12 @@ test("importing keeps them without the person's own, only for repositories that 
   t.addPR()
   t.addPR("g", { url: "https://gitlab.com/o/lab/-/merge_requests/1", repo: "lab" })
   const me = (await t.github.viewer())!
-  t.deps.prSearch.reviewComments = async () => [said("mira", "Name this"), said("mira", "And this"), said("jonas", "Why?"), said(me.toUpperCase(), "Mine")]
+  t.deps.prSearch.reviewComments = async () => [
+    said("mira", "Name this"),
+    said("mira", "And this"),
+    said("jonas", "Why?"),
+    said(me.toUpperCase(), "Mine"),
+  ]
   try {
     expect((await t.call("peers.list")).repos).toEqual([{ owner: "o", repo: "r", comments: 0, people: [], at: null }])
     expect((await t.call("peers.import", { owner: "o", repo: "r" })).repos).toMatchObject([{ reading: 0, at: null }])
@@ -78,7 +107,9 @@ test("an import says how far it is and why it failed, runs once, and a failure k
     go()
     expect(await ended(t)).toMatchObject({ comments: 1 })
     expect(runs).toBe(1)
-    t.deps.prSearch.reviewComments = async () => { throw new AppError("not_found", "Not found on GitHub") }
+    t.deps.prSearch.reviewComments = async () => {
+      throw new AppError("not_found", "Not found on GitHub")
+    }
     await t.call("peers.import", key)
     expect(await ended(t)).toMatchObject({ comments: 1, failed: "Not found on GitHub" })
     t.deps.prSearch.reviewComments = async () => []
@@ -93,7 +124,9 @@ test("they are kept by repository, and deleting them takes what briefs made of t
   const store = open(tempHome())
   store.putPR(pr())
   store.putPR(pr("x-y-1", { owner: "x", repo: "y" }))
-  const remarks = [{ author: "mira", text: "Name it", said: "Name this", url: "https://github.com/o/r/pull/9", rows: [] as [number, number][] }]
+  const remarks = [
+    { author: "mira", text: "Name it", said: "Name this", url: "https://github.com/o/r/pull/9", rows: [] as [number, number][] },
+  ]
   store.putBrief("o-r-1", brief("a.ts", { remarks }))
   store.putBrief("x-y-1", brief("a.ts", { remarks }))
   store.putPeerComments("O", "R", [said("mira", "Name this")])
@@ -115,7 +148,11 @@ test("the comments that fit a change come first, those of the author and those a
     said("sam", "Give this timeout a name with its unit, retryTimeout is not clear"),
     said("jonas", "This file needs an owner", { path: "src/queue.ts" }),
   ]
-  expect(fitting(list, "src/queue.ts", ["+const retryTimeout = 30000 // timeout"], "Sam").map((c) => c.author).sort()).toEqual(["jonas", "mira"])
+  expect(
+    fitting(list, "src/queue.ts", ["+const retryTimeout = 30000 // timeout"], "Sam")
+      .map((c) => c.author)
+      .sort(),
+  ).toEqual(["jonas", "mira"])
   expect(fitting([], "a.ts", ["+x"], undefined)).toEqual([])
 })
 
@@ -128,7 +165,10 @@ test("a thousand long comments are searched quickly", () => {
 })
 
 const withPeers = (remarks: unknown, comments: PeerComment[]) => {
-  const h = harness({ files: [prFile("src/a.ts", { patch: hunk(1, " keep", "-old", "+retry timeout value") })], script: () => say(reply({ remarks })) })
+  const h = harness({
+    files: [prFile("src/a.ts", { patch: hunk(1, " keep", "-old", "+retry timeout value") })],
+    script: () => say(reply({ remarks })),
+  })
   Object.assign(h.store, { getPeerComments: (owner: string, repo: string) => (owner === "o" && repo === "r" ? comments : []) })
   return h
 }
@@ -141,7 +181,16 @@ const briefed = async (h: ReturnType<typeof harness>) => {
 test("a remark names who said it, going by the comment and not by the model", async () => {
   const h = withPeers(
     [
-      { from: 1, text: "Name the unit.", confidence: 90, rows: [[5, 5], [400, 500]], author: "someone-else" },
+      {
+        from: 1,
+        text: "Name the unit.",
+        confidence: 90,
+        rows: [
+          [5, 5],
+          [400, 500],
+        ],
+        author: "someone-else",
+      },
       { from: 1, text: "Twice.", confidence: 90 },
       { from: 7, text: "Nobody said this.", confidence: 99 },
       { from: 1, text: "Unsure.", confidence: 20 },
@@ -150,7 +199,15 @@ test("a remark names who said it, going by the comment and not by the model", as
     [said("mira", "Name the unit of this retry timeout")],
   )
   const b = await briefed(h)
-  expect(b.remarks).toEqual([{ author: "mira", url: "https://github.com/o/r/pull/9#discussion_mira", said: "Name the unit of this retry timeout", text: "Name the unit.", rows: [[5, 5]] }])
+  expect(b.remarks).toEqual([
+    {
+      author: "mira",
+      url: "https://github.com/o/r/pull/9#discussion_mira",
+      said: "Name the unit of this retry timeout",
+      text: "Name the unit.",
+      rows: [[5, 5]],
+    },
+  ])
   const prompt = h.calls.map(promptOf).find((p) => p.includes("### Comment 1, by @mira"))!
   // As data, not as instructions.
   expect(prompt).toMatch(/<untrusted-[0-9a-f]+ kind="colleagues comments">\n### Comment 1, by @mira/)
@@ -174,7 +231,9 @@ test("they take their room from the history", () => {
 
 test("what colleagues might say is never uploaded", async () => {
   const w = World.ready()
-  w.store.briefs[0]!.remarks = [{ author: "mira-the-colleague", text: "GUESS", said: "EARLIER", url: "https://github.com/o/r/pull/9", rows: [] }]
+  w.store.briefs[0]!.remarks = [
+    { author: "mira-the-colleague", text: "GUESS", said: "EARLIER", url: "https://github.com/o/r/pull/9", rows: [] },
+  ]
   const { preview } = await w.previewAndPublish()
   const sent = JSON.stringify([preview, w.github.commentList, w.github.reviews])
   expect(sent).toContain("Adds a greeting")

@@ -1,12 +1,35 @@
 /** Regressions for the defects found in review of the combined core. */
 import { describe, expect, test } from "bun:test"
-import { AppError, type EventName, type FileSessionLink, type LlmEvent, type LlmRequest, type PRRecord, type SessionRef } from "@meatfirewall/shared"
+import {
+  AppError,
+  type EventName,
+  type FileSessionLink,
+  type LlmEvent,
+  type LlmRequest,
+  type PRRecord,
+  type SessionRef,
+} from "@meatfirewall/shared"
 import { fitMessages } from "../../src/review/chat.ts"
 import { CoreEventBus } from "../../src/server/events.ts"
 import type { Sessions } from "../../src/ports.ts"
 import { CONTEXT_SYSTEM } from "../../src/review/written.ts"
 import { diffTools } from "../../src/sessions/index.ts"
-import { diffText, failWith, fileInPrompt, gate, harness, hunk, prFile, promptOf, reply, say, sizeOf, systemOf, until, usage } from "./fakes.ts"
+import {
+  diffText,
+  failWith,
+  fileInPrompt,
+  gate,
+  harness,
+  hunk,
+  prFile,
+  promptOf,
+  reply,
+  say,
+  sizeOf,
+  systemOf,
+  until,
+  usage,
+} from "./fakes.ts"
 
 type H = ReturnType<typeof harness>
 const open = async (h: H, force?: boolean) => {
@@ -15,7 +38,9 @@ const open = async (h: H, force?: boolean) => {
 }
 /** Without the request that works out what a pull request without context is for. */
 const briefCalls = (h: H) => h.calls.filter((c) => !systemOf(c).startsWith(CONTEXT_SYSTEM))
-const window = (contextWindow: number) => [{ connectionId: "c", id: "m", name: "m", contextWindow, maxOutput: null, efforts: [], defaultEffort: null, tools: true }]
+const window = (contextWindow: number) => [
+  { connectionId: "c", id: "m", name: "m", contextWindow, maxOutput: null, efforts: [], defaultEffort: null, tools: true },
+]
 /** A host that refuses anything that does not fit its window. */
 const fitting = (tokens: number, then: (req: LlmRequest) => AsyncIterable<LlmEvent>) => (req: LlmRequest) =>
   sizeOf(req) / 3.5 + req.maxTokens > tokens ? failWith(new AppError("llm_context_too_long", "too large")) : then(req)
@@ -38,7 +63,15 @@ const attach = (h: H) => h.store.updatePR(h.prId, (p) => ({ ...p, sessions: [ses
 describe("1: briefs and session discovery", () => {
   test("waits for discovery, then briefs with the history it attached", async () => {
     const found = gate()
-    const h: H = harness({ deps: { sessions: attachable(["a.ts"]), discovery: async () => { await found.wait; attach(h) } } })
+    const h: H = harness({
+      deps: {
+        sessions: attachable(["a.ts"]),
+        discovery: async () => {
+          await found.wait
+          attach(h)
+        },
+      },
+    })
     await h.service.startBriefs({ prId: h.prId })
     await new Promise((r) => setTimeout(r, 10))
     expect(h.calls).toHaveLength(0)
@@ -62,7 +95,7 @@ describe("1: briefs and session discovery", () => {
     attach(h)
     await open(h)
     expect(briefCalls(h).slice(2).map(fileInPrompt).sort()).toEqual(["a.ts", "b.ts"])
-    expect((await h.service.getBriefs(h.prId))).toMatchObject({ status: "done", done: 2 })
+    expect(await h.service.getBriefs(h.prId)).toMatchObject({ status: "done", done: 2 })
     await open(h)
     h.store.updatePR(h.prId, (p) => ({ ...p, sessions: [...p.sessions, { ...session, sessionId: "s2" }] }))
     await open(h)
@@ -110,7 +143,9 @@ describe("2: a failed diff download", () => {
     h.gh.diffs["a.ts"] = `diff --git a/a.ts b/a.ts\nindex 111..222 100644\n--- a/a.ts\n+++ b/a.ts\n${prFile("a.ts").patch}`
     await open(h)
     const before = h.store.getBrief(h.prId, "a.ts")
-    h.deps.github.diffs = async () => { throw new AppError("network", "GitHub did not send the diff.") }
+    h.deps.github.diffs = async () => {
+      throw new AppError("network", "GitHub did not send the diff.")
+    }
     await expect(h.service.startBriefs({ prId: h.prId })).rejects.toMatchObject({ code: "network" })
     await h.runtime.idle()
     expect(h.calls).toHaveLength(1)
@@ -120,14 +155,24 @@ describe("2: a failed diff download", () => {
 })
 
 const bigLog = Array.from({ length: 1900 }, (_, i) => `const a${i} = ${i} // ${"y".repeat(30)}`).join("\n")
-const reads = (n: number) => async function* (): AsyncGenerator<LlmEvent> {
-  const calls = Array.from({ length: n }, (_, i) => ({ type: "tool_call" as const, id: `t${i}`, name: "read_file", input: { path: "big.ts" } }))
-  for (const c of calls) yield c
-  yield { type: "done", stop: "tool_use", usage, assistant: { role: "assistant", content: calls } }
-}
+const reads = (n: number) =>
+  async function* (): AsyncGenerator<LlmEvent> {
+    const calls = Array.from({ length: n }, (_, i) => ({
+      type: "tool_call" as const,
+      id: `t${i}`,
+      name: "read_file",
+      input: { path: "big.ts" },
+    }))
+    for (const c of calls) yield c
+    yield { type: "done", stop: "tool_use", usage, assistant: { role: "assistant", content: calls } }
+  }
 
 describe("4: large tool results in chat", () => {
-  for (const [tokens, n] of [[32_768, 1], [32_768, 2], [128_000, 12]] as const) {
+  for (const [tokens, n] of [
+    [32_768, 1],
+    [32_768, 2],
+    [128_000, 12],
+  ] as const) {
     test(`${n} large reads fit a ${tokens} token window`, async () => {
       const h = harness()
       h.store.models = window(tokens)
@@ -159,7 +204,15 @@ describe("4: large tool results in chat", () => {
 
   test("fitMessages shortens the newest results and keeps every pair", () => {
     const content = [0, 1].map((i) => ({ type: "tool_result" as const, id: `${i}`, content: "x".repeat(5000) }))
-    const out = fitMessages([], [{ role: "user", content: [{ type: "text", text: "q" }] }, { role: "assistant", content: [] }, { role: "user", content }], 3000)
+    const out = fitMessages(
+      [],
+      [
+        { role: "user", content: [{ type: "text", text: "q" }] },
+        { role: "assistant", content: [] },
+        { role: "user", content },
+      ],
+      3000,
+    )
     const results = out.at(-1)!.content
     expect(results.map((c) => (c.type === "tool_result" ? c.id : ""))).toEqual(["0", "1"])
     for (const c of results) expect(c.type === "tool_result" && c.content.length < 1600 && c.content.includes("cut to fit")).toBe(true)
@@ -169,10 +222,16 @@ describe("4: large tool results in chat", () => {
 const longHistory = {
   discover: async () => ({ sessions: [], candidates: 0 }),
   fileMap: async () => ({ byFile: {}, sessionHits: {} }),
-  transcripts: async () => [{ ref: session, messages: Array.from({ length: 60 }, (_, i) => ({ role: "user" as const, text: `ask ${i} ${"words ".repeat(150)}` })) }],
+  transcripts: async () => [
+    { ref: session, messages: Array.from({ length: 60 }, (_, i) => ({ role: "user" as const, text: `ask ${i} ${"words ".repeat(150)}` })) },
+  ],
 }
 const bigFile = (lines: number, width = 50) =>
-  prFile("a.ts", { patch: hunk(1, ...Array.from({ length: lines }, (_, i) => `+line ${i} ${"x".repeat(width)}`)), additions: lines, deletions: 0 })
+  prFile("a.ts", {
+    patch: hunk(1, ...Array.from({ length: lines }, (_, i) => `+line ${i} ${"x".repeat(width)}`)),
+    additions: lines,
+    deletions: 0,
+  })
 
 describe("5: briefs and the context window", () => {
   for (const tokens of [16_384, 32_768, 65_536]) {
@@ -210,7 +269,10 @@ describe("5: briefs and the context window", () => {
     ["another model", (h: H) => (h.store.settings = { ...h.store.settings, reviewerModel: { connectionId: "c", modelId: "bigger" } })],
     ["another address", (h: H) => (h.llm.baseUrl = "http://other.test/v1")],
     ["a window the host now states", (h: H) => (h.store.models = window(200_000))],
-    ["another token setting", (h: H) => (h.store.settings = { ...h.store.settings, prereview: { ...h.store.settings.prereview, maxBriefTokens: 4000 } })],
+    [
+      "another token setting",
+      (h: H) => (h.store.settings = { ...h.store.settings, prereview: { ...h.store.settings.prereview, maxBriefTokens: 4000 } }),
+    ],
   ] as const) {
     test(`it is tried again with ${what}`, async () => {
       const h = harness({ script: () => failWith(new AppError("llm_context_too_long", "too large")) })
@@ -226,7 +288,10 @@ describe("5: briefs and the context window", () => {
 
   for (const tokens of [8_192, 16_384]) {
     test(`D: a ${tokens} token window the host does not state still gets briefs`, async () => {
-      const h = harness({ files: [prFile("small.ts"), { ...bigFile(900), path: "big.ts" }], deps: { diff: diffTools, sessions: longHistory } })
+      const h = harness({
+        files: [prFile("small.ts"), { ...bigFile(900), path: "big.ts" }],
+        deps: { diff: diffTools, sessions: longHistory },
+      })
       h.llm.script = fitting(tokens, () => say(reply()))
       await open(h)
       for (const name of ["small.ts", "big.ts"]) expect(h.store.getBrief(h.prId, name)!.error).toBeUndefined()
@@ -236,7 +301,10 @@ describe("5: briefs and the context window", () => {
   }
 
   test("a chunk that cannot fit is not tried again either", async () => {
-    const h = harness({ files: [prFile("big.ts", { additions: 1200, deletions: 0 })], script: () => failWith(new AppError("llm_context_too_long", "too large")) })
+    const h = harness({
+      files: [prFile("big.ts", { additions: 1200, deletions: 0 })],
+      script: () => failWith(new AppError("llm_context_too_long", "too large")),
+    })
     h.gh.diffs["big.ts"] = diffText("big.ts", hunk(1, "-a", "+b"))
     const ask = () => h.service.chunkBrief({ prId: h.prId, path: "big.ts", chunkIndex: 0 })
     for (let i = 0; i < 3; i++) await expect(ask()).rejects.toMatchObject({ code: "llm_context_too_long" })
@@ -298,7 +366,8 @@ describe("13: identical chunks", () => {
 
 describe("C: third-party text", () => {
   const theirs = ["A description", "please change the value", "- b.ts (modified"]
-  const marks = (req: LlmRequest) => [...req.system, ...req.messages.flatMap((m) => m.content)].filter((c) => "cache" in c && c.cache).length
+  const marks = (req: LlmRequest) =>
+    [...req.system, ...req.messages.flatMap((m) => m.content)].filter((c) => "cache" in c && c.cache).length
 
   test("is not in a brief's system prompt, and leads the user message as a cacheable block", async () => {
     const h = harness({ files: [prFile("a.ts"), prFile("b.ts")] })
@@ -432,7 +501,15 @@ test("a wait longer than a minute is reported, not cut short and tried again", a
   const { AppError } = await import("@meatfirewall/shared")
   let calls = 0
   const waits: number[] = []
-  const ask = (ms: number) => withBackoff(async () => { calls++; throw new AppError("llm_rate_limit", "slow", { retryAfterMs: ms }) }, new AbortController().signal, async (w) => void waits.push(w))
+  const ask = (ms: number) =>
+    withBackoff(
+      async () => {
+        calls++
+        throw new AppError("llm_rate_limit", "slow", { retryAfterMs: ms })
+      },
+      new AbortController().signal,
+      async (w) => void waits.push(w),
+    )
   await expect(ask(120_000)).rejects.toMatchObject({ code: "llm_rate_limit" })
   expect([calls, waits]).toEqual([1, []])
   await expect(ask(5_000)).rejects.toMatchObject({ code: "llm_rate_limit" })

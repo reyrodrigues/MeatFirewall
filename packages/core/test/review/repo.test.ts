@@ -18,13 +18,21 @@ const runner: ToolRunner = {
   reset: () => {},
   async run(_tool, args, opts) {
     ran.push(args)
-    const p = Bun.spawnSync(["git", ...args], { cwd: opts?.cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } })
+    const p = Bun.spawnSync(["git", ...args], {
+      cwd: opts?.cwd,
+      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    })
     if (p.exitCode !== 0) throw new AppError("internal", "git failed", { exitCode: p.exitCode })
     return { stdout: p.stdout.toString(), stderr: "" }
   },
 }
 
-const git = (...args: string[]) => runner.run("git", ["-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir })
+const git = (...args: string[]) =>
+  runner.run(
+    "git",
+    ["-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args],
+    { cwd: dir },
+  )
 
 let head = ""
 const put = (file: string, text: string) => {
@@ -56,8 +64,11 @@ beforeAll(async () => {
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-const github = { readFileAt: async (_pr: unknown, _sha: string, p: string) => (p === "src/a.ts" ? "from github\n" : undefined) } as unknown as GitHub
-const make = (over: Partial<Parameters<typeof createRepoTools>[0]> = {}) => createRepoTools({ runner, github, pr: {} as PRKey, headSha: head, directory: dir, ...over })
+const github = {
+  readFileAt: async (_pr: unknown, _sha: string, p: string) => (p === "src/a.ts" ? "from github\n" : undefined),
+} as unknown as GitHub
+const make = (over: Partial<Parameters<typeof createRepoTools>[0]> = {}) =>
+  createRepoTools({ runner, github, pr: {} as PRKey, headSha: head, directory: dir, ...over })
 
 describe("repo tools", () => {
   test("read the PR head commit, not the working folder or a newer HEAD", async () => {
@@ -72,9 +83,25 @@ describe("repo tools", () => {
   test("refuse escapes, .git, secrets, symlinks, untracked, binary and huge files", async () => {
     const tools = make()
     for (const p of [
-      "../outside.txt", "src/../../outside.txt", path.join(root, "outside.txt"), "~/.ssh/id_rsa", "C:/x", "a\\..\\b",
-      ".git/config", "src/.GIT/config", ".env", "config/prod.env", "keys/server.pem",
-      "escape", "updir/outside.txt", "alias", "untracked.txt", "bin.dat", "big.txt", "", "a\0b",
+      "../outside.txt",
+      "src/../../outside.txt",
+      path.join(root, "outside.txt"),
+      "~/.ssh/id_rsa",
+      "C:/x",
+      "a\\..\\b",
+      ".git/config",
+      "src/.GIT/config",
+      ".env",
+      "config/prod.env",
+      "keys/server.pem",
+      "escape",
+      "updir/outside.txt",
+      "alias",
+      "untracked.txt",
+      "bin.dat",
+      "big.txt",
+      "",
+      "a\0b",
     ]) {
       const r = await tools.run("read_file", { path: p })
       expect([p, r.isError]).toEqual([p, true])
@@ -97,11 +124,22 @@ describe("repo tools", () => {
 
   test("a search that fails says why and never claims there are no matches", async () => {
     const failing = (error: AppError) =>
-      make({ runner: { ...runner, run: async (tool, args, opts) => (args.includes("grep") ? Promise.reject(error) : runner.run(tool, args, opts)) } })
+      make({
+        runner: {
+          ...runner,
+          run: async (tool, args, opts) => (args.includes("grep") ? Promise.reject(error) : runner.run(tool, args, opts)),
+        },
+      })
     for (const [error, says] of [
       [new AppError("timeout", "git did not finish within 10 s"), "timed out"],
       [new AppError("internal", "Output of git was larger than 4 MB", { reason: "output_too_large" }), "too many matches"],
-      [new AppError("internal", `git failed: fatal: ${dir}: bad`, { exitCode: 128, stderr: `fatal: command line, '(': Unmatched ( in ${dir}` }), "Unmatched ("],
+      [
+        new AppError("internal", `git failed: fatal: ${dir}: bad`, {
+          exitCode: 128,
+          stderr: `fatal: command line, '(': Unmatched ( in ${dir}`,
+        }),
+        "Unmatched (",
+      ],
     ] as const) {
       const r = await failing(error).run("grep", { pattern: "x" })
       expect(r.isError).toBe(true)
@@ -144,7 +182,8 @@ describe("repo tools", () => {
     const tools = make()
     for (const name of ["read_file", "grep", "glob"]) {
       expect((await tools.run(name, { INVALID_JSON: "{oops" })).content).toContain("not valid JSON")
-      for (const input of [undefined, null, "src/a.ts", ["x"], { path: 1, pattern: {} }]) expect((await tools.run(name, input)).isError).toBe(true)
+      for (const input of [undefined, null, "src/a.ts", ["x"], { path: 1, pattern: {} }])
+        expect((await tools.run(name, input)).isError).toBe(true)
     }
   })
 
@@ -164,7 +203,8 @@ describe("repo tools", () => {
 
   test("path and secret rules", () => {
     expect(checkRepoPath("src/credentials.ts").ok).toBe(true)
-    for (const p of ["credentials.json", ".env.local", "a/.aws/config", "id_ed25519", "secrets.yaml", ".npmrc", "x.tfstate"]) expect([p, isSecretPath(p)]).toEqual([p, true])
+    for (const p of ["credentials.json", ".env.local", "a/.aws/config", "id_ed25519", "secrets.yaml", ".npmrc", "x.tfstate"])
+      expect([p, isSecretPath(p)]).toEqual([p, true])
     for (const p of ["src/env.ts", "keys.ts", "docs/secrets.md", "package.json"]) expect([p, isSecretPath(p)]).toEqual([p, false])
   })
 })

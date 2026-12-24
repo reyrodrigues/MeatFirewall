@@ -1,7 +1,10 @@
 /** Removes what identifies the author's machine: local paths and the account name. */
 import os from "node:os"
 
-export interface Machine { home: string; user: string }
+export interface Machine {
+  home: string
+  user: string
+}
 
 export const thisMachine = (): Machine => {
   let user = ""
@@ -13,7 +16,22 @@ export const thisMachine = (): Machine => {
   return { home: os.homedir(), user }
 }
 
-const GENERIC_USERS = new Set(["root", "user", "users", "admin", "runner", "node", "app", "dev", "test", "build", "ubuntu", "git", "agent", "code"])
+const GENERIC_USERS = new Set([
+  "root",
+  "user",
+  "users",
+  "admin",
+  "runner",
+  "node",
+  "app",
+  "dev",
+  "test",
+  "build",
+  "ubuntu",
+  "git",
+  "agent",
+  "code",
+])
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
@@ -26,7 +44,10 @@ export function scrubber(machine: Machine, roots: string[], publicNames: string[
     .sort((a, b) => b.length - a.length)
     .map((root) => new RegExp(`${escapeRe(root)}(?:[\\/\\\\]|(?![\\w.-]))`, "g"))
   const homeRe = machine.home.length > 1 ? new RegExp(`${escapeRe(machine.home)}(?![\\w-])`, "g") : undefined
-  const hideUser = machine.user.length >= 3 && !GENERIC_USERS.has(machine.user.toLowerCase()) && !publicNames.some((n) => n.toLowerCase() === machine.user.toLowerCase())
+  const hideUser =
+    machine.user.length >= 3 &&
+    !GENERIC_USERS.has(machine.user.toLowerCase()) &&
+    !publicNames.some((n) => n.toLowerCase() === machine.user.toLowerCase())
   const userRe = hideUser ? new RegExp(`(?<![A-Za-z0-9])${escapeRe(machine.user)}(?![A-Za-z0-9])`, "gi") : undefined
   return (text) => {
     let t = text

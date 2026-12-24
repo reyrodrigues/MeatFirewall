@@ -16,9 +16,7 @@ const SAMPLE_BRIEF: Brief = {
   what: "Added a model equality check and `switchModel` call inside `ensureReviewSessionInner`.",
   why: "Before, changing the reviewer model after reopening a PR was silently ignored.",
   intent: "matches",
-  concerns: [
-    "Switching happens before verifying the session still exists; stale IDs surface an error.",
-  ],
+  concerns: ["Switching happens before verifying the session still exists; stale IDs surface an error."],
   steps: [
     { title: "Refresh the PR record", note: "Compare requested vs stored model", rows: [[0, 4]] },
     { title: "Switch reviewer model", note: "Persist before resuming", rows: [[5, 11]] },
@@ -40,15 +38,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
     const onSelectStep = vi.fn()
     const onRebrief = vi.fn()
 
-    render(
-      <BriefPane
-        brief={SAMPLE_BRIEF}
-        briefsStatus="done"
-        activeStepIndex={1}
-        onSelectStep={onSelectStep}
-        onRebrief={onRebrief}
-      />,
-    )
+    render(<BriefPane brief={SAMPLE_BRIEF} briefsStatus="done" activeStepIndex={1} onSelectStep={onSelectStep} onRebrief={onRebrief} />)
 
     // Lead line is brief.title
     expect(screen.getByRole("heading", { level: 3, name: SAMPLE_BRIEF.title })).toBeTruthy()
@@ -105,13 +95,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
   })
 
   it("renders loading/pending state with progress bar", () => {
-    render(
-      <BriefPane
-        brief={null}
-        briefsStatus="running"
-        progress={{ done: 4, total: 12 }}
-      />,
-    )
+    render(<BriefPane brief={null} briefsStatus="running" progress={{ done: 4, total: 12 }} />)
 
     expect(screen.getByText("Writing briefs…")).toBeTruthy()
     expect(screen.getByText("4 / 12")).toBeTruthy()
@@ -139,12 +123,7 @@ describe("BriefPane (§5.1, §7.1, §7.2)", () => {
   })
 
   it("names the chunk for large files", () => {
-    render(
-      <BriefPane
-        brief={{ ...SAMPLE_BRIEF, chunkIndex: 3, title: "Paired replacement slicing" }}
-        chunkIndex={3}
-      />,
-    )
+    render(<BriefPane brief={{ ...SAMPLE_BRIEF, chunkIndex: 3, title: "Paired replacement slicing" }} chunkIndex={3} />)
 
     expect(screen.getByRole("region", { name: "Brief of chunk 4" })).toBeTruthy()
     expect(screen.getByText("Why this chunk changed")).toBeTruthy()

@@ -3,7 +3,23 @@
  * and what its author left in their context. One is written at a time. Moving on keeps it: nothing that was
  * typed is thrown away, and nothing is sent before the review is.
  */
-import { commentRange, diffLines, fileLines, hostLine, lineName, nearestLine, outsideLine, placeRange, toAppError, type AppError, type CoreClient, type DiffLine, type HostThread, type LineComment, type PRView } from "@meatfirewall/shared"
+import {
+  commentRange,
+  diffLines,
+  fileLines,
+  hostLine,
+  lineName,
+  nearestLine,
+  outsideLine,
+  placeRange,
+  toAppError,
+  type AppError,
+  type CoreClient,
+  type DiffLine,
+  type HostThread,
+  type LineComment,
+  type PRView,
+} from "@meatfirewall/shared"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useEvent, useQuery } from "../../bridge/index.tsx"
 import type { DraftStore } from "../chat/index.ts"
@@ -79,13 +95,20 @@ export interface LineCommentsState {
   setActive(key: string | null): void
 }
 
-export const where = (at: Pick<LineItem, "side" | "line" | "startLine">) => (at.line === null ? "whole file" : lineName({ ...at, line: at.line }))
+export const where = (at: Pick<LineItem, "side" | "line" | "startLine">) =>
+  at.line === null ? "whole file" : lineName({ ...at, line: at.line })
 
 const textOf = (range: readonly DiffLine[]) => range.map((l) => l.text).join("\n")
 /** A pin goes on the last line, as on GitHub. */
 const on = (range: readonly DiffLine[]) => {
   const last = range.at(-1)!
-  return { side: last.side, line: last.line, startLine: range.length > 1 ? range[0]!.line : undefined, row: last.row, rows: range.map((l) => l.row) }
+  return {
+    side: last.side,
+    line: last.line,
+    startLine: range.length > 1 ? range[0]!.line : undefined,
+    row: last.row,
+    rows: range.map((l) => l.row),
+  }
 }
 
 /** GitHub's link to the lines, as the posted comment has it. See aboutLines in the core. */
@@ -94,7 +117,17 @@ const linkTo = (at: Pick<LineComment, "line" | "startLine">) => `#L${at.startLin
 const NONE: readonly HostThread[] = []
 const same = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b.replace(/\r\n/g, "\n").trim()
 
-export function useLineComments({ core, prId, path, headSha, diff, context, drafts, onStart, onOpen }: {
+export function useLineComments({
+  core,
+  prId,
+  path,
+  headSha,
+  diff,
+  context,
+  drafts,
+  onStart,
+  onOpen,
+}: {
   core: CoreClient
   prId: string | null
   path: string | null
@@ -124,10 +157,18 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
   const general = useMemo(() => threads.filter((t) => t.path === null), [threads])
   // Only when a comment is on no line of the diff. It may be on another line of the file.
   const astray = useMemo(
-    () => lines.length > 0 && [...(own ?? []).filter((c) => !c.sentAt), ...(context?.comments ?? [])].some((c) => c.path === path && c.side === "new" && !placeRange(lines, c)),
+    () =>
+      lines.length > 0 &&
+      [...(own ?? []).filter((c) => !c.sentAt), ...(context?.comments ?? [])].some(
+        (c) => c.path === path && c.side === "new" && !placeRange(lines, c),
+      ),
     [own, context, path, lines],
   )
-  const file = useQuery("files.text", { prId: prId ?? "", path: path ?? "", headSha: headSha ?? "" }, { enabled: Boolean(astray && prId && path && headSha) })
+  const file = useQuery(
+    "files.text",
+    { prId: prId ?? "", path: path ?? "", headSha: headSha ?? "" },
+    { enabled: Boolean(astray && prId && path && headSha) },
+  )
   const text = file.data?.text
   const whole = useMemo(() => (text ? fileLines(text, lines) : null), [text, lines])
   const order = useCallback(
@@ -146,26 +187,60 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
   const items = useMemo(() => {
     // Once posted, a comment comes back with its replies. That one is shown, not both.
     const back = (side: string, body: string, by?: string) =>
-      here.some((t) => t.side === side && same(t.comments[0]!.body, body) && (!by || t.comments[0]!.author.toLowerCase() === by.toLowerCase()))
+      here.some(
+        (t) => t.side === side && same(t.comments[0]!.body, body) && (!by || t.comments[0]!.author.toLowerCase() === by.toLowerCase()),
+      )
     const all: Omit<LineItem, "n">[] = [
-      ...(own ?? []).filter((c) => c.prId === prId && c.path === path && !(c.sentAt && back(c.side, c.sentBody ?? c.body))).map((c) => ({ key: c.id, side: c.side, line: c.line, startLine: c.startLine, quote: c.quote, body: c.body, own: c })),
-      ...(context?.comments ?? []).filter((c) => c.path === path && !back(c.side, c.body, context!.author) && !here.some((t) => same(t.comments[0]!.author, context!.author) && t.comments[0]!.body.replace(/\r/g, "").split("\n\n")[0]!.concat("\n").endsWith(linkTo(c)))).map((c, i) => ({ key: `author-${i}`, by: context!.author, side: c.side, line: c.line, startLine: c.startLine, quote: c.quote, body: c.body })),
+      ...(own ?? [])
+        .filter((c) => c.prId === prId && c.path === path && !(c.sentAt && back(c.side, c.sentBody ?? c.body)))
+        .map((c) => ({ key: c.id, side: c.side, line: c.line, startLine: c.startLine, quote: c.quote, body: c.body, own: c })),
+      ...(context?.comments ?? [])
+        .filter(
+          (c) =>
+            c.path === path &&
+            !back(c.side, c.body, context!.author) &&
+            !here.some(
+              (t) =>
+                same(t.comments[0]!.author, context!.author) &&
+                t.comments[0]!.body.replace(/\r/g, "").split("\n\n")[0]!.concat("\n").endsWith(linkTo(c)),
+            ),
+        )
+        .map((c, i) => ({
+          key: `author-${i}`,
+          by: context!.author,
+          side: c.side,
+          line: c.line,
+          startLine: c.startLine,
+          quote: c.quote,
+          body: c.body,
+        })),
     ]
     const placed = all.map((item) => {
       const at = placeRange(lines, { ...item, line: item.line! })
       if (at) return { ...item, ...on(at) }
       const outside = whole && item.side === "new" ? placeRange(whole, { ...item, line: item.line! }) : undefined
-      return outside ? { ...item, ...on(outside), through: nearestLine(lines, { line: outside.at(-1)!.line, startLine: outside[0]!.line })?.line } : item
+      return outside
+        ? { ...item, ...on(outside), through: nearestLine(lines, { line: outside.at(-1)!.line, startLine: outside[0]!.line })?.line }
+        : item
     })
     for (const t of here) {
       if (t.resolved) continue
       const at = t.outdated || t.line === null ? undefined : hostLine(lines, { side: t.side, line: t.line })
       const range = at && t.startLine ? placeRange(lines, { side: t.side, line: t.line!, startLine: t.startLine }) : undefined
-      placed.push({ key: `host-${t.id}`, by: t.comments[0]!.author, side: at?.side ?? t.side, line: at?.line ?? t.line, startLine: t.startLine, quote: at?.text, body: t.comments[0]!.body, row: at?.row, ...(range ? { ...on(range), quote: textOf(range) } : {}), thread: t })
+      placed.push({
+        key: `host-${t.id}`,
+        by: t.comments[0]!.author,
+        side: at?.side ?? t.side,
+        line: at?.line ?? t.line,
+        startLine: t.startLine,
+        quote: at?.text,
+        body: t.comments[0]!.body,
+        row: at?.row,
+        ...(range ? { ...on(range), quote: textOf(range) } : {}),
+        thread: t,
+      })
     }
-    return placed
-      .sort((a, b) => order(a.row, b.row))
-      .map((item, i): LineItem => ({ ...item, n: i + 1 }))
+    return placed.sort((a, b) => order(a.row, b.row)).map((item, i): LineItem => ({ ...item, n: i + 1 }))
   }, [own, here, context, prId, path, lines, whole, order])
 
   const [draft, setDraft] = useState<LineDraft | null>(null)
@@ -180,7 +255,16 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
       const body = text.trim()
       try {
         if (body && body !== d.editing?.body) {
-          const { comment } = await core.call("comments.save", { prId: d.prId, path: d.path, id: d.editing?.id, side: d.side, line: d.line, startLine: d.startLine, quote: d.quote, body })
+          const { comment } = await core.call("comments.save", {
+            prId: d.prId,
+            path: d.path,
+            id: d.editing?.id,
+            side: d.side,
+            line: d.line,
+            startLine: d.startLine,
+            quote: d.quote,
+            body,
+          })
           setActive(comment.id)
           await refetch()
         }
@@ -233,7 +317,19 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
       if (!item.own || item.own.sentAt) return
       callbacks.current.onStart()
       setActive(item.key)
-      begin({ prId: item.own.prId, path: item.own.path, side: item.side, line: item.line ?? item.own.line, startLine: item.startLine, quote: item.own.quote, row: item.row, rows: item.rows, through: item.through, editing: item.own, draftKey: `line:${item.key}` })
+      begin({
+        prId: item.own.prId,
+        path: item.own.path,
+        side: item.side,
+        line: item.line ?? item.own.line,
+        startLine: item.startLine,
+        quote: item.own.quote,
+        row: item.row,
+        rows: item.rows,
+        through: item.through,
+        editing: item.own,
+        draftKey: `line:${item.key}`,
+      })
     },
     [begin],
   )
@@ -244,12 +340,23 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
       if (!prId || !path || !range.length) return
       const at = on(range)
       // One's own comment on the same lines is continued, not doubled. A single line continues any that ends there.
-      const there = latest.current.items.find((i) => i.row === at.row && (!at.startLine || i.startLine === at.startLine) && i.own && !i.own.sentAt)
+      const there = latest.current.items.find(
+        (i) => i.row === at.row && (!at.startLine || i.startLine === at.startLine) && i.own && !i.own.sentAt,
+      )
       if (there) return edit(there)
       callbacks.current.onStart()
       setActive(null)
-      const through = range.some((l) => outsideLine(l.row) !== undefined) ? nearestLine(lines, { line: at.line, startLine: at.startLine })?.line : undefined
-      begin({ prId, path, ...at, through, quote: textOf(range), draftKey: `line:${prId}:${path}:${at.side}:${at.startLine ? `${at.startLine}-` : ""}${at.line}` })
+      const through = range.some((l) => outsideLine(l.row) !== undefined)
+        ? nearestLine(lines, { line: at.line, startLine: at.startLine })?.line
+        : undefined
+      begin({
+        prId,
+        path,
+        ...at,
+        through,
+        quote: textOf(range),
+        draftKey: `line:${prId}:${path}:${at.side}:${at.startLine ? `${at.startLine}-` : ""}${at.line}`,
+      })
     },
     [prId, path, lines, begin, edit],
   )
@@ -288,9 +395,23 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
     },
     [refetch],
   )
-  const remove = useCallback((item: LineItem) => run("The comment was not deleted", () => core.call("comments.delete", { prId: item.own!.prId, id: item.own!.id })), [core, run])
+  const remove = useCallback(
+    (item: LineItem) => run("The comment was not deleted", () => core.call("comments.delete", { prId: item.own!.prId, id: item.own!.id })),
+    [core, run],
+  )
   const restore = useCallback(
-    (c: LineComment) => run("The comment could not be put back", () => core.call("comments.save", { prId: c.prId, path: c.path, side: c.side, line: c.line, startLine: c.startLine, quote: c.quote, body: c.body })),
+    (c: LineComment) =>
+      run("The comment could not be put back", () =>
+        core.call("comments.save", {
+          prId: c.prId,
+          path: c.path,
+          side: c.side,
+          line: c.line,
+          startLine: c.startLine,
+          quote: c.quote,
+          body: c.body,
+        }),
+      ),
     [core, run],
   )
 
@@ -300,11 +421,15 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
       if (i.row === undefined || out.has(i.row)) continue
       const more = items.filter((x) => x.row === i.row).length - 1
       out.set(i.row, {
-        key: i.key, n: i.n, fixed: Boolean(i.by || i.own?.sentAt), active: i.key === active,
+        key: i.key,
+        n: i.n,
+        fixed: Boolean(i.by || i.own?.sentAt),
+        active: i.key === active,
         label: `Comment ${i.n}${i.by ? ` by @${i.by}` : ""} on ${where(i)}${more ? `, and ${more} more` : ""}: ${i.body.slice(0, 120)}`,
       })
     }
-    if (draft?.row !== undefined && !draft.editing) out.set(draft.row, { key: "draft", fixed: false, active: true, label: `The comment you are writing on ${where(draft)}` })
+    if (draft?.row !== undefined && !draft.editing)
+      out.set(draft.row, { key: "draft", fixed: false, active: true, label: `The comment you are writing on ${where(draft)}` })
     return out
   }, [items, active, draft])
 
@@ -317,7 +442,10 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
     const rows = draft?.rows ?? items.find((i) => i.key === active)?.rows
     return rows && rows.length > 1 ? new Set(rows) : undefined
   }, [draft, items, active])
-  const forDiff = useMemo<DiffComments>(() => ({ lines: byRow, pins, noted, onComment: start, onOpen: open }), [byRow, pins, noted, start, open])
+  const forDiff = useMemo<DiffComments>(
+    () => ({ lines: byRow, pins, noted, onComment: start, onOpen: open }),
+    [byRow, pins, noted, start, open],
+  )
 
   const { error: unread, refetch: reread } = host
   const said = useMemo(() => threads.reduce((n, t) => n + t.comments.length, 0), [threads])
@@ -325,5 +453,23 @@ export function useLineComments({ core, prId, path, headSha, diff, context, draf
   const unjudged = host.data?.unjudged ?? false
   const imported = useMemo(() => ({ error: unread, stale, unjudged, retry: () => void reread() }), [unread, stale, unjudged, reread])
 
-  return { items, resolved, general, imported, said, draft, reading: file.loading, order, active, error, diff: forDiff, edit, save, cancel, remove, restore, setActive }
+  return {
+    items,
+    resolved,
+    general,
+    imported,
+    said,
+    draft,
+    reading: file.loading,
+    order,
+    active,
+    error,
+    diff: forDiff,
+    edit,
+    save,
+    cancel,
+    remove,
+    restore,
+    setActive,
+  }
 }

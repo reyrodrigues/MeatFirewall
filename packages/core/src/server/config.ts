@@ -18,7 +18,10 @@ export function checkBaseUrl(value: string): void {
   if (!checked.ok) throw new AppError("invalid_url", checked.reason)
 }
 
-export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handlers, ConfigMethods>; hostHandlers: Pick<HostHandlers, "host.setSecret"> } {
+export function createConfigHandlers(deps: ServerDeps): {
+  handlers: Pick<Handlers, ConfigMethods>
+  hostHandlers: Pick<HostHandlers, "host.setSecret">
+} {
   const { store, llm, tools, github, events, clock, logger } = deps
   const flights = singleFlight()
   /** Bumped when a connection's address or key changes, so older model lists are not trusted. */
@@ -117,7 +120,10 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
       }
       const current = find(id)
       if (current && (generation.get(id) ?? 0) === gen) {
-        store.putConnection({ ...current, lastTest: { at: clock.now(), ok: result.ok, latencyMs: result.latencyMs, message: result.error?.message } })
+        store.putConnection({
+          ...current,
+          lastTest: { at: clock.now(), ok: result.ok, latencyMs: result.latencyMs, message: result.error?.message },
+        })
       }
       return result
     },
@@ -132,7 +138,16 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
         models.push(...list.models)
         for (const manual of c.manualModels ?? []) {
           if (list.models.some((m) => m.id === manual)) continue
-          models.push({ connectionId: c.id, id: manual, name: manual, contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: null })
+          models.push({
+            connectionId: c.id,
+            id: manual,
+            name: manual,
+            contextWindow: null,
+            maxOutput: null,
+            efforts: [],
+            defaultEffort: null,
+            tools: null,
+          })
         }
         if (list.error) errors.push({ connectionId: c.id, message: list.error })
       })
@@ -147,7 +162,14 @@ export function createConfigHandlers(deps: ServerDeps): { handlers: Pick<Handler
       const unknown = keys.filter((k) => !Object.hasOwn(settingsSchema.shape, k))
       if (unknown.length) throw new AppError("invalid_input", "Unknown setting")
       const parsed = settingsSchema.safeParse({ ...store.getSettings(), ...patch })
-      if (!parsed.success) throw new AppError("invalid_input", `Invalid setting: ${parsed.error.issues.map((i) => i.path.join(".")).slice(0, 5).join(", ")}`)
+      if (!parsed.success)
+        throw new AppError(
+          "invalid_input",
+          `Invalid setting: ${parsed.error.issues
+            .map((i) => i.path.join("."))
+            .slice(0, 5)
+            .join(", ")}`,
+        )
       if (keys.includes("toolPaths")) {
         for (const [tool, value] of Object.entries(parsed.data.toolPaths)) {
           if (value?.trim() && !isValidToolOverride(tool as Tool, value)) {

@@ -18,14 +18,25 @@ describe("detection", () => {
   })
 
   test("prefers the URL gh printed on its own line", () => {
-    expect(extractPRUrl("see https://github.com/a/b/pull/1 for context\nhttps://github.com/o/r/pull/2\n")).toBe("https://github.com/o/r/pull/2")
+    expect(extractPRUrl("see https://github.com/a/b/pull/1 for context\nhttps://github.com/o/r/pull/2\n")).toBe(
+      "https://github.com/o/r/pull/2",
+    )
     expect(extractPRUrl("a pull request already exists: https://github.com/o/r/pull/3.")).toBe("https://github.com/o/r/pull/3")
     expect(extractPRUrl("https://gitlab.com/o/r/pull/3")).toBeUndefined()
   })
 
   test("accepts only canonical URLs", () => {
-    expect(parseStrictPRUrl("https://github.com/o/r.js/pull/12/")).toMatchObject({ id: "o-r.js-12", url: "https://github.com/o/r.js/pull/12" })
-    for (const bad of ["http://github.com/o/r/pull/1", "https://github.com/o/r/pull/0", "https://github.com/o/r/pull/1/files", "https://github.com/o/r/issues/1", " https://github.com/o/r/pull/1"]) {
+    expect(parseStrictPRUrl("https://github.com/o/r.js/pull/12/")).toMatchObject({
+      id: "o-r.js-12",
+      url: "https://github.com/o/r.js/pull/12",
+    })
+    for (const bad of [
+      "http://github.com/o/r/pull/1",
+      "https://github.com/o/r/pull/0",
+      "https://github.com/o/r/pull/1/files",
+      "https://github.com/o/r/issues/1",
+      " https://github.com/o/r/pull/1",
+    ]) {
       expect(parseStrictPRUrl(bad)).toBeUndefined()
     }
   })

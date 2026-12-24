@@ -33,7 +33,13 @@ export function GhStatusState({ code, message, compact = false, onRefresh, onOpe
     message
   ) : (
     <>
-      {isMissing ? "Install it, or set its path in Settings." : <>Run <code className="mono">gh auth login</code> in a terminal, then refresh.</>}
+      {isMissing ? (
+        "Install it, or set its path in Settings."
+      ) : (
+        <>
+          Run <code className="mono">gh auth login</code> in a terminal, then refresh.
+        </>
+      )}
       {compact && " Until then you see the last saved copy."}
     </>
   )
@@ -134,10 +140,7 @@ export function CoreStoppedState({ message, onRestart, onOpenLogs, restarting = 
           </svg>
         }
         title="The review engine stopped"
-        description={
-          message ||
-          "Restart it to go on reviewing, or open the logs to see what happened."
-        }
+        description={message || "Restart it to go on reviewing, or open the logs to see what happened."}
         actions={
           <>
             {onRestart && (

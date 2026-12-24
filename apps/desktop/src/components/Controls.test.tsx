@@ -36,9 +36,7 @@ describe("Buttons & SegmentedControl", () => {
     const user = userEvent.setup()
     const onPrimary = vi.fn()
     const onMenu = vi.fn()
-    render(
-      <SplitButton label="Publish" onPrimaryClick={onPrimary} onMenuClick={onMenu} />,
-    )
+    render(<SplitButton label="Publish" onPrimaryClick={onPrimary} onMenuClick={onMenu} />)
     await user.click(screen.getByRole("button", { name: "Publish" }))
     await user.click(screen.getByRole("button", { name: "More options" }))
     expect(onPrimary).toHaveBeenCalledTimes(1)

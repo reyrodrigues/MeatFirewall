@@ -52,7 +52,9 @@ async function run(cmd: string[], options: { cwd?: string; env?: Record<string, 
     stdout: options.show ? "inherit" : "pipe",
     stderr: options.show ? "inherit" : "pipe",
   })
-  const [out, err] = options.show ? ["", ""] : await Promise.all([new Response(child.stdout as ReadableStream).text(), new Response(child.stderr as ReadableStream).text()])
+  const [out, err] = options.show
+    ? ["", ""]
+    : await Promise.all([new Response(child.stdout as ReadableStream).text(), new Response(child.stderr as ReadableStream).text()])
   // Only the program and its first word: an argument could be a secret.
   if ((await child.exited) !== 0) die(`${cmd.slice(0, 2).join(" ")} failed\n${(err || out).trim()}`)
   return out.trim()
@@ -79,7 +81,13 @@ const { values: opt, positionals } = parseArgs({
 
 // ------------------------------------------------------------------ version
 
-const VERSIONED = ["package.json", "apps/desktop/package.json", "packages/core/package.json", "packages/shared/package.json", "apps/desktop/src-tauri/tauri.conf.json"]
+const VERSIONED = [
+  "package.json",
+  "apps/desktop/package.json",
+  "packages/core/package.json",
+  "packages/shared/package.json",
+  "apps/desktop/src-tauri/tauri.conf.json",
+]
 
 async function setVersion(version: string | undefined) {
   if (!version || !/^\d+\.\d+\.\d+$/.test(version)) die("give a version such as 0.2.0")
@@ -101,7 +109,8 @@ async function makeKey() {
   const text = readFileSync(path, "utf8")
   const known = (JSON.parse(text) as { plugins: { updater: { pubkey: string } } }).plugins.updater.pubkey
   if (!existsSync(opt.key)) {
-    if (known) die(`the app already trusts a key, and its private half is not at ${opt.key}. Put it there: apps that are installed accept no other.`)
+    if (known)
+      die(`the app already trusts a key, and its private half is not at ${opt.key}. Put it there: apps that are installed accept no other.`)
     mkdirSync(dirname(opt.key), { recursive: true })
     await run([process.execPath, "run", "tauri", "signer", "generate", "--ci", "-w", resolve(opt.key)], { cwd: desktop })
   }
@@ -117,17 +126,23 @@ async function makeKey() {
 function login(): string[] {
   const { NOTARY_KEY_PATH: key, NOTARY_KEY_ID: id, NOTARY_ISSUER: issuer } = process.env
   if (!key) return ["--keychain-profile", PROFILE]
-  return id && issuer ? ["--key", key, "--key-id", id, "--issuer", issuer] : die("NOTARY_KEY_PATH also needs NOTARY_KEY_ID and NOTARY_ISSUER")
+  return id && issuer
+    ? ["--key", key, "--key-id", id, "--issuer", issuer]
+    : die("NOTARY_KEY_PATH also needs NOTARY_KEY_ID and NOTARY_ISSUER")
 }
 
 async function notarize(file: string) {
-  const answer = JSON.parse(await run(["xcrun", "notarytool", "submit", file, "--wait", "--output-format", "json", ...login()])) as { id: string; status: string }
+  const answer = JSON.parse(await run(["xcrun", "notarytool", "submit", file, "--wait", "--output-format", "json", ...login()])) as {
+    id: string
+    status: string
+  }
   if (answer.status === "Accepted") return
   die(`Apple did not accept ${basename(file)} (${answer.status})\n${attempt(["xcrun", "notarytool", "log", answer.id, ...login()]) ?? ""}`)
 }
 
 const baseConfig = () => JSON.parse(readFileSync(join(tauri, "tauri.conf.json"), "utf8")) as { version: string; productName: string }
-const macNames = (product: string, version: string, mac: Mac) => ["dmg", "app.tar.gz"].map((end) => `${product}_${version}_${mac.file}.${end}`)
+const macNames = (product: string, version: string, mac: Mac) =>
+  ["dmg", "app.tar.gz"].map((end) => `${product}_${version}_${mac.file}.${end}`)
 
 /** Tauri's own name for it. */
 const setupName = (product: string, version: string) => `${product}_${version}_x64-setup.exe`
@@ -137,12 +152,16 @@ async function checkDraft(version: string) {
   if (attempt(["git", "status", "--porcelain"])) die("commit your changes first: a release is built from a commit")
   await run(["git", "fetch", "origin", "main"])
   if (attempt(["git", "merge-base", "--is-ancestor", "HEAD", "origin/main"]) === null) die("push this commit to main first")
-  if (attempt(["gh", "release", "view", `v${version}`, "--repo", REPO]) !== null) die(`v${version} exists already. Set a new version: bun tools/release.ts version <x.y.z>`)
+  if (attempt(["gh", "release", "view", `v${version}`, "--repo", REPO]) !== null)
+    die(`v${version} exists already. Set a new version: bun tools/release.ts version <x.y.z>`)
 }
 
 /** The updater's signature. Apple's and Microsoft's are something else. */
 async function sign(file: string, version: string) {
-  const env = { TAURI_SIGNING_PRIVATE_KEY_PATH: resolve(opt.key), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" }
+  const env = {
+    TAURI_SIGNING_PRIVATE_KEY_PATH: resolve(opt.key),
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
+  }
   await run([process.execPath, "run", "tauri", "signer", "sign", "--app-version", version, file], { cwd: desktop, env })
   const signature = readFileSync(`${file}.sig`, "utf8").trim()
   rmSync(`${file}.sig`)
@@ -178,7 +197,21 @@ async function draft(out: string) {
   const latest = JSON.parse(readFileSync(join(out, "latest.json"), "utf8")) as { version: string; platforms: Record<string, unknown> }
   if (latest.version !== version) die("latest.json is for another version")
   for (const platform of [MACS.arm64.platform, WINDOWS]) if (!latest.platforms[platform]) die(`latest.json has nothing for ${platform}`)
-  const link = await run(["gh", "release", "create", `v${version}`, "--repo", REPO, "--draft", "--generate-notes", "--title", `${productName} ${version}`, "--target", attempt(["git", "rev-parse", "HEAD"])!, ...files])
+  const link = await run([
+    "gh",
+    "release",
+    "create",
+    `v${version}`,
+    "--repo",
+    REPO,
+    "--draft",
+    "--generate-notes",
+    "--title",
+    `${productName} ${version}`,
+    "--target",
+    attempt(["git", "rev-parse", "HEAD"])!,
+    ...files,
+  ])
   say(`draft: ${link}\nInstalled apps see it once you publish it there.`)
 }
 
@@ -194,7 +227,9 @@ async function addIntel(out: string) {
   if (built.version !== version || !built.platforms[platform]) die(`latest.json has nothing for ${platform} ${version}`)
 
   const tag = `v${version}`
-  const { targetCommitish } = JSON.parse(await run(["gh", "release", "view", tag, "--repo", REPO, "--json", "targetCommitish"])) as { targetCommitish: string }
+  const { targetCommitish } = JSON.parse(await run(["gh", "release", "view", tag, "--repo", REPO, "--json", "targetCommitish"])) as {
+    targetCommitish: string
+  }
   if (targetCommitish !== attempt(["git", "rev-parse", "HEAD"])) die(`${tag} is from another commit`)
   const work = mkdtempSync(join(tmpdir(), "mf-intel-"))
   try {
@@ -216,21 +251,30 @@ async function addIntel(out: string) {
 async function release() {
   const mac: Mac = Object.hasOwn(MACS, opt.arch) ? MACS[opt.arch as keyof typeof MACS] : die("--arch is arm64 or x64")
   const configPath = resolve(opt.config)
-  const config = JSON.parse(readFileSync(configPath, "utf8")) as { version?: string; productName?: string; plugins: { updater: { pubkey: string } } }
+  const config = JSON.parse(readFileSync(configPath, "utf8")) as {
+    version?: string
+    productName?: string
+    plugins: { updater: { pubkey: string } }
+  }
   const base = baseConfig()
   const version = config.version ?? base.version
   const product = config.productName ?? base.productName
   const notarizing = !opt["skip-notarize"]
   const setup = opt.windows && resolve(opt.windows)
-  if (setup && (!existsSync(setup) || basename(setup) !== setupName(product, version))) die(`--windows needs ${setupName(product, version)}`)
+  if (setup && (!existsSync(setup) || basename(setup) !== setupName(product, version)))
+    die(`--windows needs ${setupName(product, version)}`)
 
   // Everything that can be missing, before the long part.
   if (!config.plugins.updater.pubkey) die("there is no key for signing updates yet. Run: bun tools/release.ts key")
   if (!existsSync(opt.key)) die(`the updater's private key is not at ${opt.key}. See docs/releasing.md, step 3.`)
-  const identity = attempt(["security", "find-identity", "-v", "-p", "codesigning"])?.match(/"(Developer ID Application: [^"]+)"/)?.[1] ?? die("no Developer ID Application certificate in the keychain")
-  if (notarizing && attempt(["xcrun", "notarytool", "history", ...login()]) === null) die(`the Apple login is not there or does not work. See docs/releasing.md, step 2.`)
+  const identity =
+    attempt(["security", "find-identity", "-v", "-p", "codesigning"])?.match(/"(Developer ID Application: [^"]+)"/)?.[1] ??
+    die("no Developer ID Application certificate in the keychain")
+  if (notarizing && attempt(["xcrun", "notarytool", "history", ...login()]) === null)
+    die(`the Apple login is not there or does not work. See docs/releasing.md, step 2.`)
   if (opt.draft) {
-    if (mac !== MACS.arm64 || !notarizing || !setup || configPath !== join(tauri, "release.conf.json")) die("a draft needs the Mac app for Apple silicon, notarized, and Windows, with the real config")
+    if (mac !== MACS.arm64 || !notarizing || !setup || configPath !== join(tauri, "release.conf.json"))
+      die("a draft needs the Mac app for Apple silicon, notarized, and Windows, with the real config")
     await checkDraft(version)
   }
 

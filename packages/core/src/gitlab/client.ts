@@ -1,10 +1,31 @@
 /** GitLab (gitlab.com or a company's own) through the person's own `glab` CLI. */
-import { AppError, codeHostOf, hostThread, prDetails, reviewEvent, validGitLabRepo, type HostThread, type PRDetails, type PRFile } from "@meatfirewall/shared"
+import {
+  AppError,
+  codeHostOf,
+  hostThread,
+  prDetails,
+  reviewEvent,
+  validGitLabRepo,
+  type HostThread,
+  type PRDetails,
+  type PRFile,
+} from "@meatfirewall/shared"
 import { z } from "zod"
 import { splitDiff } from "../github/diff.ts"
 import { createBlameCache } from "../hosts/blame.ts"
 import type { DiffsResult } from "../github/client.ts"
-import { assertCommitAndPath, commitsEntry, createPRCache, diffsEntry, filesEntry, fillDiffsFromPatches, keyOf, parseResponse, sha, withMaybeApplied } from "../hosts/prcache.ts"
+import {
+  assertCommitAndPath,
+  commitsEntry,
+  createPRCache,
+  diffsEntry,
+  filesEntry,
+  fillDiffsFromPatches,
+  keyOf,
+  parseResponse,
+  sha,
+  withMaybeApplied,
+} from "../hosts/prcache.ts"
 import type { Clock, Fetched, GitHub, IssueComment, PRCommit, PRKey, Store, ToolRunner } from "../ports.ts"
 import { readLogins, type GitLabLogin } from "./auth.ts"
 import { classifyGlab, signedOut } from "./errors.ts"
@@ -31,35 +52,70 @@ const WRITE_TIMEOUT_MS = 60_000
 const MAX_PAGES = 100
 
 const rawMR = z.object({
-  title: z.string().nullish(), description: z.string().nullish(), state: z.string(),
-  source_branch: z.string(), target_branch: z.string(), sha: sha.nullish(),
+  title: z.string().nullish(),
+  description: z.string().nullish(),
+  state: z.string(),
+  source_branch: z.string(),
+  target_branch: z.string(),
+  sha: sha.nullish(),
   diff_refs: z.object({ base_sha: sha.nullish(), head_sha: sha.nullish() }).nullish(),
   author: z.object({ username: z.string() }).nullish(),
   /** A string, "1000+" at most, and null until GitLab has prepared the merge request. */
-  changes_count: z.string().nullish(), prepared_at: z.string().nullish(),
+  changes_count: z.string().nullish(),
+  prepared_at: z.string().nullish(),
 })
 const stats = z.object({ additions: z.number(), deletions: z.number() })
-const rawStats = z.object({ data: z.object({ project: z.object({ mergeRequest: z.object({
-  diffStatsSummary: stats.nullish(), diffStats: z.array(stats.extend({ path: z.string() })).nullish(),
-}).nullish() }).nullish() }) })
+const rawStats = z.object({
+  data: z.object({
+    project: z
+      .object({
+        mergeRequest: z
+          .object({
+            diffStatsSummary: stats.nullish(),
+            diffStats: z.array(stats.extend({ path: z.string() })).nullish(),
+          })
+          .nullish(),
+      })
+      .nullish(),
+  }),
+})
 const rawDiff = z.object({
-  old_path: z.string(), new_path: z.string().min(1), diff: z.string().nullish(),
-  new_file: z.boolean(), renamed_file: z.boolean(), deleted_file: z.boolean(),
+  old_path: z.string(),
+  new_path: z.string().min(1),
+  diff: z.string().nullish(),
+  new_file: z.boolean(),
+  renamed_file: z.boolean(),
+  deleted_file: z.boolean(),
 })
 const rawNote = z.object({
-  id: z.number(), author: z.object({ username: z.string() }).nullish(), body: z.string().nullish(), system: z.boolean().nullish(),
-  created_at: z.string().nullish(), updated_at: z.string().nullish(),
-  resolvable: z.boolean().nullish(), resolved: z.boolean().nullish(),
-  position: z.object({
-    position_type: z.string().nullish(), head_sha: z.string().nullish(),
-    old_path: z.string().nullish(), new_path: z.string().nullish(), old_line: z.number().nullish(), new_line: z.number().nullish(),
-  }).nullish(),
+  id: z.number(),
+  author: z.object({ username: z.string() }).nullish(),
+  body: z.string().nullish(),
+  system: z.boolean().nullish(),
+  created_at: z.string().nullish(),
+  updated_at: z.string().nullish(),
+  resolvable: z.boolean().nullish(),
+  resolved: z.boolean().nullish(),
+  position: z
+    .object({
+      position_type: z.string().nullish(),
+      head_sha: z.string().nullish(),
+      old_path: z.string().nullish(),
+      new_path: z.string().nullish(),
+      old_line: z.number().nullish(),
+      new_line: z.number().nullish(),
+    })
+    .nullish(),
 })
 const rawDiscussion = z.object({ id: z.string().min(1), notes: z.array(rawNote).nullish() })
-const rawBlame = z.object({ commit: z.object({ id: z.string(), message: z.string(), author_name: z.string(), authored_date: z.string() }), lines: z.array(z.string()) })
+const rawBlame = z.object({
+  commit: z.object({ id: z.string(), message: z.string(), author_name: z.string(), authored_date: z.string() }),
+  lines: z.array(z.string()),
+})
 const rawCommit = z.object({ id: z.string(), message: z.string().nullish(), title: z.string().nullish() })
 
-const STATS = "query($path: ID!, $iid: String!) { project(fullPath: $path) { mergeRequest(iid: $iid) { diffStatsSummary { additions deletions } diffStats { path additions deletions } } } }"
+const STATS =
+  "query($path: ID!, $iid: String!) { project(fullPath: $path) { mergeRequest(iid: $iid) { diffStatsSummary { additions deletions } diffStats { path additions deletions } } } }"
 /** GitLab's words for the values GitHub uses. */
 const STATES: Record<string, string> = { opened: "OPEN", locked: "OPEN", closed: "CLOSED", merged: "MERGED" }
 
@@ -78,7 +134,12 @@ function countLines(diff: string): { additions: number; deletions: number } {
 export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab {
   const classifyFor = (host: string) => (err: unknown) => classifyGlab(err, host)
   const { share, forget, shared, cached, fetched, atStableHead, headCheck } = createPRCache({
-    cache, clock, classify: classifyGlab, unreachable: "The connection to GitLab failed.", details, headSha,
+    cache,
+    clock,
+    classify: classifyGlab,
+    unreachable: "The connection to GitLab failed.",
+    details,
+    headSha,
   })
   let known: { at: number; logins: GitLabLogin[] } | undefined
   /** The thread each comment starts, which is what GitLab resolves (bounded to prevent unbounded growth). */
@@ -136,7 +197,11 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     withMaybeApplied(
       async () => {
         const args = ["--method", method, ...JSON_BODY, endpoint, "--input", "-"]
-        return parseResponse(schema, await glab(target(pr).host, args, { input: JSON.stringify(payload), timeoutMs: WRITE_TIMEOUT_MS }), "GitLab")
+        return parseResponse(
+          schema,
+          await glab(target(pr).host, args, { input: JSON.stringify(payload), timeoutMs: WRITE_TIMEOUT_MS }),
+          "GitLab",
+        )
       },
       classifyGlab,
       "merge request",
@@ -159,7 +224,8 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   function headOf(mr: z.infer<typeof rawMR>): string {
     const head = mr.diff_refs?.head_sha ?? mr.sha
     // Right after it is opened, GitLab answers before it knows what changed.
-    if (!head || !mr.diff_refs?.base_sha || (!mr.changes_count && !mr.prepared_at)) throw new AppError("conflict", "GitLab is still preparing this merge request. Refresh in a moment.")
+    if (!head || !mr.diff_refs?.base_sha || (!mr.changes_count && !mr.prepared_at))
+      throw new AppError("conflict", "GitLab is still preparing this merge request. Refresh in a moment.")
     return head
   }
 
@@ -171,7 +237,11 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     return share(`stats:${key}`, async () => {
       const { host } = target(pr)
       const input = JSON.stringify({ query: STATS, variables: { path: `${pr.owner}/${pr.repo}`, iid: String(pr.number) } })
-      const found = parseResponse(rawStats, await glab(host, ["--method", "POST", ...JSON_BODY, "graphql", "--input", "-"], { input }), "GitLab")
+      const found = parseResponse(
+        rawStats,
+        await glab(host, ["--method", "POST", ...JSON_BODY, "graphql", "--input", "-"], { input }),
+        "GitLab",
+      )
       const value = found.data.project?.mergeRequest ?? undefined
       if (statsCache.size > 100) statsCache.clear()
       statsCache.set(key, { at: clock.now(), value })
@@ -202,7 +272,14 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     target(pr)
     const force = opts.force === true
     return shared(pr, "details", force, async () => {
-      const { entry, stale, cause } = await cached(pr, "details", prDetails, force, () => true, () => fetchDetails(pr, force))
+      const { entry, stale, cause } = await cached(
+        pr,
+        "details",
+        prDetails,
+        force,
+        () => true,
+        () => fetchDetails(pr, force),
+      )
       return fetched(entry, stale, cause)
     })
   }
@@ -212,7 +289,10 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   }
 
   async function listFiles(pr: PRKey, head: string): Promise<PRFile[]> {
-    const [list, counted] = await Promise.all([pages(pr, `${mrPath(pr)}/diffs`, rawDiff, "files", BIG_TIMEOUT_MS), readStats(pr).catch(() => undefined)])
+    const [list, counted] = await Promise.all([
+      pages(pr, `${mrPath(pr)}/diffs`, rawDiff, "files", BIG_TIMEOUT_MS),
+      readStats(pr).catch(() => undefined),
+    ])
     const counts = new Map(counted?.diffStats?.map((s) => [s.path, s]))
     return list.map((f) => {
       const patch = f.diff?.replace(/\n$/, "") || undefined
@@ -235,10 +315,19 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     return shared(pr, "files", force, async () => {
       const current = await headCheck(pr, force)
       const { entry, stale, cause } = await cached(pr, "files", filesEntry, force, current, async () => {
-        const { head, value } = await atStableHead(pr, false, (d) => listFiles(pr, d.headSha), (list, d) =>
-          list.length >= d.changedFiles
-            ? undefined
-            : new AppError("github", `GitLab listed only ${list.length} of the files this merge request changes. It cannot be reviewed completely.`, { reason: "files_incomplete", listed: list.length, total: d.changedFiles }))
+        const { head, value } = await atStableHead(
+          pr,
+          false,
+          (d) => listFiles(pr, d.headSha),
+          (list, d) =>
+            list.length >= d.changedFiles
+              ? undefined
+              : new AppError(
+                  "github",
+                  `GitLab listed only ${list.length} of the files this merge request changes. It cannot be reviewed completely.`,
+                  { reason: "files_incomplete", listed: list.length, total: d.changedFiles },
+                ),
+        )
         return { head, files: value }
       })
       return fetched(entry.files, stale, cause)
@@ -262,14 +351,19 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       const current = await headCheck(pr, force)
       const { entry, stale, cause } = await cached(pr, "diffs", diffsEntry, force, current, async () => {
         let listFailure: AppError | undefined
-        const { head, value } = await atStableHead(pr, false, async (d) => {
-          const text = await wholeDiff(pr)
-          const split = text === undefined ? {} : splitDiff(text)
-          if (text !== undefined && Object.keys(split).length >= d.changedFiles) return { diffs: split }
-          const list = await files(pr)
-          listFailure = list.stale ? (list.cause ?? new AppError("network", "The connection to GitLab failed.")) : undefined
-          return fillDiffsFromPatches(split, list.data)
-        }, () => listFailure)
+        const { head, value } = await atStableHead(
+          pr,
+          false,
+          async (d) => {
+            const text = await wholeDiff(pr)
+            const split = text === undefined ? {} : splitDiff(text)
+            if (text !== undefined && Object.keys(split).length >= d.changedFiles) return { diffs: split }
+            const list = await files(pr)
+            listFailure = list.stale ? (list.cause ?? new AppError("network", "The connection to GitLab failed.")) : undefined
+            return fillDiffsFromPatches(split, list.data)
+          },
+          () => listFailure,
+        )
         return { head, ...value }
       })
       return {
@@ -283,7 +377,12 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   function commits(pr: PRKey): Promise<PRCommit[]> {
     return shared(pr, "commits", false, async () => {
       const { entry } = await cached(pr, "commits", commitsEntry, false, await headCheck(pr, false), async () => {
-        const { head, value } = await atStableHead(pr, false, () => get(pr, `${mrPath(pr)}/commits?per_page=100`, z.array(rawCommit)), () => undefined)
+        const { head, value } = await atStableHead(
+          pr,
+          false,
+          () => get(pr, `${mrPath(pr)}/commits?per_page=100`, z.array(rawCommit)),
+          () => undefined,
+        )
         // GitLab lists the newest first.
         return { head, commits: value.reverse().map((c) => ({ sha: c.id, message: c.message ?? c.title ?? "" })) }
       })
@@ -293,7 +392,8 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
 
   async function viewer(opts?: { force?: boolean; pr?: PRKey }): Promise<string | undefined> {
     const host = opts?.pr ? target(opts.pr).host : "gitlab.com"
-    const saved = !opts?.force && known && clock.now() - known.at < LOGINS_TTL_MS ? known.logins.find((l) => l.host === host)?.login : undefined
+    const saved =
+      !opts?.force && known && clock.now() - known.at < LOGINS_TTL_MS ? known.logins.find((l) => l.host === host)?.login : undefined
     if (saved) return saved
     return share(`viewer:${host}${opts?.force ? ":now" : ""}`, async () => {
       try {
@@ -326,12 +426,25 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     assertCommitAndPath(commit, path)
     return blameOf(`${host}/${project}@${commit}:${path}`, async () => {
       try {
-        const parts = await get(pr, `${project}/repository/files/${encodeURIComponent(path)}/blame?ref=${commit}`, z.array(rawBlame), BIG_TIMEOUT_MS)
+        const parts = await get(
+          pr,
+          `${project}/repository/files/${encodeURIComponent(path)}/blame?ref=${commit}`,
+          z.array(rawBlame),
+          BIG_TIMEOUT_MS,
+        )
         let next = 1
         return parts.map(({ commit: c, lines }) => {
           const start = next
           next += lines.length
-          return { start, end: next - 1, sha: c.id, url: `https://${host}/${pr.owner}/${pr.repo}/-/commit/${c.id}`, title: c.message.split("\n")[0]!, author: c.author_name, at: Date.parse(c.authored_date) }
+          return {
+            start,
+            end: next - 1,
+            sha: c.id,
+            url: `https://${host}/${pr.owner}/${pr.repo}/-/commit/${c.id}`,
+            title: c.message.split("\n")[0]!,
+            author: c.author_name,
+            at: Date.parse(c.authored_date),
+          }
         })
       } catch (err) {
         if ((err as AppError).code === "not_found") return []
@@ -358,8 +471,13 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   function toComment(pr: PRKey, thread: string, n: z.infer<typeof rawNote>): IssueComment {
     rememberThread(pr, n.id, thread)
     return {
-      id: n.id, nodeId: thread, author: n.author?.username ?? "", body: n.body ?? "", url: `${pr.url}#note_${n.id}`,
-      createdAt: n.created_at ?? "", updatedAt: n.updated_at ?? "",
+      id: n.id,
+      nodeId: thread,
+      author: n.author?.username ?? "",
+      body: n.body ?? "",
+      url: `${pr.url}#note_${n.id}`,
+      createdAt: n.created_at ?? "",
+      updatedAt: n.updated_at ?? "",
     }
   }
 
@@ -375,21 +493,39 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   function threads(pr: PRKey, opts: { force?: boolean } = {}): Promise<Fetched<HostThread[]>> {
     const force = opts.force === true
     return shared(pr, "threads", force, async () => {
-      const { entry, stale, cause } = await cached(pr, "threads", z.array(hostThread), force, () => true, async () => {
-        const [head, found] = await Promise.all([headSha(pr), pages(pr, `${mrPath(pr)}/discussions`, rawDiscussion, "comments")])
-        return found.flatMap((t): HostThread[] => {
-          const notes = (t.notes ?? []).filter((n) => !n.system)
-          if (!notes.length) return []
-          const at = notes[0]!.position
-          const line = at?.position_type === "file" ? null : (at?.new_line ?? at?.old_line ?? null)
-          const settles = notes.filter((n) => n.resolvable)
-          return [{
-            id: t.id, path: at ? (at.new_path ?? at.old_path ?? null) : null, side: at && !at.new_line && at.old_line ? "old" : "new", line,
-            resolved: settles.length > 0 && settles.every((n) => n.resolved), outdated: Boolean(at?.head_sha && at.head_sha !== head),
-            comments: notes.map((n) => ({ author: n.author?.username ?? "ghost", body: n.body ?? "", url: `${pr.url}#note_${n.id}`, at: n.created_at ?? "" })),
-          }]
-        })
-      })
+      const { entry, stale, cause } = await cached(
+        pr,
+        "threads",
+        z.array(hostThread),
+        force,
+        () => true,
+        async () => {
+          const [head, found] = await Promise.all([headSha(pr), pages(pr, `${mrPath(pr)}/discussions`, rawDiscussion, "comments")])
+          return found.flatMap((t): HostThread[] => {
+            const notes = (t.notes ?? []).filter((n) => !n.system)
+            if (!notes.length) return []
+            const at = notes[0]!.position
+            const line = at?.position_type === "file" ? null : (at?.new_line ?? at?.old_line ?? null)
+            const settles = notes.filter((n) => n.resolvable)
+            return [
+              {
+                id: t.id,
+                path: at ? (at.new_path ?? at.old_path ?? null) : null,
+                side: at && !at.new_line && at.old_line ? "old" : "new",
+                line,
+                resolved: settles.length > 0 && settles.every((n) => n.resolved),
+                outdated: Boolean(at?.head_sha && at.head_sha !== head),
+                comments: notes.map((n) => ({
+                  author: n.author?.username ?? "ghost",
+                  body: n.body ?? "",
+                  url: `${pr.url}#note_${n.id}`,
+                  at: n.created_at ?? "",
+                })),
+              },
+            ]
+          })
+        },
+      )
       return fetched(entry, stale, cause)
     })
   }
@@ -403,12 +539,21 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     } catch (err) {
       const e = err as AppError
       const status = e.details?.status
-      if (status === 409) throw new AppError("head_moved", "The merge request changed since you reviewed it. Nothing was published; look at what changed first.", { status })
+      if (status === 409)
+        throw new AppError(
+          "head_moved",
+          "The merge request changed since you reviewed it. Nothing was published; look at what changed first.",
+          { status },
+        )
       if (status !== 401 && status !== 403) throw e
       // GitLab answers the same way to someone who may not approve, who already has, and who is signed out.
       const state = await get(pr, `${mrPath(pr)}/approvals`, z.object({ user_has_approved: z.boolean().nullish() }))
       if (state.user_has_approved) return
-      throw new AppError("github", "GitLab did not take your approval. You may not be allowed to approve this merge request, or its project asks for your password to do so. Nothing was published.", { status: 403 })
+      throw new AppError(
+        "github",
+        "GitLab did not take your approval. You may not be allowed to approve this merge request, or its project asks for your password to do so. Nothing was published.",
+        { status: 403 },
+      )
     }
   }
 
@@ -419,7 +564,10 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     try {
       const [me, list] = await Promise.all([viewer({ pr }), get(pr, `${mrPath(pr)}/reviewers`, z.array(reviewer))])
       if (list.some((r) => r.state === "requested_changes" && r.user?.username.toLowerCase() === me?.toLowerCase())) return {}
-      return { notice: "Your comment is on GitLab, but GitLab did not record it as a change request. You may not be allowed to approve this merge request, which it also asks for here." }
+      return {
+        notice:
+          "Your comment is on GitLab, but GitLab did not record it as a change request. You may not be allowed to approve this merge request, which it also asks for here.",
+      }
     } catch {
       return { notice: "Your comment is on GitLab. Whether it counts as a change request could not be checked." }
     }
@@ -444,7 +592,10 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       const created = await write(pr, "POST", `${mrPath(pr)}/discussions`, { body: defuseQuickActions(body) }, rawDiscussion)
       forget(`comments:${keyOf(pr)}`)
       const note = created.notes?.[0]
-      if (!note) throw new AppError("github", "GitLab did not say where the comment is. Check the merge request before trying again.", { maybeApplied: true })
+      if (!note)
+        throw new AppError("github", "GitLab did not say where the comment is. Check the merge request before trying again.", {
+          maybeApplied: true,
+        })
       return toComment(pr, created.id, note)
     },
     async updateComment(pr, id, body) {

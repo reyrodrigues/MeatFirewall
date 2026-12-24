@@ -78,7 +78,9 @@ export function AppShell() {
 
   /** Newer than `settings` until they are fetched again, so two quick changes keep each other. */
   const voice = useRef(settings?.voice)
-  useEffect(() => { voice.current = settings?.voice }, [settings])
+  useEffect(() => {
+    voice.current = settings?.voice
+  }, [settings])
   const changeVoice = (patch: Partial<Settings["voice"]>) => {
     if (!voice.current) return
     // An update replaces the whole group, so the other value goes along.
@@ -101,7 +103,12 @@ export function AppShell() {
         onSetup={setSetup}
         covered={Boolean(route) || setup !== null || failed}
         settled={Boolean(settings || settingsQuery.error)}
-        onIntroduced={() => void client.call("settings.update", { patch: { introduced: true } }).then(() => settingsQuery.refetch()).catch(() => {})}
+        onIntroduced={() =>
+          void client
+            .call("settings.update", { patch: { introduced: true } })
+            .then(() => settingsQuery.refetch())
+            .catch(() => {})
+        }
         reconnecting={reconnecting}
         updates={updates}
       />
@@ -115,13 +122,7 @@ export function AppShell() {
         </div>
       )}
       {route && (
-        <div
-          className="app-screen app-screen--settings"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Settings"
-          ref={overlay}
-        >
+        <div className="app-screen app-screen--settings" role="dialog" aria-modal="true" aria-label="Settings" ref={overlay}>
           <Suspense fallback={<div className="app-screen__card">Loading…</div>}>
             <SettingsScreen
               section={route.section}
@@ -139,7 +140,11 @@ export function AppShell() {
       {failed && (
         <div className="app-screen app-screen--top" data-testid="core-failed">
           <div className="app-screen__card">
-            <CoreStoppedState message={status.error?.message} onRestart={() => void supervisor?.restartCore()} onOpenLogs={() => void supervisor?.openLogs()} />
+            <CoreStoppedState
+              message={status.error?.message}
+              onRestart={() => void supervisor?.restartCore()}
+              onOpenLogs={() => void supervisor?.openLogs()}
+            />
           </div>
         </div>
       )}

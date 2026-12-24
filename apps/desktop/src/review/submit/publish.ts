@@ -5,7 +5,8 @@ import { isSupervised } from "../../bridge/status.ts"
 export const MAYBE_POSTED = "The review may have been posted; check GitHub before trying again"
 
 /** How the core's host words a call it lost: the answer never came, so the outcome is unknown. */
-const lostCall = (err: AppError) => (err.code === "internal" || err.code === "timeout") && /^The core (stopped|is not running|did not answer|took too long)/.test(err.message)
+const lostCall = (err: AppError) =>
+  (err.code === "internal" || err.code === "timeout") && /^The core (stopped|is not running|did not answer|took too long)/.test(err.message)
 
 export const isInterrupted = (err: AppError): boolean => err.message === MAYBE_POSTED
 
@@ -52,14 +53,26 @@ export function describePlanChanges(before: SubmitPlan, after: SubmitPlan): stri
   const now = new Map(after.changes.map((c) => [c.path, c.note]))
   const lines = [
     ...(before.event === after.event ? [] : [`The kind of review changed from ${before.event} to ${after.event}`]),
-    ...named("Change request added", [...now.keys()].filter((p) => !old.has(p))),
-    ...named("Change request removed", [...old.keys()].filter((p) => !now.has(p))),
-    ...named("Change request reworded", [...now.keys()].filter((p) => old.has(p) && old.get(p) !== now.get(p))),
+    ...named(
+      "Change request added",
+      [...now.keys()].filter((p) => !old.has(p)),
+    ),
+    ...named(
+      "Change request removed",
+      [...old.keys()].filter((p) => !now.has(p)),
+    ),
+    ...named(
+      "Change request reworded",
+      [...now.keys()].filter((p) => old.has(p) && old.get(p) !== now.get(p)),
+    ),
     ...named("Newly approved", added(before.approved, after.approved)),
     ...named("No longer approved", added(after.approved, before.approved)),
     ...named("Changed since your verdict", added(before.stale, after.stale)),
     ...named("Newly unseen", added(before.unseen, after.unseen)),
-    ...named("New possible secret", after.secrets.filter((s) => !before.secrets.some((o) => o.id === s.id)).map((s) => `${s.kind} in ${s.where}`)),
+    ...named(
+      "New possible secret",
+      after.secrets.filter((s) => !before.secrets.some((o) => o.id === s.id)).map((s) => `${s.kind} in ${s.where}`),
+    ),
     ...(before.total === after.total ? [] : [`Files needing a verdict: ${before.total} before, ${after.total} now`]),
   ]
   if (JSON.stringify(before.comments) !== JSON.stringify(after.comments)) lines.push("Your comments on lines changed")
@@ -80,11 +93,20 @@ export function describePreviewChanges(before: ContextPreview, after: ContextPre
   })
   const gone = [...left.values()].reduce((a, b) => a + b, 0)
   const changes = [
-    ...COUNTS.filter((k) => before.counts[k] !== after.counts[k]).map((k) => `${k === "qa" ? "Chat exchanges" : k[0]!.toUpperCase() + k.slice(1)}: ${before.counts[k]} before, ${after.counts[k]} now`),
+    ...COUNTS.filter((k) => before.counts[k] !== after.counts[k]).map(
+      (k) => `${k === "qa" ? "Chat exchanges" : k[0]!.toUpperCase() + k.slice(1)}: ${before.counts[k]} before, ${after.counts[k]} now`,
+    ),
     ...named("Newly trimmed", added(before.dropped, after.dropped)),
-    ...named("New possible secret", after.secrets.filter((s) => !before.secrets.some((o) => o.id === s.id)).map((s) => `${s.kind} in ${s.where}`)),
-    ...(before.updatesExisting === after.updatesExisting ? [] : [after.updatesExisting ? "It now updates an existing comment" : "It now posts a new comment"]),
-    ...(JSON.stringify(before.comments) === JSON.stringify(after.comments) ? [] : [`Comments on lines: ${before.comments.length} before, ${after.comments.length} now`]),
+    ...named(
+      "New possible secret",
+      after.secrets.filter((s) => !before.secrets.some((o) => o.id === s.id)).map((s) => `${s.kind} in ${s.where}`),
+    ),
+    ...(before.updatesExisting === after.updatesExisting
+      ? []
+      : [after.updatesExisting ? "It now updates an existing comment" : "It now posts a new comment"]),
+    ...(JSON.stringify(before.comments) === JSON.stringify(after.comments)
+      ? []
+      : [`Comments on lines: ${before.comments.length} before, ${after.comments.length} now`]),
     ...(fresh.length || gone ? [`Comment text: ${fresh.length} ${fresh.length === 1 ? "line" : "lines"} new, ${gone} gone`] : []),
   ]
   return { changes, added: fresh.join("\n") }

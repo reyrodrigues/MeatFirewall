@@ -28,11 +28,10 @@ const userVersion = (db: Database) => (db.query("PRAGMA user_version").get() as 
 
 function refuseNewer(version: number, latest: number): void {
   if (version <= latest) return
-  throw new AppError(
-    "conflict",
-    "MeatFirewall's data was written by a newer version of the app. Update MeatFirewall to open it.",
-    { schemaVersion: version, supported: latest },
-  )
+  throw new AppError("conflict", "MeatFirewall's data was written by a newer version of the app. Update MeatFirewall to open it.", {
+    schemaVersion: version,
+    supported: latest,
+  })
 }
 
 function migrate(db: Database, file: string, clock: Clock, migrations: readonly Migration[]): void {
@@ -92,7 +91,9 @@ export function openDatabase(opts: OpenDbOptions): { db: Database; file: string 
       }
       if (err instanceof AppError) throw err
       if (err instanceof SQLiteError && (err.code?.startsWith("SQLITE_CORRUPT") || err.code === "SQLITE_NOTADB")) {
-        throw new AppError("conflict", `MeatFirewall's database is damaged (${file}). Move it aside or restore a backup, then restart.`, { sqlite: err.code })
+        throw new AppError("conflict", `MeatFirewall's database is damaged (${file}). Move it aside or restore a backup, then restart.`, {
+          sqlite: err.code,
+        })
       }
       throw new AppError("internal", `MeatFirewall could not open its database: ${err instanceof Error ? err.message : String(err)}`)
     }

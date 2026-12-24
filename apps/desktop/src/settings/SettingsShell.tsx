@@ -99,9 +99,7 @@ export function SettingsShell({
   capabilities,
 }: SettingsShellProps) {
   const helloQuery = useQuery("core.hello", {})
-  const [uncontrolledSection, setUncontrolledSection] = useState<SettingsSectionId>(
-    defaultSection ?? (modelsSlot ? "models" : "review"),
-  )
+  const [uncontrolledSection, setUncontrolledSection] = useState<SettingsSectionId>(defaultSection ?? (modelsSlot ? "models" : "review"))
   const activeSection = controlledSection ?? uncontrolledSection
   const navRefs = useRef<Partial<Record<SettingsSectionId, HTMLButtonElement | null>>>({})
   const onShortcutOpenRef = useRef(onShortcutOpen)
@@ -158,13 +156,7 @@ export function SettingsShell({
       case "account":
         return <AccountSettings />
       case "privacy":
-        return (
-          <DataPrivacySettings
-            storage={storage}
-            hostActions={hostActions}
-            capabilities={capabilities}
-          />
-        )
+        return <DataPrivacySettings storage={storage} hostActions={hostActions} capabilities={capabilities} />
       case "general":
         return <GeneralSettings hostActions={hostActions} capabilities={capabilities} />
     }
@@ -193,7 +185,10 @@ export function SettingsShell({
               </button>
             )
           })}
-          <div className="mf-sidebar-nav__footer">MeatFirewall {version ? `${version} · ` : ""}{isWindows ? "Windows" : "macOS"}</div>
+          <div className="mf-sidebar-nav__footer">
+            MeatFirewall {version ? `${version} · ` : ""}
+            {isWindows ? "Windows" : "macOS"}
+          </div>
         </nav>
 
         <main className="settings-main" aria-live="polite">

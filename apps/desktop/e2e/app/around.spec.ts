@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test"
 
 /** More of the file around the diff, the whole file, and comments on several lines with a suggestion. */
 const viewport = (page: Page) => page.getByTestId("unified-diff-viewport")
-const shot = async (page: Page, name: string) => void (process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })))
+const shot = async (page: Page, name: string) =>
+  void (process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })))
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/?mock=third-party&latency=0")
@@ -12,7 +13,10 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("shows more lines above the change, then the whole file and back", async ({ page }) => {
-  await page.getByRole("button", { name: /^Show 20 lines up from/ }).first().click()
+  await page
+    .getByRole("button", { name: /^Show 20 lines up from/ })
+    .first()
+    .click()
   await expect(viewport(page)).toContainText("not part of the diff")
   await shot(page, "around-more")
   const sw = page.getByRole("group", { name: "What to show of this file" })
@@ -33,7 +37,10 @@ test("shows more lines above the change, then the whole file and back", async ({
 test("a comment on several lines, with a change suggested", async ({ page }) => {
   const added = page.locator(".dline.add")
   await added.nth(0).locator(".code").click()
-  await added.nth(2).locator(".code").click({ modifiers: ["Shift"] })
+  await added
+    .nth(2)
+    .locator(".code")
+    .click({ modifiers: ["Shift"] })
   await page.keyboard.press("a")
   const field = page.getByRole("textbox", { name: /^Comment on lines \d+ to \d+$/ })
   await expect(field).toBeFocused()

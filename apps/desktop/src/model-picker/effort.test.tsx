@@ -10,7 +10,15 @@ import { formatModelRefLabel, resolveEffort } from "./modelUtils.ts"
 afterEach(cleanup)
 
 const model = (id: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({
-  connectionId: "c", id, name: id, contextWindow: null, maxOutput: null, efforts: ["low", "high"], defaultEffort: null, tools: null, ...extra,
+  connectionId: "c",
+  id,
+  name: id,
+  contextWindow: null,
+  maxOutput: null,
+  efforts: ["low", "high"],
+  defaultEffort: null,
+  tools: null,
+  ...extra,
 })
 const models = [model("alpha"), model("beta")]
 

@@ -88,12 +88,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
       </div>
 
       {error && (
-        <ErrorBanner
-          title="Could not save review settings"
-          message={error.message}
-          code={error.code}
-          onRetry={() => void retry()}
-        />
+        <ErrorBanner title="Could not save review settings" message={error.message} code={error.code} onRetry={() => void retry()} />
       )}
 
       <div className="block">
@@ -103,7 +98,9 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           {saving ? (
             <Badge variant="amber">Saving…</Badge>
           ) : saved ? (
-            <Badge variant="green" className="mf-saved">Saved</Badge>
+            <Badge variant="green" className="mf-saved">
+              Saved
+            </Badge>
           ) : null}
           {autopilot.enabled && (
             <Button variant="ghost" size="sm" onClick={handleResetAutopilot} disabled={saving}>
@@ -112,107 +109,87 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
           )}
         </div>
 
-        <FieldRow
-          label="Use autopilot"
-          help="Off hides its bar and turns its keys off."
-        >
-          <Toggle
-            aria-label="Use autopilot"
-            checked={autopilot.enabled}
-            onChange={(enabled) => updateAutopilot({ enabled })}
-          />
+        <FieldRow label="Use autopilot" help="Off hides its bar and turns its keys off.">
+          <Toggle aria-label="Use autopilot" checked={autopilot.enabled} onChange={(enabled) => updateAutopilot({ enabled })} />
         </FieldRow>
 
-        {autopilot.enabled && <>
-        <FieldRow
-          label="Base time per file"
-          help="Autopilot pauses while you chat or decide."
-        >
-          <Stepper
-            aria-label="Base time per file"
-            value={autopilot.baseSeconds}
-            min={5}
-            max={120}
-            step={5}
-            formatValue={formatDuration}
-            onChange={(baseSeconds) => updateAutopilot({ baseSeconds })}
-          />
-        </FieldRow>
+        {autopilot.enabled && (
+          <>
+            <FieldRow label="Base time per file" help="Autopilot pauses while you chat or decide.">
+              <Stepper
+                aria-label="Base time per file"
+                value={autopilot.baseSeconds}
+                min={5}
+                max={120}
+                step={5}
+                formatValue={formatDuration}
+                onChange={(baseSeconds) => updateAutopilot({ baseSeconds })}
+              />
+            </FieldRow>
 
-        <FieldRow
-          label="Maximum time per file"
-        >
-          <Stepper
-            aria-label="Maximum time per file"
-            value={autopilot.maxSeconds}
-            min={60}
-            max={900}
-            step={30}
-            formatValue={formatDuration}
-            onChange={(maxSeconds) => updateAutopilot({ maxSeconds })}
-          />
-        </FieldRow>
+            <FieldRow label="Maximum time per file">
+              <Stepper
+                aria-label="Maximum time per file"
+                value={autopilot.maxSeconds}
+                min={60}
+                max={900}
+                step={30}
+                formatValue={formatDuration}
+                onChange={(maxSeconds) => updateAutopilot({ maxSeconds })}
+              />
+            </FieldRow>
 
-        <Disclosure summary="Long files">
-          <FieldRow
-            label="Extra time per changed line"
-            help="For lines the base time does not cover."
-          >
-            <Stepper
-              aria-label="Extra time per changed line"
-              value={round2(autopilot.perLineSeconds)}
-              min={0}
-              max={2}
-              step={0.05}
-              formatValue={(v) => `${round2(v).toFixed(2)}s`}
-              onChange={(v) => updateAutopilot({ perLineSeconds: round2(v) })}
-            />
-          </FieldRow>
+            <Disclosure summary="Long files">
+              <FieldRow label="Extra time per changed line" help="For lines the base time does not cover.">
+                <Stepper
+                  aria-label="Extra time per changed line"
+                  value={round2(autopilot.perLineSeconds)}
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  formatValue={(v) => `${round2(v).toFixed(2)}s`}
+                  onChange={(v) => updateAutopilot({ perLineSeconds: round2(v) })}
+                />
+              </FieldRow>
 
-          <FieldRow
-            label="Lines covered by the base time"
-          >
-            <Stepper
-              aria-label="Lines covered by the base time"
-              value={autopilot.lineThreshold}
-              min={0}
-              max={500}
-              step={10}
-              formatValue={(v) => `${v} lines`}
-              onChange={(lineThreshold) => updateAutopilot({ lineThreshold })}
-            />
-          </FieldRow>
+              <FieldRow label="Lines covered by the base time">
+                <Stepper
+                  aria-label="Lines covered by the base time"
+                  value={autopilot.lineThreshold}
+                  min={0}
+                  max={500}
+                  step={10}
+                  formatValue={(v) => `${v} lines`}
+                  onChange={(lineThreshold) => updateAutopilot({ lineThreshold })}
+                />
+              </FieldRow>
 
-          <FieldRow
-            label="Least time per chunk"
-            help="Files over 1,000 changed lines are read in chunks."
-          >
-            <Stepper
-              aria-label="Least time per chunk"
-              value={autopilot.chunkMinSeconds}
-              min={5}
-              max={120}
-              step={5}
-              formatValue={formatDuration}
-              onChange={(chunkMinSeconds) => updateAutopilot({ chunkMinSeconds })}
-            />
-          </FieldRow>
+              <FieldRow label="Least time per chunk" help="Files over 1,000 changed lines are read in chunks.">
+                <Stepper
+                  aria-label="Least time per chunk"
+                  value={autopilot.chunkMinSeconds}
+                  min={5}
+                  max={120}
+                  step={5}
+                  formatValue={formatDuration}
+                  onChange={(chunkMinSeconds) => updateAutopilot({ chunkMinSeconds })}
+                />
+              </FieldRow>
 
-          <FieldRow
-            label="Most time for all chunks"
-          >
-            <Stepper
-              aria-label="Most time for all chunks"
-              value={autopilot.chunkMaxSeconds}
-              min={120}
-              max={3600}
-              step={60}
-              formatValue={formatDuration}
-              onChange={(chunkMaxSeconds) => updateAutopilot({ chunkMaxSeconds })}
-            />
-          </FieldRow>
-        </Disclosure>
-        </>}
+              <FieldRow label="Most time for all chunks">
+                <Stepper
+                  aria-label="Most time for all chunks"
+                  value={autopilot.chunkMaxSeconds}
+                  min={120}
+                  max={3600}
+                  step={60}
+                  formatValue={formatDuration}
+                  onChange={(chunkMaxSeconds) => updateAutopilot({ chunkMaxSeconds })}
+                />
+              </FieldRow>
+            </Disclosure>
+          </>
+        )}
       </div>
 
       <div className="block">
@@ -238,12 +215,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
               onSubmit={(text) => handleAddPattern(text)}
             />
           </div>
-          <Button
-            variant="secondary"
-            size="md"
-            disabled={!patternDraft.trim() || saving}
-            onClick={() => handleAddPattern()}
-          >
+          <Button variant="secondary" size="md" disabled={!patternDraft.trim() || saving} onClick={() => handleAddPattern()}>
             Add pattern
           </Button>
         </div>
@@ -267,12 +239,7 @@ export function ReviewSettings({ capabilities = {} }: ReviewSettingsProps) {
             {lowTouchPatterns.map((pattern) => (
               <li key={pattern} className="settings-pattern-item">
                 <code>{pattern}</code>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Remove pattern ${pattern}`}
-                  onClick={() => handleRemovePattern(pattern)}
-                >
+                <Button variant="ghost" size="sm" aria-label={`Remove pattern ${pattern}`} onClick={() => handleRemovePattern(pattern)}>
                   Remove
                 </Button>
               </li>

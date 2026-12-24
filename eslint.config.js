@@ -4,7 +4,20 @@ import tseslint from "typescript-eslint"
 
 /** Looks for mistakes only. How the code looks is Prettier's to decide. */
 export default defineConfig(
-  globalIgnores(["**/dist/", "**/target/", "**/node_modules/", "**/.astro/", "**/.cloudflare/", ".worktrees/", ".claude/", ".wrangler/", "fixtures/", "dist-release/", "**/test-results/", "**/playwright-report/"]),
+  globalIgnores([
+    "**/dist/",
+    "**/target/",
+    "**/node_modules/",
+    "**/.astro/",
+    "**/.cloudflare/",
+    ".worktrees/",
+    ".claude/",
+    ".wrangler/",
+    "fixtures/",
+    "dist-release/",
+    "**/test-results/",
+    "**/playwright-report/",
+  ]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [tseslint.configs.recommendedTypeChecked],
@@ -25,7 +38,10 @@ export default defineConfig(
       // `String(x ?? "")` of something unknown is how outside data is read here.
       "@typescript-eslint/no-base-to-string": "off",
       "@typescript-eslint/prefer-promise-reject-errors": ["error", { allowThrowingAny: true, allowThrowingUnknown: true }],
-      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none", ignoreRestSiblings: true }],
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none", ignoreRestSiblings: true },
+      ],
       "@typescript-eslint/no-unused-expressions": ["error", { allowShortCircuit: true, allowTernary: true }],
     },
   },

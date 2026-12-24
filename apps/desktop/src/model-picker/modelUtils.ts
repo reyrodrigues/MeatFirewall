@@ -56,10 +56,7 @@ export interface ConnectionModelGroup {
 }
 
 /** Groups models by their connection, preserving configured connection order. */
-export function groupModelsByConnection(
-  models: readonly ModelInfo[],
-  connections: readonly Connection[],
-): ConnectionModelGroup[] {
+export function groupModelsByConnection(models: readonly ModelInfo[], connections: readonly Connection[]): ConnectionModelGroup[] {
   const byConn = new Map<string, ModelInfo[]>()
   for (const m of models) {
     const list = byConn.get(m.connectionId)
@@ -95,11 +92,7 @@ export function groupModelsByConnection(
 }
 
 /** Filters models by name, id, or connection name/presetId. */
-export function filterModels(
-  models: readonly ModelInfo[],
-  connections: readonly Connection[],
-  query: string,
-): ModelInfo[] {
+export function filterModels(models: readonly ModelInfo[], connections: readonly Connection[], query: string): ModelInfo[] {
   const q = query.trim().toLowerCase()
   if (!q) return [...models]
   const connMap = new Map(connections.map((c) => [c.id, c]))
@@ -125,11 +118,7 @@ export function connectionMonogram(name: string): string {
   return trimmed.charAt(0).toUpperCase()
 }
 
-export function formatModelRefLabel(
-  ref: ModelRef | null,
-  models: readonly ModelInfo[],
-  connections: readonly Connection[],
-): string {
+export function formatModelRefLabel(ref: ModelRef | null, models: readonly ModelInfo[], connections: readonly Connection[]): string {
   if (!ref) return "Choose a model"
   const found = models.find((m) => m.connectionId === ref.connectionId && m.id === ref.modelId)
   const conn = connections.find((c) => c.id === ref.connectionId)

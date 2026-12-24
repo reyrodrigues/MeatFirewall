@@ -10,7 +10,10 @@ export function chunkKeys(diff: string, chunks: readonly DiffChunk[]): string[] 
   const lines = diff.split("\n")
   const seen = new Map<string, number>()
   return chunks.map((chunk) => {
-    const content = chunk.ranges.flatMap(([from, to]) => lines.slice(from, to)).map((l) => l.replace(/^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/, "@@")).join("\n")
+    const content = chunk.ranges
+      .flatMap(([from, to]) => lines.slice(from, to))
+      .map((l) => l.replace(/^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/, "@@"))
+      .join("\n")
     const hash = createHash("sha1").update(content).digest("hex").slice(0, 16)
     const n = seen.get(hash) ?? 0
     seen.set(hash, n + 1)

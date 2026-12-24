@@ -16,7 +16,13 @@ export function VoiceButtons({ voice, holdKey }: { voice: Voice; holdKey: boolea
         aria-pressed={handsFree}
         disabled={unavailable}
         data-live={(handsFree && live) || undefined}
-        title={unavailable ? (error ?? "Voice is not available here") : handsFree ? "Listening for navigation commands while this window is in front — anything the microphone hears counts. Hold V for verdicts and publishing. Click to turn off." : "Listen for navigation commands without pressing anything (anything the microphone hears counts)"}
+        title={
+          unavailable
+            ? (error ?? "Voice is not available here")
+            : handsFree
+              ? "Listening for navigation commands while this window is in front — anything the microphone hears counts. Hold V for verdicts and publishing. Click to turn off."
+              : "Listen for navigation commands without pressing anything (anything the microphone hears counts)"
+        }
         onClick={voice.toggleHandsFree}
       >
         <span className="mfv-dot" aria-hidden="true" />
@@ -29,10 +35,25 @@ export function VoiceButtons({ voice, holdKey }: { voice: Voice; holdKey: boolea
         aria-pressed={dictating}
         disabled={unavailable}
         data-live={(dictating && live) || undefined}
-        title={unavailable ? (error ?? "Voice is not available here") : dictating ? "Stop dictating" : `Dictate${holdKey ? ", or hold V while you talk" : ""}. Say “send” to send.`}
+        title={
+          unavailable
+            ? (error ?? "Voice is not available here")
+            : dictating
+              ? "Stop dictating"
+              : `Dictate${holdKey ? ", or hold V while you talk" : ""}. Say “send” to send.`
+        }
         onClick={voice.toggleDictation}
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
           <rect x="9" y="3" width="6" height="11" rx="3" fill={dictating ? "currentColor" : "none"} />
           <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
         </svg>
@@ -48,10 +69,25 @@ function MicrophonePicker({ voice }: { voice: Voice }) {
   const missing = microphone && !microphones.some((m) => m.id === microphone.id) ? microphone : null
   if (status === "unavailable" || (microphones.length < 2 && !missing)) return null
   const standard = microphones.find((m) => m.standard)
-  const option = (id: string | null, label: string, note: string | undefined, choice: { id: string; name: string } | null, close: () => void) => (
+  const option = (
+    id: string | null,
+    label: string,
+    note: string | undefined,
+    choice: { id: string; name: string } | null,
+    close: () => void,
+  ) => (
     <label key={id ?? "system"} className="mfv-device">
-      <input type="radio" name="mfv-device" checked={(microphone?.id ?? null) === id} onChange={() => voice.chooseMicrophone(choice)} onClick={(e) => e.detail > 0 && close()} />
-      <span>{label}{note ? <small>{note}</small> : null}</span>
+      <input
+        type="radio"
+        name="mfv-device"
+        checked={(microphone?.id ?? null) === id}
+        onChange={() => voice.chooseMicrophone(choice)}
+        onClick={(e) => e.detail > 0 && close()}
+      />
+      <span>
+        {label}
+        {note ? <small>{note}</small> : null}
+      </span>
     </label>
   )
   return (
@@ -61,8 +97,27 @@ function MicrophonePicker({ voice }: { voice: Voice }) {
       aria-label="Microphone"
       onOpenChange={(open) => open && voice.refreshMicrophones()}
       trigger={({ toggle, open: _open, ...aria }) => (
-        <button type="button" className="mfv-pick" aria-label={`Microphone: ${microphone?.name ?? "system default"}`} title="Choose the microphone" onClick={toggle} {...aria}>
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        <button
+          type="button"
+          className="mfv-pick"
+          aria-label={`Microphone: ${microphone?.name ?? "system default"}`}
+          title="Choose the microphone"
+          onClick={toggle}
+          {...aria}
+        >
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
         </button>
       )}
     >
@@ -82,6 +137,19 @@ function MicrophonePicker({ voice }: { voice: Voice }) {
 export function VoiceCaption({ voice }: { voice: Voice }) {
   const { status, dictating, talking, caption, error } = voice
   const wait = talking === "held" ? "Listening… let go of V when you are done" : dictating ? "Listening… say “send” to send" : ""
-  const text = status === "preparing" ? "Getting the speech model ready…" : error && status !== "unavailable" ? error : caption ? caption : !wait || status === "listening" ? wait : "Starting the microphone…"
-  return text ? <div className={error ? "mfv-caption mfv-caption--error" : "mfv-caption"} role={error ? "alert" : undefined}>{text}</div> : null
+  const text =
+    status === "preparing"
+      ? "Getting the speech model ready…"
+      : error && status !== "unavailable"
+        ? error
+        : caption
+          ? caption
+          : !wait || status === "listening"
+            ? wait
+            : "Starting the microphone…"
+  return text ? (
+    <div className={error ? "mfv-caption mfv-caption--error" : "mfv-caption"} role={error ? "alert" : undefined}>
+      {text}
+    </div>
+  ) : null
 }

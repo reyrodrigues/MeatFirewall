@@ -110,9 +110,20 @@ describe("useVoice when the helper quits", () => {
     source.on = (cb) => ((tell = cb), () => {})
     vi.spyOn(document, "hasFocus").mockReturnValue(true)
     const hook = renderHook(() =>
-      useVoice({ source, handsFree: true, onHandsFree: () => {}, microphone: null, onMicrophone: () => {}, allowed: true, words: [], onUtterance: () => {} }),
+      useVoice({
+        source,
+        handsFree: true,
+        onHandsFree: () => {},
+        microphone: null,
+        onMicrophone: () => {},
+        allowed: true,
+        words: [],
+        onUtterance: () => {},
+      }),
     )
-    await act(async () => { await Promise.resolve() })
+    await act(async () => {
+      await Promise.resolve()
+    })
     return hook.result
   }
 

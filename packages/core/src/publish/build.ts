@@ -5,7 +5,16 @@
 import { createHash } from "node:crypto"
 import { AppError, diffLines, placeRange, type Brief, type ChatMessage, type ContextPreview, type FileTouch } from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
-import { BODY_LIMIT, clean, clip, renderContextComment, unescapeInline, type ContextEdit, type ContextFile, type ReviewContext } from "./format.ts"
+import {
+  BODY_LIMIT,
+  clean,
+  clip,
+  renderContextComment,
+  unescapeInline,
+  type ContextEdit,
+  type ContextFile,
+  type ReviewContext,
+} from "./format.ts"
 import { storedContext } from "./import.ts"
 import { lineSpan, scrubFor } from "./plan.ts"
 import { Redactor, secretId } from "./secrets.ts"
@@ -16,7 +25,10 @@ import type { FileView, Snapshot } from "./snapshot.ts"
 /** Limits applied after redaction. */
 const LIMITS = { title: 300, ask: 600, prompt: 400, rationale: 400, change: 800, note: 4000, q: 500, a: 2500, text: 4000, short: 300 }
 
-interface Draft { context: ReviewContext; envEdits: Set<ContextEdit> }
+interface Draft {
+  context: ReviewContext
+  envEdits: Set<ContextEdit>
+}
 
 /** v1 steps point at a hunk, or at a chunk of a large file. */
 function briefFields(deps: PublishDeps, view: FileView, brief: Brief): Partial<ContextFile> {
@@ -71,10 +83,17 @@ function uncutChange(change: string | undefined): string | undefined {
   // A written file kept its first 300 characters, and each side of an edit its first 450, unmarked.
   const written = /^(\(wrote \d+ lines\)\n)([\s\S]{300,})$/.exec(change)
   if (written) return written[1] + written[2]!.replace(/\S+$/, "")
-  return change.replace(/^([-+]) .*(?:\n\1 .*)*/gm, (side) => (side.replace(/^[-+] /gm, "").length >= 450 ? side.replace(/\S+$/, "") : side))
+  return change.replace(/^([-+]) .*(?:\n\1 .*)*/gm, (side) =>
+    side.replace(/^[-+] /gm, "").length >= 450 ? side.replace(/\S+$/, "") : side,
+  )
 }
 
-const uncutEdit = (e: ContextEdit): ContextEdit => ({ ...e, prompt: uncut(e.prompt), rationale: uncut(e.rationale), change: uncutChange(e.change) })
+const uncutEdit = (e: ContextEdit): ContextEdit => ({
+  ...e,
+  prompt: uncut(e.prompt),
+  rationale: uncut(e.rationale),
+  change: uncutChange(e.change),
+})
 
 async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): Promise<Draft> {
   const files = s.files.map((v) => v.file)
@@ -104,7 +123,15 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
     // Only sessions that changed this PR: others may be about unrelated work.
     const edited = map.sessionHits[`${t.ref.agent}:${t.ref.sessionId}`] ?? 0
     if (edited === 0) continue
-    context.sessions.push({ agent: t.ref.agent, id: t.ref.sessionId, asks: t.messages.filter((m) => m.role === "user").slice(0, 6).map((m) => m.text), editedFiles: edited })
+    context.sessions.push({
+      agent: t.ref.agent,
+      id: t.ref.sessionId,
+      asks: t.messages
+        .filter((m) => m.role === "user")
+        .slice(0, 6)
+        .map((m) => m.text),
+      editedFiles: edited,
+    })
   }
   if (context.sessions.length === 0 && remote) context.sessions = remote.sessions.map((s) => ({ ...s, asks: s.asks.map((a) => uncut(a)!) }))
 
@@ -120,7 +147,13 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
     const entry: ContextFile = { hash: view.hash, ...(brief ? briefFields(deps, view, brief) : {}) }
     const links = Object.hasOwn(map.byFile, path) ? map.byFile[path]! : []
     let edits = links.flatMap((link) =>
-      link.touches.map((t: FileTouch): ContextEdit => ({ s: link.sessionId.slice(0, 8), op: t.op, prompt: t.prompt, rationale: t.rationale, change: t.change })),
+      link.touches.map((t: FileTouch): ContextEdit => ({
+        s: link.sessionId.slice(0, 8),
+        op: t.op,
+        prompt: t.prompt,
+        rationale: t.rationale,
+        change: t.change,
+      })),
     )
     if (edits.length === 0 && remote && Object.hasOwn(remote.files, path)) edits = structuredClone(remote.files[path]!.edits ?? [])
     edits = edits.slice(-12).map(uncutEdit)
@@ -133,7 +166,12 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
     const said = comments.filter((c) => c.path === path)
     if (said.length) {
       const lines = diffLines(view.diff ?? "")
-      entry.comments = said.map((c) => ({ side: c.side, ...lineSpan(placeRange(lines, c), c), ...(isEnvFile(path) ? {} : { quote: c.quote }), body: c.body }))
+      entry.comments = said.map((c) => ({
+        side: c.side,
+        ...lineSpan(placeRange(lines, c), c),
+        ...(isEnvFile(path) ? {} : { quote: c.quote }),
+        body: c.body,
+      }))
     }
     return [path, entry]
   })
@@ -143,7 +181,17 @@ async function draft(deps: PublishDeps, s: Snapshot, note: string | undefined): 
 
 /** For the next reviewer: what the model worked out, and nothing the person said or decided. */
 const inferredDraft = (s: Snapshot, inferred: NonNullable<ReviewContext["inferred"]>): Draft => ({
-  context: { v: 1, tool: "meatfirewall", pr: s.pr.url, createdAt: 0, by: s.viewer, sessions: [], files: {}, qa: [], inferred: structuredClone(inferred) },
+  context: {
+    v: 1,
+    tool: "meatfirewall",
+    pr: s.pr.url,
+    createdAt: 0,
+    by: s.viewer,
+    sessions: [],
+    files: {},
+    qa: [],
+    inferred: structuredClone(inferred),
+  },
   envEdits: new Set(),
 })
 
@@ -244,10 +292,15 @@ function shorten(c: ReviewContext): void {
   c.note = cut(c.note, LIMITS.note)
   for (const s of c.sessions) s.asks = s.asks.slice(0, 6).map((a) => clip(a, LIMITS.ask))
   for (const f of Object.values(c.files)) {
-    for (const k of ["title", "what", "why", "note"] as const) if (f[k] !== undefined) f[k] = clip(f[k], k === "title" ? LIMITS.title : LIMITS.text)
+    for (const k of ["title", "what", "why", "note"] as const)
+      if (f[k] !== undefined) f[k] = clip(f[k], k === "title" ? LIMITS.title : LIMITS.text)
     if (f.concerns) f.concerns = f.concerns.slice(0, 8).map((x) => clip(x, LIMITS.text))
     // A cut quote would match no line; without one the line number stands.
-    f.comments = f.comments?.slice(0, 200).map(({ quote, ...x }) => ({ ...x, body: clip(x.body, LIMITS.text), ...(quote !== undefined && quote.length <= 1000 ? { quote } : {}) }))
+    f.comments = f.comments?.slice(0, 200).map(({ quote, ...x }) => ({
+      ...x,
+      body: clip(x.body, LIMITS.text),
+      ...(quote !== undefined && quote.length <= 1000 ? { quote } : {}),
+    }))
     for (const e of f.edits ?? []) {
       e.prompt = cut(e.prompt, LIMITS.prompt)
       e.rationale = cut(e.rationale, LIMITS.rationale)
@@ -259,7 +312,9 @@ function shorten(c: ReviewContext): void {
 
 /** The body carries its time of writing, so the hash does too: publishing rebuilds it from that. */
 export const previewHash = (createdAt: number, body: string, comments: ContextPreview["comments"]): string =>
-  `${createdAt}.${createHash("sha256").update(comments.length ? JSON.stringify([body, comments]) : body).digest("hex")}`
+  `${createdAt}.${createHash("sha256")
+    .update(comments.length ? JSON.stringify([body, comments]) : body)
+    .digest("hex")}`
 
 export interface Composed {
   /** Without the comments on lines, which are planned apart from the text. */
@@ -272,7 +327,13 @@ export interface Composed {
 export async function compose(
   deps: PublishDeps,
   s: Snapshot,
-  opts: { note?: string; /** Only this, for the next reviewer. */ inferred?: ReviewContext["inferred"]; keepSecrets?: string[]; updatesExisting: boolean; createdAt: (signature: string) => number },
+  opts: {
+    note?: string
+    /** Only this, for the next reviewer. */ inferred?: ReviewContext["inferred"]
+    keepSecrets?: string[]
+    updatesExisting: boolean
+    createdAt: (signature: string) => number
+  },
 ): Promise<Composed> {
   const base = opts.inferred ? inferredDraft(s, opts.inferred) : await draft(deps, s, opts.note)
   const signature = secretId(JSON.stringify(base.context))
@@ -293,7 +354,8 @@ export async function compose(
   const redactor = new Redactor(new Set(opts.keepSecrets ?? []), known)
 
   // A change to a .env or key file is secret as a whole.
-  for (const e of base.envEdits) if (e.change) e.change = redactor.redactWhole(e.change, "secret file content", "code change of a .env or key file")
+  for (const e of base.envEdits)
+    if (e.change) e.change = redactor.redactWhole(e.change, "secret file content", "code change of a .env or key file")
   const scan: Transform = (text, where) => (redactor.scan({ where, text }), text)
   mapStrings(base, scan, scan, false)
 
@@ -307,12 +369,21 @@ export async function compose(
     const rendered = renderContextComment(base.context, BODY_LIMIT, Boolean(opts.inferred))
     const readable = unescapeInline(rendered.body.slice(0, rendered.body.indexOf("<details>")))
     const strings: string[] = [readable]
-    mapStrings({ context: rendered.context, envEdits: new Set() }, (t) => (strings.push(t), t), (t) => (strings.push(t), t), false)
+    mapStrings(
+      { context: rendered.context, envEdits: new Set() },
+      (t) => (strings.push(t), t),
+      (t) => (strings.push(t), t),
+      false,
+    )
     const left = strings.flatMap((t) => redactor.leftovers(t))
     if (!left.length) return { preview: toPreview(rendered, redactor, opts.updatesExisting), signature, createdAt }
     if (pass === 2) throw new AppError("internal", "A secret could not be removed from the review context, so nothing was published")
     for (const l of left) redactor.scan(l)
-    mapStrings(base, (t) => redactor.redact(t), (t) => redactor.redact(t))
+    mapStrings(
+      base,
+      (t) => redactor.redact(t),
+      (t) => redactor.redact(t),
+    )
   }
 }
 

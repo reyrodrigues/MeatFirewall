@@ -32,7 +32,11 @@ describe("Modal focus", () => {
     )
     expect(document.activeElement).toBe(screen.getByLabelText("name"))
     view.unmount()
-    render(<Modal open onClose={() => {}} title="t"><Button>Confirm</Button></Modal>)
+    render(
+      <Modal open onClose={() => {}} title="t">
+        <Button>Confirm</Button>
+      </Modal>,
+    )
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Confirm" }))
   })
 
@@ -42,7 +46,9 @@ describe("Modal focus", () => {
       return (
         <>
           <Button onClick={() => setOpen(true)}>Launch</Button>
-          <Modal open={open} onClose={() => setOpen(false)} title="t"><input aria-label="f" autoFocus /></Modal>
+          <Modal open={open} onClose={() => setOpen(false)} title="t">
+            <input aria-label="f" autoFocus />
+          </Modal>
         </>
       )
     }
@@ -93,11 +99,19 @@ describe("Modal focus", () => {
 
   it("does not close by backdrop when it holds a field, and does without one", () => {
     const onClose = vi.fn()
-    const view = render(<Modal open onClose={onClose} title="t"><textarea aria-label="f" /></Modal>)
+    const view = render(
+      <Modal open onClose={onClose} title="t">
+        <textarea aria-label="f" />
+      </Modal>,
+    )
     const backdrop = () => document.querySelector(".mf-modal-backdrop")!
     expect(fireEvent.mouseDown(backdrop())).toBe(false) // prevented: focus stays in the field
     expect(onClose).not.toHaveBeenCalled()
-    view.rerender(<Modal open onClose={onClose} title="t">text only</Modal>)
+    view.rerender(
+      <Modal open onClose={onClose} title="t">
+        text only
+      </Modal>,
+    )
     fireEvent.mouseDown(backdrop())
     expect(onClose).toHaveBeenCalledOnce()
   })
@@ -106,7 +120,19 @@ describe("Modal focus", () => {
 describe.each([
   ["Input", (error?: string) => <Input aria-label="f" error={error} />],
   ["Textarea", (error?: string) => <Textarea aria-label="f" error={error} />],
-  ["Select", (error?: string) => <Select aria-label="f" error={error} options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} />],
+  [
+    "Select",
+    (error?: string) => (
+      <Select
+        aria-label="f"
+        error={error}
+        options={[
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+        ]}
+      />
+    ),
+  ],
 ])("%s without label or help", (_name, field) => {
   it("is the same element, still focused, when an error appears", () => {
     const view = render(field())

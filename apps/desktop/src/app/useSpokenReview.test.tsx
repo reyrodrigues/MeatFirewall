@@ -44,28 +44,38 @@ describe("useSpokenReview push-to-talk gating", () => {
 
     // Hands-free approve is refused.
     let msg: string | null = null
-    act(() => { msg = result.current.hear("approve", false) })
+    act(() => {
+      msg = result.current.hear("approve", false)
+    })
     expect(msg).toContain("Hold V")
     expect(result.current.asking).toBeNull()
     expect(approveClick).not.toHaveBeenCalled()
 
     // Push-to-talk approve asks for confirmation.
-    act(() => { msg = result.current.hear("approve", true) })
+    act(() => {
+      msg = result.current.hear("approve", true)
+    })
     expect(msg).toBe("")
     expect(result.current.asking?.press).toBe("approve")
 
     // Hands-free confirm is refused and leaves the button unclicked.
-    act(() => { msg = result.current.hear("confirm", false) })
+    act(() => {
+      msg = result.current.hear("confirm", false)
+    })
     expect(msg).toContain("Hold V")
     expect(approveClick).not.toHaveBeenCalled()
 
     // Push-to-talk confirm clicks approve.
-    act(() => { msg = result.current.hear("confirm", true) })
+    act(() => {
+      msg = result.current.hear("confirm", true)
+    })
     expect(msg).toBe("")
     expect(approveClick).toHaveBeenCalledTimes(1)
 
     // Hands-free publish is refused.
-    act(() => { msg = result.current.hear("publish", false) })
+    act(() => {
+      msg = result.current.hear("publish", false)
+    })
     expect(msg).toContain("Hold V")
     expect(openSubmitClick).not.toHaveBeenCalled()
 
@@ -75,14 +85,22 @@ describe("useSpokenReview push-to-talk gating", () => {
       rerender({ submitOpen: true })
     })
     expect(openSubmitClick).toHaveBeenCalledTimes(1)
-    act(() => { msg = result.current.hear("publish", false) })
+    act(() => {
+      msg = result.current.hear("publish", false)
+    })
     expect(msg).toContain("Hold V")
     expect(result.current.asking).toBeNull()
-    act(() => { msg = result.current.hear("publish", true) })
+    act(() => {
+      msg = result.current.hear("publish", true)
+    })
     expect(result.current.asking?.press).toBe("publish")
-    act(() => { msg = result.current.hear("confirm", false) })
+    act(() => {
+      msg = result.current.hear("confirm", false)
+    })
     expect(publishClick).not.toHaveBeenCalled()
-    act(() => { msg = result.current.hear("confirm", true) })
+    act(() => {
+      msg = result.current.hear("confirm", true)
+    })
     expect(publishClick).toHaveBeenCalledTimes(1)
   })
 
@@ -100,9 +118,13 @@ describe("useSpokenReview push-to-talk gating", () => {
         onCloseSubmit: vi.fn(),
       }),
     )
-    act(() => { result.current.hear("approve", true) })
+    act(() => {
+      result.current.hear("approve", true)
+    })
     expect(result.current.asking).not.toBeNull()
-    act(() => { result.current.hear("cancel", false) })
+    act(() => {
+      result.current.hear("cancel", false)
+    })
     expect(result.current.asking).toBeNull()
   })
 })

@@ -7,7 +7,10 @@ import { HEAD, World } from "./fakes.ts"
 import { FAKE } from "../../../../fixtures/5A/secrets.ts"
 
 const fails = async (p: Promise<unknown>, code: string) => {
-  const err = await p.then(() => undefined, (e) => e)
+  const err = await p.then(
+    () => undefined,
+    (e) => e,
+  )
   expect(err).toBeInstanceOf(AppError)
   expect((err as AppError).code).toBe(code as AppError["code"])
   return err as AppError
@@ -28,7 +31,11 @@ describe("plan", () => {
     expect(changes).toMatchObject({ event: "REQUEST_CHANGES", ready: true, self: false, headSha: HEAD })
     expect(changes.body).toContain("- `src/a.ts`: rename it")
     w.github.login = "Author"
-    expect(await w.publish.plan(w.input)).toMatchObject({ event: "CONTEXT", self: true, changes: [{ path: "src/a.ts", note: "rename it" }] })
+    expect(await w.publish.plan(w.input)).toMatchObject({
+      event: "CONTEXT",
+      self: true,
+      changes: [{ path: "src/a.ts", note: "rename it" }],
+    })
   })
 
   test("a verdict for an older diff is stale and never an approval", async () => {
@@ -57,7 +64,19 @@ describe("plan", () => {
     w.brief("src/imports.ts", { severity: 1, concerns: [] })
     w.store.pr.sessions = []
     const details = (await w.github.details()).data
-    const context: WrittenContext = { summary: "s", goals: [], unannounced: [], unsupported: [], questions: [], files: {}, order: [], skip: { "src/imports.ts": "Only import order" }, commits: 1, model: "m", createdAt: 1 }
+    const context: WrittenContext = {
+      summary: "s",
+      goals: [],
+      unannounced: [],
+      unsupported: [],
+      questions: [],
+      files: {},
+      order: [],
+      skip: { "src/imports.ts": "Only import order" },
+      commits: 1,
+      model: "m",
+      createdAt: 1,
+    }
     saveWritten(w.deps.store, w.store.pr.id, writtenKey({ details, files: [], diffs: {} }), context)
     const plan = await w.publish.plan(w.input)
     expect(plan).toMatchObject({ total: 1, decided: 1, ready: true })
@@ -148,13 +167,19 @@ describe("submitReview", () => {
     await fails(w.publish.submitReview({ ...shown, expectedHeadSha: "c".repeat(40) }), "head_moved")
     // Calls 1 and 2 belong to reading the PR; 3 is the check before the write.
     w.github.headCalls = 0
-    w.github.onHead = (call) => { if (call === 3) w.github.head = "d".repeat(40) }
+    w.github.onHead = (call) => {
+      if (call === 3) w.github.head = "d".repeat(40)
+    }
     await fails(w.publish.submitReview(shown), "head_moved")
     expect(w.github.writes).toEqual([])
   })
 
   test("a write that may have worked is not repeated", async () => {
-    for (const error of [new AppError("timeout", "slow", { maybeApplied: true }), new AppError("github", "502", { status: 502 }), new Error("socket hang up")]) {
+    for (const error of [
+      new AppError("timeout", "slow", { maybeApplied: true }),
+      new AppError("github", "502", { status: 502 }),
+      new Error("socket hang up"),
+    ]) {
       const w = other()
       w.github.submitError = error
       await w.publish.submitReview(await input(w)).catch(() => {})

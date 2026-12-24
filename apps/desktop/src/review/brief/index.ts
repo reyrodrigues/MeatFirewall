@@ -1,19 +1,7 @@
-export {
-  BriefPane,
-  type BriefPaneProps,
-  type RemoteContextSummary,
-} from "./BriefPane.tsx"
-export {
-  WalkthroughSteps,
-  type WalkthroughStepsProps,
-} from "./WalkthroughSteps.tsx"
+export { BriefPane, type BriefPaneProps, type RemoteContextSummary } from "./BriefPane.tsx"
+export { WalkthroughSteps, type WalkthroughStepsProps } from "./WalkthroughSteps.tsx"
 export { AutopilotBar, type AutopilotBarProps } from "./AutopilotBar.tsx"
-export {
-  useBriefs,
-  useChunkBrief,
-  type UseBriefsResult,
-  type UseChunkBriefResult,
-} from "./useBriefs.ts"
+export { useBriefs, useChunkBrief, type UseBriefsResult, type UseChunkBriefResult } from "./useBriefs.ts"
 export {
   useAutopilot,
   getReviewableFiles,

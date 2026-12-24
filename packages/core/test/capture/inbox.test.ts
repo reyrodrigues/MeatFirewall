@@ -30,9 +30,21 @@ describe("from the hook script to the store", () => {
     await h.inboxService.drain()
 
     const pr = h.store.getPR("o-r-7")!
-    expect(pr).toMatchObject({ url: "https://github.com/o/r/pull/7", owner: "o", repo: "r", number: 7, agent: "claude-code", directory: h.root })
+    expect(pr).toMatchObject({
+      url: "https://github.com/o/r/pull/7",
+      owner: "o",
+      repo: "r",
+      number: 7,
+      agent: "claude-code",
+      directory: h.root,
+    })
     expect(pr.sessions.map((s) => s.sessionId).sort()).toEqual(["planner", "sess-1"])
-    expect(h.store.listSessions({ since: 0 }).map((s) => s.sessionId).sort()).toEqual(["planner", "sess-1", "unrelated"])
+    expect(
+      h.store
+        .listSessions({ since: 0 })
+        .map((s) => s.sessionId)
+        .sort(),
+    ).toEqual(["planner", "sess-1", "unrelated"])
     expect(h.named("capture.received")).toEqual([{ prId: "o-r-7", title: null, agent: "claude-code" }])
     expect(h.named("prs.changed")).toHaveLength(1)
     expect(listInbox(h)).toEqual([])
@@ -63,7 +75,9 @@ describe("from the hook script to the store", () => {
   })
 
   test("asks gh about the right branch when the output has no URL", async () => {
-    const { tools, calls } = fakeTools((args) => (args[0] === "remote" ? "origin\thttps://github.com/o/r.git (fetch)\n" : "https://github.com/o/r/pull/9\n"))
+    const { tools, calls } = fakeTools((args) =>
+      args[0] === "remote" ? "origin\thttps://github.com/o/r.git (fetch)\n" : "https://github.com/o/r/pull/9\n",
+    )
     const h = harness(sandbox(), { tools })
     runHook(h, prEvent(h.root, "", { tool_input: { command: "gh pr create --web --head=feature/x" } }))
     await h.inboxService.drain()
@@ -144,7 +158,12 @@ describe("Antigravity", () => {
     runHook(h, JSON.stringify(event(h, "")), { agent: "antigravity" })
     await h.inboxService.drain()
     expect(h.store.listPRs().map((p) => p.number)).toEqual([2])
-    expect(h.store.getPR("o-r-2")!.sessions[0]).toMatchObject({ agent: "antigravity", sessionId: "conv-1", transcriptPath: realpathSync(transcript), cwd: h.root })
+    expect(h.store.getPR("o-r-2")!.sessions[0]).toMatchObject({
+      agent: "antigravity",
+      sessionId: "conv-1",
+      transcriptPath: realpathSync(transcript),
+      cwd: h.root,
+    })
   })
 
   test("falls back to gh, and ignores failed commands", async () => {
@@ -165,13 +184,25 @@ describe("what today's scripts write", () => {
     drop(h, "raw.json", prEvent(h.root, "https://github.com/o/r/pull/1"))
     drop(h, "generic.json", { url: "https://github.com/o/r/pull/2", agent: "opencode", directory: h.root, sessionId: "ses_1" })
     drop(h, "record.json", {
-      id: "o-r-3", url: "https://github.com/o/r/pull/3", owner: "o", repo: "r", number: 3, agent: "antigravity", createdAt: 10, updatedAt: 10,
+      id: "o-r-3",
+      url: "https://github.com/o/r/pull/3",
+      owner: "o",
+      repo: "r",
+      number: 3,
+      agent: "antigravity",
+      createdAt: 10,
+      updatedAt: 10,
       sessions: [{ agent: "antigravity", sessionId: "c", recordedAt: Date.now() }],
     })
     drop(h, "session.json", { agent: "claude-code", sessionId: "old", cwd: "/x", recordedAt: Date.now() })
     await h.inboxService.drain()
     expect(failed(h)).toEqual([])
-    expect(h.store.listPRs().map((p) => p.number).sort()).toEqual([1, 2, 3])
+    expect(
+      h.store
+        .listPRs()
+        .map((p) => p.number)
+        .sort(),
+    ).toEqual([1, 2, 3])
     expect(h.store.listSessions({ since: 0, cwd: "/x" })).toHaveLength(1)
   })
 })

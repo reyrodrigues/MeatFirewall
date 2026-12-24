@@ -37,7 +37,9 @@
   gap: 12px;
   padding: 12px 0;
 }
-.mf-conn-item + .mf-conn-item { border-top: 1px solid var(--border); }
+.mf-conn-item + .mf-conn-item {
+  border-top: 1px solid var(--border);
+}
 
 .mf-conn__icon {
   width: 30px;
@@ -107,7 +109,10 @@
   font-family: inherit;
   background: transparent;
   cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
 }
 
 .mf-add-conn:hover {
@@ -177,7 +182,9 @@
   text-align: left;
   cursor: pointer;
   font-family: inherit;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
 }
 
 .mf-host-card:hover {

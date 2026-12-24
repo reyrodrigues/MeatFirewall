@@ -157,7 +157,10 @@ export function NormalSubmitDialog({
           </Button>
         }
       >
-        <ErrorBanner title="The next reviewer does not get this context" message={`${unshared.message} Your review itself is on the pull request.`} />
+        <ErrorBanner
+          title="The next reviewer does not get this context"
+          message={`${unshared.message} Your review itself is on the pull request.`}
+        />
       </Modal>
     )
   }
@@ -291,7 +294,8 @@ export function NormalSubmitDialog({
                   <span>Context for the next reviewer</span>
                 </div>
                 <p className="mf-submit-section__desc">
-                  This pull request came without context, so what your model worked out goes along as one comment, already resolved. Your notes and chat are not in it.
+                  This pull request came without context, so what your model worked out goes along as one comment, already resolved. Your
+                  notes and chat are not in it.
                 </p>
                 <PreviewDisclosure
                   label="The exact comment"

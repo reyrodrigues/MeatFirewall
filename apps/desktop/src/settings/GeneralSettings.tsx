@@ -165,7 +165,9 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
             {saving ? (
               <Badge variant="amber">Saving…</Badge>
             ) : saved ? (
-              <Badge variant="green" className="mf-saved">Saved</Badge>
+              <Badge variant="green" className="mf-saved">
+                Saved
+              </Badge>
             ) : null}
           </div>
 
@@ -180,14 +182,8 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
           )}
 
           {capabilities.menuBar && (
-            <FieldRow
-              label="Show menu bar icon"
-            >
-              <Toggle
-                aria-label="Show menu bar icon"
-                checked={general.menuBar}
-                onChange={(menuBar) => updateGeneral({ menuBar })}
-              />
+            <FieldRow label="Show menu bar icon">
+              <Toggle aria-label="Show menu bar icon" checked={general.menuBar} onChange={(menuBar) => updateGeneral({ menuBar })} />
             </FieldRow>
           )}
 
@@ -239,94 +235,79 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
         <div className="block-head">
           <h3>Command-line tools</h3>
           <span className="spacer" />
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={tools.rechecking}
-            onClick={() => void recheckTools()}
-          >
+          <Button variant="secondary" size="sm" loading={tools.rechecking} onClick={() => void recheckTools()}>
             Check again
           </Button>
         </div>
 
         <div className="settings-tools">
-        {TOOL_ORDER.map((name) => {
-          const info = toolsByName.get(name)
-          const meta = TOOL_LABELS[name]
-          // "Not found" is what the badge says.
-          const detail = info?.detail === "Not found" ? null : info?.detail
-          const savedOverride = toolPaths[name] ?? ""
-          const draft = drafts[name] ?? savedOverride
-          const dirty = draft.trim() !== savedOverride
+          {TOOL_ORDER.map((name) => {
+            const info = toolsByName.get(name)
+            const meta = TOOL_LABELS[name]
+            // "Not found" is what the badge says.
+            const detail = info?.detail === "Not found" ? null : info?.detail
+            const savedOverride = toolPaths[name] ?? ""
+            const draft = drafts[name] ?? savedOverride
+            const dirty = draft.trim() !== savedOverride
 
-          return (
-            <div key={name} className="settings-item-card" data-tool={name}>
-              <div className="settings-item-card__head">
-                <div className="settings-item-card__info">
-                  <div className="settings-item-card__title">
-                    <span>{meta.label}</span>
-                    {info ? (
-                      info.ok ? (
-                        <Badge variant="green">Found</Badge>
+            return (
+              <div key={name} className="settings-item-card" data-tool={name}>
+                <div className="settings-item-card__head">
+                  <div className="settings-item-card__info">
+                    <div className="settings-item-card__title">
+                      <span>{meta.label}</span>
+                      {info ? (
+                        info.ok ? (
+                          <Badge variant="green">Found</Badge>
+                        ) : (
+                          <Badge variant={OPTIONAL.has(name) ? "neutral" : "red"}>{info.path ? "Problem" : "Not found"}</Badge>
+                        )
                       ) : (
-                        <Badge variant={OPTIONAL.has(name) ? "neutral" : "red"}>{info.path ? "Problem" : "Not found"}</Badge>
-                      )
-                    ) : (
-                      <Badge>Checking…</Badge>
+                        <Badge>Checking…</Badge>
+                      )}
+                    </div>
+                    <div className="mf-field-row__help">{meta.help}</div>
+                    {(info?.path || detail) && (
+                      <div className="settings-item-card__meta">
+                        {info?.path && <code>{info.path}</code>}
+                        {info?.version && <span>{info.version}</span>}
+                        {detail && <span>{detail}</span>}
+                      </div>
                     )}
                   </div>
-                  <div className="mf-field-row__help">{meta.help}</div>
-                  {(info?.path || detail) && (
-                    <div className="settings-item-card__meta">
-                      {info?.path && <code>{info.path}</code>}
-                      {info?.version && <span>{info.version}</span>}
-                      {detail && <span>{detail}</span>}
-                    </div>
-                  )}
                 </div>
-              </div>
 
-              <Disclosure summary="Use another path" open={Boolean(savedOverride)}>
-              <div className="settings-inline-form">
-                <div className="settings-inline-form__field">
-                  <TextField
-                    ref={(el) => {
-                      fieldRefs.current[name] = el
-                    }}
-                    draftKey={`settings.general.toolPath.${name}`}
-                    initialValue={savedOverride}
-                    aria-label={`Path of ${name}`}
-                    placeholder="Found automatically"
-                    rows={1}
-                    maxHeight={48}
-                    className="settings-textfield"
-                    onValueChange={(text) => setDrafts((d) => ({ ...d, [name]: text }))}
-                    onSubmit={(text) => void handleSaveToolPath(name, text)}
-                  />
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!dirty || saving}
-                  onClick={() => void handleSaveToolPath(name)}
-                >
-                  Save
-                </Button>
-                {savedOverride && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() => void handleClearToolPath(name)}
-                  >
-                    Find automatically
-                  </Button>
-                )}
+                <Disclosure summary="Use another path" open={Boolean(savedOverride)}>
+                  <div className="settings-inline-form">
+                    <div className="settings-inline-form__field">
+                      <TextField
+                        ref={(el) => {
+                          fieldRefs.current[name] = el
+                        }}
+                        draftKey={`settings.general.toolPath.${name}`}
+                        initialValue={savedOverride}
+                        aria-label={`Path of ${name}`}
+                        placeholder="Found automatically"
+                        rows={1}
+                        maxHeight={48}
+                        className="settings-textfield"
+                        onValueChange={(text) => setDrafts((d) => ({ ...d, [name]: text }))}
+                        onSubmit={(text) => void handleSaveToolPath(name, text)}
+                      />
+                    </div>
+                    <Button variant="secondary" size="sm" disabled={!dirty || saving} onClick={() => void handleSaveToolPath(name)}>
+                      Save
+                    </Button>
+                    {savedOverride && (
+                      <Button variant="ghost" size="sm" disabled={saving} onClick={() => void handleClearToolPath(name)}>
+                        Find automatically
+                      </Button>
+                    )}
+                  </div>
+                </Disclosure>
               </div>
-              </Disclosure>
-            </div>
-          )
-        })}
+            )
+          })}
         </div>
       </div>
 
@@ -335,10 +316,7 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
           <h3>Setup and logs</h3>
         </div>
 
-        <FieldRow
-          label="Logs"
-          help={`${logsPath}, with secrets removed`}
-        >
+        <FieldRow label="Logs" help={`${logsPath}, with secrets removed`}>
           <Button variant="secondary" size="sm" onClick={() => void handleOpenLogs()}>
             Open logs
           </Button>
@@ -346,16 +324,12 @@ export function GeneralSettings({ hostActions, capabilities = {} }: GeneralSetti
 
         <div className="settings-divider" />
 
-        <FieldRow
-          label="Setup"
-          help="Nothing you saved is deleted."
-        >
+        <FieldRow label="Setup" help="Nothing you saved is deleted.">
           <Button variant="secondary" size="sm" loading={resetting} onClick={() => void handleRunSetup()}>
             Run setup again
           </Button>
         </FieldRow>
       </div>
-
     </section>
   )
 }

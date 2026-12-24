@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { A, B, PR, expectText, open, sends, show } from "./helpers.ts"
 
-const answer = (page: import("@playwright/test").Page, path = A) =>
-  page.evaluate(([pr, p]) => window.h.core.answer(pr!, p!), [PR, path])
+const answer = (page: import("@playwright/test").Page, path = A) => page.evaluate(([pr, p]) => window.h.core.answer(pr!, p!), [PR, path])
 const delta = (page: import("@playwright/test").Page, id: string, text: string) =>
   page.evaluate(([i, t]) => window.h.core.delta(i!, t!), [id, text])
 const gap = (page: import("@playwright/test").Page) =>
@@ -89,18 +88,24 @@ test("an error shows its reason and can be retried", async ({ page }) => {
 
 test("hostile markdown loads nothing and runs nothing", async ({ page }) => {
   const requests: string[] = []
-  page.on("request", (r) => { if (r.url().includes("evil")) requests.push(r.url()) })
+  page.on("request", (r) => {
+    if (r.url().includes("evil")) requests.push(r.url())
+  })
   await open(page)
   const id = await answer(page)
-  await delta(page, id, [
-    '<img src="https://evil.example/a.png" onerror="window.pwned=1">',
-    "![pixel](https://evil.example/b.png)",
-    "![ref][r]",
-    "[js](javascript:window.pwned=1) [http](http://evil.example) [rel](/evil) [ok](https://good.example/x)",
-    "See `src/github.ts:12` and ../../etc/passwd.ts:1 or src/a.ts:3-9.",
-    "",
-    "[r]: https://evil.example/c.png",
-  ].join("\n\n"))
+  await delta(
+    page,
+    id,
+    [
+      '<img src="https://evil.example/a.png" onerror="window.pwned=1">',
+      "![pixel](https://evil.example/b.png)",
+      "![ref][r]",
+      "[js](javascript:window.pwned=1) [http](http://evil.example) [rel](/evil) [ok](https://good.example/x)",
+      "See `src/github.ts:12` and ../../etc/passwd.ts:1 or src/a.ts:3-9.",
+      "",
+      "[r]: https://evil.example/c.png",
+    ].join("\n\n"),
+  )
   const bot = page.locator(".mfc-bot .mfc-md")
   await expect(bot).toContainText("See")
   await expect(bot.locator("img, a, script, iframe")).toHaveCount(0)

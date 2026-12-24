@@ -33,7 +33,8 @@ function span(range: string | undefined) {
   const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(range ?? "")
   if (!m) return null
   // A side without lines names the line before it.
-  const side = (at: string, count = "1") => (count === "0" ? { start: Number(at) + 1, end: Number(at) } : { start: Number(at), end: Number(at) + Number(count) - 1 })
+  const side = (at: string, count = "1") =>
+    count === "0" ? { start: Number(at) + 1, end: Number(at) } : { start: Number(at), end: Number(at) + Number(count) - 1 }
   return { old: side(m[1]!, m[2]), now: side(m[3]!, m[4]) }
 }
 
@@ -41,12 +42,18 @@ function span(range: string | undefined) {
  * The rows of a diff, or of one chunk of it, with the lines asked for around them. A gap ends where another
  * part of the diff begins, also one that is not in `rows`: a change is never shown as if it were none.
  */
-export function withContext(rows: readonly DiffDisplayRow[], diff: readonly DiffLine[], text: readonly string[] | null, shown: Shown): DiffDisplayRow[] {
+export function withContext(
+  rows: readonly DiffDisplayRow[],
+  diff: readonly DiffLine[],
+  text: readonly string[] | null,
+  shown: Shown,
+): DiffDisplayRow[] {
   const inDiff = diff.flatMap((l) => (l.side === "new" ? [l.line] : [])).sort((a, b) => a - b)
   const out: DiffDisplayRow[] = []
   let last: ReturnType<typeof span> = null
   const put = (from: number, to: number, shift: number) => {
-    for (let line = from; line <= to; line++) out.push({ rowIndex: outside(line), kind: "ctx", oldLine: line + shift, newLine: line, content: text![line - 1] ?? "" })
+    for (let line = from; line <= to; line++)
+      out.push({ rowIndex: outside(line), kind: "ctx", oldLine: line + shift, newLine: line, content: text![line - 1] ?? "" })
   }
   for (const row of rows) {
     const at = row.kind === "hunk" ? span(row.hunkRange) : null
@@ -86,7 +93,17 @@ export function withContext(rows: readonly DiffDisplayRow[], diff: readonly Diff
   const top = text && total !== null ? Math.min(shown.get(END)?.top ?? 0, total) : 0
   put(from, from + top - 1, last.old.end - last.now.end)
   const size = total === null ? null : total - top
-  if (size !== 0) out.push({ rowIndex: outside(0), kind: "hunk", oldLine: null, newLine: null, content: "", hunkRange: "", synthetic: true, gap: { id: END, size, up: false, down: true, from: from + top } })
+  if (size !== 0)
+    out.push({
+      rowIndex: outside(0),
+      kind: "hunk",
+      oldLine: null,
+      newLine: null,
+      content: "",
+      hunkRange: "",
+      synthetic: true,
+      gap: { id: END, size, up: false, down: true, from: from + top },
+    })
   return out
 }
 
@@ -94,7 +111,10 @@ export type More = "up" | "down" | "all"
 export function reveal(shown: Shown, gap: DiffGap, more: More): Shown {
   const { top, bottom } = shown.get(gap.id) ?? { top: 0, bottom: 0 }
   const all = more === "all"
-  const next = gap.up && more !== "down" ? { top, bottom: bottom + (all ? Infinity : MORE_LINES) } : { top: top + (all ? Infinity : MORE_LINES), bottom }
+  const next =
+    gap.up && more !== "down"
+      ? { top, bottom: bottom + (all ? Infinity : MORE_LINES) }
+      : { top: top + (all ? Infinity : MORE_LINES), bottom }
   return new Map(shown).set(gap.id, next)
 }
 
@@ -103,6 +123,12 @@ export function fullRows(diff: readonly DiffLine[], added: (row: number) => bool
   const known = new Map(diff.flatMap((l) => (l.side === "new" ? [[l.line, l.row] as const] : [])))
   return text.map((content, i) => {
     const row = known.get(i + 1)
-    return { rowIndex: row ?? outside(i + 1), kind: row !== undefined && added(row) ? "add" : "ctx", oldLine: null, newLine: i + 1, content }
+    return {
+      rowIndex: row ?? outside(i + 1),
+      kind: row !== undefined && added(row) ? "add" : "ctx",
+      oldLine: null,
+      newLine: i + 1,
+      content,
+    }
   })
 }

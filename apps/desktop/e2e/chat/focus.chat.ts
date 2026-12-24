@@ -75,7 +75,9 @@ test("a dialog keeps its autoFocus field, so a space types a space", async ({ pa
 test("composing Escape, a popover's Escape and a backdrop press keep the typed text", async ({ page }) => {
   const note = await dialog(page)
   await page.keyboard.type("long note")
-  await note.evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 229, isComposing: true, bubbles: true, cancelable: true })))
+  await note.evaluate((el) =>
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 229, isComposing: true, bubbles: true, cancelable: true })),
+  )
   await expect(note).toHaveValue("long note")
 
   await page.getByRole("button", { name: "More" }).click()

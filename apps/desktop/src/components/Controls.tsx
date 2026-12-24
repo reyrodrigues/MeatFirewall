@@ -28,13 +28,7 @@ export function Checkbox({
   return (
     <label
       htmlFor={id}
-      className={cx(
-        "mf-checkbox",
-        card && "mf-checkbox--card",
-        checked && "is-checked",
-        disabled && "mf-checkbox--disabled",
-        className,
-      )}
+      className={cx("mf-checkbox", card && "mf-checkbox--card", checked && "is-checked", disabled && "mf-checkbox--disabled", className)}
     >
       <input
         id={id}
@@ -121,14 +115,7 @@ export function RadioGroup<T extends string = string>({
         const selected = opt.value === value
         const isDisabled = disabled || Boolean(opt.disabled)
         return (
-          <label
-            key={opt.value}
-            className={cx(
-              "mf-radio-row",
-              selected && "is-selected",
-              isDisabled && "mf-radio-row--disabled",
-            )}
-          >
+          <label key={opt.value} className={cx("mf-radio-row", selected && "is-selected", isDisabled && "mf-radio-row--disabled")}>
             <input
               type="radio"
               name={name}

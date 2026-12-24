@@ -10,8 +10,10 @@ const CACHE_TTL_MS = 60_000
 export const sha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
 export const filesEntry = z.object({ head: z.string(), files: z.array(prFile) })
 export const diffsEntry = z.object({
-  head: z.string(), diffs: z.record(z.string(), z.string()),
-  fromPatches: z.boolean().optional(), missing: z.array(z.string()).optional(),
+  head: z.string(),
+  diffs: z.record(z.string(), z.string()),
+  fromPatches: z.boolean().optional(),
+  missing: z.array(z.string()).optional(),
 })
 export const commitsEntry = z.object({ head: z.string(), commits: z.array(z.object({ sha: z.string(), message: z.string() })) })
 
@@ -36,7 +38,10 @@ export async function withMaybeApplied<T>(
   } catch (err) {
     const e = classify(err)
     const unsure =
-      e.code === "timeout" || e.code === "aborted" || e.code === "network" || e.code === "internal" ||
+      e.code === "timeout" ||
+      e.code === "aborted" ||
+      e.code === "network" ||
+      e.code === "internal" ||
       (e.code === "github" && e.details?.reason === "bad_response")
     if (!unsure) throw e
     // Not "internal": the server replaces those messages, and the warning must reach the person.
@@ -124,7 +129,11 @@ export function createPRCache(o: PRCacheOptions) {
     if (!force && hit && o.clock.now() - hit.at < CACHE_TTL_MS && current(hit.entry)) return { entry: hit.entry, stale: false }
     try {
       const entry = await fetch()
-      try { o.cache.putCache(pr.id, kind, entry) } catch { /* the data is still good */ }
+      try {
+        o.cache.putCache(pr.id, kind, entry)
+      } catch {
+        /* the data is still good */
+      }
       return { entry, stale: false }
     } catch (err) {
       const e = o.classify(err)
@@ -136,7 +145,12 @@ export function createPRCache(o: PRCacheOptions) {
   const fetched = <T>(data: T, stale: boolean, cause?: AppError): Fetched<T> => ({ data, stale, ...(cause ? { cause } : {}) })
 
   /** Fetches something that belongs to one head commit, and makes sure the PR did not move meanwhile. */
-  async function atStableHead<T>(pr: PRKey, force: boolean, fetch: (d: PRDetails) => Promise<T>, complete: (value: T, d: PRDetails) => AppError | undefined): Promise<{ head: string; value: T }> {
+  async function atStableHead<T>(
+    pr: PRKey,
+    force: boolean,
+    fetch: (d: PRDetails) => Promise<T>,
+    complete: (value: T, d: PRDetails) => AppError | undefined,
+  ): Promise<{ head: string; value: T }> {
     let problem = new AppError("conflict", "The pull request changed while it was being read. Refresh to try again.")
     for (let attempt = 0; attempt < 2; attempt++) {
       const d = await o.details(pr, { force: force || attempt > 0 })

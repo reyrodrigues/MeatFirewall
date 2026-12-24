@@ -28,7 +28,9 @@ export function createPendingStore(storage: Storage | null) {
       const raw = storage?.getItem(PREFIX + key)
       const list: unknown = raw ? JSON.parse(raw) : undefined
       if (Array.isArray(list)) return list as PendingSend[]
-    } catch { /* fall back */ }
+    } catch {
+      /* fall back */
+    }
     return memory.get(key) ?? []
   }
   const write = (key: string, list: PendingSend[]) => {
@@ -37,9 +39,15 @@ export function createPendingStore(storage: Storage | null) {
     try {
       if (list.length) storage?.setItem(PREFIX + key, JSON.stringify(list))
       else storage?.removeItem(PREFIX + key)
-    } catch { /* memory has it */ }
+    } catch {
+      /* memory has it */
+    }
   }
-  const drop = (key: string, id: string) => write(key, read(key).filter((p) => p.id !== id))
+  const drop = (key: string, id: string) =>
+    write(
+      key,
+      read(key).filter((p) => p.id !== id),
+    )
 
   return {
     /** Call before the field is emptied. */

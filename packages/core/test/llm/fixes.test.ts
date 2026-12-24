@@ -28,12 +28,14 @@ const answered = [
   ev({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } }),
   ev({ type: "message_stop" }),
 ].join("")
-const chunk = (content: string, finish: string | null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason: finish }] })}\n\n`
+const chunk = (content: string, finish: string | null) =>
+  `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason: finish }] })}\n\n`
 const ok = () => sse(chunk("hi", "stop") + "data: [DONE]\n\n")
 
 describe("3: keep-alives", () => {
   // Each event resets the idle timers, so what matters is that keep-alives become events.
-  const beats = async (s: ReturnType<typeof setup>) => (await collect(s.client().stream(request()))).filter((e) => e.type === "reasoning").length
+  const beats = async (s: ReturnType<typeof setup>) =>
+    (await collect(s.client().stream(request()))).filter((e) => e.type === "reasoning").length
 
   test("Anthropic pings are passed on", async () => {
     const h = host(() => sse(started + thinking + ev({ type: "ping" }).repeat(8) + answered, 1000))
@@ -62,12 +64,24 @@ describe("reasoning is passed on as it is written", () => {
   test.each([
     ["reasoning_content", piece({ reasoning_content: "let me " }) + piece({ reasoning_content: "see" })],
     ["reasoning", piece({ reasoning: "let me " }) + piece({ reasoning: "see" })],
-    ["reasoning_details", piece({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "let me " }] }) + piece({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "see" }] })],
-    ["both fields, once", piece({ reasoning: "let me ", reasoning_details: [{ type: "reasoning.text", index: 0, text: "let me " }] }) + piece({ reasoning: "see", reasoning_details: [{ type: "reasoning.text", index: 0, text: "see" }] })],
+    [
+      "reasoning_details",
+      piece({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "let me " }] }) +
+        piece({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "see" }] }),
+    ],
+    [
+      "both fields, once",
+      piece({ reasoning: "let me ", reasoning_details: [{ type: "reasoning.text", index: 0, text: "let me " }] }) +
+        piece({ reasoning: "see", reasoning_details: [{ type: "reasoning.text", index: 0, text: "see" }] }),
+    ],
     ["Mistral's chunks", piece({ content: [{ type: "thinking", thinking: [{ type: "text", text: "let me see" }] }] })],
     ["a <think> tag", chunk("<thi", null) + chunk("nk>let me", null) + chunk(" see</th", null) + chunk("ink>", null)],
   ])("%s", async (_name, sent) => {
-    const events = await collect(setup(host(() => sse(sent + end)).url).client().stream(request()))
+    const events = await collect(
+      setup(host(() => sse(sent + end)).url)
+        .client()
+        .stream(request()),
+    )
     expect(thoughts(events)).toBe("let me see")
     expect(textOf(events)).toBe("done")
   })
@@ -83,16 +97,37 @@ describe("reasoning is passed on as it is written", () => {
   })
 
   test("a model that does not know the setting still thinks", async () => {
-    const h = host((r) => (r.body.thinking?.display
-      ? json({ type: "error", error: { type: "invalid_request_error", message: "thinking.adaptive.display: Extra inputs are not permitted" } }, 400)
-      : sse(started + thinking + answered)))
-    expect(textOf(await collect(claude(h.url).client().stream(request({ showReasoning: true }))))).toBe("done")
+    const h = host((r) =>
+      r.body.thinking?.display
+        ? json(
+            {
+              type: "error",
+              error: { type: "invalid_request_error", message: "thinking.adaptive.display: Extra inputs are not permitted" },
+            },
+            400,
+          )
+        : sse(started + thinking + answered),
+    )
+    expect(
+      textOf(
+        await collect(
+          claude(h.url)
+            .client()
+            .stream(request({ showReasoning: true })),
+        ),
+      ),
+    ).toBe("done")
     expect(h.seen.at(-1)!.body.thinking).toEqual({ type: "adaptive" })
   })
 })
 
 const MINUTE = 60_000
-const doneEvent: LlmEvent = { type: "done", stop: "end", usage: { inputTokens: 1, outputTokens: 1, cachedInputTokens: 0 }, assistant: { role: "assistant", content: [] } }
+const doneEvent: LlmEvent = {
+  type: "done",
+  stop: "end",
+  usage: { inputTokens: 1, outputTokens: 1, cachedInputTokens: 0 },
+  assistant: { role: "assistant", content: [] },
+}
 
 /** A model call on a clock that the stream itself moves: each step is [minutes later, event]. */
 function timed(steps: [number, LlmEvent][]) {
@@ -112,7 +147,10 @@ describe("A: a host that only keeps the connection open", () => {
   const beat = (minutes: number): [number, LlmEvent] => [minutes, HEARTBEAT]
 
   test("is given up after 20 minutes, saying why", async () => {
-    await expect(timed([beat(8), beat(8), beat(8), [0, doneEvent]])).rejects.toMatchObject({ code: "timeout", message: expect.stringContaining("20 minutes") })
+    await expect(timed([beat(8), beat(8), beat(8), [0, doneEvent]])).rejects.toMatchObject({
+      code: "timeout",
+      message: expect.stringContaining("20 minutes"),
+    })
   })
 
   test("any real event starts the 20 minutes again", async () => {
@@ -121,7 +159,10 @@ describe("A: a host that only keeps the connection open", () => {
     }
   })
 
-  for (const [kind, only] of [["anthropic", ev({ type: "ping" })], ["openai-compatible", ": keep-alive\n\n"]] as const) {
+  for (const [kind, only] of [
+    ["anthropic", ev({ type: "ping" })],
+    ["openai-compatible", ": keep-alive\n\n"],
+  ] as const) {
     test(`ends a real ${kind} stream of nothing but keep-alives, and the connection test too`, async () => {
       // Keeps sending, for as long as anyone listens.
       const forever = () =>
@@ -135,7 +176,12 @@ describe("A: a host that only keeps the connection open", () => {
       const s = setup(h.url, { kind, presetId: kind === "anthropic" ? "anthropic" : "custom" }, { quietTimeoutMs: 50 })
       // Every reading of this clock is later, so no real time has to pass.
       let now = 0
-      const call = callModel(s.client(), request(), { signal: new AbortController().signal, idleMs: 30_000, quietMs: 50, now: () => (now += 10) })
+      const call = callModel(s.client(), request(), {
+        signal: new AbortController().signal,
+        idleMs: 30_000,
+        quietMs: 50,
+        now: () => (now += 10),
+      })
       await expect(call).rejects.toMatchObject({ code: "timeout" })
       expect(await s.client().test("m1")).toMatchObject({ ok: false, error: { code: "timeout" } })
     })
@@ -145,7 +191,18 @@ describe("A: a host that only keeps the connection open", () => {
     const tool = ev({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "t", name: "f", input: {} } })
     const delta = (index: number, d: Record<string, unknown>) => ev({ type: "content_block_delta", index, delta: d })
     const h = host(() =>
-      sse(started + thinking + delta(0, { type: "thinking_delta", thinking: "" }) + delta(0, { type: "signature_delta", signature: "s" }) + ev({ type: "ping" }) + tool + delta(1, { type: "input_json_delta", partial_json: "{}" }) + ev({ type: "message_delta", delta: { stop_reason: "tool_use" } }) + ev({ type: "message_stop" }), 1000),
+      sse(
+        started +
+          thinking +
+          delta(0, { type: "thinking_delta", thinking: "" }) +
+          delta(0, { type: "signature_delta", signature: "s" }) +
+          ev({ type: "ping" }) +
+          tool +
+          delta(1, { type: "input_json_delta", partial_json: "{}" }) +
+          ev({ type: "message_delta", delta: { stop_reason: "tool_use" } }) +
+          ev({ type: "message_stop" }),
+        1000,
+      ),
     )
     const events = await collect(setup(h.url, { presetId: "anthropic", kind: "anthropic" }).client().stream(request()))
     expect(events.filter((e) => e.type === "reasoning").map((e) => e !== HEARTBEAT)).toEqual([true, true, true, false, true])
@@ -153,7 +210,13 @@ describe("A: a host that only keeps the connection open", () => {
 })
 
 describe("B: Qwen's insufficient_quota", () => {
-  const body = { error: { message: "You exceeded your current quota, please check your plan and billing details.", type: "insufficient_quota", code: "insufficient_quota" } }
+  const body = {
+    error: {
+      message: "You exceeded your current quota, please check your plan and billing details.",
+      type: "insufficient_quota",
+      code: "insufficient_quota",
+    },
+  }
 
   for (const [name, over, baseUrl] of [
     ["by preset", { presetId: "qwen" }, undefined],
@@ -173,14 +236,17 @@ describe("B: Qwen's insufficient_quota", () => {
   })
 
   test("but an unpaid account still does", async () => {
-    const h = host(() => json({ error: { code: "Arrearage", message: "Access denied, please make sure your account is in good standing." } }, 403))
+    const h = host(() =>
+      json({ error: { code: "Arrearage", message: "Access denied, please make sure your account is in good standing." } }, 403),
+    )
     expect((await failure(setup(h.url, { presetId: "qwen" }).client().stream(request()))).error.code).toBe("llm_auth")
   })
 })
 
 describe("6: refused settings and tools", () => {
   const tools = [{ name: "read_file", description: "d", inputSchema: { type: "object" } }]
-  const MESSAGE = "Function tools with reasoning_effort are not supported for gpt-5.4 in /v1/chat/completions. Please use /v1/responses instead."
+  const MESSAGE =
+    "Function tools with reasoning_effort are not supported for gpt-5.4 in /v1/chat/completions. Please use /v1/responses instead."
   const refuse = () => json({ error: { message: MESSAGE, type: "invalid_request_error", param: "reasoning_effort" } }, 400)
 
   test("an effort refused for a tool request is still sent with briefs", async () => {

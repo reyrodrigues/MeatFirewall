@@ -18,12 +18,16 @@ import { decide, requirePR, sameLogin, snapshot, type Snapshot } from "./snapsho
 function certainlyNotSent(err: AppError): boolean {
   // The GitHub client sets this when the request may have gone through.
   if (err.details?.maybeApplied) return false
-  if (["tool_missing", "gh_unauthenticated", "offline", "head_moved", "invalid_input", "invalid_url", "not_found"].includes(err.code)) return true
+  if (["tool_missing", "gh_unauthenticated", "offline", "head_moved", "invalid_input", "invalid_url", "not_found"].includes(err.code))
+    return true
   const status = err.details?.status
   return typeof status === "number" && status >= 400 && status < 500
 }
 
-interface PreviewRecord { signature: string; createdAt: number }
+interface PreviewRecord {
+  signature: string
+  createdAt: number
+}
 type Attempt = "sending" | "unknown" | "done"
 /** Holds the review most recently sent from here, so only a repeat of that one is a duplicate. */
 const LAST = "last"
@@ -50,7 +54,8 @@ export function submitter(deps: PublishDeps) {
     return promise
   }
 
-  const moved = (head: string) => new AppError("head_moved", "The PR has new commits. Nothing was published; look at what changed first.", { headSha: head })
+  const moved = (head: string) =>
+    new AppError("head_moved", "The PR has new commits. Nothing was published; look at what changed first.", { headSha: head })
 
   async function assertHead(pr: PRRecord, expected: string): Promise<void> {
     const head = await deps.github.headSha(pr)
@@ -67,7 +72,11 @@ export function submitter(deps: PublishDeps) {
     return once(prId, ["review", event, input.body, input.keepSecrets ?? [], expectedHeadSha, input.planHash], async () => {
       const body = input.body.trim()
       const found = redactText(body, "review body").findings.filter((f) => !input.keepSecrets?.includes(f.id))
-      if (found.length) throw new AppError("invalid_input", `The review text holds what looks like a secret (${found.map((f) => `${f.kind}: ${f.preview}`).join(", ")}). Remove it and try again.`)
+      if (found.length)
+        throw new AppError(
+          "invalid_input",
+          `The review text holds what looks like a secret (${found.map((f) => `${f.kind}: ${f.preview}`).join(", ")}). Remove it and try again.`,
+        )
       if (!body && event !== "APPROVE") throw new AppError("invalid_input", "GitHub needs a text for this review")
 
       const s = await snapshot(deps, prId)
@@ -77,17 +86,30 @@ export function submitter(deps: PublishDeps) {
       const key = secretId(JSON.stringify([event, expectedHeadSha, body, ...(placed.length ? [placed] : [])]))
       const before = deps.store.getPublishState(url, key)
       const last = deps.store.getPublishState(url, LAST)
-      if (before === "done" && (last === undefined || last === key)) throw new AppError("conflict", "You already posted exactly this review on this commit. Change the summary to post another one.")
-      if (before && before !== "done") throw new AppError("conflict", "An earlier attempt may already have posted this review. Check the PR on GitHub; to post another one, change the summary.")
+      if (before === "done" && (last === undefined || last === key))
+        throw new AppError("conflict", "You already posted exactly this review on this commit. Change the summary to post another one.")
+      if (before && before !== "done")
+        throw new AppError(
+          "conflict",
+          "An earlier attempt may already have posted this review. Check the PR on GitHub; to post another one, change the summary.",
+        )
 
       if (s.headSha !== expectedHeadSha) throw moved(s.headSha)
-      if (s.self && event !== "COMMENT") throw new AppError("invalid_input", "GitHub does not let you approve or request changes on your own PR")
+      if (s.self && event !== "COMMENT")
+        throw new AppError("invalid_input", "GitHub does not let you approve or request changes on your own PR")
       const d = decide(s)
-      if (!d.ready) throw new AppError("conflict", `Every file needs a current verdict first (${d.decided} of ${d.total})${d.stale.length ? `. Changed since your verdict: ${d.stale.join(", ")}` : ""}`)
+      if (!d.ready)
+        throw new AppError(
+          "conflict",
+          `Every file needs a current verdict first (${d.decided} of ${d.total})${d.stale.length ? `. Changed since your verdict: ${d.stale.join(", ")}` : ""}`,
+        )
       if (event === "APPROVE" && d.changes.length) throw new AppError("conflict", "You asked for changes, so this cannot be an approval")
 
       const shared = await sharedContext(deps, s, input.keepSecrets)
-      if (planHash(s, d, { event, body, headSha: expectedHeadSha, keepSecrets: input.keepSecrets, comments, sharedContext: shared?.body }) !== input.planHash) {
+      if (
+        planHash(s, d, { event, body, headSha: expectedHeadSha, keepSecrets: input.keepSecrets, comments, sharedContext: shared?.body }) !==
+        input.planHash
+      ) {
         throw new AppError("conflict", "This is no longer what you were shown. Nothing was published; look at the review again.")
       }
 
@@ -101,7 +123,12 @@ export function submitter(deps: PublishDeps) {
       mark("sending")
       try {
         // The plan's body is already free of local paths; a body edited since is cleaned here.
-        await deps.github.submitReview(s.pr, { event, body: scrubFor(deps, s)(body), commitSha: expectedHeadSha, ...(placed.length ? { comments: placed } : {}) })
+        await deps.github.submitReview(s.pr, {
+          event,
+          body: scrubFor(deps, s)(body),
+          commitSha: expectedHeadSha,
+          ...(placed.length ? { comments: placed } : {}),
+        })
       } catch (err) {
         const e = toAppError(err)
         if (certainlyNotSent(e)) {
@@ -129,7 +156,9 @@ export function submitter(deps: PublishDeps) {
       const own = comments.filter((c) => isShared(c) && sameLogin(c.author, s.viewer)).at(-1)
       if (own?.body === shared.body) return {}
       const comment = own ? await deps.github.updateComment(s.pr, own.id, shared.body) : await deps.github.createComment(s.pr, shared.body)
-      await deps.github.minimizeComment(s.pr, comment.nodeId).catch((err) => deps.logger?.warn("could not resolve the shared context", { prId: s.pr.id, code: toAppError(err).code }))
+      await deps.github
+        .minimizeComment(s.pr, comment.nodeId)
+        .catch((err) => deps.logger?.warn("could not resolve the shared context", { prId: s.pr.id, code: toAppError(err).code }))
       return {}
     } catch (err) {
       const e = toAppError(err)
@@ -159,7 +188,8 @@ export function submitter(deps: PublishDeps) {
     try {
       const { data, stale, cause } = await deps.github.threads(s.pr, { force: true })
       if (stale) throw cause ?? new AppError("offline", "GitHub could not be reached.")
-      const key = (c: { path: string | null; side: string; line: number | null; body: string }) => JSON.stringify([c.path, c.side, c.line, c.body.replace(/\r\n/g, "\n").trim()])
+      const key = (c: { path: string | null; side: string; line: number | null; body: string }) =>
+        JSON.stringify([c.path, c.side, c.line, c.body.replace(/\r\n/g, "\n").trim()])
       const there = data.filter((t) => sameLogin(t.comments[0]?.author, s.viewer)).map((t) => key({ ...t, body: t.comments[0]!.body }))
       const left = placed.filter((c) => {
         const at = there.indexOf(key(c))
@@ -190,7 +220,8 @@ export function submitter(deps: PublishDeps) {
   /** `at` fixes the comment's time of writing; without it the previewed one is kept while nothing changes. */
   async function build(prId: string, input: { note?: string; keepSecrets?: string[] }, at?: number) {
     const s = await snapshot(deps, prId)
-    if (!s.self || !sameLogin(s.viewer, s.details.author)) throw new AppError("invalid_input", "Only the PR's author can publish its review context")
+    if (!s.self || !sameLogin(s.viewer, s.details.author))
+      throw new AppError("invalid_input", "Only the PR's author can publish its review context")
     const previewed = deps.store.getCache<PreviewRecord>(prId, PREVIEW)?.data
     const existing = await ownComment(s)
     const composed = await compose(deps, s, {
@@ -224,13 +255,17 @@ export function submitter(deps: PublishDeps) {
       if (s.headSha !== expectedHeadSha) throw moved(s.headSha)
       const d = decide(s)
       if (!d.ready) throw new AppError("conflict", "The context is uploaded once you have gone through every file as it is now")
-      if (previewHash(createdAt, preview.body, preview.comments) !== input.previewHash) throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
+      if (previewHash(createdAt, preview.body, preview.comments) !== input.previewHash)
+        throw new AppError("conflict", "The comment differs from the preview. Open the preview again, then publish.")
 
       await assertHead(s.pr, expectedHeadSha)
       // One write, never repeated here. A later attempt looks the comment up first, so it updates rather than duplicates.
       let comment: IssueComment
       if (existing && existing.body === preview.body) comment = existing
-      else comment = existing ? await deps.github.updateComment(s.pr, existing.id, preview.body) : await deps.github.createComment(s.pr, preview.body)
+      else
+        comment = existing
+          ? await deps.github.updateComment(s.pr, existing.id, preview.body)
+          : await deps.github.createComment(s.pr, preview.body)
 
       const at = deps.clock.now()
       const ref = { id: comment.id, url: comment.url, at, resolved: false }
@@ -243,7 +278,13 @@ export function submitter(deps: PublishDeps) {
         deps.logger?.warn("could not resolve the context comment", { prId, code: toAppError(err).code })
       }
       if (resolved) record(prId, { contextComment: { ...ref, resolved: true } })
-      return { url: comment.url, resolved, updated: Boolean(existing), chars: preview.body.length, ...(await postComments(s, preview.comments)) }
+      return {
+        url: comment.url,
+        resolved,
+        updated: Boolean(existing),
+        chars: preview.body.length,
+        ...(await postComments(s, preview.comments)),
+      }
     })
   }
 

@@ -9,27 +9,79 @@ const diff = diffText("a.ts", hunk(1, " keep", "-old", "+new"))
 const pr = { id: "p", sessions: [] } as unknown as PRRecord
 const details = { headSha: "h", title: "t", body: "b" } as PRDetails
 
-function reason(opts: { brief?: Partial<Brief> | null; context?: Partial<WrittenContext>; store?: (s: MemoryStore) => void; pr?: PRRecord; details?: PRDetails | null } = {}) {
+function reason(
+  opts: {
+    brief?: Partial<Brief> | null
+    context?: Partial<WrittenContext>
+    store?: (s: MemoryStore) => void
+    pr?: PRRecord
+    details?: PRDetails | null
+  } = {},
+) {
   const store = new MemoryStore()
   store.putPR(pr)
-  const context: WrittenContext = { summary: "s", goals: [], unannounced: [], unsupported: [], questions: [], files: {}, order: ["a.ts"], skip: { "a.ts": "Only import order" }, commits: 1, model: "m", createdAt: 1, ...opts.context }
+  const context: WrittenContext = {
+    summary: "s",
+    goals: [],
+    unannounced: [],
+    unsupported: [],
+    questions: [],
+    files: {},
+    order: ["a.ts"],
+    skip: { "a.ts": "Only import order" },
+    commits: 1,
+    model: "m",
+    createdAt: 1,
+    ...opts.context,
+  }
   saveWritten(store, "p", writtenKey({ details, files: [], diffs: {} }), context)
-  if (opts.brief !== null) store.putBrief("p", { v: 2, path: "a.ts", lowTouch: false, severity: 1, title: "t", what: "", why: "", intent: "matches", concerns: [], steps: [], sessions: [], diffHash: "x", origin: "local", createdAt: 1, ...opts.brief })
+  if (opts.brief !== null)
+    store.putBrief("p", {
+      v: 2,
+      path: "a.ts",
+      lowTouch: false,
+      severity: 1,
+      title: "t",
+      what: "",
+      why: "",
+      intent: "matches",
+      concerns: [],
+      steps: [],
+      sessions: [],
+      diffHash: "x",
+      origin: "local",
+      createdAt: 1,
+      ...opts.brief,
+    })
   opts.store?.(store)
-  return triage(store as unknown as Parameters<typeof triage>[0], opts.pr ?? pr, opts.details === null ? undefined : (opts.details ?? details)).skipReason(prFile("a.ts"), diff, "x")
+  return triage(
+    store as unknown as Parameters<typeof triage>[0],
+    opts.pr ?? pr,
+    opts.details === null ? undefined : (opts.details ?? details),
+  ).skipReason(prFile("a.ts"), diff, "x")
 }
 
 describe("a file named for skipping", () => {
   test("is left out when its brief finds nothing either", () => expect(reason()).toBe("Only import order, says your model"))
 
   test("stays without a current brief that agrees", () => {
-    for (const brief of [null, { diffHash: "older" }, { error: "failed" }, { severity: 3 }, { concerns: ["look here"] }, { intent: "unexplained" }, { intent: "partial" }] as const)
+    for (const brief of [
+      null,
+      { diffHash: "older" },
+      { error: "failed" },
+      { severity: 3 },
+      { concerns: ["look here"] },
+      { intent: "unexplained" },
+      { intent: "partial" },
+    ] as const)
       expect(reason({ brief: brief as Partial<Brief> | null })).toBeUndefined()
   })
 
   test("stays when the context itself doubts it, or the person decided on it", () => {
     expect(reason({ context: { unannounced: ["a.ts drops the timeout"] } })).toBeUndefined()
-    expect(reason({ store: (s) => (s.states = [{ path: "a.ts", reviewed: false, verdict: { verdict: "changes", at: 1, diffHash: "x" } }]) })).toBeUndefined()
+    expect(
+      reason({ store: (s) => (s.states = [{ path: "a.ts", reviewed: false, verdict: { verdict: "changes", at: 1, diffHash: "x" } }]) }),
+    ).toBeUndefined()
   })
 
   test("stays when the pull request has moved on, is unknown, or has real context", () => {
@@ -41,8 +93,20 @@ describe("a file named for skipping", () => {
 })
 
 describe("files a person always has to look at", () => {
-  test.each([".github/workflows/ci.yml", "package.json", "web/bun.lock", "go.sum", "Dockerfile", "db/migrations/1.py", "x.sql", "run.sh", "vite.config.ts", ".env.example", "CODEOWNERS", "CLAUDE.md"])("%s", (path) =>
-    expect(mustLook(prFile(path), diff)).toBe(true))
+  test.each([
+    ".github/workflows/ci.yml",
+    "package.json",
+    "web/bun.lock",
+    "go.sum",
+    "Dockerfile",
+    "db/migrations/1.py",
+    "x.sql",
+    "run.sh",
+    "vite.config.ts",
+    ".env.example",
+    "CODEOWNERS",
+    "CLAUDE.md",
+  ])("%s", (path) => expect(mustLook(prFile(path), diff)).toBe(true))
 
   test("no diff, deleted, made executable, hidden characters, lines too long to have been read", () => {
     expect(mustLook(prFile("a.ts"), undefined)).toBe(true)

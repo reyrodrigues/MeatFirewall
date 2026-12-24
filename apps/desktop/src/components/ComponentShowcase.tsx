@@ -78,8 +78,12 @@ export function ComponentShowcase() {
             <div key={swatch.name} className="mf-swatch">
               <span className="mf-swatch__chip" style={{ background: `var(${swatch.name})` }} />
               <div>
-                <div className="mono" style={{ fontSize: 11 }}>{swatch.name}</div>
-                <div className="muted mono" style={{ fontSize: 11 }}>{swatch.value}</div>
+                <div className="mono" style={{ fontSize: 11 }}>
+                  {swatch.name}
+                </div>
+                <div className="muted mono" style={{ fontSize: 11 }}>
+                  {swatch.value}
+                </div>
               </div>
             </div>
           ))}
@@ -97,8 +101,12 @@ export function ComponentShowcase() {
           <Button variant="ghost">Refresh</Button>
           <Button variant="approve">Approve</Button>
           <Button variant="danger">Changes</Button>
-          <Button variant="primary" size="sm">Small</Button>
-          <Button variant="primary" size="lg">Large</Button>
+          <Button variant="primary" size="sm">
+            Small
+          </Button>
+          <Button variant="primary" size="lg">
+            Large
+          </Button>
           <Button disabled>Disabled</Button>
           <IconButton aria-label="Settings" subtle>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -106,12 +114,7 @@ export function ComponentShowcase() {
               <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
             </svg>
           </IconButton>
-          <SplitButton
-            variant="primary"
-            label="Publish"
-            onPrimaryClick={() => setModalOpen(true)}
-            onMenuClick={() => setModalOpen(true)}
-          />
+          <SplitButton variant="primary" label="Publish" onPrimaryClick={() => setModalOpen(true)} onMenuClick={() => setModalOpen(true)} />
           <SegmentedControl
             aria-label="Effort level"
             value={effort}
@@ -155,7 +158,9 @@ export function ComponentShowcase() {
           <StatusPill status="diverges" />
           <Pill variant="warn">Large file · 1,240 changed lines</Pill>
           <Chip>Claude · ses_d66f… · 4 edits</Chip>
-          <Chip dotColor="blue" imported>@dana · Claude · imported</Chip>
+          <Chip dotColor="blue" imported>
+            @dana · Claude · imported
+          </Chip>
         </div>
       </section>
 
@@ -165,13 +170,7 @@ export function ComponentShowcase() {
         </div>
         <div className="settings-section">
           <div className="settings-section">
-            <SearchInput
-              aria-label="Filter models"
-              placeholder="Filter models…"
-              value={search}
-              onValueChange={setSearch}
-              shortcut="⌘F"
-            />
+            <SearchInput aria-label="Filter models" placeholder="Filter models…" value={search} onValueChange={setSearch} shortcut="⌘F" />
             <Input
               label="API Key"
               type="password"
@@ -190,35 +189,14 @@ export function ComponentShowcase() {
                 { value: "ollama", label: "Local Ollama" },
               ]}
             />
-            <Textarea
-              label="Summary (optional)"
-              value={summary}
-              onChange={(e) => setSummary(e.target.value)}
-              rows={3}
-            />
+            <Textarea label="Summary (optional)" value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} />
           </div>
           <div className="settings-section">
-            <FieldRow
-              label="Brief the files when a PR is opened"
-              help="Capturing a PR never spends tokens."
-            >
-              <Toggle
-                aria-label="Brief the files when a PR is opened"
-                checked={autoBrief}
-                onChange={setAutoBrief}
-              />
+            <FieldRow label="Brief the files when a PR is opened" help="Capturing a PR never spends tokens.">
+              <Toggle aria-label="Brief the files when a PR is opened" checked={autoBrief} onChange={setAutoBrief} />
             </FieldRow>
-            <FieldRow
-              label="Parallel brief calls"
-              help="Files briefed at the same time."
-            >
-              <Stepper
-                aria-label="Parallel brief calls"
-                value={parallelCalls}
-                onChange={setParallelCalls}
-                min={1}
-                max={8}
-              />
+            <FieldRow label="Parallel brief calls" help="Files briefed at the same time.">
+              <Stepper aria-label="Parallel brief calls" value={parallelCalls} onChange={setParallelCalls} min={1} max={8} />
             </FieldRow>
             <RadioGroup
               aria-label="Publish target"
@@ -266,9 +244,15 @@ export function ComponentShowcase() {
           >
             {({ close }) => (
               <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: 4 }}>
-                <div className="muted" style={{ fontSize: 11 }}>Quick actions</div>
-                <Button variant="ghost" size="sm" onClick={close}>Switch reviewer model</Button>
-                <Button variant="ghost" size="sm" onClick={close}>Re-brief current file</Button>
+                <div className="muted" style={{ fontSize: 11 }}>
+                  Quick actions
+                </div>
+                <Button variant="ghost" size="sm" onClick={close}>
+                  Switch reviewer model
+                </Button>
+                <Button variant="ghost" size="sm" onClick={close}>
+                  Re-brief current file
+                </Button>
               </div>
             )}
           </Popover>
@@ -337,7 +321,15 @@ export function ComponentShowcase() {
             <Tabs
               aria-label="Inspect tabs"
               items={[
-                { id: "overview", label: "Overview", content: <p className="muted">Active sidebar section: <b>{navId}</b></p> },
+                {
+                  id: "overview",
+                  label: "Overview",
+                  content: (
+                    <p className="muted">
+                      Active sidebar section: <b>{navId}</b>
+                    </p>
+                  ),
+                },
                 { id: "markdown", label: "Sanitized Markdown", content: <MarkdownView content={SAMPLE_MARKDOWN} /> },
               ]}
             />
@@ -355,7 +347,9 @@ export function ComponentShowcase() {
           <>
             <Button onClick={() => setModalOpen(false)}>Cancel</Button>
             <span className="spacer" />
-            <span className="muted" style={{ fontSize: 11 }}>Nothing is sent until you press upload</span>
+            <span className="muted" style={{ fontSize: 11 }}>
+              Nothing is sent until you press upload
+            </span>
             <Button variant="primary" size="lg" onClick={() => setModalOpen(false)}>
               Upload context
             </Button>

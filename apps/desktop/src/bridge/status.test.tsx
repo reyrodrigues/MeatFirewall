@@ -7,7 +7,14 @@ import { createTauriClient } from "./tauri.ts"
 
 afterEach(cleanup)
 
-const status = (state: string, extra: Record<string, unknown> = {}) => ({ state, version: null, home: null, restarts: 0, error: null, ...extra })
+const status = (state: string, extra: Record<string, unknown> = {}) => ({
+  state,
+  version: null,
+  home: null,
+  restarts: 0,
+  error: null,
+  ...extra,
+})
 const tick = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 
 function tauri(first: unknown = status("running")) {
@@ -20,11 +27,13 @@ function tauri(first: unknown = status("running")) {
   return { client, invoke, send, lists }
 }
 
-const wrap = (client: CoreClient) => ({ children }: { children: ReactNode }) => (
-  <StrictMode>
-    <CoreProvider client={client}>{children}</CoreProvider>
-  </StrictMode>
-)
+const wrap =
+  (client: CoreClient) =>
+  ({ children }: { children: ReactNode }) => (
+    <StrictMode>
+      <CoreProvider client={client}>{children}</CoreProvider>
+    </StrictMode>
+  )
 
 describe("core status over Tauri", () => {
   test("follows core_status and core://status, and refetches queries once the core is back", async () => {
@@ -37,7 +46,11 @@ describe("core status over Tauri", () => {
     await t.send(status("running"))
     expect(t.lists()).toBe(before)
     await t.send(status("restarting", { restarts: 1, error: { code: "internal", message: "The core stopped unexpectedly (9)" } }))
-    expect(result.current.status).toMatchObject({ state: "restarting", restarts: 1, error: { message: "The core stopped unexpectedly (9)" } })
+    expect(result.current.status).toMatchObject({
+      state: "restarting",
+      restarts: 1,
+      error: { message: "The core stopped unexpectedly (9)" },
+    })
     expect(t.lists()).toBe(before)
     await t.send(status("running", { restarts: 1, version: "1.0" }))
     await tick()

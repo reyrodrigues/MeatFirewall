@@ -6,13 +6,38 @@ import type { Brief, BriefStep, CoreClient, FileRow } from "@meatfirewall/shared
 import { useAutopilot, isFileReviewedForAutopilot, type ShownDiff, type UseAutopilotOptions } from "./autopilot.ts"
 
 const F = (path: string, o: Partial<FileRow> = {}): FileRow => ({
-  path, previousPath: null, status: "modified", additions: 20, deletions: 10, hasDiff: true, sessionCount: 1,
-  large: false, pureRename: false, lowTouch: false, lowTouchReason: null, diffHash: "h", reviewed: false,
-  verdict: null, verdictStale: false, progress: null, ...o,
+  path,
+  previousPath: null,
+  status: "modified",
+  additions: 20,
+  deletions: 10,
+  hasDiff: true,
+  sessionCount: 1,
+  large: false,
+  pureRename: false,
+  lowTouch: false,
+  lowTouchReason: null,
+  diffHash: "h",
+  reviewed: false,
+  verdict: null,
+  verdictStale: false,
+  progress: null,
+  ...o,
 })
 const B = (path: string, n = 1, o: Partial<Brief> = {}): Brief => ({
-  v: 2, path, lowTouch: false, severity: 3, title: "t", what: "w", why: "y", intent: "matches", concerns: [],
-  sessions: [], diffHash: "h", origin: "local", createdAt: 1,
+  v: 2,
+  path,
+  lowTouch: false,
+  severity: 3,
+  title: "t",
+  what: "w",
+  why: "y",
+  intent: "matches",
+  concerns: [],
+  sessions: [],
+  diffHash: "h",
+  origin: "local",
+  createdAt: 1,
   steps: Array.from({ length: n }, (_, i) => ({ title: `s${i}`, note: "", rows: [[i * 5, i * 5 + 4]] as [number, number][] })),
   ...o,
 })
@@ -22,7 +47,10 @@ function fakeCore(delay?: (method: string, input: any) => Promise<unknown> | und
   const calls: Array<[string, any]> = []
   const core = {
     call: (m: string, i: any) => {
-      const run = () => { calls.push([m, i]); return Promise.resolve({}) }
+      const run = () => {
+        calls.push([m, i])
+        return Promise.resolve({})
+      }
       const d = delay?.(m, i)
       return d ? d.then(run) : run()
     },
@@ -34,19 +62,40 @@ function fakeCore(delay?: (method: string, input: any) => Promise<unknown> | und
   return { core, calls, marks, chunkMarks }
 }
 
-const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+const tick = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
 
 type Props = Partial<UseAutopilotOptions>
 function setup(core: CoreClient, initial: Props) {
-  const base: UseAutopilotOptions = { core, prId: "p", files: [F("a"), F("b")], order: [], briefsStatus: "done", currentBrief: B("a"), shown: shownAt("a") }
+  const base: UseAutopilotOptions = {
+    core,
+    prId: "p",
+    files: [F("a"), F("b")],
+    order: [],
+    briefsStatus: "done",
+    currentBrief: B("a"),
+    shown: shownAt("a"),
+  }
   const h = renderHook((p: Props) => useAutopilot({ ...base, ...p }), { initialProps: initial })
   let props = initial
-  return { ...h, set: (next: Props) => { props = { ...props, ...next }; h.rerender(props) }, play: () => act(() => h.result.current.play()) }
+  return {
+    ...h,
+    set: (next: Props) => {
+      props = { ...props, ...next }
+      h.rerender(props)
+    },
+    play: () => act(() => h.result.current.play()),
+  }
 }
 
 /** A host whose diff pane shows whatever autopilot selects, with a matching brief. */
 function useHost(opts: Omit<UseAutopilotOptions, "shown" | "currentBrief" | "activePath" | "activeChunkIndex">, stepsPer: number) {
-  const [view, setView] = useState<{ path: string; chunk?: number }>({ path: opts.files[0]!.path, chunk: opts.files[0]!.large ? 0 : undefined })
+  const [view, setView] = useState<{ path: string; chunk?: number }>({
+    path: opts.files[0]!.path,
+    chunk: opts.files[0]!.large ? 0 : undefined,
+  })
   const file = opts.files.find((f) => f.path === view.path)!
   const chunk = file.large ? (view.chunk ?? 0) : undefined
   return useAutopilot({
@@ -59,7 +108,11 @@ function useHost(opts: Omit<UseAutopilotOptions, "shown" | "currentBrief" | "act
 }
 
 let hidden = false
-const setHidden = (v: boolean) => act(() => { hidden = v; document.dispatchEvent(new Event("visibilitychange")) })
+const setHidden = (v: boolean) =>
+  act(() => {
+    hidden = v
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -67,7 +120,10 @@ beforeEach(() => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") })
   Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
 })
-afterEach(() => { cleanup(); vi.useRealTimers() })
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe("autopilot only reviews what is on screen", () => {
   it.each([
@@ -138,7 +194,11 @@ describe("autopilot only reviews what is on screen", () => {
 
   it("treats a brief written for another diff or file as pending", async () => {
     const { core, marks } = fakeCore()
-    const h = setup(core, { files: [F("a", { diffHash: "NEW" }), F("b")], shown: shownAt("a", { diffHash: "NEW" }), briefsStatus: "running" })
+    const h = setup(core, {
+      files: [F("a", { diffHash: "NEW" }), F("b")],
+      shown: shownAt("a", { diffHash: "NEW" }),
+      briefsStatus: "running",
+    })
     h.play()
     await tick(60_000)
     expect(h.result.current.state.status).toBe("waiting")
@@ -164,7 +224,10 @@ describe("autopilot only reviews what is on screen", () => {
     const { core, marks, chunkMarks } = fakeCore()
     const files = [F("big", { large: true, additions: 1500, progress: { current: 0, reviewed: [], total: 3 } })]
     const h = renderHook(() => useHost({ core, prId: "p", files, order: [], briefsStatus: "done" }, 1))
-    act(() => { h.result.current.selectFile("big", 2); h.result.current.play() })
+    act(() => {
+      h.result.current.selectFile("big", 2)
+      h.result.current.play()
+    })
     await tick(h.result.current.state.stepDurationMs)
     expect(marks()).toEqual([])
     expect(h.result.current.state.currentChunkIndex).toBe(0)
@@ -178,7 +241,10 @@ describe("autopilot only reviews what is on screen", () => {
     const { core, marks } = fakeCore()
     const files = [F("a")]
     const h = renderHook(() => useHost({ core, prId: "p", files, order: [], briefsStatus: "done" }, 3))
-    act(() => { h.result.current.selectStep(2); h.result.current.play() })
+    act(() => {
+      h.result.current.selectStep(2)
+      h.result.current.play()
+    })
     await tick(h.result.current.state.stepDurationMs)
     expect(marks()).toEqual([])
     expect(h.result.current.state.stepIndex).toBe(0)

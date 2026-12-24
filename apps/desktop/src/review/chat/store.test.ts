@@ -3,8 +3,16 @@ import type { ChatMessage } from "@meatfirewall/shared"
 import { ChatStore, isRunning, mergeMessage } from "./store.ts"
 import { ScriptedCore } from "./testing/scriptedCore.ts"
 
-const msg = (extra: Partial<ChatMessage> = {}): ChatMessage =>
-  ({ id: "a", prId: "p", path: "f.ts", role: "assistant", text: "", status: "streaming", createdAt: 1, ...extra })
+const msg = (extra: Partial<ChatMessage> = {}): ChatMessage => ({
+  id: "a",
+  prId: "p",
+  path: "f.ts",
+  role: "assistant",
+  text: "",
+  status: "streaming",
+  createdAt: 1,
+  ...extra,
+})
 const frame = () => new Promise((r) => setTimeout(r, 40))
 
 function setup() {
@@ -32,7 +40,8 @@ describe("mergeMessage", () => {
 describe("ChatStore", () => {
   it("keeps question, answer, then what is still queued, as turns begin", () => {
     const { core, text } = setup()
-    const say = (id: string, over: Partial<ChatMessage>) => core.emit("chat.updated", { prId: "p", message: msg({ id, text: id, role: "user", status: "done", ...over }) })
+    const say = (id: string, over: Partial<ChatMessage>) =>
+      core.emit("chat.updated", { prId: "p", message: msg({ id, text: id, role: "user", status: "done", ...over }) })
     say("q1", { createdAt: 1 })
     say("a1", { createdAt: 2, role: "assistant", status: "streaming" })
     say("q2", { createdAt: 3, status: "queued" })

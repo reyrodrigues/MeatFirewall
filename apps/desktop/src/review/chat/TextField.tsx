@@ -3,7 +3,18 @@
  * while the person types, so re-renders cannot move the caret or drop the undo history.
  * Each `draftKey` gets its own element, so undo can never pull text across from another field.
  */
-import { forwardRef, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type Ref, type TextareaHTMLAttributes } from "react"
+import {
+  forwardRef,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MutableRefObject,
+  type Ref,
+  type TextareaHTMLAttributes,
+} from "react"
 import { createDraftStore, useDraft, type DraftStore } from "./useDraft.ts"
 
 export interface TextFieldHandle {
@@ -61,7 +72,23 @@ interface InnerProps extends TextFieldProps {
   refocus: MutableRefObject<boolean>
 }
 
-function Field({ draftKey, store, initialValue, onSubmit, newlineAt, onEscape, onValueChange, onKeyDown, onCompositionStart, onCompositionEnd, maxHeight = 180, handle, refocus, rows = 1, ...rest }: InnerProps) {
+function Field({
+  draftKey,
+  store,
+  initialValue,
+  onSubmit,
+  newlineAt,
+  onEscape,
+  onValueChange,
+  onKeyDown,
+  onCompositionStart,
+  onCompositionEnd,
+  maxHeight = 180,
+  handle,
+  refocus,
+  rows = 1,
+  ...rest
+}: InnerProps) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const draft = useDraft(draftKey, store)
   const composing = useRef(false)
@@ -98,11 +125,14 @@ function Field({ draftKey, store, initialValue, onSubmit, newlineAt, onEscape, o
     const node = ref.current!
     appear(node)
     let width = node.clientWidth
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
-      if (node.clientWidth === width) return
-      width = node.clientWidth
-      fit(node)
-    })
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            if (node.clientWidth === width) return
+            width = node.clientWidth
+            fit(node)
+          })
     observer?.observe(node)
     return () => {
       observer?.disconnect()
@@ -194,7 +224,9 @@ function Field({ draftKey, store, initialValue, onSubmit, newlineAt, onEscape, o
         composing.current = false
         // Cleared after the current task, which is when the committing keydown arrives.
         justComposed.current = true
-        setTimeout(() => { justComposed.current = false }, 0)
+        setTimeout(() => {
+          justComposed.current = false
+        }, 0)
         changed()
         onCompositionEnd?.(e)
       }}

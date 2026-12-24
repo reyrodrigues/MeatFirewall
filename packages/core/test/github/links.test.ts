@@ -10,8 +10,12 @@ const [same, removed, added, second] = diffLines("@@ -10,2 +10,3 @@\n same\n-old
 test("a file, and a line that is there after the change, open in the file at the reviewed commit", () => {
   expect(pageOf({ prUrl: gh, headSha, path: "src/a b#.ts" })).toBe(`https://github.com/acme/app/blob/${headSha}/src/a%20b%23.ts`)
   expect(pageOf({ prUrl: gh, headSha, path: "src/a.ts", line: added })).toBe(`https://github.com/acme/app/blob/${headSha}/src/a.ts#L11`)
-  expect(pageOf({ prUrl: gh, headSha, path: "README.md", line: same })).toBe(`https://github.com/acme/app/blob/${headSha}/README.md?plain=1#L10`)
-  expect(pageOf({ prUrl: gl, headSha, path: "src/a.ts", line: second })).toBe(`https://gitlab.example.com/group/sub/app/-/blob/${headSha}/src/a.ts#L12`)
+  expect(pageOf({ prUrl: gh, headSha, path: "README.md", line: same })).toBe(
+    `https://github.com/acme/app/blob/${headSha}/README.md?plain=1#L10`,
+  )
+  expect(pageOf({ prUrl: gl, headSha, path: "src/a.ts", line: second })).toBe(
+    `https://gitlab.example.com/group/sub/app/-/blob/${headSha}/src/a.ts#L12`,
+  )
 })
 
 test("a removed line or file opens in the changes", async () => {

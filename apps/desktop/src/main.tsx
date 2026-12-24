@@ -9,6 +9,13 @@ import "./styles/index.css"
 applyZoom()
 const root = createRoot(document.getElementById("root")!)
 createAppClient().then(
-  (client) => root.render(<StrictMode><CoreProvider client={client}><App /></CoreProvider></StrictMode>),
+  (client) =>
+    root.render(
+      <StrictMode>
+        <CoreProvider client={client}>
+          <App />
+        </CoreProvider>
+      </StrictMode>,
+    ),
   (err) => root.render(<main role="alert">MeatFirewall could not start: {String(err)}</main>),
 )

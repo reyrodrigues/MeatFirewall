@@ -39,7 +39,9 @@ pub struct KeyStore {
 
 impl KeyStore {
     pub fn new(service: impl Into<String>) -> Self {
-        KeyStore { vault: vault::Vault::new(service.into()) }
+        KeyStore {
+            vault: vault::Vault::new(service.into()),
+        }
     }
 
     fn read_entries(&self) -> Result<BTreeMap<String, StoredKey>, AppError> {
@@ -59,7 +61,11 @@ impl KeyStore {
     }
 
     pub fn all(&self) -> Result<BTreeMap<String, String>, AppError> {
-        Ok(self.read_entries()?.into_iter().map(|(k, v)| (k, v.secret().to_string())).collect())
+        Ok(self
+            .read_entries()?
+            .into_iter()
+            .map(|(k, v)| (k, v.secret().to_string()))
+            .collect())
     }
 
     pub fn url(&self, connection_id: &str) -> Option<String> {
@@ -74,7 +80,10 @@ impl KeyStore {
                 let prev_url = entries.get(connection_id).and_then(|e| e.url()).map(str::to_string);
                 entries.insert(
                     connection_id.to_string(),
-                    StoredKey::Bound { secret: key.to_string(), url: prev_url },
+                    StoredKey::Bound {
+                        secret: key.to_string(),
+                        url: prev_url,
+                    },
                 );
             }
             None => {
@@ -92,7 +101,10 @@ impl KeyStore {
                 return Ok(());
             }
             let secret = entry.secret().to_string();
-            *entry = StoredKey::Bound { secret, url: Some(url.to_string()) };
+            *entry = StoredKey::Bound {
+                secret,
+                url: Some(url.to_string()),
+            };
             self.write_entries(&entries)?;
         }
         Ok(())
@@ -170,7 +182,9 @@ mod vault {
                 Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
                 read => read.map_err(|e| failed("read the saved keys", e))?,
             };
-            convert(&sealed, false).map(Some).map_err(|e| failed("read the saved keys", e))
+            convert(&sealed, false)
+                .map(Some)
+                .map_err(|e| failed("read the saved keys", e))
         }
         pub fn write(&self, bytes: &[u8]) -> Result<(), AppError> {
             let save = || {
@@ -196,15 +210,37 @@ mod vault {
     /// Encrypts for this Windows account, or decrypts what it encrypted.
     fn convert(data: &[u8], seal: bool) -> Result<Vec<u8>, Error> {
         let length = u32::try_from(data.len()).map_err(|_| Error::from(ErrorKind::InvalidInput))?;
-        let input = CRYPT_INTEGER_BLOB { cbData: length, pbData: data.as_ptr().cast_mut() };
-        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: length,
+            pbData: data.as_ptr().cast_mut(),
+        };
+        let mut output = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: null_mut(),
+        };
         // SAFETY: `input` points at `data`, which outlives the call and is only read. On success Windows
         // sets `output` to a buffer of its own, which is copied and then freed exactly once.
         unsafe {
             let done = if seal {
-                CryptProtectData(&input, null(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+                CryptProtectData(
+                    &input,
+                    null(),
+                    null(),
+                    null(),
+                    null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
             } else {
-                CryptUnprotectData(&input, null_mut(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+                CryptUnprotectData(
+                    &input,
+                    null_mut(),
+                    null(),
+                    null(),
+                    null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
             };
             if done == 0 {
                 return Err(Error::last_os_error());
@@ -268,7 +304,13 @@ mod tests {
         assert_eq!(legacy["c1"].url(), None);
 
         let mut map = legacy;
-        map.insert("c2".into(), StoredKey::Bound { secret: "sk-bound".into(), url: Some("https://api.example.com/v1".into()) });
+        map.insert(
+            "c2".into(),
+            StoredKey::Bound {
+                secret: "sk-bound".into(),
+                url: Some("https://api.example.com/v1".into()),
+            },
+        );
         let json = serde_json::to_string(&map).unwrap();
         let parsed: BTreeMap<String, StoredKey> = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed["c1"].secret(), "sk-legacy");

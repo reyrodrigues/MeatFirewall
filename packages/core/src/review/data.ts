@@ -17,7 +17,10 @@ export interface PRData {
  */
 export async function loadPR(deps: ReviewDeps, pr: PRRecord, opts: { tolerateDiffs?: boolean } = {}): Promise<PRData> {
   const [details, files, diffs] = await Promise.all([
-    deps.github.details(pr).then((r) => r.data, () => undefined),
+    deps.github.details(pr).then(
+      (r) => r.data,
+      () => undefined,
+    ),
     deps.github.files(pr).then((r) => r.data),
     deps.github.diffs(pr).then(
       (r) => r.data,
@@ -70,7 +73,11 @@ export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[
     .slice(0, 6000)
   const digest = (transcripts.length ? deps.diff.buildDigest(transcripts, hits) : "") || deps.remoteContext.digest(pr.id) || ""
   const alone = transcripts.length === 0 && !digest && lacksContext(deps.store, pr)
-  const commits = alone ? await Promise.resolve().then(() => deps.github.commits(pr)).catch(() => []) : undefined
+  const commits = alone
+    ? await Promise.resolve()
+        .then(() => deps.github.commits(pr))
+        .catch(() => [])
+    : undefined
   const expectedKey = details ? writtenKey({ details, files, diffs: {} }) : undefined
   const written = alone ? readWritten(deps.store, pr.id, expectedKey)?.context : undefined
   if (written) {
@@ -87,7 +94,13 @@ export async function loadHistory(deps: ReviewDeps, pr: PRRecord, files: PRFile[
   }
 }
 
-export function fileHistory(deps: ReviewDeps, prId: string, history: History, path: string, chunk?: { label: string; lines: string[] }): string {
+export function fileHistory(
+  deps: ReviewDeps,
+  prId: string,
+  history: History,
+  path: string,
+  chunk?: { label: string; lines: string[] },
+): string {
   const links = Object.hasOwn(history.links, path) ? history.links[path]! : []
   if (links.length === 0) {
     const imported = deps.remoteContext.fileHistory(prId, path)

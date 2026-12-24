@@ -16,14 +16,28 @@ const HEAD2 = "3".repeat(40)
 
 const pull = (over: Record<string, unknown> = {}) => JSON.stringify({ ...JSON.parse(fixture("pull.json")), ...over })
 const at = (sha: string) => ({ head: { ref: "feature", sha } })
-const file = (i: number, over: Record<string, unknown> = {}) => ({ filename: `f${i}.ts`, status: "modified", additions: 1, deletions: 1, patch: "@@ -1 +1 @@\n-a\n+b", ...over })
+const file = (i: number, over: Record<string, unknown> = {}) => ({
+  filename: `f${i}.ts`,
+  status: "modified",
+  additions: 1,
+  deletions: 1,
+  patch: "@@ -1 +1 @@\n-a\n+b",
+  ...over,
+})
 const page = (from: number, n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => file(from + i)))
 const PULL = "--method GET repos/octo/repo/pulls/7"
 const DIFF = "Accept: application/vnd.github.v3.diff"
 const FILES = "pulls/7/files?per_page=100&page="
 const DIFF_TEXT = "diff --git a/f0.ts b/f0.ts\nindex 1..2 100644\n--- a/f0.ts\n+++ b/f0.ts\n@@ -1 +1 @@\n-a\n+b\n"
-const http = (status: number, message: string): Partial<Rule> => ({ code: 1, stdout: JSON.stringify({ message }), stderr: `gh: ${message} (HTTP ${status})\n` })
-const offline: Partial<Rule> = { code: 1, stderr: "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n" }
+const http = (status: number, message: string): Partial<Rule> => ({
+  code: 1,
+  stdout: JSON.stringify({ message }),
+  stderr: `gh: ${message} (HTTP ${status})\n`,
+})
+const offline: Partial<Rule> = {
+  code: 1,
+  stderr: "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n",
+}
 
 function setup() {
   const fake = fakeGh()
@@ -32,20 +46,46 @@ function setup() {
   const clock = { now: () => time.now }
   const cache = {
     getCache: <T>(id: string, kind: string) => rows.get(`${id}/${kind}`) as { at: number; data: T } | undefined,
-    putCache: (id: string, kind: string, data: unknown) => void rows.set(`${id}/${kind}`, { at: time.now, data: JSON.parse(JSON.stringify(data)) }),
+    putCache: (id: string, kind: string, data: unknown) =>
+      void rows.set(`${id}/${kind}`, { at: time.now, data: JSON.parse(JSON.stringify(data)) }),
   }
   return { ...fake, rows, time, github: createGitHub({ tools: fake.tools, cache, clock }) }
 }
 const noCache = { getCache: () => undefined, putCache: () => {} }
-const code = (p: Promise<unknown>) => p.then(() => "resolved", (e: AppError) => e.code)
-const failure = (p: Promise<unknown>) => p.then(() => { throw new Error("expected a failure") }, (e: AppError) => e)
+const code = (p: Promise<unknown>) =>
+  p.then(
+    () => "resolved",
+    (e: AppError) => e.code,
+  )
+const failure = (p: Promise<unknown>) =>
+  p.then(
+    () => {
+      throw new Error("expected a failure")
+    },
+    (e: AppError) => e,
+  )
 
 describe("details", () => {
   test("maps the pull request, passes the host, and caches for 60 s", async () => {
     const s = setup()
     s.rules({ match: PULL, stdout: pull() })
     const first = await s.github.details(PR)
-    expect(first).toEqual({ stale: false, data: { title: "Example change", body: "", state: "MERGED", headRef: "feature", baseRef: "main", headSha: HEAD, baseSha: "2".repeat(40), author: "octo-author", additions: 4, deletions: 0, changedFiles: 1 } })
+    expect(first).toEqual({
+      stale: false,
+      data: {
+        title: "Example change",
+        body: "",
+        state: "MERGED",
+        headRef: "feature",
+        baseRef: "main",
+        headSha: HEAD,
+        baseSha: "2".repeat(40),
+        author: "octo-author",
+        additions: 4,
+        deletions: 0,
+        changedFiles: 1,
+      },
+    })
     expect(s.calls()[0]!.args.slice(0, 3)).toEqual(["api", "--hostname", "github.com"])
     s.time.now += 59_000
     await s.github.details(PR)
@@ -70,7 +110,12 @@ describe("details", () => {
     const s = setup()
     s.rules({ match: PULL, stdout: pull() })
     await s.github.details(PR)
-    const transient: Partial<Rule>[] = [offline, http(502, "Bad Gateway"), http(403, "API rate limit exceeded for user ID 1."), { code: 1, stderr: 'Get "https://api.github.com/x": dial tcp 1.2.3.4:443: i/o timeout\n' }]
+    const transient: Partial<Rule>[] = [
+      offline,
+      http(502, "Bad Gateway"),
+      http(403, "API rate limit exceeded for user ID 1."),
+      { code: 1, stderr: 'Get "https://api.github.com/x": dial tcp 1.2.3.4:443: i/o timeout\n' },
+    ]
     for (const rule of transient) {
       s.rules({ match: PULL, ...rule })
       const got = await s.github.details(PR, { force: true })
@@ -102,7 +147,13 @@ describe("details", () => {
     const s = setup()
     s.rules({ match: PULL, ...offline })
     expect(await code(s.github.details(PR))).toBe("offline")
-    const tools: ToolRunner = { resolve: s.tools.resolve, reset: s.tools.reset, run: async () => { throw new AppError("tool_missing", "gh was not found") } }
+    const tools: ToolRunner = {
+      resolve: s.tools.resolve,
+      reset: s.tools.reset,
+      run: async () => {
+        throw new AppError("tool_missing", "gh was not found")
+      },
+    }
     expect(await code(createGitHub({ tools, cache: noCache, clock: { now: () => 0 } }).details(PR))).toBe("tool_missing")
   })
 
@@ -128,7 +179,14 @@ describe("details", () => {
 
   test("refuses a key that would change the API path", async () => {
     const s = setup()
-    for (const bad of [{ ...PR, owner: ".." }, { ...PR, repo: ".." }, { ...PR, repo: "a/b" }, { ...PR, repo: "a?b" }, { ...PR, number: 1.5 }, { ...PR, owner: "{owner}" }])
+    for (const bad of [
+      { ...PR, owner: ".." },
+      { ...PR, repo: ".." },
+      { ...PR, repo: "a/b" },
+      { ...PR, repo: "a?b" },
+      { ...PR, number: 1.5 },
+      { ...PR, owner: "{owner}" },
+    ])
       expect(await code((async () => s.github.details(bad))())).toBe("invalid_input")
     expect(s.calls()).toHaveLength(0)
   })
@@ -137,10 +195,22 @@ describe("details", () => {
 describe("files", () => {
   test("reads every page beyond 100 files", async () => {
     const s = setup()
-    s.rules({ match: `${FILES}1`, stdout: page(0, 100) }, { match: `${FILES}2`, stdout: page(100, 100) }, { match: `${FILES}3`, stdout: page(200, 5) }, { match: PULL, stdout: pull({ changed_files: 205 }) })
+    s.rules(
+      { match: `${FILES}1`, stdout: page(0, 100) },
+      { match: `${FILES}2`, stdout: page(100, 100) },
+      { match: `${FILES}3`, stdout: page(200, 5) },
+      { match: PULL, stdout: pull({ changed_files: 205 }) },
+    )
     const { data } = await s.github.files(PR)
     expect(data).toHaveLength(205)
-    expect(data[204]).toEqual({ path: "f204.ts", previousPath: undefined, status: "modified", additions: 1, deletions: 1, patch: "@@ -1 +1 @@\n-a\n+b" })
+    expect(data[204]).toEqual({
+      path: "f204.ts",
+      previousPath: undefined,
+      status: "modified",
+      additions: 1,
+      deletions: 1,
+      patch: "@@ -1 +1 @@\n-a\n+b",
+    })
   })
 
   test("says so when GitHub caps the list at 3000", async () => {
@@ -170,15 +240,21 @@ describe("files", () => {
 
   test("reads again when the PR moves during the read, and gives up if it keeps moving", async () => {
     const s = setup()
-    s.rules({ match: FILES, stdout: page(0, 1) }, { match: PULL, stdout: pull(at(HEAD)), times: 1 }, { match: PULL, stdout: pull(at(HEAD2)) })
+    s.rules(
+      { match: FILES, stdout: page(0, 1) },
+      { match: PULL, stdout: pull(at(HEAD)), times: 1 },
+      { match: PULL, stdout: pull(at(HEAD2)) },
+    )
     expect((await s.github.files(PR)).data).toHaveLength(1)
     expect((s.rows.get(`${PR.id}/files`)!.data as { head: string }).head).toBe(HEAD2)
 
     const t = setup()
     t.rules(
       { match: FILES, stdout: page(0, 1) },
-      { match: PULL, stdout: pull(at("a".repeat(40))), times: 1 }, { match: PULL, stdout: pull(at("b".repeat(40))), times: 1 },
-      { match: PULL, stdout: pull(at("c".repeat(40))), times: 1 }, { match: PULL, stdout: pull(at("d".repeat(40))) },
+      { match: PULL, stdout: pull(at("a".repeat(40))), times: 1 },
+      { match: PULL, stdout: pull(at("b".repeat(40))), times: 1 },
+      { match: PULL, stdout: pull(at("c".repeat(40))), times: 1 },
+      { match: PULL, stdout: pull(at("d".repeat(40))) },
     )
     expect(await code(t.github.files(PR))).toBe("conflict")
   })
@@ -207,8 +283,17 @@ describe("diffs", () => {
 
   test("falls back to per-file patches on HTTP 406 and names the files without one", async () => {
     const s = setup()
-    const list = [file(0), file(1, { status: "added", patch: "@@ -0,0 +1 @@\n+x" }), file(2, { patch: undefined }), file(3, { status: "renamed", previous_filename: "old.ts", additions: 0, deletions: 0, patch: undefined })]
-    s.rules({ match: DIFF, ...http(406, "Sorry, the diff exceeded the maximum number of files (300)."), stdout: fixture("too-large-406.json") }, { match: FILES, stdout: JSON.stringify(list) }, { match: PULL, stdout: pull({ changed_files: 4 }) })
+    const list = [
+      file(0),
+      file(1, { status: "added", patch: "@@ -0,0 +1 @@\n+x" }),
+      file(2, { patch: undefined }),
+      file(3, { status: "renamed", previous_filename: "old.ts", additions: 0, deletions: 0, patch: undefined }),
+    ]
+    s.rules(
+      { match: DIFF, ...http(406, "Sorry, the diff exceeded the maximum number of files (300)."), stdout: fixture("too-large-406.json") },
+      { match: FILES, stdout: JSON.stringify(list) },
+      { match: PULL, stdout: pull({ changed_files: 4 }) },
+    )
     const got = await s.github.diffs(PR)
     expect(got.fromPatches).toBe(true)
     expect(got.missing).toEqual(["f2.ts"])
@@ -234,7 +319,15 @@ describe("diffs", () => {
 describe("other reads", () => {
   test("viewer, headSha and comments", async () => {
     const s = setup()
-    const comment = (id: number) => ({ id, node_id: `IC_${id}`, user: { login: "octo" }, body: "hi", html_url: "u", created_at: "c", updated_at: "u" })
+    const comment = (id: number) => ({
+      id,
+      node_id: `IC_${id}`,
+      user: { login: "octo" },
+      body: "hi",
+      html_url: "u",
+      created_at: "c",
+      updated_at: "u",
+    })
     s.rules(
       { match: "GET user", stdout: '{"login":"octo"}' },
       { match: "comments?per_page=100&page=1", stdout: JSON.stringify(Array.from({ length: 100 }, (_, i) => comment(i + 1))) },
@@ -254,26 +347,71 @@ describe("other reads", () => {
 
   test("threads: on lines, on files and on the whole, without drafts, read again after posting", async () => {
     const s = setup()
-    const page = (what: string, nodes: unknown[], next?: string) => JSON.stringify({ data: { repository: { pullRequest: { [what]: { pageInfo: { hasNextPage: Boolean(next), endCursor: next ?? null }, nodes } } } } })
-    const said = (body: string, state = "SUBMITTED") => ({ author: { login: "ann" }, body, url: `u/${body}`, state, createdAt: "2026-01-02" })
-    const thread = (id: string, over: object, ...comments: unknown[]) => ({ id, isResolved: false, isOutdated: false, path: "a.ts", line: 3, originalLine: 2, diffSide: "RIGHT", subjectType: "LINE", comments: { nodes: comments }, ...over })
+    const page = (what: string, nodes: unknown[], next?: string) =>
+      JSON.stringify({
+        data: { repository: { pullRequest: { [what]: { pageInfo: { hasNextPage: Boolean(next), endCursor: next ?? null }, nodes } } } },
+      })
+    const said = (body: string, state = "SUBMITTED") => ({
+      author: { login: "ann" },
+      body,
+      url: `u/${body}`,
+      state,
+      createdAt: "2026-01-02",
+    })
+    const thread = (id: string, over: object, ...comments: unknown[]) => ({
+      id,
+      isResolved: false,
+      isOutdated: false,
+      path: "a.ts",
+      line: 3,
+      originalLine: 2,
+      diffSide: "RIGHT",
+      subjectType: "LINE",
+      comments: { nodes: comments },
+      ...over,
+    })
     s.rules(
-      { match: '"after":"p2"', stdout: page("reviewThreads", [thread("T3", { subjectType: "FILE", line: null, originalLine: null }, said("file"))]) },
-      { match: "reviewThreads(", stdout: page("reviewThreads", [
-        thread("T1", { isResolved: true, diffSide: "LEFT" }, said("one"), { ...said("two"), author: null }),
-        thread("T2", { isOutdated: true, line: null }, said("old")),
-        thread("TX", {}, said("draft", "PENDING")),
-      ], "p2") },
-      { match: "reviews(", stdout: page("reviews", [{ id: "R1", ...said("all good"), submittedAt: "2026-01-03" }, { id: "R2", ...said("", "APPROVED"), submittedAt: "2026-01-03" }]) },
-      { match: "issues/7/comments", stdout: JSON.stringify([{ id: 1, node_id: "IC", user: null, body: "general", html_url: "g", created_at: "2026-01-01" }]) },
+      {
+        match: '"after":"p2"',
+        stdout: page("reviewThreads", [thread("T3", { subjectType: "FILE", line: null, originalLine: null }, said("file"))]),
+      },
+      {
+        match: "reviewThreads(",
+        stdout: page(
+          "reviewThreads",
+          [
+            thread("T1", { isResolved: true, diffSide: "LEFT" }, said("one"), { ...said("two"), author: null }),
+            thread("T2", { isOutdated: true, line: null }, said("old")),
+            thread("TX", {}, said("draft", "PENDING")),
+          ],
+          "p2",
+        ),
+      },
+      {
+        match: "reviews(",
+        stdout: page("reviews", [
+          { id: "R1", ...said("all good"), submittedAt: "2026-01-03" },
+          { id: "R2", ...said("", "APPROVED"), submittedAt: "2026-01-03" },
+        ]),
+      },
+      {
+        match: "issues/7/comments",
+        stdout: JSON.stringify([{ id: 1, node_id: "IC", user: null, body: "general", html_url: "g", created_at: "2026-01-01" }]),
+      },
       { match: "pulls/7/reviews", stdout: "{}" },
     )
     const { data } = await s.github.threads(PR)
     expect(data.map((t) => [t.id, t.path, t.side, t.line, t.resolved, t.outdated])).toEqual([
-      ["T1", "a.ts", "old", 3, true, false], ["T2", "a.ts", "new", 2, false, true], ["T3", "a.ts", "new", null, false, false],
-      ["IC", null, "new", null, false, false], ["R1", null, "new", null, false, false],
+      ["T1", "a.ts", "old", 3, true, false],
+      ["T2", "a.ts", "new", 2, false, true],
+      ["T3", "a.ts", "new", null, false, false],
+      ["IC", null, "new", null, false, false],
+      ["R1", null, "new", null, false, false],
     ])
-    expect(data[0]!.comments).toEqual([{ author: "ann", body: "one", url: "u/one", at: "2026-01-02" }, { author: "ghost", body: "two", url: "u/two", at: "2026-01-02" }])
+    expect(data[0]!.comments).toEqual([
+      { author: "ann", body: "one", url: "u/one", at: "2026-01-02" },
+      { author: "ghost", body: "two", url: "u/two", at: "2026-01-02" },
+    ])
     const reads = s.calls().length
     await s.github.threads(PR)
     expect(s.calls()).toHaveLength(reads)
@@ -291,7 +429,10 @@ describe("other reads", () => {
   test("readFileAt decodes content, encodes the path, and ignores folders and missing files", async () => {
     const s = setup()
     s.rules(
-      { match: "contents/dir/a%20b%23%3F.ts", stdout: JSON.stringify({ type: "file", encoding: "base64", content: Buffer.from("héllo\n").toString("base64") }) },
+      {
+        match: "contents/dir/a%20b%23%3F.ts",
+        stdout: JSON.stringify({ type: "file", encoding: "base64", content: Buffer.from("héllo\n").toString("base64") }),
+      },
       { match: "vnd.github.raw+json", stdout: "raw text" },
       { match: "contents/big?", stdout: JSON.stringify({ type: "file", encoding: "none", content: "" }) },
       { match: "contents/dir?", stdout: "[]" },
@@ -303,13 +444,22 @@ describe("other reads", () => {
     expect(await s.github.readFileAt(PR, HEAD, "dir")).toBeUndefined()
     expect(await s.github.readFileAt(PR, HEAD, "gone")).toBeUndefined()
     expect(await code(s.github.readFileAt(PR, HEAD, "private"))).toBe("gh_unauthenticated")
-    for (const bad of ["../x", "/etc/passwd", "a//b", "a/./b", ""]) expect(await code(s.github.readFileAt(PR, HEAD, bad))).toBe("invalid_input")
+    for (const bad of ["../x", "/etc/passwd", "a//b", "a/./b", ""])
+      expect(await code(s.github.readFileAt(PR, HEAD, bad))).toBe("invalid_input")
     expect(await code(s.github.readFileAt(PR, "main", "a"))).toBe("invalid_input")
   })
 })
 
 describe("writes", () => {
-  const reply = JSON.stringify({ id: 9, node_id: "IC_9", user: { login: "octo" }, body: "b", html_url: "u", created_at: "c", updated_at: "u" })
+  const reply = JSON.stringify({
+    id: 9,
+    node_id: "IC_9",
+    user: { login: "octo" },
+    body: "b",
+    html_url: "u",
+    created_at: "c",
+    updated_at: "u",
+  })
 
   test("comments send the body through stdin, never through a shell", async () => {
     const s = setup()
@@ -320,7 +470,16 @@ describe("writes", () => {
     expect((await s.github.createComment(PR, body)).id).toBe(9)
     await s.github.updateComment(PR, 9, body)
     const [create, update] = s.calls()
-    expect(create!.args).toEqual(["api", "--hostname", "github.com", "--method", "POST", "repos/octo/repo/issues/7/comments", "--input", "-"])
+    expect(create!.args).toEqual([
+      "api",
+      "--hostname",
+      "github.com",
+      "--method",
+      "POST",
+      "repos/octo/repo/issues/7/comments",
+      "--input",
+      "-",
+    ])
     expect(JSON.parse(create!.stdin)).toEqual({ body })
     expect(update!.args).toContain("PATCH")
     expect(JSON.parse(update!.stdin)).toEqual({ body })
@@ -343,10 +502,30 @@ describe("writes", () => {
     s.rules({ match: "POST repos/octo/repo/pulls/7/reviews", stdout: '{"id":1}' })
     await s.github.submitReview(PR, { event: "REQUEST_CHANGES", body: "please", commitSha: HEAD })
     await s.github.submitReview(PR, { event: "APPROVE", body: "  ", commitSha: HEAD })
-    expect(s.calls().map((c) => JSON.parse(c.stdin))).toEqual([{ event: "REQUEST_CHANGES", commit_id: HEAD, body: "please" }, { event: "APPROVE", commit_id: HEAD }])
+    expect(s.calls().map((c) => JSON.parse(c.stdin))).toEqual([
+      { event: "REQUEST_CHANGES", commit_id: HEAD, body: "please" },
+      { event: "APPROVE", commit_id: HEAD },
+    ])
     s.reset()
-    await s.github.submitReview(PR, { event: "APPROVE", body: "", commitSha: HEAD, comments: [{ path: "a.ts", side: "old", line: 2, body: "x" }, { path: "a.ts", side: "new", line: 3, body: "y" }] })
-    expect(s.calls().map((c) => JSON.parse(c.stdin))).toEqual([{ event: "APPROVE", commit_id: HEAD, comments: [{ path: "a.ts", side: "LEFT", line: 2, body: "x" }, { path: "a.ts", side: "RIGHT", line: 3, body: "y" }] }])
+    await s.github.submitReview(PR, {
+      event: "APPROVE",
+      body: "",
+      commitSha: HEAD,
+      comments: [
+        { path: "a.ts", side: "old", line: 2, body: "x" },
+        { path: "a.ts", side: "new", line: 3, body: "y" },
+      ],
+    })
+    expect(s.calls().map((c) => JSON.parse(c.stdin))).toEqual([
+      {
+        event: "APPROVE",
+        commit_id: HEAD,
+        comments: [
+          { path: "a.ts", side: "LEFT", line: 2, body: "x" },
+          { path: "a.ts", side: "RIGHT", line: 3, body: "y" },
+        ],
+      },
+    ])
     s.reset()
     expect(await code(s.github.submitReview(PR, { event: "APPROVE", body: "", commitSha: "" }))).toBe("invalid_input")
     expect(await code(s.github.submitReview(PR, { event: "COMMENT", body: "", commitSha: HEAD }))).toBe("invalid_input")
@@ -373,7 +552,11 @@ describe("writes", () => {
   test("a timed-out write is not retried", async () => {
     const s = setup()
     s.rules({ match: "api", sleepMs: 10_000 })
-    const tools: ToolRunner = { resolve: s.tools.resolve, reset: s.tools.reset, run: (tool, args, opts) => s.tools.run(tool, args, { ...opts, timeoutMs: 1000 }) }
+    const tools: ToolRunner = {
+      resolve: s.tools.resolve,
+      reset: s.tools.reset,
+      run: (tool, args, opts) => s.tools.run(tool, args, { ...opts, timeoutMs: 1000 }),
+    }
     const github = createGitHub({ tools, cache: noCache, clock: { now: () => 0 } })
     const err = await failure(github.createComment(PR, "hi"))
     expect(err.code).toBe("timeout")
@@ -396,19 +579,38 @@ describe("15: viewer", () => {
 })
 
 describe("blame", () => {
-  const commit = (oid: string, user: string | null) => ({ oid, url: `https://github.com/octo/repo/commit/${oid}`, messageHeadline: "Why", authoredDate: "2026-01-02T00:00:00Z", author: { name: "Ann Lee", user: user && { login: user } } })
+  const commit = (oid: string, user: string | null) => ({
+    oid,
+    url: `https://github.com/octo/repo/commit/${oid}`,
+    messageHeadline: "Why",
+    authoredDate: "2026-01-02T00:00:00Z",
+    author: { name: "Ann Lee", user: user && { login: user } },
+  })
   const answer = (object: unknown) => JSON.stringify({ data: { repository: { object } } })
 
   test("names the commit of each part, asks once per commit and file, and again after a failure", async () => {
     const s = setup()
     s.rules(
       { match: "graphql", ...http(502, "Bad gateway"), times: 1 },
-      { match: '"path":"a.ts"', stdout: answer({ blame: { ranges: [{ startingLine: 1, endingLine: 4, commit: commit("c1", "ann") }, { startingLine: 5, endingLine: 5, commit: commit("c2", null) }] } }) },
+      {
+        match: '"path":"a.ts"',
+        stdout: answer({
+          blame: {
+            ranges: [
+              { startingLine: 1, endingLine: 4, commit: commit("c1", "ann") },
+              { startingLine: 5, endingLine: 5, commit: commit("c2", null) },
+            ],
+          },
+        }),
+      },
       { match: '"path":"gone.ts"', stdout: answer({ blame: { ranges: [] } }) },
     )
     expect(await code(s.github.blame(PR, HEAD, "a.ts"))).not.toBe("resolved")
     const found = await s.github.blame(PR, HEAD, "a.ts")
-    expect(found).toMatchObject([{ start: 1, end: 4, sha: "c1", author: "ann", title: "Why" }, { start: 5, end: 5, author: "Ann Lee" }])
+    expect(found).toMatchObject([
+      { start: 1, end: 4, sha: "c1", author: "ann", title: "Why" },
+      { start: 5, end: 5, author: "Ann Lee" },
+    ])
     const asked = s.calls().length
     await s.github.blame(PR, HEAD, "a.ts")
     expect(s.calls()).toHaveLength(asked)

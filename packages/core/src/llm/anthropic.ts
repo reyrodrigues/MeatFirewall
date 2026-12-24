@@ -1,6 +1,17 @@
 /** Anthropic Messages API over fetch. */
 import { AppError, type LlmContent, type LlmEvent, type LlmRequest, type ModelInfo } from "@meatfirewall/shared"
-import { assistant, count, HEARTBEAT, parseData, PROGRESS, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
+import {
+  assistant,
+  count,
+  HEARTBEAT,
+  parseData,
+  PROGRESS,
+  toolInput,
+  truncatedStream,
+  unreadable,
+  type Adapter,
+  type Target,
+} from "./adapter.ts"
 import { hostFailure, type Optional } from "./errors.ts"
 
 export const API_VERSION = "2026-10-21"
@@ -88,7 +99,12 @@ export const anthropic: Adapter = {
         ...(eager ? { eager_input_streaming: true } : {}),
       }))
       if (eager) optional.push({ id: "eager_input_streaming", names: ["eager_input_streaming"] })
-      if (!usedTools) optional.push({ id: "tools", names: [], pattern: /(does not|doesn't) support (tool|function)|tools? (use )?(is|are) not supported/ })
+      if (!usedTools)
+        optional.push({
+          id: "tools",
+          names: [],
+          pattern: /(does not|doesn't) support (tool|function)|tools? (use )?(is|are) not supported/,
+        })
     }
     return { url: `${root(t)}/messages`, body, optional }
   },
@@ -155,11 +171,14 @@ export const anthropic: Adapter = {
 
     if (!finished || !stop) throw truncatedStream(host)
     const mapped =
-      stop === "end_turn" || stop === "stop_sequence" ? "end"
-      : stop === "tool_use" || stop === "max_tokens" || stop === "refusal" ? stop
-      : undefined
+      stop === "end_turn" || stop === "stop_sequence"
+        ? "end"
+        : stop === "tool_use" || stop === "max_tokens" || stop === "refusal"
+          ? stop
+          : undefined
     if (!mapped) {
-      if (stop === "model_context_window_exceeded") throw new AppError("llm_context_too_long", "The conversation no longer fits in this model.")
+      if (stop === "model_context_window_exceeded")
+        throw new AppError("llm_context_too_long", "The conversation no longer fits in this model.")
       throw new AppError("llm_unavailable", `${host} ended the reply in a way this app does not handle.`, { reason: "stop_reason" })
     }
 
@@ -177,7 +196,11 @@ export const anthropic: Adapter = {
     yield {
       type: "done",
       stop: mapped,
-      usage: { inputTokens: usage.input + usage.cacheWrite + usage.cacheRead, outputTokens: usage.output, cachedInputTokens: usage.cacheRead },
+      usage: {
+        inputTokens: usage.input + usage.cacheWrite + usage.cacheRead,
+        outputTokens: usage.output,
+        cachedInputTokens: usage.cacheRead,
+      },
       assistant: assistant(content),
     }
   },

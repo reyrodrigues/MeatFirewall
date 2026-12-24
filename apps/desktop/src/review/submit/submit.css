@@ -175,9 +175,16 @@
   gap: 8px;
 }
 
-.mf-submit-bar__go { flex: 1 0 auto; }
+.mf-submit-bar__go {
+  flex: 1 0 auto;
+}
 /* Grey, not a dimmer orange: that looked like a button at work. */
-.mf-submit-bar__go:disabled { background: transparent; border: 1px dashed var(--border-strong); color: var(--muted); opacity: 1; }
+.mf-submit-bar__go:disabled {
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  color: var(--muted);
+  opacity: 1;
+}
 
 .mf-submit-bar__done {
   flex: 1 0 100%;
@@ -191,7 +198,11 @@
   color: var(--text-2);
   font-size: var(--fs-small);
 }
-.mf-submit-bar__done b { color: var(--green); font-size: var(--fs-ui); font-weight: 600; }
+.mf-submit-bar__done b {
+  color: var(--green);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+}
 
 .mf-submit-bar__status {
   font-size: var(--fs-small);
@@ -321,8 +332,6 @@
 .mf-note-box__field::placeholder {
   color: var(--faint);
 }
-
-
 
 /* ---------- Secrets & Unseen lists ---------- */
 .mf-submit-section {

@@ -146,7 +146,12 @@ function prune(text: string, containers: Node[], trail: Path): string {
 }
 
 /** Finds handlers in `{ <event>: [ { matcher?, hooks: [handler] } | handler ] }`. */
-function walkEvents(events: Node, classify: (h: unknown) => Owner, prefix: string, visit: (found: Found, containers: Node[], trail: Path) => void): void {
+function walkEvents(
+  events: Node,
+  classify: (h: unknown) => Owner,
+  prefix: string,
+  visit: (found: Found, containers: Node[], trail: Path) => void,
+): void {
   events.items.forEach(({ key, node: list }, e) => {
     if (list.type !== "array") return
     list.items.forEach((entry, g) => {
@@ -155,7 +160,12 @@ function walkEvents(events: Node, classify: (h: unknown) => Owner, prefix: strin
       handlers.forEach((h, i) => {
         const owner = classify(h.value)
         if (!owner) return
-        const found = { event: `${prefix}${key}`, owner, matcher: member(entry.node, "matcher")?.node.value, command: (h.value as { command?: unknown }).command }
+        const found = {
+          event: `${prefix}${key}`,
+          owner,
+          matcher: member(entry.node, "matcher")?.node.value,
+          command: (h.value as { command?: unknown }).command,
+        }
         visit(found, nested ? [events, list, nested.node] : [events, list], nested ? [e, g, i] : [e, g])
       })
     })
@@ -190,7 +200,14 @@ function checkEvents(doc: Doc, events: Node | undefined, names: string[]): void 
   }
 }
 
-function stateOf(found: Found[], command: string, session: string, post: string, matcher: string, current: () => boolean): AgentStatus["installed"] {
+function stateOf(
+  found: Found[],
+  command: string,
+  session: string,
+  post: string,
+  matcher: string,
+  current: () => boolean,
+): AgentStatus["installed"] {
   if (found.some((f) => f.owner === "legacy")) return "legacy"
   if (found.length === 0) return "no"
   const exact =
@@ -259,7 +276,9 @@ function stripClaude(doc: Doc, kinds: Owner[]): void {
 }
 
 const claudeState = (ctx: InstallContext, doc: Doc): State => {
-  const installed = stateOf(claudeHandlers(doc), claudeCommand(ctx.home), "SessionStart", "PostToolUse", "Bash", () => scriptCurrent(ctx.home))
+  const installed = stateOf(claudeHandlers(doc), claudeCommand(ctx.home), "SessionStart", "PostToolUse", "Bash", () =>
+    scriptCurrent(ctx.home),
+  )
   const disabled = member(tree(doc), "disableAllHooks")?.node.value === true
   return { installed, configPath: doc.file, error: disabled ? "Hooks are turned off in Claude Code (disableAllHooks)" : null }
 }
@@ -441,7 +460,11 @@ function disabledEntry(doc: Doc): Node | undefined {
 const agyState = (ctx: InstallContext, doc: Doc): State => {
   const manifest = readIfPresent(path.join(agyDir(ctx), "plugin.json")) !== undefined
   const installed = stateOf(
-    agyHandlers(doc), agyCommand(ctx.home), "meatfirewall-session.SessionStart", "meatfirewall-pr-capture.PostToolUse", "run_command",
+    agyHandlers(doc),
+    agyCommand(ctx.home),
+    "meatfirewall-session.SessionStart",
+    "meatfirewall-pr-capture.PostToolUse",
+    "run_command",
     () => manifest && scriptCurrent(ctx.home),
   )
   const config = path.join(geminiConfig(ctx), "config.json")
@@ -457,7 +480,8 @@ const agyState = (ctx: InstallContext, doc: Doc): State => {
 }
 
 const antigravity: Installer = {
-  detected: (ctx) => ["config", "antigravity", "antigravity-cli", "antigravity-ide"].some((d) => existsSync(path.join(ctx.userHome, ".gemini", d))),
+  detected: (ctx) =>
+    ["config", "antigravity", "antigravity-cli", "antigravity-ide"].some((d) => existsSync(path.join(ctx.userHome, ".gemini", d))),
   configPath: agyHooks,
   state: (ctx) => agyState(ctx, load(agyHooks(ctx))),
   install(ctx) {
@@ -530,7 +554,13 @@ export function status(agent: CaptureAgent, ctx: InstallContext): InstallStatus 
   try {
     return { agent, detected, ...installer.state(ctx) }
   } catch (err) {
-    return { agent, detected, installed: "no", configPath: installer.configPath(ctx), error: err instanceof Error ? err.message : String(err) }
+    return {
+      agent,
+      detected,
+      installed: "no",
+      configPath: installer.configPath(ctx),
+      error: err instanceof Error ? err.message : String(err),
+    }
   }
 }
 

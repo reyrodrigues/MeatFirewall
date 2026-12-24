@@ -47,7 +47,8 @@ export function serve(opts: ServeOptions): Server {
   const publishing = new Set<Promise<unknown>>()
 
   const respond = (id: Id, body: { result: unknown } | { error: unknown }) => writer.send({ jsonrpc: "2.0", id, ...body })
-  const fail = (id: Id, rpcCode: number, code: string, message: string) => respond(id, { error: { code: rpcCode, message, data: { code } } })
+  const fail = (id: Id, rpcCode: number, code: string, message: string) =>
+    respond(id, { error: { code: rpcCode, message, data: { code } } })
 
   async function handle(line: string): Promise<void> {
     let msg: unknown
@@ -114,7 +115,10 @@ export function serve(opts: ServeOptions): Server {
     }
     // The host kills the core 3 s after closing its input, so leave time to close the store.
     const drainMs = opts.drainTimeoutMs ?? 1000
-    if (publishing.size) await withTimeout(Promise.all(publishing), opts.submitDrainTimeoutMs ?? 90_000).catch(() => logger.warn("gave up waiting for a publish"))
+    if (publishing.size)
+      await withTimeout(Promise.all(publishing), opts.submitDrainTimeoutMs ?? 90_000).catch(() =>
+        logger.warn("gave up waiting for a publish"),
+      )
     await withTimeout(Promise.all(running), drainMs).catch(() => logger.warn("gave up waiting for requests"))
     opts.events?.flush()
     unsubscribe?.()

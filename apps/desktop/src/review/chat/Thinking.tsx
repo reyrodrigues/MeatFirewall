@@ -16,19 +16,32 @@ export function Thinking({ message: m, onExpand }: { message: ChatMessage; onExp
   const [choice, setChoice] = useState<boolean | null>(null)
   // It may think again between tool calls, after its first words.
   const [seen, setSeen] = useState({ reasoning: m.reasoning, text: m.text, thinking: !m.text })
-  if (seen.reasoning !== m.reasoning || seen.text !== m.text) setSeen({ reasoning: m.reasoning, text: m.text, thinking: seen.text === m.text })
+  if (seen.reasoning !== m.reasoning || seen.text !== m.text)
+    setSeen({ reasoning: m.reasoning, text: m.text, thinking: seen.text === m.text })
   const streaming = m.status === "streaming"
   const open = choice ?? (streaming && !m.text)
   return (
     <div className="mfc-thinking">
-      <button type="button" className="mfc-thinking__line" aria-expanded={open} aria-controls={open ? body : undefined} onClick={() => {
-        if (!open) onExpand()
-        setChoice(!open)
-      }}>
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5 7 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <button
+        type="button"
+        className="mfc-thinking__line"
+        aria-expanded={open}
+        aria-controls={open ? body : undefined}
+        onClick={() => {
+          if (!open) onExpand()
+          setChoice(!open)
+        }}
+      >
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3 1.5 7 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
         {streaming && seen.thinking ? "Thinking" : "Thought"} for {duration(m.reasoningMs ?? 0)}
       </button>
-      {open && <div id={body} className="mfc-thinking__text mfc-plain">{m.reasoning!.trim()}</div>}
+      {open && (
+        <div id={body} className="mfc-thinking__text mfc-plain">
+          {m.reasoning!.trim()}
+        </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,15 @@
 import type { BriefStep, ChunkProgress, DiffChunk } from "@meatfirewall/shared"
-import { useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, type KeyboardEvent, type MutableRefObject, type Ref } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useImperativeHandle,
+  type KeyboardEvent,
+  type MutableRefObject,
+  type Ref,
+} from "react"
 import { Button, cx, DiffStats } from "../../components"
 import type { DiffComments, DiffMover } from "./cursor"
 import type { FileText } from "./fileText"
@@ -146,12 +156,7 @@ export function ChunkedDiffView({
         return (
           <div
             key={chunk.index}
-            className={cx(
-              "chunk-card",
-              isCurrent && "current",
-              isExpanded && "is-expanded",
-              isUpcoming && "is-upcoming",
-            )}
+            className={cx("chunk-card", isCurrent && "current", isExpanded && "is-expanded", isUpcoming && "is-upcoming")}
             data-testid={`chunk-card-${chunk.index}`}
             data-chunk-index={chunk.index}
             data-reviewed={isReviewed ? "true" : "false"}

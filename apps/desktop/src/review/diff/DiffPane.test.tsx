@@ -31,13 +31,7 @@ describe("DiffPane", () => {
 
     render(
       <CoreProvider client={client}>
-        <DiffPane
-          prId={PR_ID}
-          file={file}
-          brief={brief}
-          onDiffLoaded={onDiffLoaded}
-          onAskWhy={onAskWhy}
-        />
+        <DiffPane prId={PR_ID} file={file} brief={brief} onDiffLoaded={onDiffLoaded} onAskWhy={onAskWhy} />
       </CoreProvider>,
     )
 
@@ -148,12 +142,7 @@ describe("DiffPane", () => {
 
     render(
       <CoreProvider client={client}>
-        <DiffPane
-          prId={PR_ID}
-          file={file}
-          brief={brief}
-          onChunkChange={onChunkChange}
-        />
+        <DiffPane prId={PR_ID} file={file} brief={brief} onChunkChange={onChunkChange} />
       </CoreProvider>,
     )
 
@@ -234,9 +223,7 @@ describe("DiffPane", () => {
     expect(within(binaryState).getByText(/Binary file/)).toBeTruthy()
     expect(within(binaryState).getByText(/then decide here/i)).toBeTruthy()
     const link = within(binaryState).getByRole("link", { name: /View file on GitHub/i })
-    expect(link.getAttribute("href")).toBe(
-      "https://github.com/acme/meatfirewall/blob/abcdef1234567890/docs/media/review.png",
-    )
+    expect(link.getAttribute("href")).toBe("https://github.com/acme/meatfirewall/blob/abcdef1234567890/docs/media/review.png")
     await waitFor(() =>
       expect(onDiffLoaded).toHaveBeenCalledWith(
         expect.objectContaining({ prId: PR_ID, path: "docs/media/review.png", diffHash: expect.stringMatching(/^[0-9a-f]+$/) }),

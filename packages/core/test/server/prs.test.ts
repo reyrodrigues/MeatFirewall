@@ -4,7 +4,20 @@ import { deferred, diffOf, file, setup } from "./fakes.ts"
 import { parsePRUrl } from "../../src/server/prs.ts"
 
 const brief = (path: string, severity: number, diffHash: string): Brief => ({
-  v: 2, path, lowTouch: false, severity, title: "t", what: "w", why: "y", intent: "matches", concerns: [], steps: [], sessions: [], diffHash, origin: "local", createdAt: 1,
+  v: 2,
+  path,
+  lowTouch: false,
+  severity,
+  title: "t",
+  what: "w",
+  why: "y",
+  intent: "matches",
+  concerns: [],
+  steps: [],
+  sessions: [],
+  diffHash,
+  origin: "local",
+  createdAt: 1,
 })
 const PR = { prId: "o-r-1" }
 const row = (view: any, path: string) => view.files.find((f: any) => f.path === path)
@@ -21,13 +34,27 @@ describe("prs.get", () => {
       file("bun.lock"),
       file("img.png", { patch: undefined, additions: 0, deletions: 0 }),
     ]
-    t.github.diff = { "big.ts": big("big.ts", 25), "moved.ts": "diff --git a/old.ts b/moved.ts\nsimilarity index 100%\nrename from old.ts\nrename to moved.ts" }
-    t.sessions.map = { byFile: { "big.ts": [{ agent: "claude-code", sessionId: "s1", edits: 2, shellMentions: 0, touches: [] }] }, sessionHits: { "claude-code:s1": 1 } }
+    t.github.diff = {
+      "big.ts": big("big.ts", 25),
+      "moved.ts": "diff --git a/old.ts b/moved.ts\nsimilarity index 100%\nrename from old.ts\nrename to moved.ts",
+    }
+    t.sessions.map = {
+      byFile: { "big.ts": [{ agent: "claude-code", sessionId: "s1", edits: 2, shellMentions: 0, touches: [] }] },
+      sessionHits: { "claude-code:s1": 1 },
+    }
     t.sessions.messages = [{ ref: t.store.getPR("o-r-1")!.sessions[0]!, messages: [{ role: "user", text: "  please add it  " }] }]
     const view = await t.call("prs.get", PR)
     expect(view.viewer).toEqual({ login: "rey", isAuthor: true })
-    expect(view.sessions).toEqual([{ agent: "claude-code", sessionId: "s1", touchedFiles: 1, evidence: ["mentions PR"], firstAsk: "please add it" }])
-    expect(row(view, "big.ts")).toMatchObject({ large: true, sessionCount: 1, sessionIds: [expect.any(String)], lowTouch: false, progress: { current: 0, reviewed: [], total: 3 } })
+    expect(view.sessions).toEqual([
+      { agent: "claude-code", sessionId: "s1", touchedFiles: 1, evidence: ["mentions PR"], firstAsk: "please add it" },
+    ])
+    expect(row(view, "big.ts")).toMatchObject({
+      large: true,
+      sessionCount: 1,
+      sessionIds: [expect.any(String)],
+      lowTouch: false,
+      progress: { current: 0, reviewed: [], total: 3 },
+    })
     expect(row(view, "moved.ts")).toMatchObject({ pureRename: true, lowTouch: true, previousPath: "old.ts" })
     expect(row(view, "bun.lock").lowTouch).toBe(false)
     expect(row(view, "img.png")).toMatchObject({ hasDiff: false, lowTouch: false })
@@ -57,10 +84,28 @@ describe("prs.get", () => {
   })
 
   test("counts remote context and reused briefs", async () => {
-    const t = setup({ remoteContext: { brief: (_, path) => (path === "a.ts" ? brief("a.ts", 1, "x") : undefined), fileHistory: () => undefined, forReviewer: () => ({ note: "start here", flags: [{ path: "a.ts", note: "look", diffHash: "old" }], comments: [] }), digest: () => undefined, asks: () => undefined } })
+    const t = setup({
+      remoteContext: {
+        brief: (_, path) => (path === "a.ts" ? brief("a.ts", 1, "x") : undefined),
+        fileHistory: () => undefined,
+        forReviewer: () => ({ note: "start here", flags: [{ path: "a.ts", note: "look", diffHash: "old" }], comments: [] }),
+        digest: () => undefined,
+        asks: () => undefined,
+      },
+    })
     t.addPR()
     t.store.putRemoteContext("o-r-1", { url: "u", author: "bot", updatedAt: "now", context: { files: { "a.ts": {} }, sessions: [{}, {}] } })
-    expect((await t.call("prs.get", PR)).remoteContext).toEqual({ url: "u", author: "bot", updatedAt: "now", files: 1, sessions: 2, reusedBriefs: 1, note: "start here", flags: [], comments: [] })
+    expect((await t.call("prs.get", PR)).remoteContext).toEqual({
+      url: "u",
+      author: "bot",
+      updatedAt: "now",
+      files: 1,
+      sessions: 2,
+      reusedBriefs: 1,
+      note: "start here",
+      flags: [],
+      comments: [],
+    })
   })
 
   test("returns cached data with an error when GitHub or gh is unavailable", async () => {
@@ -109,7 +154,10 @@ describe("prs.get", () => {
     const forced = t.call("prs.refresh", PR)
     const after = t.call("prs.get", PR)
     // Everything asked for so far: one cached read and one forced read of each kind.
-    expect(t.github.calls.filter((x) => x.kind === "files")).toEqual([{ kind: "files", force: false }, { kind: "files", force: true }])
+    expect(t.github.calls.filter((x) => x.kind === "files")).toEqual([
+      { kind: "files", force: false },
+      { kind: "files", force: true },
+    ])
     expect(t.github.count("details")).toBe(2)
     gate.resolve()
     await Promise.all([a, b, c, forced, after])
@@ -142,7 +190,8 @@ describe("search.pr", () => {
 })
 
 describe("verdicts and staleness", () => {
-  const set = (t: ReturnType<typeof setup>, verdict: string, note?: string) => t.call("verdicts.set", { ...PR, path: "a.ts", verdict, note })
+  const set = (t: ReturnType<typeof setup>, verdict: string, note?: string) =>
+    t.call("verdicts.set", { ...PR, path: "a.ts", verdict, note })
 
   test("a changed diff makes the verdict stale", async () => {
     const t = setup()
@@ -286,11 +335,29 @@ describe("files", () => {
 
 describe("adding, listing and discovery", () => {
   test("accepts only GitHub pull request URLs", () => {
-    expect(parsePRUrl(" https://github.com/o/r.js/pull/12/files?x=1 ")).toMatchObject({ owner: "o", repo: "r.js", number: 12, url: "https://github.com/o/r.js/pull/12" })
-    for (const bad of ["nope", "https://evil.com/github.com/o/r/pull/1", "https://github.com.evil.com/o/r/pull/1", "file://github.com/o/r/pull/1", "https://github.com/o/r/issues/1", "https://github.com/o/r/pull/0", "https://github.com/o/../pull/1"]) {
+    expect(parsePRUrl(" https://github.com/o/r.js/pull/12/files?x=1 ")).toMatchObject({
+      owner: "o",
+      repo: "r.js",
+      number: 12,
+      url: "https://github.com/o/r.js/pull/12",
+    })
+    for (const bad of [
+      "nope",
+      "https://evil.com/github.com/o/r/pull/1",
+      "https://github.com.evil.com/o/r/pull/1",
+      "file://github.com/o/r/pull/1",
+      "https://github.com/o/r/issues/1",
+      "https://github.com/o/r/pull/0",
+      "https://github.com/o/../pull/1",
+    ]) {
       expect(parsePRUrl(bad)).toBeUndefined()
-    // Names the GitHub client would refuse on every later request.
-    for (const bad of ["https://github.com/-o/r/pull/1", "https://github.com/a.b/r/pull/1", `https://github.com/o/${"r".repeat(101)}/pull/1`]) expect(parsePRUrl(bad)).toBeUndefined()
+      // Names the GitHub client would refuse on every later request.
+      for (const bad of [
+        "https://github.com/-o/r/pull/1",
+        "https://github.com/a.b/r/pull/1",
+        `https://github.com/o/${"r".repeat(101)}/pull/1`,
+      ])
+        expect(parsePRUrl(bad)).toBeUndefined()
     }
   })
 
@@ -300,7 +367,10 @@ describe("adding, listing and discovery", () => {
     t.sessions.gate = gate.promise
     t.sessions.found = [{ agent: "claude-code", sessionId: "s", recordedAt: 1 }]
     t.sessions.directory = "/repo"
-    const [a, b] = await Promise.all([t.call("prs.add", { url: "https://github.com/O/R/pull/1" }), t.call("prs.add", { url: "https://github.com/o/r/pull/1" })])
+    const [a, b] = await Promise.all([
+      t.call("prs.add", { url: "https://github.com/O/R/pull/1" }),
+      t.call("prs.add", { url: "https://github.com/o/r/pull/1" }),
+    ])
     expect(a.prId).toBe(b.prId)
     expect(t.store.listPRs()).toHaveLength(1)
     await t.call("prs.get", { prId: a.prId })
@@ -397,7 +467,17 @@ describe("awaiting discovery", () => {
 
 describe("the person's own list", () => {
   const theirs = (number: number, role: "author" | "assigned" = "author") => ({
-    url: `https://github.com/o/r/pull/${number}`, owner: "o", repo: "r", number, title: `PR ${number}`, author: "rey", files: 1, additions: 2, deletions: 3, createdAt: number, role,
+    url: `https://github.com/o/r/pull/${number}`,
+    owner: "o",
+    repo: "r",
+    number,
+    title: `PR ${number}`,
+    author: "rey",
+    files: 1,
+    additions: 2,
+    deletions: 3,
+    createdAt: number,
+    role,
   })
   function own(...first: ReturnType<typeof theirs>[]) {
     const t = setup()
@@ -421,7 +501,10 @@ describe("the person's own list", () => {
   test("lists what is theirs on GitHub without asking for each one, and asks again only after a while", async () => {
     const t = own(theirs(1), theirs(2, "assigned"))
     const { prs } = await t.call("prs.list")
-    expect(prs.map((p: any) => [p.id, p.role, p.title, p.files])).toEqual([["o-r-2", "assigned", "PR 2", 1], ["o-r-1", "author", "PR 1", 1]])
+    expect(prs.map((p: any) => [p.id, p.role, p.title, p.files])).toEqual([
+      ["o-r-2", "assigned", "PR 2", 1],
+      ["o-r-1", "author", "PR 1", 1],
+    ])
     expect(t.github.count("details")).toBe(0)
     await t.ids()
     expect(t.host.asked).toBe(1)

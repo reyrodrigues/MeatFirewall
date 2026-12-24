@@ -5,22 +5,35 @@ import { MOVE_ACTIONS, type LlmTool, type PRFile, type ReviewMove } from "@meatf
 export const MOVE_TOOL: LlmTool = {
   name: "move_review",
   description:
-    "Move the review window, only when the reviewer asks for it in their message, in any words (\"let's move along\" is next_file). Call it at once, without a summary. next_file also means skipping the current file; next means the next chunk, or the next file after the last chunk; back returns to where they were before the last move; play and pause control autopilot. This ends your answer, so do not answer about the new place: put that question in then_ask.",
+    'Move the review window, only when the reviewer asks for it in their message, in any words ("let\'s move along" is next_file). Call it at once, without a summary. next_file also means skipping the current file; next means the next chunk, or the next file after the last chunk; back returns to where they were before the last move; play and pause control autopilot. This ends your answer, so do not answer about the new place: put that question in then_ask.',
   inputSchema: {
     type: "object",
     properties: {
       action: { type: "string", enum: [...MOVE_ACTIONS] },
       path: { type: "string", description: "For open_file: a path from the changed files" },
       chunk: { type: "integer", description: "For open_chunk: the chunk number, from 1" },
-      then_ask: { type: "string", description: "Only if the reviewer also asked something about the new place: that question, in their words" },
+      then_ask: {
+        type: "string",
+        description: "Only if the reviewer also asked something about the new place: that question, in their words",
+      },
     },
     required: ["action"],
   },
 }
 
 const LABELS: Record<ReviewMove["action"], string> = {
-  next: "Next", next_file: "Next file", previous_file: "Previous file", open_file: "Open", next_chunk: "Next chunk", previous_chunk: "Previous chunk",
-  open_chunk: "Chunk", next_step: "Next step", previous_step: "Previous step", back: "Back", play: "Start autopilot", pause: "Pause autopilot",
+  next: "Next",
+  next_file: "Next file",
+  previous_file: "Previous file",
+  open_file: "Open",
+  next_chunk: "Next chunk",
+  previous_chunk: "Previous chunk",
+  open_chunk: "Chunk",
+  next_step: "Next step",
+  previous_step: "Previous step",
+  back: "Back",
+  play: "Start autopilot",
+  pause: "Pause autopilot",
 }
 const ARROW = "\u2192 "
 export const moveLabel = (m: ReviewMove) =>
@@ -38,7 +51,8 @@ export function parseMove(input: unknown, files: readonly PRFile[]): ReviewMove 
     const asked = typeof args.path === "string" ? args.path.trim() : ""
     const found = files.filter((f) => f.path === asked)
     const matches = found.length ? found : files.filter((f) => asked && f.path.endsWith(`/${asked}`))
-    if (matches.length !== 1) return matches.length ? "Several changed files match that path. Give the whole path." : "That path is not one of the changed files."
+    if (matches.length !== 1)
+      return matches.length ? "Several changed files match that path. Give the whole path." : "That path is not one of the changed files."
     move.path = matches[0]!.path
   }
   if (action === "open_chunk") {

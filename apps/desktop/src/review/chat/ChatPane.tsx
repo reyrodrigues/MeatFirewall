@@ -1,4 +1,16 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useImperativeHandle, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from "react"
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useImperativeHandle,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react"
 import type { ChatMessage, CoreClient, ModelRef } from "@meatfirewall/shared"
 import { onCoreRestarted } from "../../bridge/status.ts"
 import { Composer, type ComposerHandle } from "./Composer.tsx"
@@ -75,12 +87,35 @@ function useAnnouncement(key: string, thread: Thread) {
   return text
 }
 
-export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, model, off, onOpenFile, onOpenLink = openInBrowser, onSend, onBusyChange, onLeave, onCommand, notice, handle, tools, caption, frame, hint }: ChatPaneProps) {
+export const ChatPane = memo(function ChatPane({
+  core,
+  prId,
+  path,
+  chunkIndex,
+  model,
+  off,
+  onOpenFile,
+  onOpenLink = openInBrowser,
+  onSend,
+  onBusyChange,
+  onLeave,
+  onCommand,
+  notice,
+  handle,
+  tools,
+  caption,
+  frame,
+  hint,
+}: ChatPaneProps) {
   const store = useMemo(() => new ChatStore(core), [core])
   const [drafts] = useState(() => createDraftStore(browserStorage()))
   const [pending] = useState(() => createPendingStore(browserStorage()))
   const composer = useRef<ComposerHandle>(null)
-  useImperativeHandle(handle, () => ({ insert: (text) => composer.current?.insert(text), submit: () => composer.current?.submit(), hasText: () => composer.current?.hasText() ?? false }))
+  useImperativeHandle(handle, () => ({
+    insert: (text) => composer.current?.insert(text),
+    submit: () => composer.current?.submit(),
+    hasText: () => composer.current?.hasText() ?? false,
+  }))
   // Subscribe before loading, so nothing falls between the two.
   useEffect(() => store.start(), [store])
   useEffect(() => void store.load(prId, path), [store, prId, path])
@@ -98,13 +133,20 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
 
   const send = (text: string, chunk = chunkIndex, mayMove = false) => {
     // The field is already empty here: a throwing parent must not cost the question.
-    try { onSend?.() } catch (error) { console.error(error) }
+    try {
+      onSend?.()
+    } catch (error) {
+      console.error(error)
+    }
     return store.send({ prId, path, text, chunkIndex: chunk, model, mayMove })
   }
   const submit = (text: string) => (onCommand?.(text) ? Promise.resolve(true) : send(text, chunkIndex, Boolean(onCommand)))
   const retry = useStable((message: ChatMessage) => {
     const messages = store.get(prId, path).messages
-    const question = questionFor(messages, messages.findIndex((m) => m.id === message.id))
+    const question = questionFor(
+      messages,
+      messages.findIndex((m) => m.id === message.id),
+    )
     composer.current?.focus()
     if (question) void send(question.text, question.chunkIndex)
   })
@@ -141,28 +183,44 @@ export const ChatPane = memo(function ChatPane({ core, prId, path, chunkIndex, m
   return (
     <section className="mfc-pane" aria-label={`Chat about ${path}`} onKeyDown={escape}>
       {frame ? frame(messages, thread.messages.length + thread.outbox.length) : messages}
-      <div className="mfc-sr" role="status" aria-live="polite">{announcement}</div>
+      <div className="mfc-sr" role="status" aria-live="polite">
+        {announcement}
+      </div>
       <div className="mfc-notice" role="status">
         {notice ? <span>{notice.text}</span> : null}
-        {notice?.action ? <button type="button" className="mfc-small" onClick={notice.action.run}>{notice.action.label}</button> : null}
+        {notice?.action ? (
+          <button type="button" className="mfc-small" onClick={notice.action.run}>
+            {notice.action.label}
+          </button>
+        ) : null}
       </div>
-      {thread.actionError ? <div className="mfc-action-error" role="alert">{thread.actionError}</div> : null}
-      {off ? <div className="mfc-off">{off}</div> : <>{caption}
-      <Composer
-        handle={composer}
-        tools={tools}
-        draftKey={key}
-        drafts={drafts}
-        pending={pending}
-        label={chunkIndex === undefined ? `Ask about ${path}` : `Ask about chunk ${chunkIndex + 1} of ${path}`}
-        placeholder={chunkIndex === undefined ? "Ask about this file…" : "Ask about this chunk…"}
-        running={running}
-        hint={hint}
-        onSend={submit}
-        onStop={stop}
-        onBusyChange={onBusyChange}
-        onLeave={onLeave}
-      /></>}
+      {thread.actionError ? (
+        <div className="mfc-action-error" role="alert">
+          {thread.actionError}
+        </div>
+      ) : null}
+      {off ? (
+        <div className="mfc-off">{off}</div>
+      ) : (
+        <>
+          {caption}
+          <Composer
+            handle={composer}
+            tools={tools}
+            draftKey={key}
+            drafts={drafts}
+            pending={pending}
+            label={chunkIndex === undefined ? `Ask about ${path}` : `Ask about chunk ${chunkIndex + 1} of ${path}`}
+            placeholder={chunkIndex === undefined ? "Ask about this file…" : "Ask about this chunk…"}
+            running={running}
+            hint={hint}
+            onSend={submit}
+            onStop={stop}
+            onBusyChange={onBusyChange}
+            onLeave={onLeave}
+          />
+        </>
+      )}
     </section>
   )
 })

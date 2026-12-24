@@ -29,7 +29,10 @@ describe("finding 13: linear heredoc and system-reminder stripping", () => {
         "\n" +
         JSON.stringify({
           type: "assistant",
-          message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Write", input: { file_path: "a.ts", content: "1" } }] },
+          message: {
+            role: "assistant",
+            content: [{ type: "tool_use", id: "t1", name: "Write", input: { file_path: "a.ts", content: "1" } }],
+          },
         }) +
         "\n",
     )

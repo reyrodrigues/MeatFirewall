@@ -176,7 +176,10 @@ export function buildDigest(
   for (const { ref, messages } of transcripts) {
     const hits = sessionHits?.[`${ref.agent}:${ref.sessionId}`] ?? 0
     if (sessionHits && hits === 0) {
-      const firstAsk = messages.find((m) => m.role === "user")?.text.replace(/\s+/g, " ").slice(0, 240)
+      const firstAsk = messages
+        .find((m) => m.role === "user")
+        ?.text.replace(/\s+/g, " ")
+        .slice(0, 240)
       unrelated.push(`- ${ref.agent} ${ref.sessionId}${firstAsk ? `: "${firstAsk}"` : ""}`)
       continue
     }

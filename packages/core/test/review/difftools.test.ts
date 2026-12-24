@@ -6,12 +6,25 @@ const block = (prefix: string, word: string, n: number) => Array.from({ length: 
 
 describe("with the real DiffTools", () => {
   // A rewrite large enough to be split into paired chunks, plus a second hunk.
-  const patch = ["@@ -1,701 +1,701 @@", " // head", ...block("-", "old", 700), ...block("+", "new", 700), "@@ -900,2 +900,2 @@", " keep", "-last", "+LAST"].join("\n")
+  const patch = [
+    "@@ -1,701 +1,701 @@",
+    " // head",
+    ...block("-", "old", 700),
+    ...block("+", "new", 700),
+    "@@ -900,2 +900,2 @@",
+    " keep",
+    "-last",
+    "+LAST",
+  ].join("\n")
   const file = prFile("big.ts", { patch, additions: 701, deletions: 701 })
 
   test("the chunk walkthroughs together show every changed row exactly once", async () => {
     // The model's step points at nothing useful, so code supplies the steps.
-    const h = harness({ files: [file], script: () => say(reply({ steps: [{ title: "s", note: "", rows: [[0, 1]] }] })), deps: { diff: diffTools } })
+    const h = harness({
+      files: [file],
+      script: () => say(reply({ steps: [{ title: "s", note: "", rows: [[0, 1]] }] })),
+      deps: { diff: diffTools },
+    })
     const diff = diffTools.fileDiff(file, {})!
     const changed = diff.split("\n").flatMap((l, i) => (/^[+-](?![+-]{2} )/.test(l) ? [i] : []))
     const { chunks } = diffTools.chunkDiff(diff)

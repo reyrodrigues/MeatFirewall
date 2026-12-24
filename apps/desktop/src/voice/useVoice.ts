@@ -50,7 +50,16 @@ const CAPTION_MS = 2500
 /** Longer than the last words ever take. */
 const FINISH_MS = 5000
 
-export function useVoice({ source, handsFree, onHandsFree, microphone, onMicrophone, allowed, words, onUtterance }: UseVoiceOptions): Voice {
+export function useVoice({
+  source,
+  handsFree,
+  onHandsFree,
+  microphone,
+  onMicrophone,
+  allowed,
+  words,
+  onUtterance,
+}: UseVoiceOptions): Voice {
   const [status, setStatus] = useState<VoiceStatus>(source ? "off" : "unavailable")
   const [dictating, setDictating] = useState(false)
   const [caption, setCaption] = useState("")
@@ -125,7 +134,8 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
         setStatus("off")
         // Without permission yet it simply waits for a click; that is not an error. Nor may it say that
         // listening stopped to someone who never started it.
-        if (event.type === "ended") setError((before) => before ?? (asked || listened.current ? "Listening stopped. Click the microphone to start again." : null))
+        if (event.type === "ended")
+          setError((before) => before ?? (asked || listened.current ? "Listening stopped. Click the microphone to start again." : null))
         else setError(asked || event.code === "microphone" ? event.message : null)
       }
     })
@@ -134,14 +144,22 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
   const [microphones, setMicrophones] = useState<Microphone[]>([])
   // One may have been plugged in while the person was away.
   const refreshMicrophones = useCallback(() => void source?.devices().then(setMicrophones, () => {}), [source])
-  useEffect(() => { if (focused) refreshMicrophones() }, [focused, refreshMicrophones])
+  useEffect(() => {
+    if (focused) refreshMicrophones()
+  }, [focused, refreshMicrophones])
 
   const deviceId = microphone?.id
   const wordsKey = words.join("\n")
   const wordsRef = useRef(words)
   wordsRef.current = words
   const sentWordsKeyRef = useRef<string | null>(null)
-  const want = Boolean(source) && status !== "unavailable" && allowed && (focused || asking) && !refused && (dictating || handsFree || talking !== "no")
+  const want =
+    Boolean(source) &&
+    status !== "unavailable" &&
+    allowed &&
+    (focused || asking) &&
+    !refused &&
+    (dictating || handsFree || talking !== "no")
   useEffect(() => {
     if (!source || !want) return
     listened.current = false
@@ -192,7 +210,11 @@ export function useVoice({ source, handsFree, onHandsFree, microphone, onMicroph
   }, [refused, status])
 
   return {
-    status, dictating, talking, caption, error,
+    status,
+    dictating,
+    talking,
+    caption,
+    error,
     handsFree: handsFree && !refused && status !== "unavailable",
     toggleDictation() {
       if (!dictating) ask()

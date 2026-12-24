@@ -260,7 +260,8 @@ describe("Antigravity", () => {
     const box = sandbox()
     put(paths(box).agy, fixture("antigravity-hooks.legacy.json"))
     put(path.join(path.dirname(paths(box).agy), "plugin.json"), '{ "name": "meatfirewall", "logo": "logo.svg" }\n')
-    const config = '{\n  "plugins": {\n    "meatfirewall": { "enabled": false },\n    "other": { "enabled": false }\n  },\n  "userSettings": { "a": 1 }\n}\n'
+    const config =
+      '{\n  "plugins": {\n    "meatfirewall": { "enabled": false },\n    "other": { "enabled": false }\n  },\n  "userSettings": { "a": 1 }\n}\n'
     put(paths(box).agyConfig, config)
     expect(status("antigravity", box)).toMatchObject({ installed: "legacy", error: expect.stringContaining("disabled") })
     uninstall("antigravity", box)

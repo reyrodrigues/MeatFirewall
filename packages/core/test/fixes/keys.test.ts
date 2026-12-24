@@ -26,8 +26,13 @@ describe("4, 19: replayed keys", () => {
 
   test("a newly entered key is accepted, returns its boundUrl, and replays of it are too", async () => {
     const { t, id } = await moved()
-    expect(await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B" })).toEqual({ ok: true, boundUrl: "https://b.example/v1" })
-    expect(await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B", replay: true, boundUrl: "https://b.example/v1" })).toEqual({ ok: true, boundUrl: "https://b.example/v1" })
+    expect(await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B" })).toEqual({
+      ok: true,
+      boundUrl: "https://b.example/v1",
+    })
+    expect(
+      await t.call("host.setSecret", { connectionId: id, secret: "KEY-FOR-B", replay: true, boundUrl: "https://b.example/v1" }),
+    ).toEqual({ ok: true, boundUrl: "https://b.example/v1" })
     expect((await t.call("connections.list", {})).connections[0]!.hasKey).toBe(true)
   })
 

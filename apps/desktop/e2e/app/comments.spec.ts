@@ -6,7 +6,9 @@ const cursor = (page: Page) => page.locator(".app-diff .at")
 const field = (page: Page) => page.getByRole("textbox", { name: /^Comment on/ })
 const cards = (page: Page) => page.locator(".mf-line-comments > article")
 const pins = (page: Page) => page.locator(".app-diff .mf-pin:not(.mf-pin--add)")
-const press = async (page: Page, ...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+const press = async (page: Page, ...keys: string[]) => {
+  for (const key of keys) await page.keyboard.press(key)
+}
 const saved = (page: Page) => page.evaluate(async (prId) => (await (window as any).__mfMock.call("comments.list", { prId })).comments, PR)
 const open = async (page: Page, query = "?mock=default&latency=0") => {
   await page.goto(`/${query}`)
@@ -148,14 +150,20 @@ test("a review shows the comments it will post, and they stay as posted", async 
     const view = await mock.call("prs.get", { prId })
     for (const f of view.files) await mock.call("verdicts.set", { prId, path: f.path, verdict: "approved", diffHash: f.diffHash })
   })
-  await page.getByRole("button", { name: /^Submit/ }).first().click()
+  await page
+    .getByRole("button", { name: /^Submit/ })
+    .first()
+    .click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("region", { name: "Comments on lines" })).toContainText("Is this safe?")
   if (process.env.SHOTS) {
     await page.waitForTimeout(400)
     await page.screenshot({ path: `${process.env.SHOTS}/comments-submit.png` })
   }
-  await dialog.getByRole("button", { name: /^Publish approval/ }).last().click()
+  await dialog
+    .getByRole("button", { name: /^Publish approval/ })
+    .last()
+    .click()
   await expect(dialog).toHaveCount(0)
   // Approved, it leaves the list.
   const toast = page.locator(".app-toast")
@@ -198,7 +206,11 @@ test("on your own pull request they go out with the context", async ({ page }) =
   // Back as conversations on GitHub, each of them once.
   await page.getByRole("tab", { name: /Comments/ }).click()
   await expect(cards(page).filter({ hasText: "Start reading here" })).toHaveCount(1)
-  await expect(cards(page).first().getByRole("button", { name: /Edit|Delete/ })).toHaveCount(0)
+  await expect(
+    cards(page)
+      .first()
+      .getByRole("button", { name: /Edit|Delete/ }),
+  ).toHaveCount(0)
 })
 
 test("what is on GitHub already is at its line, with its replies, and what is settled is folded away", async ({ page }) => {

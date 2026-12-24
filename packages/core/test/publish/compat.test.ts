@@ -7,17 +7,39 @@ import { World } from "./fakes.ts"
 
 /** Text that does not compress away, so that the size limit is really reached. */
 let seed = 1
-const noise = (n: number) => Array.from({ length: n }, () => "abcdefghijklmnopqrstuvwxyz"[(seed = (seed * 48271) % 2147483647) % 26]).join("")
+const noise = (n: number) =>
+  Array.from({ length: n }, () => "abcdefghijklmnopqrstuvwxyz"[(seed = (seed * 48271) % 2147483647) % 26]).join("")
 
 const context = (files = 3, pad = 0): ReviewContext => ({
-  v: 1, tool: "meatfirewall", pr: "https://github.com/acme/app/pull/7", title: "Add things", head: "feature", base: "main",
-  createdAt: 123, by: "author", model: "some-model", note: "Two lines\nof summary",
+  v: 1,
+  tool: "meatfirewall",
+  pr: "https://github.com/acme/app/pull/7",
+  title: "Add things",
+  head: "feature",
+  base: "main",
+  createdAt: 123,
+  by: "author",
+  model: "some-model",
+  note: "Two lines\nof summary",
   sessions: [{ agent: "claude-code", id: "11111111-2222", asks: ["Please add things"], editedFiles: files }],
-  files: Object.fromEntries(Array.from({ length: files }, (_, i) => [`src/f${i}.ts`, {
-    hash: pad ? noise(16) : `hash${i}`, severity: (i % 5) + 1, title: "Adds a thing", what: pad ? noise(pad) : "What", why: pad ? noise(pad) : "Why", intent: "matches",
-    concerns: ["none"], steps: [{ index: 0, note: "look" }], stepCount: 1,
-    edits: [{ s: "11111111", op: "edit", prompt: "add", rationale: "adding", change: pad ? noise(pad) : "+x" }], verdict: "approved" as const,
-  }])),
+  files: Object.fromEntries(
+    Array.from({ length: files }, (_, i) => [
+      `src/f${i}.ts`,
+      {
+        hash: pad ? noise(16) : `hash${i}`,
+        severity: (i % 5) + 1,
+        title: "Adds a thing",
+        what: pad ? noise(pad) : "What",
+        why: pad ? noise(pad) : "Why",
+        intent: "matches",
+        concerns: ["none"],
+        steps: [{ index: 0, note: "look" }],
+        stepCount: 1,
+        edits: [{ s: "11111111", op: "edit", prompt: "add", rationale: "adding", change: pad ? noise(pad) : "+x" }],
+        verdict: "approved" as const,
+      },
+    ]),
+  ),
   qa: [{ path: "src/f0.ts", q: "Why?", a: "Because." }],
 })
 
@@ -63,11 +85,21 @@ describe("context comments round-trip", () => {
     const { preview, result } = await w.previewAndPublish()
     expect(result.updated).toBe(true)
     const read = parseContextComment(preview.body)!
-    expect(read.files["src/a.ts"]).toMatchObject({ hash: w.hash("src/a.ts"), severity: 3, steps: [{ index: 0, note: "Check the text" }], stepCount: 1, verdict: "approved" })
+    expect(read.files["src/a.ts"]).toMatchObject({
+      hash: w.hash("src/a.ts"),
+      severity: 3,
+      steps: [{ index: 0, note: "Check the text" }],
+      stepCount: 1,
+      verdict: "approved",
+    })
     expect(findContextComment(w.github.commentList, "author")!.body).toBe(preview.body)
   })
 
-  for (const [files, pad] of [[30, 200], [600, 40], [6000, 5]] as const)
+  for (const [files, pad] of [
+    [30, 200],
+    [600, 40],
+    [6000, 5],
+  ] as const)
     test(`${files} files: valid, under the limit, and says what was dropped`, () => {
       const { body, dropped, context: kept } = renderContextComment(context(files, pad))
       expect(body.length).toBeLessThanOrEqual(64_000)

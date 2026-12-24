@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import {
-  toAppError,
-  type Connection,
-  type ConnectionKind,
-} from "@meatfirewall/shared"
-import {
-  baseUrlFields,
-  presetFor,
-  resolveBaseUrl,
-  type ProviderPreset,
-} from "@meatfirewall/shared/catalogue"
+import { toAppError, type Connection, type ConnectionKind } from "@meatfirewall/shared"
+import { baseUrlFields, presetFor, resolveBaseUrl, type ProviderPreset } from "@meatfirewall/shared/catalogue"
 import { openExternal } from "../../app/external.ts"
 import { useCore } from "../../bridge/index.tsx"
 import {
@@ -59,14 +50,7 @@ interface TestState {
   message?: string
 }
 
-export function ConnectionForm({
-  existing,
-  onSaved,
-  onCancel,
-  submitLabel,
-  showCancel = true,
-  onPresetSelected,
-}: ConnectionFormProps) {
+export function ConnectionForm({ existing, onSaved, onCancel, submitLabel, showCancel = true, onPresetSelected }: ConnectionFormProps) {
   const client = useCore()
   const presetGroups = useMemo(() => groupedPresets(), [])
 
@@ -106,13 +90,16 @@ export function ConnectionForm({
     return next
   }, [])
 
-  const discardTemp = useCallback(() =>
-    queued(async () => {
-      const id = tempIdRef.current
-      if (!id) return
-      tempIdRef.current = null
-      await removeTempConnection(client, id)
-    }), [client, queued])
+  const discardTemp = useCallback(
+    () =>
+      queued(async () => {
+        const id = tempIdRef.current
+        if (!id) return
+        tempIdRef.current = null
+        await removeTempConnection(client, id)
+      }),
+    [client, queued],
+  )
 
   useEffect(() => {
     mountedRef.current = true
@@ -168,12 +155,7 @@ export function ConnectionForm({
             <div className="mf-host-group__label">{group.label}</div>
             <div className="mf-host-grid">
               {group.presets.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className="mf-host-card"
-                  onClick={() => selectPreset(preset)}
-                >
+                <button key={preset.id} type="button" className="mf-host-card" onClick={() => selectPreset(preset)}>
                   <div className="mf-host-card__top">
                     <span className="mf-host-card__name">{preset.name}</span>
                     {preset.termsWarning && <Badge variant="amber">Terms</Badge>}
@@ -223,9 +205,7 @@ export function ConnectionForm({
       (showManualModels && parseManualModels(manualModelsText).join("\n") !== (existing.manualModels ?? []).join("\n")))
 
   const buildSavePayload = () => {
-    const manualModels = showManualModels
-      ? parseManualModels(manualModelsRef.current?.getValue() ?? manualModelsText)
-      : undefined
+    const manualModels = showManualModels ? parseManualModels(manualModelsRef.current?.getValue() ?? manualModelsText) : undefined
     return {
       name: name.trim(),
       kind,
@@ -379,9 +359,7 @@ export function ConnectionForm({
           resetTest()
         }}
       />
-      <span className="mf-field__help">
-        One per line, for models the host does not list.
-      </span>
+      <span className="mf-field__help">One per line, for models the host does not list.</span>
     </div>
   )
 
@@ -445,10 +423,7 @@ export function ConnectionForm({
       {selectedPreset.regions && selectedPreset.regions.length > 0 && (
         <Select
           label="Region"
-          value={
-            selectedPreset.regions.find((r) => r.baseUrl === baseUrl)?.baseUrl ??
-            selectedPreset.regions[0]!.baseUrl
-          }
+          value={selectedPreset.regions.find((r) => r.baseUrl === baseUrl)?.baseUrl ?? selectedPreset.regions[0]!.baseUrl}
           onChange={(e) => {
             setBaseUrl(e.target.value)
             resetTest()
@@ -511,11 +486,7 @@ export function ConnectionForm({
             resetTest()
           }}
           placeholder={
-            existing?.hasKey && !moved
-              ? "Saved. Paste a new key to replace it."
-              : selectedPreset.keyRequired
-                ? "Paste API key"
-                : "Optional"
+            existing?.hasKey && !moved ? "Saved. Paste a new key to replace it." : selectedPreset.keyRequired ? "Paste API key" : "Optional"
           }
           error={apiKeyFieldError}
           help={`Kept in ${KEY_STORE} and sent only to this host.`}
@@ -564,17 +535,8 @@ export function ConnectionForm({
 
         {fixedAddress && addressField}
 
-        <FieldRow
-          label="Calls at the same time"
-          help={`Lower it if you hit rate limits. Default ${selectedPreset.defaultParallel}.`}
-        >
-          <Stepper
-            aria-label="Calls at the same time"
-            value={maxParallel}
-            min={1}
-            max={8}
-            onChange={setMaxParallel}
-          />
+        <FieldRow label="Calls at the same time" help={`Lower it if you hit rate limits. Default ${selectedPreset.defaultParallel}.`}>
+          <Stepper aria-label="Calls at the same time" value={maxParallel} min={1} max={8} onChange={setMaxParallel} />
         </FieldRow>
 
         {/* Models to type in, where the host can list them itself. */}
@@ -594,17 +556,10 @@ export function ConnectionForm({
 
       {saveError && <ErrorBanner title="Could not save the host" message={saveError} />}
 
-      {unsavedElsewhere && (
-        <span className="mf-muted-note">Save your changes to test them.</span>
-      )}
+      {unsavedElsewhere && <span className="mf-muted-note">Save your changes to test them.</span>}
 
       <div className="mf-form-actions">
-        <Button
-          variant="outline"
-          disabled={saving}
-          loading={testing}
-          onClick={() => void handleTest()}
-        >
+        <Button variant="outline" disabled={saving} loading={testing} onClick={() => void handleTest()}>
           Test
         </Button>
         <span className="mf-form-actions__spacer" />

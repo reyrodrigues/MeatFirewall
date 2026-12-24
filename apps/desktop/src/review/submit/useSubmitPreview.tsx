@@ -8,8 +8,7 @@ import type { Conflict } from "./ConflictNotice"
 /** How long typing must pause before the plan/preview is made again. */
 const REPLAN_MS = 350
 
-const sameIds = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
-  a.length === b.length && a.every((id) => b.includes(id))
+const sameIds = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) => a.length === b.length && a.every((id) => b.includes(id))
 
 export interface ShownPreview<T> {
   data: T
@@ -69,25 +68,22 @@ export function useSubmitPreview<T>({
   onResetRef.current = onReset
   const requestSeq = useRef(0)
 
-  const load = useCallback(
-    async (next: { text: string; keep: string[] } = wanted.current): Promise<T | null> => {
-      const seq = ++requestSeq.current
-      setLoading(true)
-      setError(null)
-      try {
-        const data = await fetchRef.current(next)
-        if (seq !== requestSeq.current) return null
-        setShown({ data, text: next.text, keep: next.keep })
-        return data
-      } catch (err) {
-        if (seq === requestSeq.current) setError(toAppError(err).message)
-        return null
-      } finally {
-        if (seq === requestSeq.current) setLoading(false)
-      }
-    },
-    [],
-  )
+  const load = useCallback(async (next: { text: string; keep: string[] } = wanted.current): Promise<T | null> => {
+    const seq = ++requestSeq.current
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await fetchRef.current(next)
+      if (seq !== requestSeq.current) return null
+      setShown({ data, text: next.text, keep: next.keep })
+      return data
+    } catch (err) {
+      if (seq === requestSeq.current) setError(toAppError(err).message)
+      return null
+    } finally {
+      if (seq === requestSeq.current) setLoading(false)
+    }
+  }, [])
 
   /** Loads again and, when the answer differs from what was on screen, says how. */
   const reload = useCallback(
@@ -159,13 +155,7 @@ export function useSubmitPreview<T>({
   }
 }
 
-export function UnseenFilesNotice({
-  files,
-  variant = "banner",
-}: {
-  files: ReadonlyArray<string>
-  variant?: "section" | "banner"
-}) {
+export function UnseenFilesNotice({ files, variant = "banner" }: { files: ReadonlyArray<string>; variant?: "section" | "banner" }) {
   if (files.length === 0) return null
   const heading = `Nobody has read ${files.length === 1 ? "this file" : `these ${files.length} files`}`
   const pronoun = files.length === 1 ? "it" : "them"
@@ -220,7 +210,11 @@ export function PreviewDisclosure({
     <>
       <div className="mf-disclosure">
         <span>{label}</span>
-        {outOfDate && <span className="mf-disclosure__meta" role="status">Updating…</span>}
+        {outOfDate && (
+          <span className="mf-disclosure__meta" role="status">
+            Updating…
+          </span>
+        )}
         <span className="mf-disclosure__spacer" />
         <Button variant="outline" size="sm" onClick={onToggle}>
           {expanded ? "Hide preview" : "Preview"}

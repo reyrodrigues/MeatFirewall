@@ -2,7 +2,10 @@
 import { AppError, validHostname } from "@meatfirewall/shared"
 import type { ToolRunner } from "../ports.ts"
 
-export interface GitLabLogin { host: string; login: string | null }
+export interface GitLabLogin {
+  host: string
+  login: string | null
+}
 
 /** `glab auth status` prints each host on a line of its own, with what it found indented below. */
 export function parseAuthStatus(text: string): GitLabLogin[] {

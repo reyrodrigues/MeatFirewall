@@ -9,11 +9,15 @@ const nameOf = (r: Repo) => `${r.owner}/${r.repo}`
 const SHOWN_PEOPLE = 4
 
 function about(r: Repo): string {
-  if (r.reading !== undefined) return r.reading ? `Reading from GitHub: ${r.reading.toLocaleString()} comments so far…` : "Reading from GitHub…"
+  if (r.reading !== undefined)
+    return r.reading ? `Reading from GitHub: ${r.reading.toLocaleString()} comments so far…` : "Reading from GitHub…"
   if (r.at === null) return "Not imported"
   if (!r.comments) return `No comments by colleagues, checked ${formatRelativeTime(r.at)}`
   const more = r.people.length - SHOWN_PEOPLE
-  const people = `${r.people.slice(0, SHOWN_PEOPLE).map((p) => `@${p}`).join(", ")}${more > 0 ? ` and ${more} more` : ""}`
+  const people = `${r.people
+    .slice(0, SHOWN_PEOPLE)
+    .map((p) => `@${p}`)
+    .join(", ")}${more > 0 ? ` and ${more} more` : ""}`
   return `${r.comments.toLocaleString()} ${r.comments === 1 ? "comment" : "comments"} by ${people}, imported ${formatRelativeTime(r.at)}`
 }
 
@@ -63,7 +67,9 @@ export function PeerReviews() {
     }
   }
 
-  const repos = (query.data?.repos ?? []).map((r) => (starting.has(nameOf(r)) && r.reading === undefined ? { ...r, reading: 0, failed: undefined } : r))
+  const repos = (query.data?.repos ?? []).map((r) =>
+    starting.has(nameOf(r)) && r.reading === undefined ? { ...r, reading: 0, failed: undefined } : r,
+  )
   const failed = error ?? query.error
   return (
     <div className="block">
@@ -71,25 +77,53 @@ export function PeerReviews() {
         <h3>Colleagues' reviews</h3>
       </div>
       <p className="mf-field-row__help">
-        Import what your colleagues said on earlier pull requests, and new briefs tag what they might say to yours. It looks
-        through the latest 1,000 line comments of a repository and keeps those by people on this computer. Those that fit a file go to your reviewer model with it. Nothing about it is published.
+        Import what your colleagues said on earlier pull requests, and new briefs tag what they might say to yours. It looks through the
+        latest 1,000 line comments of a repository and keeps those by people on this computer. Those that fit a file go to your reviewer
+        model with it. Nothing about it is published.
       </p>
-      {failed && <ErrorBanner title="Colleagues' reviews" message={failed.message} code={failed.code} onRetry={error ? undefined : () => void query.refetch()} />}
-      {query.data && repos.length === 0 && <p className="mf-field-row__help">Repositories show up here once you add a pull request from GitHub.</p>}
+      {failed && (
+        <ErrorBanner
+          title="Colleagues' reviews"
+          message={failed.message}
+          code={failed.code}
+          onRetry={error ? undefined : () => void query.refetch()}
+        />
+      )}
+      {query.data && repos.length === 0 && (
+        <p className="mf-field-row__help">Repositories show up here once you add a pull request from GitHub.</p>
+      )}
       {repos.length > 0 && (
         <ul className="settings-pattern-list" aria-label="Repositories">
           {repos.map((r) => (
             <li key={nameOf(r)} className="settings-pattern-item">
               <div className="settings-peer">
                 <code>{nameOf(r)}</code>
-                <span role="status" data-state={r.reading !== undefined ? "reading" : done.current.has(nameOf(r)) ? "done" : undefined}>{about(r)}</span>
-                {r.failed !== undefined && <span role="alert" data-state="failed">Could not import: {r.failed}</span>}
+                <span role="status" data-state={r.reading !== undefined ? "reading" : done.current.has(nameOf(r)) ? "done" : undefined}>
+                  {about(r)}
+                </span>
+                {r.failed !== undefined && (
+                  <span role="alert" data-state="failed">
+                    Could not import: {r.failed}
+                  </span>
+                )}
               </div>
-              <Button variant="secondary" size="sm" loading={r.reading !== undefined} aria-label={`${r.at === null ? "Import" : "Update"} reviews of ${nameOf(r)}`} onClick={() => void run("peers.import", r)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={r.reading !== undefined}
+                aria-label={`${r.at === null ? "Import" : "Update"} reviews of ${nameOf(r)}`}
+                onClick={() => void run("peers.import", r)}
+              >
                 {r.reading !== undefined ? "Importing" : r.failed !== undefined ? "Try again" : r.at === null ? "Import" : "Update"}
               </Button>
               {r.at !== null && (
-                <Button variant="ghost" size="sm" disabled={r.reading !== undefined} aria-label={`Delete reviews of ${nameOf(r)}`} onClick={() => void run("peers.delete", r)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={r.reading !== undefined}
+                  aria-label={`Delete reviews of ${nameOf(r)}`}
+                  onClick={() => void run("peers.delete", r)}
+                >
                   Delete
                 </Button>
               )}

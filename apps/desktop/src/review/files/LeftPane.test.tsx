@@ -24,9 +24,7 @@ function ConnectedLeftPane(props: Partial<LeftPaneProps>) {
   const files = prData.view?.files ?? []
   const filePath =
     (selectedFile && files.some((f) => f.path === selectedFile) ? selectedFile : null) ??
-    (prData.view?.pr.autopilotPath && files.some((f) => f.path === prData.view!.pr.autopilotPath)
-      ? prData.view.pr.autopilotPath
-      : null) ??
+    (prData.view?.pr.autopilotPath && files.some((f) => f.path === prData.view!.pr.autopilotPath) ? prData.view.pr.autopilotPath : null) ??
     order[0] ??
     files[0]?.path ??
     null
@@ -81,7 +79,11 @@ function renderLeftPane(client: CoreClient, props: Partial<LeftPaneProps> = {}) 
 
 describe("LeftPane (WP 2A)", () => {
   it("lists a pull request without context by importance, and folds away what the model found nothing in", async () => {
-    render(<CoreProvider client={createMockCore({ scenario: "no-context", latencyMs: 0 })}><ConnectedLeftPane /></CoreProvider>)
+    render(
+      <CoreProvider client={createMockCore({ scenario: "no-context", latencyMs: 0 })}>
+        <ConnectedLeftPane />
+      </CoreProvider>,
+    )
     expect(await screen.findByText("Most important first")).toBeTruthy()
     const paths = () => screen.getAllByRole("option").map((o) => o.getAttribute("data-file-path"))
     expect(paths()).toEqual(["src/queue.ts", "src/retry.ts", "src/retry.test.ts"])
@@ -222,7 +224,9 @@ describe("LeftPane (WP 2A)", () => {
 
     await screen.findByText("src/retry.ts")
     expect(screen.getByRole("button", { name: "Select pull request" }).textContent).toContain("by @dana")
-    expect(screen.getByText(/Using @dana's review context/i).parentElement!.textContent).toMatch(/3 briefs and 1 agent session, posted \d+ \w+/)
+    expect(screen.getByText(/Using @dana's review context/i).parentElement!.textContent).toMatch(
+      /3 briefs and 1 agent session, posted \d+ \w+/,
+    )
 
     // Trigger ⌘N to open Add PR URL field
     fireEvent.keyDown(window, { key: "n", metaKey: true })
@@ -313,13 +317,7 @@ describe("LeftPane (WP 2A)", () => {
     const user = userEvent.setup()
     const onRestartCore = vi.fn()
     const onOpenLogs = vi.fn()
-    render(
-      <CoreStoppedState
-        message="Process exited with code 137"
-        onRestart={onRestartCore}
-        onOpenLogs={onOpenLogs}
-      />,
-    )
+    render(<CoreStoppedState message="Process exited with code 137" onRestart={onRestartCore} onOpenLogs={onOpenLogs} />)
 
     expect(screen.getByText("The review engine stopped")).toBeTruthy()
     expect(screen.getByText("Process exited with code 137")).toBeTruthy()

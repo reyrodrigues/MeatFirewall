@@ -90,13 +90,7 @@ export interface SessionCountBadgeProps extends HTMLAttributes<HTMLSpanElement> 
 export function SessionCountBadge({ count, className, ...rest }: SessionCountBadgeProps) {
   const label = count === 0 ? "No agent session was recorded" : count === 1 ? "1 authoring session" : `${count} authoring sessions`
   return (
-    <span
-      className={cx("mf-session-count", className)}
-      title={label}
-      aria-label={label}
-      data-amber="true"
-      {...rest}
-    >
+    <span className={cx("mf-session-count", className)} title={label} aria-label={label} data-amber="true" {...rest}>
       ◆{count}
     </span>
   )
@@ -116,22 +110,16 @@ export function DiffStats({ additions, deletions, size = "sm", className, ...res
       {...rest}
     >
       <span className="mf-diff-stats__add">+{additions.toLocaleString("en-US")}</span>
-      <span className="mf-diff-stats__del">{"\u2212"}{deletions.toLocaleString("en-US")}</span>
+      <span className="mf-diff-stats__del">
+        {"\u2212"}
+        {deletions.toLocaleString("en-US")}
+      </span>
     </span>
   )
 }
 
 export type StatusKind =
-  | "reviewing"
-  | "connected"
-  | "saved"
-  | "external"
-  | "stale"
-  | "error"
-  | "matches"
-  | "partial"
-  | "diverges"
-  | "unexplained"
+  "reviewing" | "connected" | "saved" | "external" | "stale" | "error" | "matches" | "partial" | "diverges" | "unexplained"
 
 const STATUS_MAP: Record<StatusKind, { variant: PillVariant; label: string }> = {
   reviewing: { variant: "neutral", label: "Reviewing" },
@@ -170,10 +158,7 @@ export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
 export function Chip({ dotColor = "accent", imported = false, className, children, ...rest }: ChipProps) {
   return (
     <span className={cx("mf-chip", imported && "mf-chip--imported", className)} {...rest}>
-      <span
-        className={cx("mf-chip__dot", dotColor !== "accent" && `mf-chip__dot--${dotColor}`)}
-        aria-hidden="true"
-      />
+      <span className={cx("mf-chip__dot", dotColor !== "accent" && `mf-chip__dot--${dotColor}`)} aria-hidden="true" />
       <span>{children}</span>
     </span>
   )

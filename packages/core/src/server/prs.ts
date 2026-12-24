@@ -1,5 +1,21 @@
 /** The prs.*, files.* and verdicts.set methods. */
-import { AppError, isLargeFile, isPureRename, searchPR, type ChunkProgress, type DiffChunk, type ErrorCode, type FileState, type PRDetails, type PRFile, type PRRecord, type PRSummary, type PRView, type SessionRef, type Verdict } from "@meatfirewall/shared"
+import {
+  AppError,
+  isLargeFile,
+  isPureRename,
+  searchPR,
+  type ChunkProgress,
+  type DiffChunk,
+  type ErrorCode,
+  type FileState,
+  type PRDetails,
+  type PRFile,
+  type PRRecord,
+  type PRSummary,
+  type PRView,
+  type SessionRef,
+  type Verdict,
+} from "@meatfirewall/shared"
 import { tryParsePRUrl } from "../github/url.ts"
 import { keyedQueue, mapConcurrent, singleFlight } from "./async.ts"
 import { chunkKeys } from "./chunkkeys.ts"
@@ -15,7 +31,15 @@ import { writtenFor, writtenKey } from "../review/written.ts"
 type PrMethods = Extract<keyof Handlers, `prs.${string}` | `files.${string}` | "verdicts.set" | "search.pr">
 
 /** GitHub was not reached, so a failed diff says nothing about whether GitHub has one. */
-const UNREACHABLE: ReadonlySet<ErrorCode> = new Set(["offline", "network", "timeout", "tool_missing", "gh_unauthenticated", "aborted", "conflict"])
+const UNREACHABLE: ReadonlySet<ErrorCode> = new Set([
+  "offline",
+  "network",
+  "timeout",
+  "tool_missing",
+  "gh_unauthenticated",
+  "aborted",
+  "conflict",
+])
 
 type Settled<T> = ({ ok: true } & Fetched<T>) | { ok: false; error: { code: ErrorCode; message: string } }
 
@@ -81,7 +105,9 @@ export function createPrHandlers(deps: ServerDeps): {
   }
 
   function track(work: Promise<unknown>): void {
-    const task: Promise<unknown> = work.catch((err) => logger.warn("background task failed", errorInfo(err))).finally(() => background.delete(task))
+    const task: Promise<unknown> = work
+      .catch((err) => logger.warn("background task failed", errorInfo(err)))
+      .finally(() => background.delete(task))
     background.add(task)
   }
 
@@ -95,7 +121,8 @@ export function createPrHandlers(deps: ServerDeps): {
     return { file, diff: text, hash: diffTools.diffHash(file, text) }
   }
 
-  const chunksOf = (file: PRFile, text: string | undefined): DiffChunk[] => (isLargeFile(file) && text ? diffTools.chunkDiff(text).chunks : [])
+  const chunksOf = (file: PRFile, text: string | undefined): DiffChunk[] =>
+    isLargeFile(file) && text ? diffTools.chunkDiff(text).chunks : []
 
   /** A chunk stays reviewed only while its content is the same, wherever it now sits. */
   function currentProgress(saved: ChunkProgress | undefined, keys: string[]): ChunkProgress {
@@ -136,7 +163,12 @@ export function createPrHandlers(deps: ServerDeps): {
 
   async function view(prId: string, force: boolean): Promise<PRView> {
     const pr = requirePR(prId)
-    const [info, list, byFile, login] = await Promise.all([settle(details(pr, force)), settle(files(pr, force)), settle(diffs(pr, force)), viewer()])
+    const [info, list, byFile, login] = await Promise.all([
+      settle(details(pr, force)),
+      settle(files(pr, force)),
+      settle(diffs(pr, force)),
+      viewer(),
+    ])
     const fileList = list.ok ? list.data : []
     const [map, transcripts] = await Promise.all([
       optional("mapping files to sessions", () => sessions.fileMap(pr, fileList)),
@@ -203,7 +235,9 @@ export function createPrHandlers(deps: ServerDeps): {
         reusedBriefs: rows.filter((r) => deps.remoteContext.brief(prId, r.path, r.diffHash)).length,
         note: said?.note,
         // A flag on an older version may already be dealt with.
-        flags: (said?.flags ?? []).filter((f) => rows.some((r) => r.path === f.path && r.diffHash === f.diffHash)).map(({ path, note }) => ({ path, note })),
+        flags: (said?.flags ?? [])
+          .filter((f) => rows.some((r) => r.path === f.path && r.diffHash === f.diffHash))
+          .map(({ path, note }) => ({ path, note })),
         // Each still has to be found in the diff on screen, so none is dropped here.
         comments: said?.comments ?? [],
       }
@@ -233,11 +267,16 @@ export function createPrHandlers(deps: ServerDeps): {
         touchedFiles: map?.sessionHits[sessionKey(s)] ?? 0,
         evidence: s.evidence ?? [],
         firstAsk:
-          transcripts?.find((t) => sessionKey(t.ref) === sessionKey(s))?.messages.find((m) => m.role === "user" && m.text.trim())?.text.trim().slice(0, 300) ?? null,
+          transcripts
+            ?.find((t) => sessionKey(t.ref) === sessionKey(s))
+            ?.messages.find((m) => m.role === "user" && m.text.trim())
+            ?.text.trim()
+            .slice(0, 300) ?? null,
       })),
       viewer: login ? { login, isAuthor: info.ok && info.data.author.toLowerCase() === login.toLowerCase() } : null,
       remoteContext,
-      writtenContext: writtenFor(store, record, info.ok ? writtenKey({ details: info.data, files: fileList, diffs: diffText }) : undefined) ?? null,
+      writtenContext:
+        writtenFor(store, record, info.ok ? writtenKey({ details: info.data, files: fileList, diffs: diffText }) : undefined) ?? null,
       stale,
       error,
     }
@@ -298,7 +337,13 @@ export function createPrHandlers(deps: ServerDeps): {
 
   /** Put away because they approved it, and now someone asks for another review. */
   const askedAgain = (pr: PRRecord | null | undefined, p: MyPR) =>
-    Boolean(p.asked && pr?.closedAt && pr.submittedReview?.event === "APPROVE" && pr.closedAt - pr.submittedReview.at < PUT_AWAY_MS && clock.now() - pr.closedAt > ASKED_AGAIN_MS)
+    Boolean(
+      p.asked &&
+      pr?.closedAt &&
+      pr.submittedReview?.event === "APPROVE" &&
+      pr.closedAt - pr.submittedReview.at < PUT_AWAY_MS &&
+      clock.now() - pr.closedAt > ASKED_AGAIN_MS,
+    )
 
   /** Adds the pull requests that are theirs on GitHub. A closed one stays closed, unless it was approved and they are asked again. */
   function syncMine(force = false): Promise<void> {
@@ -344,7 +389,11 @@ export function createPrHandlers(deps: ServerDeps): {
   /** One nobody added and nobody opened here leaves the list when it is merged, closed or no longer theirs. */
   const isListed = (pr: PRRecord) =>
     !pr.closedAt && (!pr.found || Boolean(pr.discoveredAt) || pr.sessions.length > 0 || !mine?.complete || mine.prs.has(pr.id))
-  const listedPRs = () => store.listPRs().filter(isListed).sort((a, b) => b.createdAt - a.createdAt)
+  const listedPRs = () =>
+    store
+      .listPRs()
+      .filter(isListed)
+      .sort((a, b) => b.createdAt - a.createdAt)
 
   async function list(): Promise<{ prs: PRSummary[]; checking: boolean }> {
     const sync = syncMine()
@@ -476,7 +525,10 @@ export function createPrHandlers(deps: ServerDeps): {
         const source = byPath.get(b.path)
         return source !== undefined && diffTools.diffHash(source.file, source.diff) === b.diffHash
       })
-      return { ...searchPR({ files: sources, briefs, messages: store.listMessages(prId) }, query), noDiff: !byFile.ok && !sources.some((s) => s.diff) }
+      return {
+        ...searchPR({ files: sources, briefs, messages: store.listMessages(prId) }, query),
+        noDiff: !byFile.ok && !sources.some((s) => s.diff),
+      }
     },
 
     "files.text": async ({ prId, path, headSha }) => {
@@ -534,7 +586,9 @@ export function createPrHandlers(deps: ServerDeps): {
         const pr = requirePR(prId)
         // Marked for what the person was shown, as a verdict is.
         const key = fileKey(prId, path)
-        const hash = reviewed ? (viewed.get(key) ?? listed.get(key) ?? (await optional("loading a reviewed file", () => fileDiffOf(pr, path)))?.hash) : undefined
+        const hash = reviewed
+          ? (viewed.get(key) ?? listed.get(key) ?? (await optional("loading a reviewed file", () => fileDiffOf(pr, path)))?.hash)
+          : undefined
         requirePR(prId)
         let changed = false
         store.updateFileState(prId, path, (s) => {

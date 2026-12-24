@@ -19,7 +19,13 @@ export function createPeerHandlers(deps: ServerDeps): Pick<Handlers, "peers.list
     for (const { owner, repo, at, comments } of store.listPeerRepos()) {
       const count = new Map<string, number>()
       for (const c of comments) count.set(c.author, (count.get(c.author) ?? 0) + 1)
-      all.set(keyOf({ owner, repo }), { owner, repo, at, comments: comments.length, people: [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name) })
+      all.set(keyOf({ owner, repo }), {
+        owner,
+        repo,
+        at,
+        comments: comments.length,
+        people: [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name),
+      })
     }
     const repos = [...all.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b)))
     return {
@@ -40,7 +46,11 @@ export function createPeerHandlers(deps: ServerDeps): Pick<Handlers, "peers.list
         reading.set(key, looked)
         events.emit("peers.changed", {})
       })
-      store.putPeerComments(owner, repo, comments.filter((c) => c.author.toLowerCase() !== me.toLowerCase()))
+      store.putPeerComments(
+        owner,
+        repo,
+        comments.filter((c) => c.author.toLowerCase() !== me.toLowerCase()),
+      )
     } catch (err) {
       failed.set(key, safeError(err).message)
       logger.warn("importing review comments failed", errorInfo(err))
@@ -55,7 +65,8 @@ export function createPeerHandlers(deps: ServerDeps): Pick<Handlers, "peers.list
     // Many pages can take longer than a call may, so it goes on after the answer.
     "peers.import": ({ owner, repo }) => {
       const key = keyOf({ owner, repo })
-      if (!list().repos.some((r) => keyOf(r) === key)) throw new AppError("not_found", "No pull request of that repository is in MeatFirewall.")
+      if (!list().repos.some((r) => keyOf(r) === key))
+        throw new AppError("not_found", "No pull request of that repository is in MeatFirewall.")
       if (!reading.has(key)) {
         failed.delete(key)
         reading.set(key, 0)

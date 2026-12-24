@@ -32,7 +32,11 @@ describe("OpenCode export reader (ToolRunner)", () => {
                 time: { created: 1005 },
                 content: [
                   { type: "text", text: "Editing app.ts" },
-                  { type: "tool", name: "edit", state: { status: "completed", input: { filePath: "/repo/app.ts", oldString: "a", newString: "b" } } },
+                  {
+                    type: "tool",
+                    name: "edit",
+                    state: { status: "completed", input: { filePath: "/repo/app.ts", oldString: "a", newString: "b" } },
+                  },
                 ],
               },
             ],

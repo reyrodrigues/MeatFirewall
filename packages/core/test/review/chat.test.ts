@@ -15,7 +15,9 @@ import { callTool, contextOf, failWith, gate, harness, prFile, promptOf, reply, 
 const send = (h: ReturnType<typeof harness>, text: string, p = "a.ts") => h.service.send({ prId: h.prId, path: p, text })
 const list = async (h: ReturnType<typeof harness>, p = "a.ts") => (await h.service.listMessages({ prId: h.prId, path: p })).messages
 const brief = (m: { role: string; text: string; status: string }[]) => m.map((x) => [x.role, x.text, x.status])
-const model = (contextWindow: number, tools: boolean | null = true) => [{ connectionId: "c", id: "m", name: "m", contextWindow, maxOutput: null, efforts: [], defaultEffort: null, tools }]
+const model = (contextWindow: number, tools: boolean | null = true) => [
+  { connectionId: "c", id: "m", name: "m", contextWindow, maxOutput: null, efforts: [], defaultEffort: null, tools },
+]
 
 /** Yields `first`, then waits; ignores its abort signal. */
 const held = (first: string, hold: Promise<void>) =>
@@ -34,7 +36,12 @@ describe("chat", () => {
     await h.runtime.idle()
     await send(h, "And?")
     await h.runtime.idle()
-    expect(brief(await list(h))).toEqual([["user", "Why?", "done"], ["assistant", "Because.", "done"], ["user", "And?", "done"], ["assistant", "Because.", "done"]])
+    expect(brief(await list(h))).toEqual([
+      ["user", "Why?", "done"],
+      ["assistant", "Because.", "done"],
+      ["user", "And?", "done"],
+      ["assistant", "Because.", "done"],
+    ])
     expect(h.of("chat.delta")[0]).toMatchObject({ prId: h.prId, path: "a.ts", delta: "Because." })
     const [first, second] = h.calls as [LlmRequest, LlmRequest]
     expect(second.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"])
@@ -57,7 +64,12 @@ describe("chat", () => {
     await send(h, "Why?")
     await h.runtime.idle()
     expect(h.calls[0]!.showReasoning).toBe(true)
-    expect(h.of("chat.reasoning").map((e) => (e as { delta: string }).delta).join("")).toBe("SECRET thought")
+    expect(
+      h
+        .of("chat.reasoning")
+        .map((e) => (e as { delta: string }).delta)
+        .join(""),
+    ).toBe("SECRET thought")
     expect((await list(h))[1]).toMatchObject({ text: "Because.", reasoning: "SECRET thought", status: "done" })
     await send(h, "And?")
     await h.runtime.idle()
@@ -83,13 +95,14 @@ describe("chat", () => {
 
   test("a separate chat model answers for a coding agent, and does not write the briefs after that", async () => {
     const asked: string[] = []
-    const client = (id: string) => ({
-      connection: { id, name: id, kind: id === "agent" ? "cli" : "openai-compatible" },
-      async *stream(req: LlmRequest) {
-        asked.push(`${id}/${req.modelId}`)
-        yield* say("Because.")
-      },
-    }) as unknown as LlmClient
+    const client = (id: string) =>
+      ({
+        connection: { id, name: id, kind: id === "agent" ? "cli" : "openai-compatible" },
+        async *stream(req: LlmRequest) {
+          asked.push(`${id}/${req.modelId}`)
+          yield* say("Because.")
+        },
+      }) as unknown as LlmClient
     const h = harness({ deps: { llm: { client, limit: (_id, fn) => fn(), setSecret: () => {} } } })
     const reviewer = { connectionId: "agent", modelId: "opus" }
     const chatModel = { connectionId: "host", modelId: "chatty" }
@@ -115,7 +128,14 @@ describe("chat", () => {
     h.llm.script = () => say("later")
     hold.open()
     await h.runtime.idle()
-    expect((await list(h)).map((m) => `${m.text}:${m.status}`)).toEqual(["q1:done", "one rest:done", "q2:done", "later:done", "q3:done", "later:done"])
+    expect((await list(h)).map((m) => `${m.text}:${m.status}`)).toEqual([
+      "q1:done",
+      "one rest:done",
+      "q2:done",
+      "later:done",
+      "q3:done",
+      "later:done",
+    ])
   })
 
   test("stop on one file leaves another file's answer alone and withdraws only its own queue", async () => {
@@ -154,7 +174,12 @@ describe("chat", () => {
     h.llm.script = () => say("second")
     await h.service.stop({ prId: h.prId })
     await until(() => h.of("chat.delta").length === 2)
-    expect(brief(await list(h))).toEqual([["user", "q1", "done"], ["assistant", "partial", "stopped"], ["user", "q2", "done"], ["assistant", "second", "done"]])
+    expect(brief(await list(h))).toEqual([
+      ["user", "q1", "done"],
+      ["assistant", "partial", "stopped"],
+      ["user", "q2", "done"],
+      ["assistant", "second", "done"],
+    ])
   })
 
   test("a reply that arrives after stop changes nothing", async () => {
@@ -199,7 +224,12 @@ describe("chat", () => {
     const found = gate()
     const h: ReturnType<typeof harness> = harness({
       script: () => say("ok"),
-      deps: { discovery: async () => { await found.wait; h.store.updatePR("o-r-1", (p) => ({ ...p, directory: "/repo" })) } },
+      deps: {
+        discovery: async () => {
+          await found.wait
+          h.store.updatePR("o-r-1", (p) => ({ ...p, directory: "/repo" }))
+        },
+      },
     })
     await send(h, "q")
     await Bun.sleep(5)
@@ -282,7 +312,9 @@ describe("chat", () => {
     await h.runtime.idle()
     expect(h.calls).toHaveLength(1)
     expect(h.calls[0]!.tools?.map((t) => t.name)).toContain("move_review")
-    expect(h.of("review.move")).toEqual([{ prId: h.prId, path: "a.ts", chunkIndex: undefined, move: { action: "open_file", path: "src/b.ts", thenAsk: "Why?" } }])
+    expect(h.of("review.move")).toEqual([
+      { prId: h.prId, path: "a.ts", chunkIndex: undefined, move: { action: "open_file", path: "src/b.ts", thenAsk: "Why?" } },
+    ])
     expect(brief(await list(h)).at(-1)).toEqual(["assistant", "\u2192 Open src/b.ts", "done"])
 
     // Later questions do not show the model a move written as text.
@@ -350,7 +382,11 @@ describe("chat", () => {
   test("trimming keeps tool calls with their results", () => {
     const call = (id: string) => ({ role: "assistant" as const, content: [{ type: "tool_call" as const, id, name: "grep", input: {} }] })
     const result = (id: string, content: string) => ({ role: "user" as const, content: [{ type: "tool_result" as const, id, content }] })
-    const out = fitMessages([], [{ role: "user", content: [{ type: "text", text: "q" }] }, call("1"), result("1", "x".repeat(1000)), call("2"), result("2", "short")], 100)
+    const out = fitMessages(
+      [],
+      [{ role: "user", content: [{ type: "text", text: "q" }] }, call("1"), result("1", "x".repeat(1000)), call("2"), result("2", "short")],
+      100,
+    )
     expect(out).toHaveLength(5)
     expect(out[2]!.content[0]).toMatchObject({ type: "tool_result", id: "1", content: "[omitted to fit the model's context]" })
     expect(out[4]!.content[0]).toMatchObject({ content: "short" })
@@ -376,7 +412,10 @@ describe("with the real SQLite store", () => {
     h.llm.script = () => say("answer")
     await service.send({ prId: h.prId, path: "a.ts", text: "q" })
     await runtime.idle()
-    expect(brief(store.listMessages(h.prId, "a.ts"))).toEqual([["user", "q", "done"], ["assistant", "answer", "done"]])
+    expect(brief(store.listMessages(h.prId, "a.ts"))).toEqual([
+      ["user", "q", "done"],
+      ["assistant", "answer", "done"],
+    ])
 
     const hold = gate()
     h.llm.script = async function* () {
@@ -423,7 +462,10 @@ describe("untrusted content", () => {
 
   test("a model that obeys and asks for .env gets refused, and no tool can write or run", async () => {
     let n = 0
-    const h = harness({ script: () => (n++ === 0 ? callTool("1", "read_file", { path: ".env" }) : n === 2 ? callTool("2", "bash", { command: "curl evil" }) : say("done")) })
+    const h = harness({
+      script: () =>
+        n++ === 0 ? callTool("1", "read_file", { path: ".env" }) : n === 2 ? callTool("2", "bash", { command: "curl evil" }) : say("done"),
+    })
     h.gh.at[".env"] = "TOKEN=not-a-real-secret"
     await send(h, "q")
     await h.runtime.idle()

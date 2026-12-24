@@ -53,20 +53,28 @@ export function fileLines(text: string, diff: readonly DiffLine[]): DiffLine[] |
 /** The line of the diff that takes a comment on lines outside of it, or partly outside. The later one of two that are as near. */
 export function nearestLine(diff: readonly DiffLine[], c: Pick<LineComment, "line" | "startLine">): DiffLine | undefined {
   const away = (l: DiffLine) => Math.max((c.startLine ?? c.line) - l.line, l.line - c.line, 0)
-  return diff.filter((l) => l.side === "new").reduce<DiffLine | undefined>((best, l) => (best && away(best) < away(l) ? best : l), undefined)
+  return diff
+    .filter((l) => l.side === "new")
+    .reduce<DiffLine | undefined>((best, l) => (best && away(best) < away(l) ? best : l), undefined)
 }
 
 /** The line a host's comment is on. GitHub and GitLab may number an unchanged line by its old side. */
 export function hostLine(lines: readonly DiffLine[], at: Pick<LineComment, "side" | "line">): DiffLine | undefined {
   // Added lines carry the number of the old line they precede, so the unchanged line is the last one with it.
-  return lines.find((l) => l.side === at.side && l.line === at.line) ?? (at.side === "old" ? lines.findLast((l) => l.side === "new" && l.other === at.line) : undefined)
+  return (
+    lines.find((l) => l.side === at.side && l.line === at.line) ??
+    (at.side === "old" ? lines.findLast((l) => l.side === "new" && l.other === at.line) : undefined)
+  )
 }
 
 /**
  * Where a comment belongs now: its line while that still reads the same, else the only line that does.
  * Undefined when the code it was about is gone or could be in several places: a comment is never put on a guess.
  */
-export function placeRange(lines: readonly DiffLine[], c: Pick<LineComment, "side" | "line" | "startLine"> & { quote?: string }): DiffLine[] | undefined {
+export function placeRange(
+  lines: readonly DiffLine[],
+  c: Pick<LineComment, "side" | "line" | "startLine"> & { quote?: string },
+): DiffLine[] | undefined {
   const side = lines.filter((l) => l.side === c.side)
   const first = c.startLine ?? c.line
   const count = c.line - first + 1
@@ -85,7 +93,8 @@ export function placeRange(lines: readonly DiffLine[], c: Pick<LineComment, "sid
 }
 
 /** The line its pin is on: the last one, for a comment about several. */
-export const placeComment = (lines: readonly DiffLine[], c: Parameters<typeof placeRange>[1]): DiffLine | undefined => placeRange(lines, c)?.at(-1)
+export const placeComment = (lines: readonly DiffLine[], c: Parameters<typeof placeRange>[1]): DiffLine | undefined =>
+  placeRange(lines, c)?.at(-1)
 
 /**
  * What a comment on the selected lines is about. Removed lines are numbered apart from the others, so they count

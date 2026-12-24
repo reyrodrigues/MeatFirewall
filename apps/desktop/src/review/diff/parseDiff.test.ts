@@ -9,13 +9,7 @@ describe("parseDiff", () => {
       {
         oldStart: 10,
         section: "export function demo()",
-        lines: [
-          " const a = 1",
-          "-const b = 2",
-          "+const b = 3",
-          "+const c = 4",
-          " return a + b",
-        ],
+        lines: [" const a = 1", "-const b = 2", "+const b = 3", "+const c = 4", " return a + b"],
       },
     ])
 

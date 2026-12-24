@@ -19,7 +19,10 @@ const verdicts = z.record(z.string(), z.object({ hash: z.string(), why: z.string
 export type Verdicts = z.infer<typeof verdicts>
 
 /** A reply or an edit makes it a new question. */
-const hashOf = (t: HostThread): string => createHash("sha1").update(JSON.stringify(t.comments.map((c) => [c.author, c.body]))).digest("hex")
+const hashOf = (t: HostThread): string =>
+  createHash("sha1")
+    .update(JSON.stringify(t.comments.map((c) => [c.author, c.body])))
+    .digest("hex")
 
 /** Without the context MeatFirewall uploads, which is shown in its own places, and without empty ones. */
 export const readable = (threads: HostThread[]): HostThread[] =>
@@ -45,7 +48,13 @@ export const withVerdicts = (threads: HostThread[], known: Verdicts): HostThread
     return v?.why && !t.resolved && v.hash === hashOf(t) ? { ...t, irrelevant: v.why } : t
   })
 
-export function saveVerdicts(store: Pick<Store, "getCache" | "putCache">, prId: string, all: HostThread[], asked: HostThread[], reply: z.output<typeof judgeReply>): void {
+export function saveVerdicts(
+  store: Pick<Store, "getCache" | "putCache">,
+  prId: string,
+  all: HostThread[],
+  asked: HostThread[],
+  reply: z.output<typeof judgeReply>,
+): void {
   const known = readVerdicts(store, prId)
   const there = new Set(all.map((t) => t.id))
   const kept = Object.entries(known).filter(([id]) => there.has(id))
@@ -66,24 +75,41 @@ const FORMAT = `Reply with ONLY one JSON object, no prose around it:
 {"irrelevant": [{"id": the number of the comment, "reason": "2-6 plain words saying what it is, such as \\"Link to a preview\\""}]}
 An empty list is a good answer.`
 
-const one = z.object({ id: z.coerce.number().int(), reason: z.string().transform((s) => s.replace(/\s+/g, " ").trim().slice(0, MAX_REASON)).pipe(z.string().min(1)) })
+const one = z.object({
+  id: z.coerce.number().int(),
+  reason: z
+    .string()
+    .transform((s) => s.replace(/\s+/g, " ").trim().slice(0, MAX_REASON))
+    .pipe(z.string().min(1)),
+})
 export const judgeReply = z.object({
-  irrelevant: z.array(z.unknown()).transform((a) => a.flatMap((r) => {
-    const p = one.safeParse(r)
-    return p.success ? [p.data] : []
-  })),
+  irrelevant: z.array(z.unknown()).transform((a) =>
+    a.flatMap((r) => {
+      const p = one.safeParse(r)
+      return p.success ? [p.data] : []
+    }),
+  ),
 })
 
 /** The rest is judged the next time. */
 export const batch = (threads: HostThread[]): HostThread[] => threads.slice(0, MAX_THREADS)
 
-export function judgePrompt(wrap: Wrap, pr: PRRecord, data: PRData, threads: HostThread[], budgets: Budgets): { context: string; prompt: string } {
+export function judgePrompt(
+  wrap: Wrap,
+  pr: PRRecord,
+  data: PRData,
+  threads: HostThread[],
+  budgets: Budgets,
+): { context: string; prompt: string } {
   const each = Math.min(3_000, Math.floor(budgets.diff / Math.max(1, threads.length)))
   const text = (t: HostThread) => t.comments.map((c) => `@${c.author}: ${c.body.replace(/<!--[\s\S]*?-->/g, "").trim()}`).join("\n\n")
   return {
     context: ["## Pull request", prHeader(wrap, pr, data, budgets.description)].join("\n\n"),
     prompt: [
-      ...threads.map((t, i) => `## Comment ${i + 1}, ${t.path === null ? "on the whole pull request" : "on a file"}\n${wrap("comment", `${t.path === null ? "" : `${t.path}\n`}${cut(text(t), each)}`)}`),
+      ...threads.map(
+        (t, i) =>
+          `## Comment ${i + 1}, ${t.path === null ? "on the whole pull request" : "on a file"}\n${wrap("comment", `${t.path === null ? "" : `${t.path}\n`}${cut(text(t), each)}`)}`,
+      ),
       FORMAT,
     ].join("\n\n"),
   }

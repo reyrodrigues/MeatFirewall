@@ -1,6 +1,19 @@
 /** submit.plan: what publishing would do, without doing it. */
 import { createHash } from "node:crypto"
-import { codeHostOf, diffLines, fileLines, lineName, nearestLine, placeRange, type DiffLine, type Input, type LineComment, type Output, type ReviewEvent, type SubmitPlan } from "@meatfirewall/shared"
+import {
+  codeHostOf,
+  diffLines,
+  fileLines,
+  lineName,
+  nearestLine,
+  placeRange,
+  type DiffLine,
+  type Input,
+  type LineComment,
+  type Output,
+  type ReviewEvent,
+  type SubmitPlan,
+} from "@meatfirewall/shared"
 import type { PublishDeps } from "./deps.ts"
 import { clean } from "./format.ts"
 import { aboutLines, suggestionsAsDiff } from "./outside.ts"
@@ -14,31 +27,72 @@ export type PlanEvent = ReviewEvent | "CONTEXT"
 export const unseenFiles = (s: Snapshot): string[] => s.files.filter((f) => !f.diff && !f.verdict).map((f) => f.file.path)
 
 /** Everything a plan shows and a review sends. A self-review's CONTEXT can only be posted as a comment. */
-export function planHash(s: Snapshot, d: Decision, shown: { event: PlanEvent; body: string; headSha: string; keepSecrets?: readonly string[]; comments: readonly PlannedComment[]; sharedContext?: string }): string {
+export function planHash(
+  s: Snapshot,
+  d: Decision,
+  shown: {
+    event: PlanEvent
+    body: string
+    headSha: string
+    keepSecrets?: readonly string[]
+    comments: readonly PlannedComment[]
+    sharedContext?: string
+  },
+): string {
   const event = shown.event === "CONTEXT" ? "COMMENT" : shown.event
-  const all = [event, shown.body.trim(), summaryLine(d), shown.headSha, [...(shown.keepSecrets ?? [])].sort(), d.approved, d.changes, d.stale, unseenFiles(s), d.total, shown.comments, shown.sharedContext ?? ""]
+  const all = [
+    event,
+    shown.body.trim(),
+    summaryLine(d),
+    shown.headSha,
+    [...(shown.keepSecrets ?? [])].sort(),
+    d.approved,
+    d.changes,
+    d.stale,
+    unseenFiles(s),
+    d.total,
+    shown.comments,
+    shown.sharedContext ?? "",
+  ]
   return createHash("sha256").update(JSON.stringify(all)).digest("hex")
 }
 
 export type PlannedComment = SubmitPlan["comments"][number]
 
 /** The lines a comment is on now, or was on when it was written. */
-export const lineSpan = (at: readonly DiffLine[] | undefined, c: Pick<LineComment, "line" | "startLine">): Pick<LineComment, "line" | "startLine"> =>
-  at && at.length > 1 ? { line: at.at(-1)!.line, startLine: at[0]!.line } : { line: at?.[0]?.line ?? c.line, ...(!at && c.startLine ? { startLine: c.startLine } : {}) }
+export const lineSpan = (
+  at: readonly DiffLine[] | undefined,
+  c: Pick<LineComment, "line" | "startLine">,
+): Pick<LineComment, "line" | "startLine"> =>
+  at && at.length > 1
+    ? { line: at.at(-1)!.line, startLine: at[0]!.line }
+    : { line: at?.[0]?.line ?? c.line, ...(!at && c.startLine ? { startLine: c.startLine } : {}) }
 
 /** Comments not posted yet, on the lines they belong to now and as they would be posted. */
-export async function plannedComments(deps: PublishDeps, s: Snapshot, keep?: readonly string[]): Promise<{ comments: PlannedComment[]; secrets: SecretFinding[] }> {
+export async function plannedComments(
+  deps: PublishDeps,
+  s: Snapshot,
+  keep?: readonly string[],
+): Promise<{ comments: PlannedComment[]; secrets: SecretFinding[] }> {
   // GitLab takes comments on lines one request at a time, so half of them could arrive. There they go in the one note.
   const onLines = codeHostOf(s.pr.url).kind === "github"
   const scrub = scrubFor(deps, s)
   const lines = new Map(s.files.map((f) => [f.file.path, diffLines(f.diff ?? "")]))
   const unsent = deps.store.listLineComments(s.pr.id).filter((c) => !c.sentAt)
   // Only files with a comment that is on no line of the diff are read, each once.
-  const outside = new Set(onLines ? unsent.filter((c) => c.side === "new" && lines.get(c.path)?.length && !placeRange(lines.get(c.path)!, c)).map((c) => c.path) : [])
-  const whole = new Map(await Promise.all([...outside].map(async (path) => {
-    const text = await deps.github.readFileAt(s.pr, s.headSha, path).catch(() => undefined)
-    return [path, text === undefined ? null : fileLines(text, lines.get(path)!)] as const
-  })))
+  const outside = new Set(
+    onLines
+      ? unsent.filter((c) => c.side === "new" && lines.get(c.path)?.length && !placeRange(lines.get(c.path)!, c)).map((c) => c.path)
+      : [],
+  )
+  const whole = new Map(
+    await Promise.all(
+      [...outside].map(async (path) => {
+        const text = await deps.github.readFileAt(s.pr, s.headSha, path).catch(() => undefined)
+        return [path, text === undefined ? null : fileLines(text, lines.get(path)!)] as const
+      }),
+    ),
+  )
   const secrets: SecretFinding[] = []
   const comments = unsent.map((c): PlannedComment => {
     const diff = lines.get(c.path) ?? []
@@ -53,7 +107,14 @@ export async function plannedComments(deps: PublishDeps, s: Snapshot, keep?: rea
       const body = `${aboutLines({ path: c.path, ...about }, s.pr.url, s.headSha)}\n\n${scrub(text)}`.slice(0, 60_000)
       return { id: c.id, path: c.path, side: "new", line: through.line, body, placed: true, about }
     }
-    return { id: c.id, path: c.path, side: c.side, ...lineSpan(at, c), body: scrub(text).slice(0, 60_000), placed: onLines && at !== undefined }
+    return {
+      id: c.id,
+      path: c.path,
+      side: c.side,
+      ...lineSpan(at, c),
+      body: scrub(text).slice(0, 60_000),
+      placed: onLines && at !== undefined,
+    }
   })
   return { comments, secrets }
 }
@@ -69,15 +130,28 @@ const code = (path: string) => (path.includes("`") ? `\`\` ${path} \`\`` : `\`${
 export function summaryLine(d: Decision): string {
   const glanced = d.lowTouch - d.skipped
   // Whoever reads the review must not take these for reviewed.
-  const left = d.skipped ? `; ${d.skipped} file${d.skipped === 1 ? "" : "s"} left out, where the reviewer model found nothing to review` : ""
+  const left = d.skipped
+    ? `; ${d.skipped} file${d.skipped === 1 ? "" : "s"} left out, where the reviewer model found nothing to review`
+    : ""
   return `Reviewed ${d.decided} of ${d.total} file${d.total === 1 ? "" : "s"} (${d.approved.length} approved${d.changes.length ? `, ${d.changes.length} with changes requested` : ""})${glanced ? `; ${glanced} low-touch file${glanced === 1 ? "" : "s"} glanced over` : ""}${left}.`
 }
 
 export const scrubFor = (deps: PublishDeps, s: Snapshot): ((text: string) => string) =>
-  scrubber(deps.machine ?? thisMachine(), [s.pr.directory ?? "", ...s.pr.sessions.map((r) => r.cwd ?? "")], [s.viewer, s.pr.owner, s.pr.repo, s.details.author])
+  scrubber(
+    deps.machine ?? thisMachine(),
+    [s.pr.directory ?? "", ...s.pr.sessions.map((r) => r.cwd ?? "")],
+    [s.viewer, s.pr.owner, s.pr.repo, s.details.author],
+  )
 
 /** The review body as it would be posted: no local paths, no account name, secrets replaced. */
-export function reviewBody(deps: PublishDeps, s: Snapshot, d: Decision, head: string, keep?: readonly string[], comments: readonly PlannedComment[] = []): { body: string; secrets: SecretFinding[] } {
+export function reviewBody(
+  deps: PublishDeps,
+  s: Snapshot,
+  d: Decision,
+  head: string,
+  keep?: readonly string[],
+  comments: readonly PlannedComment[] = [],
+): { body: string; secrets: SecretFinding[] } {
   const lines: string[] = []
   if (d.changes.length) {
     lines.push("Changes requested:", "")
@@ -122,6 +196,13 @@ export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Prom
     sharedContext: shared ? { body: shared.body } : null,
     unseen: unseenFiles(s),
     headSha: s.headSha,
-    planHash: planHash(s, d, { event, body: review.body, headSha: s.headSha, keepSecrets: input.keepSecrets, comments, sharedContext: shared?.body }),
+    planHash: planHash(s, d, {
+      event,
+      body: review.body,
+      headSha: s.headSha,
+      keepSecrets: input.keepSecrets,
+      comments,
+      sharedContext: shared?.body,
+    }),
   }
 }

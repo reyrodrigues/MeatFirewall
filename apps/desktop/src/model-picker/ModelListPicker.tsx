@@ -39,7 +39,17 @@ export interface ModelListPickerProps {
 function Capability({ of, label, unknown }: { of: "context" | "tools"; label: string; unknown: boolean }) {
   return (
     <span className="mf-mp-cap" role="img" aria-label={label} title={label}>
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
         {of === "context" ? (
           <path d="M6 3h9l4 4v14H6zM9.5 10h6M9.5 14h6M9.5 18h3" />
         ) : (
@@ -85,9 +95,7 @@ export function ModelListPicker({
     flatModels[0]
 
   const selectModel = (model: ModelInfo) => {
-    const keepEffort = isSameModelRef(value, { connectionId: model.connectionId, modelId: model.id })
-      ? value?.effort
-      : undefined
+    const keepEffort = isSameModelRef(value, { connectionId: model.connectionId, modelId: model.id }) ? value?.effort : undefined
     const next = modelRefFor(model, resolveEffort(model, keepEffort))
     onChange(next)
     onActivateModel?.(next)
@@ -118,12 +126,7 @@ export function ModelListPicker({
 
   return (
     <div className={cx("mf-mp-list-wrap", className)}>
-      <SearchInput
-        value={query}
-        onValueChange={setQuery}
-        placeholder={searchPlaceholder}
-        aria-label={searchPlaceholder}
-      />
+      <SearchInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
 
       {errors.length > 0 && (
         <div className="mf-mp-errors">
@@ -151,9 +154,7 @@ export function ModelListPicker({
         {loading && flatModels.length === 0 ? (
           <div className="mf-mp-empty">Loading models…</div>
         ) : groups.length === 0 ? (
-          <div className="mf-mp-empty">
-            {query.trim() ? `No models match “${query.trim()}”.` : emptyMessage}
-          </div>
+          <div className="mf-mp-empty">{query.trim() ? `No models match “${query.trim()}”.` : emptyMessage}</div>
         ) : (
           groups.map((group) => (
             <div key={group.connectionId}>
@@ -184,9 +185,19 @@ export function ModelListPicker({
                       <span className="mf-mp-info">
                         <span className="mf-mp-name">
                           <span>{model.name}</span>
-                          {contextText === "Unknown" ? <Capability of="context" label="Context unknown" unknown /> : <Badge>{contextText} context</Badge>}
+                          {contextText === "Unknown" ? (
+                            <Capability of="context" label="Context unknown" unknown />
+                          ) : (
+                            <Badge>{contextText} context</Badge>
+                          )}
                           {/* Most models have tools, so only the others say anything. */}
-                          {model.tools !== true && <Capability of="tools" label={toolsText === "Unknown" ? "Tools unknown" : toolsText} unknown={model.tools === null} />}
+                          {model.tools !== true && (
+                            <Capability
+                              of="tools"
+                              label={toolsText === "Unknown" ? "Tools unknown" : toolsText}
+                              unknown={model.tools === null}
+                            />
+                          )}
                         </span>
                         <span className="mf-mp-meta">{model.id}</span>
                       </span>

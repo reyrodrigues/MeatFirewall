@@ -55,7 +55,9 @@ function fromTranscript(file: string, fromStep: number): string | undefined {
 
 /** `--head x` / `-H x`: the PR was opened for that branch, not the checked-out one. */
 export function headFlag(command: string): string | undefined {
-  const head = prCreateSegments(command).join("\n").match(/(?:\s--head|\s-H)(?:\s+|=)["']?([^\s"']+)/)?.[1]
+  const head = prCreateSegments(command)
+    .join("\n")
+    .match(/(?:\s--head|\s-H)(?:\s+|=)["']?([^\s"']+)/)?.[1]
   return head && !head.startsWith("-") ? head : undefined
 }
 
@@ -63,7 +65,10 @@ export function headFlag(command: string): string | undefined {
  * `none` means there is nothing to resolve (a help or dry run); `retry` means the PR may
  * still turn up, for example after `--web` or while GitHub is unreachable.
  */
-export async function resolvePRUrl(event: PRCommand, deps: { tools?: ToolRunner; userHome: string; signal?: AbortSignal }): Promise<{ url: string } | "none" | "retry"> {
+export async function resolvePRUrl(
+  event: PRCommand,
+  deps: { tools?: ToolRunner; userHome: string; signal?: AbortSignal },
+): Promise<{ url: string } | "none" | "retry"> {
   const printed = extractPRUrl(event.output)
   if (printed) return { url: printed }
   if (prCreateSegments(event.command).every((s) => /\s--(help|dry-run)\b/.test(s))) return "none"

@@ -21,34 +21,62 @@ const MAX_NAMED = 8
 
 const rawRepos = z.array(z.object({ name: z.string(), owner: z.object({ login: z.string() }) }))
 const rawPR = z.object({
-  number: z.number(), title: z.string(), url: z.string(), isDraft: z.boolean(), updatedAt: z.string(),
+  number: z.number(),
+  title: z.string(),
+  url: z.string(),
+  isDraft: z.boolean(),
+  updatedAt: z.string(),
   author: z.object({ login: z.string() }).nullish(),
   repository: z.object({ name: z.string(), owner: z.object({ login: z.string() }) }),
 })
 // Anything that is not a pull request comes back as {}.
-const rawFound = z.object({ data: z.record(z.string(), z.object({ issueCount: z.number(), nodes: z.array(z.union([rawPR, z.object({}).strict(), z.null()])) })) })
+const rawFound = z.object({
+  data: z.record(z.string(), z.object({ issueCount: z.number(), nodes: z.array(z.union([rawPR, z.object({}).strict(), z.null()])) })),
+})
 
-const FIELDS = "issueCount nodes { ... on PullRequest { number title url state isDraft updatedAt author { login } repository { name owner { login } } } }"
+const FIELDS =
+  "issueCount nodes { ... on PullRequest { number title url state isDraft updatedAt author { login } repository { name owner { login } } } }"
 
-const rawMine = z.object({ data: z.object({ search: z.object({
-  pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
-  nodes: z.array(z.union([
-    z.object({
-      number: z.number(), title: z.string(), url: z.string(), createdAt: z.string(), additions: z.number(), deletions: z.number(), changedFiles: z.number(),
-      author: z.object({ login: z.string() }).nullish(), repository: z.object({ name: z.string(), owner: z.object({ login: z.string() }) }),
+const rawMine = z.object({
+  data: z.object({
+    search: z.object({
+      pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
+      nodes: z.array(
+        z.union([
+          z.object({
+            number: z.number(),
+            title: z.string(),
+            url: z.string(),
+            createdAt: z.string(),
+            additions: z.number(),
+            deletions: z.number(),
+            changedFiles: z.number(),
+            author: z.object({ login: z.string() }).nullish(),
+            repository: z.object({ name: z.string(), owner: z.object({ login: z.string() }) }),
+          }),
+          z.object({}).strict(),
+          z.null(),
+        ]),
+      ),
     }),
-    z.object({}).strict(), z.null(),
-  ])),
-}) }) })
+  }),
+})
 const MINE = `query($q: String!, $after: String) { search(type: ISSUE, first: 100, query: $q, after: $after) { pageInfo { hasNextPage endCursor }
   nodes { ... on PullRequest { number title url createdAt additions deletions changedFiles author { login } repository { name owner { login } } } } } }`
 /** Of 100 each. GitHub's search never gives more than 1,000. */
 const MAX_MINE_PAGES = 10
 
-const rawComments = z.array(z.object({
-  body: z.string().nullish(), path: z.string(), diff_hunk: z.string().nullish(), html_url: z.string(), created_at: z.string(),
-  in_reply_to_id: z.number().nullish(), user: z.object({ login: z.string(), type: z.string().nullish() }).nullish(),
-}))
+const rawComments = z.array(
+  z.object({
+    body: z.string().nullish(),
+    path: z.string(),
+    diff_hunk: z.string().nullish(),
+    html_url: z.string(),
+    created_at: z.string(),
+    in_reply_to_id: z.number().nullish(),
+    user: z.object({ login: z.string(), type: z.string().nullish() }).nullish(),
+  }),
+)
 /** Of 100 each, newest first. What people care about shows in what they said lately. */
 const MAX_COMMENT_PAGES = 10
 const COMMENTS_TIMEOUT_MS = 60_000
@@ -56,7 +84,10 @@ const COMMENTS_TIMEOUT_MS = 60_000
 const MIN_SAID = 12
 
 /** Repositories to search, as GitHub's search words. */
-interface Scope { all: string; repos: string[] }
+interface Scope {
+  all: string
+  repos: string[]
+}
 
 const nameOf = (p: FoundPR) => `${p.owner}/${p.repo}`.toLowerCase()
 const lower = (text: string) => text.toLowerCase()
@@ -106,7 +137,11 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
   async function run(searches: string[], first: number): Promise<{ prs: FoundPR[]; more: boolean }> {
     const names = searches.map((_, i) => `s${i}`)
     const query = `query(${names.map((n) => `$${n}: String!`).join(", ")}) { ${names.map((n) => `${n}: search(type: ISSUE, first: ${first}, query: $${n}) { ${FIELDS} }`).join(" ")} }`
-    const { data } = await gh(["graphql", "--input", "-"], rawFound, JSON.stringify({ query, variables: Object.fromEntries(searches.map((s, i) => [`s${i}`, s])) }))
+    const { data } = await gh(
+      ["graphql", "--input", "-"],
+      rawFound,
+      JSON.stringify({ query, variables: Object.fromEntries(searches.map((s, i) => [`s${i}`, s])) }),
+    )
     const found = new Map<string, FoundPR>()
     let more = false
     for (const n of names) {
@@ -115,8 +150,14 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       for (const p of nodes) {
         if (!p || !("url" in p)) continue
         found.set(p.url, {
-          url: p.url, owner: p.repository.owner.login, repo: p.repository.name, number: p.number, title: p.title, author: p.author?.login ?? null,
-          state: p.isDraft ? "draft" : "open", updatedAt: p.updatedAt,
+          url: p.url,
+          owner: p.repository.owner.login,
+          repo: p.repository.name,
+          number: p.number,
+          title: p.title,
+          author: p.author?.login ?? null,
+          state: p.isDraft ? "draft" : "open",
+          updatedAt: p.updatedAt,
         })
       }
     }
@@ -135,8 +176,17 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       for (const p of data.search.nodes) {
         if (!p || !("url" in p) || !validRepo(p.repository.owner.login, p.repository.name)) continue
         prs.push({
-          url: p.url, owner: p.repository.owner.login, repo: p.repository.name, number: p.number, title: p.title, author: p.author?.login ?? null,
-          files: p.changedFiles, additions: p.additions, deletions: p.deletions, createdAt: Date.parse(p.createdAt), role,
+          url: p.url,
+          owner: p.repository.owner.login,
+          repo: p.repository.name,
+          number: p.number,
+          title: p.title,
+          author: p.author?.login ?? null,
+          files: p.changedFiles,
+          additions: p.additions,
+          deletions: p.deletions,
+          createdAt: Date.parse(p.createdAt),
+          role,
         })
       }
       if (!data.search.pageInfo.hasNextPage) return { prs, complete: true }
@@ -147,7 +197,11 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
 
   return {
     async mine() {
-      const lists = await Promise.all([openOnes("author:@me", "author"), openOnes("assignee:@me", "assigned"), openOnes("review-requested:@me", "assigned")])
+      const lists = await Promise.all([
+        openOnes("author:@me", "author"),
+        openOnes("assignee:@me", "assigned"),
+        openOnes("review-requested:@me", "assigned"),
+      ])
       const all = new Map<string, MyPR>()
       // Their own first: one they opened and are assigned to is theirs.
       for (const p of lists.flatMap((l) => l.prs)) if (!all.has(p.url)) all.set(p.url, p)
@@ -161,13 +215,25 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       const all: PeerComment[] = []
       let looked = 0
       for (let page = 1; page <= MAX_COMMENT_PAGES; page++) {
-        const batch = await gh(["--method", "GET", `repos/${owner}/${repo}/pulls/comments?sort=created&direction=desc&per_page=100&page=${page}`], rawComments, undefined, COMMENTS_TIMEOUT_MS)
+        const batch = await gh(
+          ["--method", "GET", `repos/${owner}/${repo}/pulls/comments?sort=created&direction=desc&per_page=100&page=${page}`],
+          rawComments,
+          undefined,
+          COMMENTS_TIMEOUT_MS,
+        )
         looked += batch.length
         onRead?.(looked)
         for (const c of batch) {
           const body = (c.body ?? "").trim()
           if (!c.user || c.user.type === "Bot" || c.user.login.endsWith("[bot]") || c.in_reply_to_id || body.length < MIN_SAID) continue
-          all.push({ author: c.user.login, body: body.slice(0, 2_000), path: c.path, hunk: (c.diff_hunk ?? "").slice(-600), url: c.html_url, createdAt: Date.parse(c.created_at) || 0 })
+          all.push({
+            author: c.user.login,
+            body: body.slice(0, 2_000),
+            path: c.path,
+            hunk: (c.diff_hunk ?? "").slice(-600),
+            url: c.html_url,
+            createdAt: Date.parse(c.created_at) || 0,
+          })
         }
         if (batch.length < 100) break
       }
@@ -187,21 +253,38 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       const s = await scope()
       // "worker retries": the word that names a repository narrows the search to it, and the others are looked for there.
       const named = (w: string) => s.repos.filter((r) => lower(r).includes(lower(w)))
-      const narrow = words.map((w) => ({ w, repos: w.length > 1 ? named(w) : [] })).filter((x) => x.repos.length && x.repos.length <= MAX_NAMED).sort((a, b) => a.repos.length - b.repos.length)[0]
+      const narrow = words
+        .map((w) => ({ w, repos: w.length > 1 ? named(w) : [] }))
+        .filter((x) => x.repos.length && x.repos.length <= MAX_NAMED)
+        .sort((a, b) => a.repos.length - b.repos.length)[0]
       const rest = narrow ? words.filter((w) => w !== narrow.w) : []
-      const numbers = new Set(words.map((w) => /^#?(\d{1,9})$/.exec(w)?.[1]).filter(Boolean).map(Number))
+      const numbers = new Set(
+        words
+          .map((w) => /^#?(\d{1,9})$/.exec(w)?.[1])
+          .filter(Boolean)
+          .map(Number),
+      )
 
-      const remote = await run([
-        ...base(s, `${words.join(" ")} is:open`),
-        // A number is not text that GitHub finds, so with one the repository's latest are looked through.
-        ...(narrow ? [`is:pr ${narrow.repos.map((r) => `repo:${r}`).join(" ")} ${rest.filter((w) => !/^#?\d+$/.test(w)).join(" ")} is:open sort:updated-desc`] : []),
-      ], numbers.size && narrow ? 100 : SHOWN)
+      const remote = await run(
+        [
+          ...base(s, `${words.join(" ")} is:open`),
+          // A number is not text that GitHub finds, so with one the repository's latest are looked through.
+          ...(narrow
+            ? [
+                `is:pr ${narrow.repos.map((r) => `repo:${r}`).join(" ")} ${rest.filter((w) => !/^#?\d+$/.test(w)).join(" ")} is:open sort:updated-desc`,
+              ]
+            : []),
+        ],
+        numbers.size && narrow ? 100 : SHOWN,
+      )
       // GitHub finds whole words only. The open ones are here already, so they are also matched while a word is being typed.
       const terms = words.map(lower)
       const hasAll = (p: FoundPR) => terms.every((t) => `${nameOf(p)} #${p.number} ${lower(p.title)} ${lower(p.author ?? "")}`.includes(t))
       const { prs: known } = await list
       const all = new Map([...remote.prs, ...known.filter(hasAll)].map((p) => [p.url, p]))
-      const wanted = [...all.values()].filter((p) => !narrow || !numbers.size || numbers.has(p.number) || [...numbers].some((n) => p.title.includes(String(n))))
+      const wanted = [...all.values()].filter(
+        (p) => !narrow || !numbers.size || numbers.has(p.number) || [...numbers].some((n) => p.title.includes(String(n))),
+      )
       return shown(wanted, remote.more && !(narrow && numbers.size), (p) => (numbers.has(p.number) ? 0 : hasAll(p) ? 1 : 2))
     },
   }

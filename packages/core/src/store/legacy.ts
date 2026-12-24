@@ -8,8 +8,21 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 import {
-  agentKind, brief as briefSchema, chunkProgress, fileTouch, intentMatch, isLargeFile, prFile, prRecord, sessionRef,
-  type AgentKind, type Brief, type BriefStep, type PRFile, type PRRecord, type SessionRef,
+  agentKind,
+  brief as briefSchema,
+  chunkProgress,
+  fileTouch,
+  intentMatch,
+  isLargeFile,
+  prFile,
+  prRecord,
+  sessionRef,
+  type AgentKind,
+  type Brief,
+  type BriefStep,
+  type PRFile,
+  type PRRecord,
+  type SessionRef,
 } from "@meatfirewall/shared"
 import { z } from "zod"
 import type { DataStore, Store } from "../ports.ts"
@@ -54,7 +67,13 @@ const sessionKey = (agent: string, sessionId: string) => `${agent}-${sessionId}`
 
 const LEGACY_DIRS = ["prs", "cache", "sessions", "touches"] as const
 
-export function importLegacy({ legacyHome, store }: { legacyHome: string; store: Store & Partial<ImportLedger> & Partial<Pick<DataStore, "saveImport">> }): ImportResult {
+export function importLegacy({
+  legacyHome,
+  store,
+}: {
+  legacyHome: string
+  store: Store & Partial<ImportLedger> & Partial<Pick<DataStore, "saveImport">>
+}): ImportResult {
   const counts = Object.fromEntries(CATEGORIES.map((c) => [c, { found: 0, imported: 0, present: 0, dropped: 0 }])) as ImportResult["counts"]
   const skipped: ImportResult["skipped"] = []
   if (!LEGACY_DIRS.some((d) => existsSync(path.join(legacyHome, d)))) return { counts, skipped }
@@ -223,7 +242,10 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
       // A later verdict from the plugin may replace an earlier imported one, never one given in the app.
       if (seen(key) || (current && (current.diffHash !== LEGACY_DIFF_HASH || current.at >= parsed.data.at))) counts.verdicts.present++
       else {
-        states.set(file, store.updateFileState(prId, file, (s) => ({ ...s, verdict: { ...parsed.data, diffHash: LEGACY_DIFF_HASH } })))
+        states.set(
+          file,
+          store.updateFileState(prId, file, (s) => ({ ...s, verdict: { ...parsed.data, diffHash: LEGACY_DIFF_HASH } })),
+        )
         counts.verdicts.imported++
       }
       mark(key)
@@ -238,7 +260,10 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
       const key = `progress:${prId}:${file}`
       if (seen(key) || states.get(file)?.progress) counts.progress.present++
       else {
-        states.set(file, store.updateFileState(prId, file, (s) => ({ ...s, progress: parsed.data })))
+        states.set(
+          file,
+          store.updateFileState(prId, file, (s) => ({ ...s, progress: parsed.data })),
+        )
         counts.progress.imported++
       }
       mark(key)
@@ -317,7 +342,15 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
     if ("error" in r) return drop("remoteContexts", rel, r.error)
     const v = r.value
     const context = isObject(v) ? v.context : undefined
-    if (!isObject(v) || !str(v.url) || !str(v.author) || !isObject(context) || context.v !== 1 || context.tool !== "meatfirewall" || !isObject(context.files)) {
+    if (
+      !isObject(v) ||
+      !str(v.url) ||
+      !str(v.author) ||
+      !isObject(context) ||
+      context.v !== 1 ||
+      context.tool !== "meatfirewall" ||
+      !isObject(context.files)
+    ) {
       return drop("remoteContexts", rel, "not an imported review context")
     }
     if (Buffer.byteLength(JSON.stringify(context)) > MAX_CONTEXT_BYTES) return drop("remoteContexts", rel, "larger than 5 MB")
@@ -402,7 +435,13 @@ export function importLegacy({ legacyHome, store }: { legacyHome: string; store:
 
 // ---------------------------------------------------------------- briefs
 
-function convertBrief(file: string, b: Json, reviewModel: string, mtime: number, cache: { files: Map<string, PRFile>; diffs: Json }): { brief: Brief; lostSteps: boolean } | undefined {
+function convertBrief(
+  file: string,
+  b: Json,
+  reviewModel: string,
+  mtime: number,
+  cache: { files: Map<string, PRFile>; diffs: Json },
+): { brief: Brief; lostSteps: boolean } | undefined {
   const lowTouch = b.lowTouch === true
   const severity = num(b.severity)
   const diffHash = str(b.diffHash)
@@ -445,7 +484,10 @@ function stepsFromHunks(file: PRFile | undefined, cached: unknown, expectedHash:
   const starts = lines.flatMap((l, i) => (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(l) ? [i] : []))
   const last = lines.at(-1) === "" ? lines.length - 2 : lines.length - 1
   return starts.flatMap((start, k) => {
-    const note = notes.filter((n) => n.index === k).map((n) => str(n.note)).join(" ")
+    const note = notes
+      .filter((n) => n.index === k)
+      .map((n) => str(n.note))
+      .join(" ")
     return note ? [{ title: `Step ${k + 1}`, note, rows: [[start, (starts[k + 1] ?? last + 1) - 1] as [number, number]] }] : []
   })
 }

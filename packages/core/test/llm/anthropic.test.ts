@@ -16,16 +16,31 @@ describe("Anthropic Messages", () => {
   test("sends the request the API expects", async () => {
     const h = host(() => play("anthropic-end.sse"))
     const system = [1, 2, 3, 4, 5, 6].map((n) => ({ text: `s${n}`, cache: n !== 6 }))
-    await collect(connect(h.url).client().stream(request({ effort: "xhigh", system, tools })))
+    await collect(
+      connect(h.url)
+        .client()
+        .stream(request({ effort: "xhigh", system, tools })),
+    )
     const [sent] = h.seen
     expect(sent!.path).toBe("/v1/messages")
     expect(sent!.headers.get("x-api-key")).toBe(KEY)
     expect(sent!.headers.get("anthropic-version")).toBe("2026-10-21")
     expect(sent!.headers.get("authorization")).toBeNull()
-    expect(sent!.body).toMatchObject({ model: "m1", max_tokens: 4000, stream: true, thinking: { type: "adaptive" }, output_config: { effort: "xhigh" } })
+    expect(sent!.body).toMatchObject({
+      model: "m1",
+      max_tokens: 4000,
+      stream: true,
+      thinking: { type: "adaptive" },
+      output_config: { effort: "xhigh" },
+    })
     // At most four cache markers, on the latest flagged parts.
     expect(sent!.body.system.map((s: any) => !!s.cache_control)).toEqual([false, true, true, true, true, false])
-    expect(sent!.body.tools[0]).toEqual({ name: "read_file", description: "Read", input_schema: { type: "object" }, eager_input_streaming: true })
+    expect(sent!.body.tools[0]).toEqual({
+      name: "read_file",
+      description: "Read",
+      input_schema: { type: "object" },
+      eager_input_streaming: true,
+    })
     expect(sent!.body.temperature).toBeUndefined()
   })
 
@@ -34,7 +49,9 @@ describe("Anthropic Messages", () => {
     const events = await collect(connect(h.url).client().stream(request({ tools })))
     expect(textOf(events)).toBe("Héllo wörld 🌍")
     expect(events.some((e) => e.type === "reasoning")).toBe(true)
-    expect(events.filter((e) => e.type === "tool_call")).toEqual([{ type: "tool_call", id: "toolu_1", name: "read_file", input: { path: "a.ts" } }])
+    expect(events.filter((e) => e.type === "tool_call")).toEqual([
+      { type: "tool_call", id: "toolu_1", name: "read_file", input: { path: "a.ts" } },
+    ])
     expect(done(events).stop).toBe("tool_use")
     expect(done(events).usage).toEqual({ inputTokens: 125, outputTokens: 42, cachedInputTokens: 100 })
   })
@@ -44,7 +61,13 @@ describe("Anthropic Messages", () => {
     const { client } = connect(h.url)
     const first = request({ tools })
     const reply = done(await collect(client().stream(first))).assistant
-    const results: LlmMessage = { role: "user", content: [{ type: "text", text: "more" }, { type: "tool_result", id: "toolu_1", content: "file", isError: true }] }
+    const results: LlmMessage = {
+      role: "user",
+      content: [
+        { type: "text", text: "more" },
+        { type: "tool_result", id: "toolu_1", content: "file", isError: true },
+      ],
+    }
     await collect(client().stream(request({ tools, messages: [...first.messages, reply, results] })))
     expect(h.seen[1]!.body.messages[1].content).toEqual([
       { type: "thinking", thinking: "", signature: "sig-abc" },
@@ -59,16 +82,33 @@ describe("Anthropic Messages", () => {
 
   test("ignores another adapter's native blocks and cleans foreign tool ids", async () => {
     const h = host(() => play("anthropic-end.sse"))
-    await collect(connect(h.url).client().stream(request({ messages: [
-      { role: "user", content: [{ type: "text", text: "q" }] },
-      { role: "assistant", content: [{ type: "tool_call", id: "call.a:1", name: "t", input: {} }, { type: "native", adapter: "openai-compatible", blocks: { x: 1 } }] },
-      { role: "user", content: [{ type: "tool_result", id: "call.a:1", content: "r" }] },
-    ] })))
+    await collect(
+      connect(h.url)
+        .client()
+        .stream(
+          request({
+            messages: [
+              { role: "user", content: [{ type: "text", text: "q" }] },
+              {
+                role: "assistant",
+                content: [
+                  { type: "tool_call", id: "call.a:1", name: "t", input: {} },
+                  { type: "native", adapter: "openai-compatible", blocks: { x: 1 } },
+                ],
+              },
+              { role: "user", content: [{ type: "tool_result", id: "call.a:1", content: "r" }] },
+            ],
+          }),
+        ),
+    )
     expect(h.seen[0]!.body.messages[1].content).toEqual([{ type: "tool_use", id: "call_a_1", name: "t", input: {} }])
     expect(h.seen[0]!.body.messages[2].content[0].tool_use_id).toBe("call_a_1")
   })
 
-  test.each([["anthropic-max-tokens.sse", "max_tokens"], ["anthropic-refusal.sse", "refusal"]])("%s stops with %s and runs no tool", async (name, reason) => {
+  test.each([
+    ["anthropic-max-tokens.sse", "max_tokens"],
+    ["anthropic-refusal.sse", "refusal"],
+  ])("%s stops with %s and runs no tool", async (name, reason) => {
     const h = host(() => play(name))
     const events = await collect(connect(h.url).client().stream(request({ tools })))
     expect(done(events).stop).toBe(reason as any)
@@ -100,9 +140,18 @@ describe("Anthropic Messages", () => {
 
   test("drops a refused setting once and remembers it for that model", async () => {
     const h = host((req) =>
-      req.body.output_config ? json({ type: "error", error: { type: "invalid_request_error", message: "This model does not support the effort parameter." } }, 400)
-      : req.body.thinking ? json({ type: "error", error: { type: "invalid_request_error", message: "adaptive thinking is not supported on this model" } }, 400)
-      : play("anthropic-end.sse"))
+      req.body.output_config
+        ? json(
+            { type: "error", error: { type: "invalid_request_error", message: "This model does not support the effort parameter." } },
+            400,
+          )
+        : req.body.thinking
+          ? json(
+              { type: "error", error: { type: "invalid_request_error", message: "adaptive thinking is not supported on this model" } },
+              400,
+            )
+          : play("anthropic-end.sse"),
+    )
     const { client } = connect(h.url)
     await collect(client().stream(request({ effort: "high" })))
     expect(h.seen.length).toBe(3)
@@ -117,14 +166,38 @@ describe("Anthropic Messages", () => {
   test("removes thinking blocks the API will not take back, for that request only", async () => {
     const h = host((req) =>
       JSON.stringify(req.body.messages).includes('"thinking"')
-        ? json({ type: "error", error: { type: "invalid_request_error", message: "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation." } }, 400)
-        : play("anthropic-end.sse"))
+        ? json(
+            {
+              type: "error",
+              error: {
+                type: "invalid_request_error",
+                message: "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation.",
+              },
+            },
+            400,
+          )
+        : play("anthropic-end.sse"),
+    )
     const { client } = connect(h.url)
-    const req = request({ messages: [
-      { role: "user", content: [{ type: "text", text: "q" }] },
-      { role: "assistant", content: [{ type: "native", adapter: "anthropic", blocks: [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: "a" }] }] },
-      { role: "user", content: [{ type: "text", text: "again" }] },
-    ] })
+    const req = request({
+      messages: [
+        { role: "user", content: [{ type: "text", text: "q" }] },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "native",
+              adapter: "anthropic",
+              blocks: [
+                { type: "thinking", thinking: "", signature: "s" },
+                { type: "text", text: "a" },
+              ],
+            },
+          ],
+        },
+        { role: "user", content: [{ type: "text", text: "again" }] },
+      ],
+    })
     await collect(client().stream(req))
     expect(h.seen[1]!.body.messages[1].content).toEqual([{ type: "text", text: "a" }])
     await collect(client().stream(req))
@@ -135,12 +208,45 @@ describe("Anthropic Messages", () => {
     const h = host((req) => {
       if (req.path === "/v1/messages") return play("anthropic-end.sse")
       return req.path.includes("after_id")
-        ? json({ data: [{ id: "old", display_name: "Old", max_input_tokens: null, max_tokens: null, capabilities: null }], has_more: false })
-        : json({ data: [{ id: "new", display_name: "New", max_input_tokens: 1000000, max_tokens: 2000, capabilities: { effort: { supported: true, max: { supported: true }, low: { supported: true }, high: { supported: true }, medium: { supported: false }, xhigh: null } } }], has_more: true, last_id: "new" })
+        ? json({
+            data: [{ id: "old", display_name: "Old", max_input_tokens: null, max_tokens: null, capabilities: null }],
+            has_more: false,
+          })
+        : json({
+            data: [
+              {
+                id: "new",
+                display_name: "New",
+                max_input_tokens: 1000000,
+                max_tokens: 2000,
+                capabilities: {
+                  effort: {
+                    supported: true,
+                    max: { supported: true },
+                    low: { supported: true },
+                    high: { supported: true },
+                    medium: { supported: false },
+                    xhigh: null,
+                  },
+                },
+              },
+            ],
+            has_more: true,
+            last_id: "new",
+          })
     })
     const { client } = connect(h.url)
     expect(await client().listModels()).toEqual([
-      { connectionId: "c1", id: "new", name: "New", contextWindow: 1000000, maxOutput: 2000, efforts: ["low", "high", "max"], defaultEffort: null, tools: null },
+      {
+        connectionId: "c1",
+        id: "new",
+        name: "New",
+        contextWindow: 1000000,
+        maxOutput: 2000,
+        efforts: ["low", "high", "max"],
+        defaultEffort: null,
+        tools: null,
+      },
       { connectionId: "c1", id: "old", name: "Old", contextWindow: null, maxOutput: null, efforts: [], defaultEffort: null, tools: null },
     ])
     await collect(client().stream(request({ modelId: "new" })))

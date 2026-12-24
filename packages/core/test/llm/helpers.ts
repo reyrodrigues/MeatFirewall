@@ -4,7 +4,13 @@ import { createLlm, type LlmOptions } from "../../src/llm/index.ts"
 
 export const fixture = (name: string) => Bun.file(new URL(`../../../../fixtures/1D/${name}`, import.meta.url)).text()
 
-export interface Seen { method: string; path: string; headers: Headers; body: any; signal: AbortSignal }
+export interface Seen {
+  method: string
+  path: string
+  headers: Headers
+  body: any
+  signal: AbortSignal
+}
 export type Handler = (req: Seen, n: number) => Response | Promise<Response>
 
 export function fakeHost(handler: Handler) {
@@ -16,7 +22,13 @@ export function fakeHost(handler: Handler) {
     async fetch(request) {
       const url = new URL(request.url)
       const raw = await request.text()
-      const entry: Seen = { method: request.method, path: url.pathname + url.search, headers: request.headers, body: raw ? JSON.parse(raw) : undefined, signal: request.signal }
+      const entry: Seen = {
+        method: request.method,
+        path: url.pathname + url.search,
+        headers: request.headers,
+        body: raw ? JSON.parse(raw) : undefined,
+        signal: request.signal,
+      }
       seen.push(entry)
       return handler(entry, seen.length)
     },
@@ -48,7 +60,14 @@ export const KEY = "sk-test-0123456789"
 
 export function setup(url: string, over: Partial<Connection> = {}, options: Partial<LlmOptions> & { key?: string | null } = {}) {
   const connection: Connection = {
-    id: "c1", name: "Test host", kind: "openai-compatible", presetId: "custom", baseUrl: url, hasKey: true, createdAt: 0, ...over,
+    id: "c1",
+    name: "Test host",
+    kind: "openai-compatible",
+    presetId: "custom",
+    baseUrl: url,
+    hasKey: true,
+    createdAt: 0,
+    ...over,
   }
   const connections = new Map([[connection.id, connection]])
   const logs: string[] = []

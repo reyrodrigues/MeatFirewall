@@ -110,7 +110,8 @@ export function useConnectionsAndModels(options: UseConnectionsAndModelsOptions 
   const rawErrors = modelsQuery.data?.errors
 
   const connections = useMemo(
-    () => (rawConnections ? (filterUnsaved ? rawConnections.filter((c) => !isUnsavedConnection(c.id)) : rawConnections) : EMPTY_CONNECTIONS),
+    () =>
+      rawConnections ? (filterUnsaved ? rawConnections.filter((c) => !isUnsavedConnection(c.id)) : rawConnections) : EMPTY_CONNECTIONS,
     [rawConnections, filterUnsaved],
   )
   const models = useMemo(

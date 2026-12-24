@@ -16,13 +16,7 @@ import {
   Toggle,
   cx,
 } from "../../components/index.ts"
-import {
-  ModelPickerPopover,
-  connectionMonogram,
-  effortOptions,
-  modelRefFor,
-  resolveEffort,
-} from "../../model-picker/index.ts"
+import { ModelPickerPopover, connectionMonogram, effortOptions, modelRefFor, resolveEffort } from "../../model-picker/index.ts"
 import { useSettings } from "../useSettings.ts"
 import { ConnectionForm } from "./ConnectionForm.tsx"
 import { cleanUpTempConnections } from "./tempConnections.ts"
@@ -79,12 +73,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
   /** Set while questions go to a coding agent, which cannot answer them. */
   const silent = chatModel ? undefined : connections.find((c) => c.id === reviewerModel?.connectionId && !canChat(c))
   const selectedModelInfo: ModelInfo | undefined = useMemo(
-    () =>
-      reviewerModel
-        ? models.find(
-            (m) => m.connectionId === reviewerModel.connectionId && m.id === reviewerModel.modelId,
-          )
-        : undefined,
+    () => (reviewerModel ? models.find((m) => m.connectionId === reviewerModel.connectionId && m.id === reviewerModel.modelId) : undefined),
     [models, reviewerModel],
   )
 
@@ -154,7 +143,10 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
     <div className={cx("mf-models-page", className)}>
       <div className="page-head">
         <h1>Models</h1>
-        <p>The reviewer model writes the briefs. It also answers your questions, unless you choose another model to chat with. Keys stay in {KEY_STORE}.</p>
+        <p>
+          The reviewer model writes the briefs. It also answers your questions, unless you choose another model to chat with. Keys stay in{" "}
+          {KEY_STORE}.
+        </p>
       </div>
 
       {settingsError && (
@@ -171,46 +163,31 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
         <div className="block-head">
           <h3>Model hosts</h3>
           <span className="spacer" />
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={refreshingAll}
-            onClick={() => void handleRefreshAll()}
-          >
+          <Button size="sm" variant="ghost" loading={refreshingAll} onClick={() => void handleRefreshAll()}>
             Refresh models
           </Button>
         </div>
 
         {connQuery.error && (
-          <ErrorBanner
-            title="Could not load your hosts"
-            message={connQuery.error.message}
-            onRetry={() => void connQuery.refetch()}
-          />
+          <ErrorBanner title="Could not load your hosts" message={connQuery.error.message} onRetry={() => void connQuery.refetch()} />
         )}
 
         {modelsQuery.error && (
-          <ErrorBanner
-            title="Could not load models"
-            message={modelsQuery.error.message}
-            onRetry={() => void modelsQuery.refetch()}
-          />
+          <ErrorBanner title="Could not load models" message={modelsQuery.error.message} onRetry={() => void modelsQuery.refetch()} />
         )}
 
         {!connQuery.data ? (
           !connQuery.error && <div className="mf-mp-empty">Loading your hosts…</div>
         ) : connections.length === 0 ? (
-          <EmptyState
-            title="No model hosts yet"
-            description="Add one to choose a reviewer model. You can review without it."
-          />
+          <EmptyState title="No model hosts yet" description="Add one to choose a reviewer model. You can review without it." />
         ) : (
           <div className="mf-conn-list">
             {connections.map((conn) => {
               const inlineTest = testByConn[conn.id]
               const count = modelCountByConn.get(conn.id) ?? 0
               const testOk = inlineTest?.ok ?? conn.lastTest?.ok
-              const testErr = inlineTest?.ok === false ? inlineTest.message : conn.lastTest?.ok === false ? conn.lastTest.message : undefined
+              const testErr =
+                inlineTest?.ok === false ? inlineTest.message : conn.lastTest?.ok === false ? conn.lastTest.message : undefined
               const modelsErr = modelErrors.find((e) => e.connectionId === conn.id && e.message !== testErr)?.message
 
               return (
@@ -237,11 +214,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
                       </div>
                     </div>
                     <div className="mf-conn__actions">
-                      <Button
-                        size="sm"
-                        loading={Boolean(inlineTest?.testing)}
-                        onClick={() => void handleTestConnection(conn)}
-                      >
+                      <Button size="sm" loading={Boolean(inlineTest?.testing)} onClick={() => void handleTestConnection(conn)}>
                         Test
                       </Button>
                       <Button
@@ -254,12 +227,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
                       >
                         Edit
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Remove ${conn.name}`}
-                        onClick={() => setDeletingConn(conn)}
-                      >
+                      <Button size="sm" variant="ghost" aria-label={`Remove ${conn.name}`} onClick={() => setDeletingConn(conn)}>
                         Remove
                       </Button>
                     </div>
@@ -299,13 +267,14 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
         <div className="block-head">
           <h3>Reviewer</h3>
           <span className="spacer" />
-          {saved && <Badge variant="green" className="mf-saved">Saved</Badge>}
+          {saved && (
+            <Badge variant="green" className="mf-saved">
+              Saved
+            </Badge>
+          )}
         </div>
 
-        <FieldRow
-          label="Reviewer model"
-          help="For new pull requests. Each remembers its own."
-        >
+        <FieldRow label="Reviewer model" help="For new pull requests. Each remembers its own.">
           {settings ? (
             <ModelPickerPopover
               value={reviewerModel}
@@ -320,10 +289,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
           )}
         </FieldRow>
 
-        <FieldRow
-          label="Effort"
-          help="More is slower and costs more."
-        >
+        <FieldRow label="Effort" help="More is slower and costs more.">
           {selectedModelInfo && selectedModelInfo.efforts.length > 0 && reviewerModel ? (
             <SegmentedControl
               aria-label="Default effort level"
@@ -366,10 +332,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
 
         <div className="mf-divider" />
 
-        <FieldRow
-          label="Brief the files when you open a pull request"
-          help="No tokens are spent before that."
-        >
+        <FieldRow label="Brief the files when you open a pull request" help="No tokens are spent before that.">
           <Toggle
             aria-label="Brief the files when you open a pull request"
             disabled={unknown}
@@ -379,10 +342,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
         </FieldRow>
 
         <Disclosure summary="Limits">
-          <FieldRow
-            label="Files briefed at the same time"
-            help="Lower it if you hit rate limits."
-          >
+          <FieldRow label="Files briefed at the same time" help="Lower it if you hit rate limits.">
             <Stepper
               aria-label="Files briefed at the same time"
               disabled={unknown}
@@ -394,10 +354,7 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
             />
           </FieldRow>
 
-          <FieldRow
-            label="Max tokens per brief"
-            help="Includes reasoning. Too low, and briefs fail."
-          >
+          <FieldRow label="Max tokens per brief" help="Includes reasoning. Too low, and briefs fail.">
             <Stepper
               aria-label="Max tokens per brief"
               disabled={unknown}
@@ -460,11 +417,11 @@ export function ModelsSettingsPage({ className }: ModelsSettingsPageProps) {
               : "Your reviewer model runs on this host. Without it, no briefs or answers are written until you choose another model."}
           </NoticeBanner>
         ) : deletingConn && chatModel?.connectionId === deletingConn.id ? (
-          <NoticeBanner variant="warn">Your chat model runs on this host. Without it, the reviewer model answers your questions.</NoticeBanner>
+          <NoticeBanner variant="warn">
+            Your chat model runs on this host. Without it, the reviewer model answers your questions.
+          </NoticeBanner>
         ) : (
-          <p className="mf-delete-copy">
-            Briefs you already have are kept.
-          </p>
+          <p className="mf-delete-copy">Briefs you already have are kept.</p>
         )}
       </Modal>
     </div>

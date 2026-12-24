@@ -1,6 +1,18 @@
 /** OpenAI-compatible chat completions over fetch, for every host that is not Anthropic's API. */
 import { AppError, type LlmContent, type LlmEvent, type LlmRequest, type ModelInfo } from "@meatfirewall/shared"
-import { assistant, count, HEARTBEAT, parseData, PROGRESS, sortEfforts, toolInput, truncatedStream, unreadable, type Adapter, type Target } from "./adapter.ts"
+import {
+  assistant,
+  count,
+  HEARTBEAT,
+  parseData,
+  PROGRESS,
+  sortEfforts,
+  toolInput,
+  truncatedStream,
+  unreadable,
+  type Adapter,
+  type Target,
+} from "./adapter.ts"
 import { hostFailure, type Optional } from "./errors.ts"
 
 /** What this adapter keeps in a `native` block: the parts of a turn the neutral shape cannot hold. */
@@ -22,7 +34,10 @@ function toMessages(t: Target, req: LlmRequest, replay: boolean): { messages: Me
   const messages: Message[] = []
   let replayed = false
   let usedTools = false
-  const system = req.system.map((s) => s.text).filter(Boolean).join("\n\n")
+  const system = req.system
+    .map((s) => s.text)
+    .filter(Boolean)
+    .join("\n\n")
   if (system) messages.push({ role: "system", content: system })
 
   for (const m of req.messages) {
@@ -33,7 +48,8 @@ function toMessages(t: Target, req: LlmRequest, replay: boolean): { messages: Me
     const text = m.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join(m.role === "user" ? "\n\n" : "")
 
     for (const c of m.content) {
-      if (c.type === "tool_result") messages.push({ role: "tool", tool_call_id: c.id, content: c.isError ? `Error: ${c.content}` : c.content })
+      if (c.type === "tool_result")
+        messages.push({ role: "tool", tool_call_id: c.id, content: c.isError ? `Error: ${c.content}` : c.content })
     }
     if (m.role === "user") {
       if (text) messages.push({ role: "user", content: text })
@@ -43,7 +59,14 @@ function toMessages(t: Target, req: LlmRequest, replay: boolean): { messages: Me
       if (c.type !== "tool_call") return []
       usedTools = true
       const extra = native?.toolExtra?.[c.id]
-      return [{ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) }, ...(extra ? { extra_content: extra } : {}) }]
+      return [
+        {
+          id: c.id,
+          type: "function",
+          function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) },
+          ...(extra ? { extra_content: extra } : {}),
+        },
+      ]
     })
     const extras = replay && native?.reasoning ? native.reasoning : undefined
     const chunks = replay && native?.thinkingChunks?.length ? native.thinkingChunks : undefined
@@ -121,10 +144,16 @@ function mergeDetails(into: Message[], details: Message[]) {
 }
 
 const FINISH: Record<string, "end" | "max_tokens" | "tool_use" | "refusal"> = {
-  stop: "end", eos: "end", end_turn: "end", stop_sequence: "end",
-  length: "max_tokens", max_tokens: "max_tokens",
-  tool_calls: "tool_use", function_call: "tool_use",
-  content_filter: "refusal", sensitive: "refusal",
+  stop: "end",
+  eos: "end",
+  end_turn: "end",
+  stop_sequence: "end",
+  length: "max_tokens",
+  max_tokens: "max_tokens",
+  tool_calls: "tool_use",
+  function_call: "tool_use",
+  content_filter: "refusal",
+  sensitive: "refusal",
 }
 
 const REASONING_FIELDS = ["reasoning_content", "reasoning", "reasoning_details"]
@@ -144,7 +173,13 @@ export const openaiCompatible: Adapter = {
     if (dropped.has(tokens)) tokens = tokens === "max_tokens" ? "max_completion_tokens" : "max_tokens"
     body[tokens] = t.model?.maxOutput ? Math.min(req.maxTokens, t.model.maxOutput) : req.maxTokens
     // Only a complaint about the name, not about the number, means "use the other one".
-    optional.push({ id: tokens, names: [], pattern: new RegExp(`(unsupported|not (supported|permitted|allowed)|unrecognized|unknown|extra)[^]{0,80}\\b${tokens}\\b|\\b${tokens}\\b[^]{0,80}(unsupported|not (supported|permitted|allowed)|extra inputs|use .max_)`) })
+    optional.push({
+      id: tokens,
+      names: [],
+      pattern: new RegExp(
+        `(unsupported|not (supported|permitted|allowed)|unrecognized|unknown|extra)[^]{0,80}\\b${tokens}\\b|\\b${tokens}\\b[^]{0,80}(unsupported|not (supported|permitted|allowed)|extra inputs|use .max_)`,
+      ),
+    })
 
     if (preset.streamUsage && !dropped.has("stream_options")) {
       body.stream_options = { include_usage: true }
@@ -168,8 +203,17 @@ export const openaiCompatible: Adapter = {
     if (replayed) optional.push({ id: "history_reasoning", names: REASONING_FIELDS })
 
     if (req.tools?.length && (usedTools || !dropped.has("tools"))) {
-      body.tools = req.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }))
-      if (!usedTools) optional.push({ id: "tools", names: [], pattern: /function tools with reasoning_effort are not supported|(does not|doesn't) support (tool|function)|(tools?|function calling|tool (use|calling|choice))[^.]{0,20}(is|are)? ?not (supported|enabled)/ })
+      body.tools = req.tools.map((tool) => ({
+        type: "function",
+        function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
+      }))
+      if (!usedTools)
+        optional.push({
+          id: "tools",
+          names: [],
+          pattern:
+            /function tools with reasoning_effort are not supported|(does not|doesn't) support (tool|function)|(tools?|function calling|tool (use|calling|choice))[^.]{0,20}(is|are)? ?not (supported|enabled)/,
+        })
     }
     return { url: `${t.baseUrl}/chat/completions`, body, optional }
   },
@@ -210,9 +254,18 @@ export const openaiCompatible: Adapter = {
       const choice = data.choices?.find((c: any) => (c.index ?? 0) === 0)
       if (!choice) continue
       const delta = choice.delta ?? {}
-      if (!delta.content && !delta.reasoning_content && !delta.reasoning && !delta.reasoning_details && !delta.refusal && !choice.finish_reason) yield delta.tool_calls?.length ? PROGRESS : HEARTBEAT
+      if (
+        !delta.content &&
+        !delta.reasoning_content &&
+        !delta.reasoning &&
+        !delta.reasoning_details &&
+        !delta.refusal &&
+        !choice.finish_reason
+      )
+        yield delta.tool_calls?.length ? PROGRESS : HEARTBEAT
 
-      const field = typeof delta.reasoning_content === "string" ? "reasoning_content" : typeof delta.reasoning === "string" ? "reasoning" : undefined
+      const field =
+        typeof delta.reasoning_content === "string" ? "reasoning_content" : typeof delta.reasoning === "string" ? "reasoning" : undefined
       if (field && delta[field]) {
         thoughtField ??= field
         if (field === thoughtField) thought += delta[field]
@@ -221,7 +274,14 @@ export const openaiCompatible: Adapter = {
       if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length) {
         mergeDetails(details, delta.reasoning_details)
         // Hosts that send both repeat the same words in the plain field.
-        yield reasoned(thoughtField ? undefined : delta.reasoning_details.map((d: any) => d?.text ?? d?.summary).filter((t: unknown) => typeof t === "string").join(""))
+        yield reasoned(
+          thoughtField
+            ? undefined
+            : delta.reasoning_details
+                .map((d: any) => d?.text ?? d?.summary)
+                .filter((t: unknown) => typeof t === "string")
+                .join(""),
+        )
       }
       if (typeof delta.content === "string") yield* say(delta.content)
       else if (Array.isArray(delta.content)) {
@@ -243,9 +303,11 @@ export const openaiCompatible: Adapter = {
       for (const piece of delta.tool_calls ?? []) {
         // Hosts that send no index start a new call with a new id.
         let call =
-          typeof piece.index === "number" ? calls.findLast((c) => c.index === piece.index)
-          : !piece.id || calls.at(-1)?.id === piece.id ? calls.at(-1)
-          : undefined
+          typeof piece.index === "number"
+            ? calls.findLast((c) => c.index === piece.index)
+            : !piece.id || calls.at(-1)?.id === piece.id
+              ? calls.at(-1)
+              : undefined
         // Some reuse index 0 for every call.
         if (call && piece.id && call.id && call.id !== piece.id && piece.function?.name) call = undefined
         if (!call) {
@@ -293,10 +355,7 @@ export const openaiCompatible: Adapter = {
       for (const c of content) if (c.type === "tool_call") yield c
     }
 
-    const reasoning =
-      details.length ? { reasoning_details: details }
-      : thoughtField && thought ? { [thoughtField]: thought }
-      : undefined
+    const reasoning = details.length ? { reasoning_details: details } : thoughtField && thought ? { [thoughtField]: thought } : undefined
     const thinkingChunks = chunkThought ? [{ type: "thinking", thinking: [{ type: "text", text: chunkThought }] }] : undefined
     if ((stop === "end" || stop === "tool_use") && (reasoning || thinkingChunks || Object.keys(toolExtra).length)) {
       const native: OpenAiNative = { baseUrl: t.baseUrl, model: req.modelId, reasoning, thinkingChunks, toolExtra }

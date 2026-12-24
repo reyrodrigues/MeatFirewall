@@ -15,14 +15,22 @@ function reviewer(): World {
   return w
 }
 const fails = async (p: Promise<unknown>, code: string) => {
-  const err = await p.then(() => undefined, (e) => e)
+  const err = await p.then(
+    () => undefined,
+    (e) => e,
+  )
   expect(err?.code).toBe(code)
 }
 
 describe("which line a comment belongs to", () => {
   const lines = diffLines(diffOf("a", ...DIFF))
   test("numbers both sides as the diff does", () => {
-    expect(lines.map((l) => [l.row, l.side, l.line, l.text])).toEqual([[4, "old", 1, "gone"], [5, "new", 1, "first"], [6, "new", 2, "same"], [7, "new", 3, "last"]])
+    expect(lines.map((l) => [l.row, l.side, l.line, l.text])).toEqual([
+      [4, "old", 1, "gone"],
+      [5, "new", 1, "first"],
+      [6, "new", 2, "same"],
+      [7, "new", 3, "last"],
+    ])
   })
   test("follows its line, and is never put on a guess", () => {
     expect(placeComment(lines, { side: "new", line: 3, quote: "last" })?.row).toBe(7)
@@ -49,10 +57,17 @@ describe("comments in a review", () => {
     w.comment("src/a.ts", 1, "gone", "Still used?", { side: "old" })
     const shown = await w.planned()
     await w.publish.submitReview(shown)
-    expect(w.github.reviews).toEqual([{ event: "APPROVE", body: "Looks right", commitSha: HEAD, comments: [
-      { path: "src/a.ts", side: "new", line: 3, body: "Why last?" },
-      { path: "src/a.ts", side: "old", line: 1, body: "Still used?" },
-    ] }])
+    expect(w.github.reviews).toEqual([
+      {
+        event: "APPROVE",
+        body: "Looks right",
+        commitSha: HEAD,
+        comments: [
+          { path: "src/a.ts", side: "new", line: 3, body: "Why last?" },
+          { path: "src/a.ts", side: "old", line: 1, body: "Still used?" },
+        ],
+      },
+    ])
     expect(w.store.lineComments.every((c) => c.sentAt)).toBe(true)
     expect((await w.publish.plan(w.input)).comments).toEqual([])
     // The same summary with something new to say is another review.
@@ -124,7 +139,10 @@ describe("the author's comments", () => {
 
     w.github.login = "reviewer"
     await w.remote.importContext("acme-app-7")
-    expect(w.remote.forReviewer("acme-app-7")!.comments).toMatchObject([{ path: "src/a.ts", line: 1, quote: "hello" }, { path: ".env", line: 1, body: "New key" }])
+    expect(w.remote.forReviewer("acme-app-7")!.comments).toMatchObject([
+      { path: "src/a.ts", line: 1, quote: "hello" },
+      { path: ".env", line: 1, body: "New key" },
+    ])
   })
 
   const said = (w: World) => w.github.reviews.flatMap((r) => r.comments ?? [])
@@ -137,7 +155,11 @@ describe("the author's comments", () => {
     expect(preview.comments).toMatchObject([{ line: 1, placed: true }, { placed: false }])
     expect(preview.body).toContain("Gone")
     expect(w.github.writes).toEqual(["create", "minimize", "review"])
-    expect(w.github.reviews[0]).toMatchObject({ event: "COMMENT", commitSha: HEAD, comments: [{ path: "src/a.ts", side: "new", line: 1, body: "Start here" }] })
+    expect(w.github.reviews[0]).toMatchObject({
+      event: "COMMENT",
+      commitSha: HEAD,
+      comments: [{ path: "src/a.ts", side: "new", line: 1, body: "Start here" }],
+    })
     expect(result).toMatchObject({ posted: 1 })
     expect(result.commentsError).toBeUndefined()
     expect(w.store.lineComments.map((c) => Boolean(c.sentAt)).sort()).toEqual([false, true])
@@ -165,7 +187,10 @@ describe("the author's comments", () => {
   test("the same words from someone else, or on another line, do not count as posted", async () => {
     const w = World.ready()
     w.comment("src/a.ts", 1, "hello", "Start here")
-    w.github.land([{ path: "src/a.ts", side: "new", line: 5, body: "Start here" }, { path: "src/a.ts", side: "new", line: 1, body: "Start here" }])
+    w.github.land([
+      { path: "src/a.ts", side: "new", line: 5, body: "Start here" },
+      { path: "src/a.ts", side: "new", line: 1, body: "Start here" },
+    ])
     w.github.threadList[1]!.comments[0]!.author = "stranger"
     await w.previewAndPublish()
     expect(said(w)).toHaveLength(1)
@@ -207,8 +232,17 @@ describe("the author's comments", () => {
 
   test("nonsense in a context is dropped", () => {
     const w = World.ready()
-    const body = (comments: unknown) => `<!-- meatfirewall:context v1 -->\n\`\`\`meatfirewall-context\n${JSON.stringify({ v: 1, tool: "meatfirewall", pr: w.store.pr.url, createdAt: 1, sessions: [], qa: [], files: { a: { hash: "x", comments } } })}\n\`\`\`\n`
-    expect(parseContextComment(body([{ side: "up", line: 1, body: "x" }, { side: "new", line: -1, body: "x" }, { side: "new", line: 2, body: "ok" }]))!.files.a!.comments).toEqual([{ side: "new", line: 2, body: "ok" }])
+    const body = (comments: unknown) =>
+      `<!-- meatfirewall:context v1 -->\n\`\`\`meatfirewall-context\n${JSON.stringify({ v: 1, tool: "meatfirewall", pr: w.store.pr.url, createdAt: 1, sessions: [], qa: [], files: { a: { hash: "x", comments } } })}\n\`\`\`\n`
+    expect(
+      parseContextComment(
+        body([
+          { side: "up", line: 1, body: "x" },
+          { side: "new", line: -1, body: "x" },
+          { side: "new", line: 2, body: "ok" },
+        ]),
+      )!.files.a!.comments,
+    ).toEqual([{ side: "new", line: 2, body: "ok" }])
     expect(parseContextComment(body("no"))!.files.a!.comments).toBeUndefined()
   })
 })
@@ -223,7 +257,8 @@ describe("comments on several lines", () => {
     expect(commentRange([])).toEqual([])
   })
   test("follow their code as a whole, or are not placed", () => {
-    const at = (startLine: number, line: number, quote?: string) => placeRange(lines, { side: "new", startLine, line, quote })?.map((l) => l.line)
+    const at = (startLine: number, line: number, quote?: string) =>
+      placeRange(lines, { side: "new", startLine, line, quote })?.map((l) => l.line)
     expect(at(2, 3, "two\nthree")).toEqual([2, 3])
     expect(at(12, 13, "two\nthree")).toEqual([2, 3])
     expect(at(2, 3, "two\nchanged")).toBeUndefined()

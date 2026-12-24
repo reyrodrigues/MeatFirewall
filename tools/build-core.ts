@@ -32,7 +32,9 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === "--stub") entry = join(tauri, "fixtures/stub-core.ts")
   else entry = resolve(args[i]!)
 }
-triple ||= Bun.spawnSync(["rustc", "-vV"]).stdout.toString().match(/^host: (\S+)/m)?.[1]
+triple ||= Bun.spawnSync(["rustc", "-vV"])
+  .stdout.toString()
+  .match(/^host: (\S+)/m)?.[1]
 const bunTarget = bunTargets[triple ?? ""] ?? die(`unsupported target ${triple}`)
 entry ??= join(root, "packages/core/src/main.ts")
 if (!existsSync(entry)) die(`${entry} does not exist. Pass an entry file, or --stub.`)
@@ -42,22 +44,30 @@ mkdirSync(outDir, { recursive: true })
 const exe = triple!.includes("windows") ? ".exe" : ""
 const outFile = join(outDir, `meatfirewall-core-${triple}${exe}`)
 // Bun writes temporary files into the working directory, so run it inside outDir.
-const build = Bun.spawnSync(
-  [process.execPath, "build", "--compile", `--target=${bunTarget}`, "--outfile", outFile, entry],
-  { cwd: outDir, stdout: "inherit", stderr: "inherit" },
-)
+const build = Bun.spawnSync([process.execPath, "build", "--compile", `--target=${bunTarget}`, "--outfile", outFile, entry], {
+  cwd: outDir,
+  stdout: "inherit",
+  stderr: "inherit",
+})
 if (build.exitCode !== 0) die("bun build failed")
 console.log(`build-core: ${outFile} (${(statSync(outFile).size / 1e6).toFixed(0)} MB)`)
 
 const swift = join(tauri, "listen/main.swift")
 const listen = join(outDir, `meatfirewall-listen-${triple}${exe}`)
 if (!triple!.endsWith("apple-darwin")) {
-  const cargo = Bun.spawnSync(["cargo", "build", "--release", "-p", "mf-listen", "--target", triple!], { cwd: tauri, stdout: "inherit", stderr: "inherit" })
+  const cargo = Bun.spawnSync(["cargo", "build", "--release", "-p", "mf-listen", "--target", triple!], {
+    cwd: tauri,
+    stdout: "inherit",
+    stderr: "inherit",
+  })
   if (cargo.exitCode !== 0) die("the speech helper did not build")
   copyFileSync(join(tauri, `target/${triple}/release/meatfirewall-listen${exe}`), listen)
 } else if (!existsSync(listen) || statSync(listen).mtimeMs < statSync(swift).mtimeMs) {
   const arch = triple!.startsWith("aarch64") ? "arm64" : "x86_64"
-  const swiftc = Bun.spawnSync(["xcrun", "swiftc", "-O", "-target", `${arch}-apple-macosx13.0`, swift, "-o", listen], { stdout: "inherit", stderr: "inherit" })
+  const swiftc = Bun.spawnSync(["xcrun", "swiftc", "-O", "-target", `${arch}-apple-macosx13.0`, swift, "-o", listen], {
+    stdout: "inherit",
+    stderr: "inherit",
+  })
   if (swiftc.exitCode !== 0) die("swiftc failed. The speech helper needs Xcode 26 or its command line tools.")
 }
 console.log(`build-core: ${listen}`)

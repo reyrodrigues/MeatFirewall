@@ -5,7 +5,11 @@ import { createPortal } from "react-dom"
 import { useCore } from "../bridge/index.tsx"
 import { keyLabel } from "../platform.ts"
 
-export interface SearchAction { name: string; keys?: string; run(): void }
+export interface SearchAction {
+  name: string
+  keys?: string
+  run(): void
+}
 
 export interface SearchPaletteProps {
   /** Null while no PR is loaded: its text cannot be searched then. */
@@ -25,7 +29,14 @@ export interface SearchPaletteProps {
   onOpenHit(hit: SearchHit): void
 }
 
-const SETTINGS: [string, string][] = [["models", "Models"], ["review", "Review"], ["agents", "Agents"], ["account", "GitHub"], ["privacy", "Data & Privacy"], ["general", "General"]]
+const SETTINGS: [string, string][] = [
+  ["models", "Models"],
+  ["review", "Review"],
+  ["agents", "Agents"],
+  ["account", "GitHub"],
+  ["privacy", "Data & Privacy"],
+  ["general", "General"],
+]
 const DELAY_MS = 120
 /** Longer: each of these goes to GitHub. */
 const GITHUB_DELAY_MS = 350
@@ -34,7 +45,14 @@ const STATES: Record<FoundPR["state"], string> = { open: "Open", draft: "Draft" 
 /** One letter is in almost every line. */
 const MIN_TEXT = 2
 
-interface Item { id: string; group: string; body: ReactNode; aside?: ReactNode; /** With a promise, the search closes once it is done. */ run(): void | Promise<void>; stay?: boolean }
+interface Item {
+  id: string
+  group: string
+  body: ReactNode
+  aside?: ReactNode
+  /** With a promise, the search closes once it is done. */ run(): void | Promise<void>
+  stay?: boolean
+}
 
 const has = (text: string, terms: string[]) => terms.every((t) => text.toLowerCase().includes(t))
 
@@ -110,12 +128,15 @@ export function SearchPalette(props: SearchPaletteProps) {
   useEffect(() => {
     if (isUrl || query.length === 1) return
     let stale = false
-    const timer = setTimeout(() => {
-      core.call("prs.find", { query }).then(
-        (r) => !stale && setGithub({ query, ...r }),
-        (err) => !stale && setGithub({ query, prs: [], more: false, error: toAppError(err).message }),
-      )
-    }, query ? GITHUB_DELAY_MS : 0)
+    const timer = setTimeout(
+      () => {
+        core.call("prs.find", { query }).then(
+          (r) => !stale && setGithub({ query, ...r }),
+          (err) => !stale && setGithub({ query, prs: [], more: false, error: toAppError(err).message }),
+        )
+      },
+      query ? GITHUB_DELAY_MS : 0,
+    )
     return () => {
       stale = true
       clearTimeout(timer)
@@ -127,22 +148,37 @@ export function SearchPalette(props: SearchPaletteProps) {
   // The last answer stays up while the next one is on its way, so the list does not blink.
   const hits = useMemo(() => (wantsText ? (found?.hits ?? []) : []), [wantsText, found])
   const waiting = wantsText && found?.query !== query
-  const highlightRe = useMemo(
-    () => (query ? new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi") : null),
-    [query],
-  )
+  const highlightRe = useMemo(() => (query ? new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi") : null), [query])
   /** Read when something is picked, so that new callbacks do not build the list again. */
   const does = useRef(props)
   does.current = props
   const items = useMemo<Item[]>(() => {
     const mark = (value: string) => <Marked text={value} regex={highlightRe} />
     const act = (list: readonly SearchAction[]): Item[] =>
-      list.filter((a) => has(a.name, terms)).map((a) => ({ id: `do:${a.name}`, group: "Actions", body: mark(a.name), aside: a.keys && <kbd className="mf-kbd">{keyLabel(a.keys)}</kbd>, run: a.run }))
+      list
+        .filter((a) => has(a.name, terms))
+        .map((a) => ({
+          id: `do:${a.name}`,
+          group: "Actions",
+          body: mark(a.name),
+          aside: a.keys && <kbd className="mf-kbd">{keyLabel(a.keys)}</kbd>,
+          run: a.run,
+        }))
     const file = (f: FileRow): Item => ({
       id: `file:${f.path}`,
       group: "Files",
       body: <span className="mono">{mark(f.path)}</span>,
-      aside: f.lowTouch ? "No review needed" : f.verdict && !f.verdictStale ? (f.verdict.verdict === "changes" ? (own ? "Flagged" : "Changes") : own ? "Checked" : "Approved") : "To do",
+      aside: f.lowTouch
+        ? "No review needed"
+        : f.verdict && !f.verdictStale
+          ? f.verdict.verdict === "changes"
+            ? own
+              ? "Flagged"
+              : "Changes"
+            : own
+              ? "Checked"
+              : "Approved"
+          : "To do",
       run: () => does.current.onOpenFile(f.path),
     })
     const hit = (h: SearchHit, i: number): Item => ({
@@ -164,7 +200,12 @@ export function SearchPalette(props: SearchPaletteProps) {
       ),
       run: () => does.current.onOpenHit(h),
     })
-    const pr = (p: PRSummary): Item => ({ id: `pr:${p.id}`, group: "Pull requests", body: mark(`${p.repo} #${p.number}${p.title ? ` ${p.title}` : ""}`), run: () => does.current.onOpenPr(p.id) })
+    const pr = (p: PRSummary): Item => ({
+      id: `pr:${p.id}`,
+      group: "Pull requests",
+      body: mark(`${p.repo} #${p.number}${p.title ? ` ${p.title}` : ""}`),
+      run: () => does.current.onOpenPr(p.id),
+    })
     const others = prs.filter((p) => p.id !== prId)
     const here = new Map(prs.map((p) => [p.url.toLowerCase(), p.id]))
     const openUrl = (url: string): Pick<Item, "run" | "stay"> => {
@@ -174,28 +215,48 @@ export function SearchPalette(props: SearchPaletteProps) {
     /** Not the one on screen, nor those that are listed as being in the app. */
     const elsewhere = (listed: readonly PRSummary[], max: number): Item[] => {
       const seen = new Set([prId, ...listed.map((p) => p.id)])
-      return (online?.prs ?? []).filter((p) => !seen.has(here.get(p.url.toLowerCase()) ?? "")).slice(0, max).map((p) => ({
-        id: `github:${p.url}`,
-        group: "On GitHub",
-        body: (
-          <>
-            <span className="app-search__line">{mark(p.title)}</span>
-            <span className="app-search__where">{mark(`${p.owner}/${p.repo} #${p.number}`)}{p.author && <> · {mark(p.author)}</>}</span>
-          </>
-        ),
-        aside: STATES[p.state],
-        ...openUrl(p.url),
-      }))
+      return (online?.prs ?? [])
+        .filter((p) => !seen.has(here.get(p.url.toLowerCase()) ?? ""))
+        .slice(0, max)
+        .map((p) => ({
+          id: `github:${p.url}`,
+          group: "On GitHub",
+          body: (
+            <>
+              <span className="app-search__line">{mark(p.title)}</span>
+              <span className="app-search__where">
+                {mark(`${p.owner}/${p.repo} #${p.number}`)}
+                {p.author && <> · {mark(p.author)}</>}
+              </span>
+            </>
+          ),
+          aside: STATES[p.state],
+          ...openUrl(p.url),
+        }))
     }
     if (isUrl) return [{ id: "url", group: "Pull requests", body: "Open this pull request", ...openUrl(query) }]
 
-    if (!terms.length) return [...rankFiles(files, order, []).filter((f) => !f.lowTouch && (!f.verdict || f.verdictStale)).slice(0, 5).map(file), ...act(actions), ...others.slice(0, 5).map(pr), ...elsewhere(others.slice(0, 5), 5)]
+    if (!terms.length)
+      return [
+        ...rankFiles(files, order, [])
+          .filter((f) => !f.lowTouch && (!f.verdict || f.verdictStale))
+          .slice(0, 5)
+          .map(file),
+        ...act(actions),
+        ...others.slice(0, 5).map(pr),
+        ...elsewhere(others.slice(0, 5), 5),
+      ]
     const matching = others.filter((p) => has(`${p.owner}/${p.repo} #${p.number} ${p.title ?? ""}`, terms)).slice(0, 5)
     return [
       ...rankFiles(files, order, terms).slice(0, 8).map(file),
       ...act(actions),
       ...matching.map(pr),
-      ...SETTINGS.filter(([, name]) => has(`${name} settings`, terms)).map(([id, name]): Item => ({ id: `set:${id}`, group: "Settings", body: mark(name), run: () => does.current.onOpenSettings(id) })),
+      ...SETTINGS.filter(([, name]) => has(`${name} settings`, terms)).map(([id, name]): Item => ({
+        id: `set:${id}`,
+        group: "Settings",
+        body: mark(name),
+        run: () => does.current.onOpenSettings(id),
+      })),
       ...elsewhere(matching, 10),
       ...hits.map(hit),
     ]
@@ -204,7 +265,12 @@ export function SearchPalette(props: SearchPaletteProps) {
   // What is highlighted stays so when more results arrive above it: Enter opens what one is looking at.
   const lit = useRef<{ query: string; id: string } | null>(null)
   const wanted = at ?? (lit.current?.query === query ? lit.current.id : null)
-  const active = items.length ? Math.max(0, items.findIndex((i) => i.id === wanted)) : -1
+  const active = items.length
+    ? Math.max(
+        0,
+        items.findIndex((i) => i.id === wanted),
+      )
+    : -1
   useEffect(() => {
     lit.current = items[active] ? { query, id: items[active].id } : null
   })
@@ -238,7 +304,12 @@ export function SearchPalette(props: SearchPaletteProps) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
     const last = items.length - 1
-    const to = { ArrowDown: active >= last ? 0 : active + 1, ArrowUp: active <= 0 ? last : active - 1, PageDown: Math.min(active + 8, last), PageUp: Math.max(active - 8, 0) }[e.key]
+    const to = {
+      ArrowDown: active >= last ? 0 : active + 1,
+      ArrowUp: active <= 0 ? last : active - 1,
+      PageDown: Math.min(active + 8, last),
+      PageUp: Math.max(active - 8, 0),
+    }[e.key]
     if (to !== undefined) setAt(items[to]?.id ?? null)
     else if (e.key === "Enter") pick(items[active])
     else if (e.key === "Escape") onClose()
@@ -251,18 +322,22 @@ export function SearchPalette(props: SearchPaletteProps) {
   const status = failure
     ? failure
     : opening
-    ? "Opening…"
-    : !query
-    ? online?.error ? `GitHub could not be searched: ${online.error}` : ""
-    : isUrl
-    ? ""
-    : found?.error && !waiting
-      ? `The text of this pull request could not be searched: ${found.error}`
-      : (waiting || asking) && !items.length
-        ? "Searching…"
-        : !items.length
-          ? online?.error ? `No matches here. GitHub could not be searched: ${online.error}` : "No matches. Well hidden, or not here."
-          : `${items.length} ${items.length === 1 ? "result" : "results"}${found?.more || online?.more ? ", and more. Type more to narrow it down." : ""}${found?.noDiff ? " The diff is not available, so it was not searched." : ""}${asking ? " Searching GitHub…" : online?.error ? ` GitHub could not be searched: ${online.error}` : ""}`
+      ? "Opening…"
+      : !query
+        ? online?.error
+          ? `GitHub could not be searched: ${online.error}`
+          : ""
+        : isUrl
+          ? ""
+          : found?.error && !waiting
+            ? `The text of this pull request could not be searched: ${found.error}`
+            : (waiting || asking) && !items.length
+              ? "Searching…"
+              : !items.length
+                ? online?.error
+                  ? `No matches here. GitHub could not be searched: ${online.error}`
+                  : "No matches. Well hidden, or not here."
+                : `${items.length} ${items.length === 1 ? "result" : "results"}${found?.more || online?.more ? ", and more. Type more to narrow it down." : ""}${found?.noDiff ? " The diff is not available, so it was not searched." : ""}${asking ? " Searching GitHub…" : online?.error ? ` GitHub could not be searched: ${online.error}` : ""}`
 
   return createPortal(
     <div
@@ -301,15 +376,28 @@ export function SearchPalette(props: SearchPaletteProps) {
         <div className="app-search__list" id={listId} role="listbox" aria-label="Results" ref={list}>
           {items.map((item, i) => (
             <Fragment key={item.id}>
-              {item.group !== items[i - 1]?.group && <div className="app-search__group" role="presentation">{item.group}</div>}
-              <div className="app-search__item" role="option" id={`${listId}-${i}`} aria-selected={i === active} onMouseMove={() => i !== active && setAt(item.id)} onClick={() => pick(item)}>
+              {item.group !== items[i - 1]?.group && (
+                <div className="app-search__group" role="presentation">
+                  {item.group}
+                </div>
+              )}
+              <div
+                className="app-search__item"
+                role="option"
+                id={`${listId}-${i}`}
+                aria-selected={i === active}
+                onMouseMove={() => i !== active && setAt(item.id)}
+                onClick={() => pick(item)}
+              >
                 <span className="app-search__body">{item.body}</span>
                 {item.aside && <span className="app-search__aside">{item.aside}</span>}
               </div>
             </Fragment>
           ))}
         </div>
-        <div className="app-search__status" role="status">{status || "↑ ↓ to choose, Enter to open, Esc to close"}</div>
+        <div className="app-search__status" role="status">
+          {status || "↑ ↓ to choose, Enter to open, Esc to close"}
+        </div>
       </div>
     </div>,
     document.body,

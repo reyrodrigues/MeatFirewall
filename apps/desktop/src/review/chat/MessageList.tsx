@@ -28,22 +28,41 @@ const chunkLabel = (chunkIndex: number | undefined) => (chunkIndex === undefined
 const Row = memo(function Row({ message: m, modelId, retryable, onRetry, onExpand, onOpenFile, onOpenLink }: RowProps) {
   const user = m.role === "user"
   return (
-    <article className={`mfc-msg ${user ? "mfc-user" : "mfc-bot"}`} data-status={m.status} data-id={m.id} aria-label={user ? "You" : "MeatFirewall"}>
+    <article
+      className={`mfc-msg ${user ? "mfc-user" : "mfc-bot"}`}
+      data-status={m.status}
+      data-id={m.id}
+      aria-label={user ? "You" : "MeatFirewall"}
+    >
       <div className="mfc-who">
-        {user
-          ? <><b>You</b>{chunkLabel(m.chunkIndex)}</>
-          : <><b>MeatFirewall</b>{m.model && m.model.modelId !== modelId ? <span>with {m.model.modelId}</span> : null}</>}
+        {user ? (
+          <>
+            <b>You</b>
+            {chunkLabel(m.chunkIndex)}
+          </>
+        ) : (
+          <>
+            <b>MeatFirewall</b>
+            {m.model && m.model.modelId !== modelId ? <span>with {m.model.modelId}</span> : null}
+          </>
+        )}
       </div>
       {m.reasoning?.trim() ? <Thinking message={m} onExpand={onExpand} /> : null}
-      {user
-        ? <div className="mfc-bubble mfc-plain">{m.text}</div>
-        : m.text
-          ? <MarkdownView className="mfc-bubble mfc-md" content={m.text} onOpenFile={onOpenFile} onOpenExternalUrl={onOpenLink} />
-          : m.status === "streaming" && !m.reasoning?.trim() ? <div className="mfc-state">Thinking…</div> : null}
+      {user ? (
+        <div className="mfc-bubble mfc-plain">{m.text}</div>
+      ) : m.text ? (
+        <MarkdownView className="mfc-bubble mfc-md" content={m.text} onOpenFile={onOpenFile} onOpenExternalUrl={onOpenLink} />
+      ) : m.status === "streaming" && !m.reasoning?.trim() ? (
+        <div className="mfc-state">Thinking…</div>
+      ) : null}
       {m.status === "queued" ? <div className="mfc-state">Queued</div> : null}
       {m.status === "stopped" ? <div className="mfc-state">Stopped</div> : null}
       {m.error || m.status === "error" ? <div className="mfc-state mfc-error">{m.error || "The answer failed."}</div> : null}
-      {retryable ? <button type="button" className="mfc-small" onClick={() => onRetry(m)}>Retry</button> : null}
+      {retryable ? (
+        <button type="button" className="mfc-small" onClick={() => onRetry(m)}>
+          Retry
+        </button>
+      ) : null}
     </article>
   )
 })
@@ -51,7 +70,10 @@ const Row = memo(function Row({ message: m, modelId, retryable, onRetry, onExpan
 function Pending({ out }: { out: Outgoing }) {
   return (
     <article className="mfc-msg mfc-user" data-status="sending" aria-label="You">
-      <div className="mfc-who"><b>You</b>{chunkLabel(out.chunkIndex)}</div>
+      <div className="mfc-who">
+        <b>You</b>
+        {chunkLabel(out.chunkIndex)}
+      </div>
       <div className="mfc-bubble mfc-plain">{out.text}</div>
       <div className="mfc-state">Sending…</div>
     </article>
@@ -74,7 +96,17 @@ export interface MessageListProps {
 }
 
 /** Give one per thread (by React key): scroll position starts fresh for each. */
-export const MessageList = memo(function MessageList({ modelId, thread, commands, off, onRetry, onReload, onSuggest, onOpenFile, onOpenLink }: MessageListProps) {
+export const MessageList = memo(function MessageList({
+  modelId,
+  thread,
+  commands,
+  off,
+  onRetry,
+  onReload,
+  onSuggest,
+  onOpenFile,
+  onOpenLink,
+}: MessageListProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -127,13 +159,24 @@ export const MessageList = memo(function MessageList({ modelId, thread, commands
     <div className="mfc-list-wrap">
       <div ref={scroller} className="mfc-list" role="log" aria-live="off" aria-label="Messages" tabIndex={0} onScroll={onScroll}>
         <div ref={content} className="mfc-content">
-          {thread.loadError
-            ? <div className="mfc-state mfc-error">Couldn't load the chat: {thread.loadError} <button type="button" className="mfc-small" onClick={onReload}>Try again</button></div>
-            : !thread.loaded && !thread.messages.length ? <div className="mfc-state">Loading…</div> : null}
+          {thread.loadError ? (
+            <div className="mfc-state mfc-error">
+              Couldn't load the chat: {thread.loadError}{" "}
+              <button type="button" className="mfc-small" onClick={onReload}>
+                Try again
+              </button>
+            </div>
+          ) : !thread.loaded && !thread.messages.length ? (
+            <div className="mfc-state">Loading…</div>
+          ) : null}
           {empty && !off ? (
             <div className="mfc-empty">
               <p>Ask why something changed{commands ? ", or say where to go: “skip”, “next chunk”, “open” and a file name" : ""}.</p>
-              {SUGGESTIONS.map((q) => <button type="button" key={q} className="mfc-suggest" onClick={() => onSuggest(q)}>{q}</button>)}
+              {SUGGESTIONS.map((q) => (
+                <button type="button" key={q} className="mfc-suggest" onClick={() => onSuggest(q)}>
+                  {q}
+                </button>
+              ))}
             </div>
           ) : null}
           {thread.messages.map((m, i) => (
@@ -148,12 +191,24 @@ export const MessageList = memo(function MessageList({ modelId, thread, commands
               onOpenLink={onOpenLink}
             />
           ))}
-          {thread.outbox.map((out) => <Pending key={out.id} out={out} />)}
+          {thread.outbox.map((out) => (
+            <Pending key={out.id} out={out} />
+          ))}
           {thread.awaiting && last?.role === "user" ? <div className="mfc-state">Thinking…</div> : null}
         </div>
       </div>
       {away ? (
-        <button type="button" className="mfc-latest" onClick={() => { stick.current = true; lastTop.current = 0; follow() }}>Latest ↓</button>
+        <button
+          type="button"
+          className="mfc-latest"
+          onClick={() => {
+            stick.current = true
+            lastTop.current = 0
+            follow()
+          }}
+        >
+          Latest ↓
+        </button>
       ) : null}
     </div>
   )

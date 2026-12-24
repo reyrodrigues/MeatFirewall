@@ -11,7 +11,8 @@ export const SURE_ENOUGH = 70
 /** A model that leaves these out, or gets them wrong, is taken at its word. */
 const weight = { kind: z.string().optional().catch(undefined), confidence: z.number().optional().catch(undefined) }
 /** Asking the model to leave small things out works less well than having it say which they are. */
-const worthIt = (c: { text: string; kind?: string; confidence?: number }) => Boolean(c.text) && c.kind !== "nit" && (c.confidence ?? 100) >= SURE_ENOUGH
+const worthIt = (c: { text: string; kind?: string; confidence?: number }) =>
+  Boolean(c.text) && c.kind !== "nit" && (c.confidence ?? 100) >= SURE_ENOUGH
 
 /** Rows are a help, not a condition: a concern without usable ones is still a concern. */
 const rawConcern = z.union([
@@ -25,11 +26,21 @@ const common = {
   what: text(4000),
   why: text(4000),
   intent: z.enum(["matches", "partial", "diverges", "unexplained"]),
-  concerns: z.array(rawConcern).transform((a) => a.filter(worthIt).slice(0, 8).map(({ text, rows }) => ({ text, rows }))),
+  concerns: z.array(rawConcern).transform((a) =>
+    a
+      .filter(worthIt)
+      .slice(0, 8)
+      .map(({ text, rows }) => ({ text, rows })),
+  ),
   sessions: z.array(z.string()).transform((a) => a.slice(0, 16)),
 }
 
-const rawRemark = z.object({ from: z.coerce.number().int(), text: text(400).pipe(z.string().min(1)), rows: rows.catch([]).default([]), confidence: weight.confidence })
+const rawRemark = z.object({
+  from: z.coerce.number().int(),
+  text: text(400).pipe(z.string().min(1)),
+  rows: rows.catch([]).default([]),
+  confidence: weight.confidence,
+})
 export type RawRemark = Pick<z.infer<typeof rawRemark>, "from" | "text" | "rows">
 const MAX_REMARKS = 3
 
@@ -38,14 +49,24 @@ const rawStep = z.object({ title: text(120), note: text(1200), rows })
 export const stepsReply = z.object({
   ...common,
   /** An extra: a reply is good without it, or with one that cannot be read. */
-  remarks: z.array(z.unknown()).catch([]).default([]).transform((a): RawRemark[] => a.flatMap((r) => {
-    const p = rawRemark.safeParse(r)
-    return p.success && (p.data.confidence ?? 100) >= SURE_ENOUGH ? [{ from: p.data.from, text: p.data.text, rows: p.data.rows }] : []
-  }).slice(0, MAX_REMARKS)),
-  steps: z.array(z.unknown()).transform((a): RawStep[] => a.slice(0, 40).flatMap((s) => {
-    const p = rawStep.safeParse(s)
-    return p.success ? [p.data] : []
-  })),
+  remarks: z
+    .array(z.unknown())
+    .catch([])
+    .default([])
+    .transform((a): RawRemark[] =>
+      a
+        .flatMap((r) => {
+          const p = rawRemark.safeParse(r)
+          return p.success && (p.data.confidence ?? 100) >= SURE_ENOUGH ? [{ from: p.data.from, text: p.data.text, rows: p.data.rows }] : []
+        })
+        .slice(0, MAX_REMARKS),
+    ),
+  steps: z.array(z.unknown()).transform((a): RawStep[] =>
+    a.slice(0, 40).flatMap((s) => {
+      const p = rawStep.safeParse(s)
+      return p.success ? [p.data] : []
+    }),
+  ),
 })
 export type StepsReply = z.infer<typeof stepsReply>
 
@@ -76,7 +97,10 @@ export function parseReply<S extends z.ZodType>(reply: string, schema: S): Parse
     }
     const parsed = schema.safeParse(value)
     if (parsed.success) return { ok: true, data: parsed.data }
-    problem = parsed.error.issues.slice(0, 8).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")
+    problem = parsed.error.issues
+      .slice(0, 8)
+      .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+      .join("; ")
   }
   return { ok: false, problem }
 }

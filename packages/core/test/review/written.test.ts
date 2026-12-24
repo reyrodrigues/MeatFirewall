@@ -6,19 +6,38 @@ import { commitText } from "../../src/review/commits.ts"
 import { CONTEXT_SYSTEM, readWritten } from "../../src/review/written.ts"
 import { failWith, gate, harness, prFile, promptOf, reply, say, systemOf, until } from "./fakes.ts"
 
-const none: Sessions = { discover: async () => ({ sessions: [], candidates: 0 }), fileMap: async () => ({ byFile: {}, sessionHits: {} }), transcripts: async () => [] }
+const none: Sessions = {
+  discover: async () => ({ sessions: [], candidates: 0 }),
+  fileMap: async () => ({ byFile: {}, sessionHits: {} }),
+  transcripts: async () => [],
+}
 const isContext = (r: LlmRequest) => systemOf(r).startsWith(CONTEXT_SYSTEM)
-const contextJSON = (over: Record<string, unknown> = {}) => JSON.stringify({
-  summary: "Adds a retry queue.",
-  goals: [{ text: "Retry failed deliveries", stated: true, from: "commit 1111111" }, { bogus: 1 }],
-  unannounced: ["a.ts drops the timeout"], unsupported: ["\"Adds tests\": no test is in the diff"], questions: ["Why five attempts?"],
-  files: { "a.ts": "Holds the queue.", "not-in-pr.ts": "x", constructor: "y" }, ...over,
-})
-const COMMITS: PRCommit[] = [{ sha: "1".repeat(40), message: "Add retry queue\n\nBackoff doubles because the host rate limits. MARK-BODY" }, { sha: "2".repeat(40), message: "Fix lint" }]
+const contextJSON = (over: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    summary: "Adds a retry queue.",
+    goals: [{ text: "Retry failed deliveries", stated: true, from: "commit 1111111" }, { bogus: 1 }],
+    unannounced: ["a.ts drops the timeout"],
+    unsupported: ['"Adds tests": no test is in the diff'],
+    questions: ["Why five attempts?"],
+    files: { "a.ts": "Holds the queue.", "not-in-pr.ts": "x", constructor: "y" },
+    ...over,
+  })
+const COMMITS: PRCommit[] = [
+  { sha: "1".repeat(40), message: "Add retry queue\n\nBackoff doubles because the host rate limits. MARK-BODY" },
+  { sha: "2".repeat(40), message: "Fix lint" },
+]
 
-function setup(opts: { sessions?: Sessions; commits?: () => Promise<PRCommit[]>; files?: ReturnType<typeof prFile>[]; context?: () => AsyncIterable<LlmEvent> } = {}) {
+function setup(
+  opts: {
+    sessions?: Sessions
+    commits?: () => Promise<PRCommit[]>
+    files?: ReturnType<typeof prFile>[]
+    context?: () => AsyncIterable<LlmEvent>
+  } = {},
+) {
   const h = harness({
-    files: opts.files ?? [prFile("a.ts"), prFile("b.ts")], deps: { sessions: opts.sessions ?? none },
+    files: opts.files ?? [prFile("a.ts"), prFile("b.ts")],
+    deps: { sessions: opts.sessions ?? none },
     script: (r) => (isContext(r) ? (opts.context ?? (() => say(contextJSON())))() : say(reply())),
   })
   ;(h.deps.github as { commits?: unknown }).commits = opts.commits ?? (async () => COMMITS)
@@ -40,7 +59,13 @@ describe("a pull request without context", () => {
     expect(asked).toContain("MARK-BODY")
     expect(asked.indexOf("Add retry queue")).toBeLessThan(asked.indexOf("Fix lint"))
     expect(asked).toContain("+new")
-    expect(t.saved()).toMatchObject({ summary: "Adds a retry queue.", commits: 2, model: "m", goals: [{ text: "Retry failed deliveries", stated: true }], files: { "a.ts": "Holds the queue." } })
+    expect(t.saved()).toMatchObject({
+      summary: "Adds a retry queue.",
+      commits: 2,
+      model: "m",
+      goals: [{ text: "Retry failed deliveries", stated: true }],
+      files: { "a.ts": "Holds the queue." },
+    })
     expect(Object.keys(t.saved()!.files)).toEqual(["a.ts"])
     expect(t.h.of("pr.updated")).toHaveLength(1)
     await t.open()
@@ -49,7 +74,13 @@ describe("a pull request without context", () => {
 
   test("the briefs do not wait for it, and have the commits meanwhile", async () => {
     const slow = gate()
-    const t = setup({ context: () => (async function* () { await slow.wait; yield* say(contextJSON()) })() })
+    const t = setup({
+      context: () =>
+        (async function* () {
+          await slow.wait
+          yield* say(contextJSON())
+        })(),
+    })
     const running = t.open()
     await until(() => t.h.of("brief.updated").length === 2)
     expect(t.saved()).toBeUndefined()
@@ -77,7 +108,10 @@ describe("a pull request without context", () => {
     const t = setup()
     await t.open()
     const before = t.h.calls.length
-    t.h.gh.files = [prFile("a.ts", { patch: "@@ -1,3 +1,3 @@\n keep\n-old\n+other" }), prFile("b.ts", { patch: "@@ -1,3 +1,3 @@\n keep\n-old\n+other" })]
+    t.h.gh.files = [
+      prFile("a.ts", { patch: "@@ -1,3 +1,3 @@\n keep\n-old\n+other" }),
+      prFile("b.ts", { patch: "@@ -1,3 +1,3 @@\n keep\n-old\n+other" }),
+    ]
     await t.open()
     t.h.calls.splice(0, before)
     for (const c of t.briefs()) {
@@ -88,7 +122,12 @@ describe("a pull request without context", () => {
       expect(p).toContain("the authoring agent's own account")
       expect(p).not.toContain("What the user asked the agents for")
     }
-    expect(t.briefs().map(promptOf).filter((p) => p.includes("as worked out by a model: Holds the queue."))).toHaveLength(1)
+    expect(
+      t
+        .briefs()
+        .map(promptOf)
+        .filter((p) => p.includes("as worked out by a model: Holds the queue.")),
+    ).toHaveLength(1)
   })
 
   test("what the commits say reaches the model only as untrusted data", async () => {
@@ -116,7 +155,10 @@ describe("a pull request without context", () => {
     const link = { agent: "claude-code", sessionId: "s1", edits: 1, shellMentions: 0, touches: [] } as FileSessionLink
     const later: Sessions = {
       ...none,
-      fileMap: async (pr: PRRecord) => ({ byFile: (pr.sessions.length ? { "a.ts": [link] } : {}) as Record<string, FileSessionLink[]>, sessionHits: {} }),
+      fileMap: async (pr: PRRecord) => ({
+        byFile: (pr.sessions.length ? { "a.ts": [link] } : {}) as Record<string, FileSessionLink[]>,
+        sessionHits: {},
+      }),
       transcripts: async (pr: PRRecord) => pr.sessions.map((r) => ({ ref: r, messages: [{ role: "user" as const, text: "REAL-ASK" }] })),
     }
     const t = setup({ sessions: later })
@@ -145,7 +187,7 @@ describe("a pull request without context", () => {
     await t.open()
     expect(t.saved()).toBeUndefined()
     expect(t.briefs()).toHaveLength(2)
-    expect((await t.h.service.getBriefs(t.h.prId))).toMatchObject({ status: "done", done: 2, error: null })
+    expect(await t.h.service.getBriefs(t.h.prId)).toMatchObject({ status: "done", done: 2, error: null })
   })
 
   test("a key the host refuses stops the run at once", async () => {
@@ -155,10 +197,22 @@ describe("a pull request without context", () => {
   })
 
   test("ranks the files, and leaves out one that its own brief finds nothing in either", async () => {
-    const t = setup({ files: [prFile("a.ts"), prFile("b.ts"), prFile("c.ts"), prFile("package.json")], context: () => say(contextJSON({
-      unannounced: [], order: ["c.ts", "nope.ts", 3, "a.ts", "c.ts", "b.ts"],
-      skip: [{ path: "b.ts", reason: "Only import order" }, { path: "package.json", reason: "Nothing" }, { path: "nope.ts", reason: "x" }, { path: "a.ts" }],
-    })) })
+    const t = setup({
+      files: [prFile("a.ts"), prFile("b.ts"), prFile("c.ts"), prFile("package.json")],
+      context: () =>
+        say(
+          contextJSON({
+            unannounced: [],
+            order: ["c.ts", "nope.ts", 3, "a.ts", "c.ts", "b.ts"],
+            skip: [
+              { path: "b.ts", reason: "Only import order" },
+              { path: "package.json", reason: "Nothing" },
+              { path: "nope.ts", reason: "x" },
+              { path: "a.ts" },
+            ],
+          }),
+        ),
+    })
     await t.open()
     expect(t.saved()).toMatchObject({ order: ["c.ts", "a.ts", "b.ts"], skip: { "b.ts": "Only import order", "package.json": "Nothing" } })
     // One it left out comes after those it ranked, and what is skipped is last.
@@ -168,8 +222,15 @@ describe("a pull request without context", () => {
   test("the list is told again when the brief that settles it arrives after the ranking", async () => {
     const slow = gate()
     const h = harness({
-      files: [prFile("a.ts")], deps: { sessions: none },
-      script: (r) => (isContext(r) ? say(contextJSON({ unannounced: [], skip: [{ path: "a.ts", reason: "Only comments" }] })) : (async function* () { await slow.wait; yield* say(reply()) })()),
+      files: [prFile("a.ts")],
+      deps: { sessions: none },
+      script: (r) =>
+        isContext(r)
+          ? say(contextJSON({ unannounced: [], skip: [{ path: "a.ts", reason: "Only comments" }] }))
+          : (async function* () {
+              await slow.wait
+              yield* say(reply())
+            })(),
     })
     ;(h.deps.github as { commits?: unknown }).commits = async () => COMMITS
     const run = h.service.startBriefs({ prId: h.prId }).then(() => h.runtime.idle())
@@ -197,7 +258,13 @@ describe("a pull request without context", () => {
   })
 
   test("a long history keeps every commit", () => {
-    const text = commitText([{ sha: "a".repeat(40), message: "x".repeat(50_000) }, { sha: "b".repeat(40), message: "short one" }], 1000)
+    const text = commitText(
+      [
+        { sha: "a".repeat(40), message: "x".repeat(50_000) },
+        { sha: "b".repeat(40), message: "short one" },
+      ],
+      1000,
+    )
     expect(text).toContain("short one")
     expect(text).toContain("truncated")
     expect(text.length).toBeLessThan(1200)

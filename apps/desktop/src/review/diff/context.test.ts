@@ -5,7 +5,26 @@ import { parseDiff } from "./parseDiff"
 
 // 100 lines. Line 40 replaced one, line 80 and 81 are new; so old numbers run one behind from there, then three.
 const file = Array.from({ length: 100 }, (_, i) => `l${i + 1}`)
-const DIFF = ["@@ -37,7 +37,7 @@", " l37", " l38", " l39", "-was", "+l40", " l41", " l42", " l43", "@@ -77,6 +77,8 @@ f()", " l77", " l78", " l79", "+l80", "+l81", " l82", " l83", " l84"].join("\n")
+const DIFF = [
+  "@@ -37,7 +37,7 @@",
+  " l37",
+  " l38",
+  " l39",
+  "-was",
+  "+l40",
+  " l41",
+  " l42",
+  " l43",
+  "@@ -77,6 +77,8 @@ f()",
+  " l77",
+  " l78",
+  " l79",
+  "+l80",
+  "+l81",
+  " l82",
+  " l83",
+  " l84",
+].join("\n")
 const lines = diffLines(DIFF)
 const base = parseDiff(DIFF).displayRows
 const none: Shown = new Map()
@@ -13,8 +32,16 @@ const gaps = (rows: ReturnType<typeof withContext>) => rows.flatMap((r) => (r.ga
 
 describe("lines around a diff", () => {
   it("says what is left out, also before the file is read", () => {
-    expect(gaps(withContext(base, lines, null, none))).toEqual([["37", 36, 1], ["77", 33, 44], ["end", null, 85]])
-    expect(gaps(withContext(base, lines, file, none))).toEqual([["37", 36, 1], ["77", 33, 44], ["end", 16, 85]])
+    expect(gaps(withContext(base, lines, null, none))).toEqual([
+      ["37", 36, 1],
+      ["77", 33, 44],
+      ["end", null, 85],
+    ])
+    expect(gaps(withContext(base, lines, file, none))).toEqual([
+      ["37", 36, 1],
+      ["77", 33, 44],
+      ["end", 16, 85],
+    ])
   })
   it("grows up and down with the right numbers, and never shows a line twice", () => {
     let shown = none
@@ -33,8 +60,14 @@ describe("lines around a diff", () => {
     expect(new Set(rows.map((r) => r.rowIndex)).size).toBe(rows.length)
   })
   it("stops at changes that belong to another chunk", () => {
-    expect(gaps(withContext(base.slice(9), lines, file, none))).toEqual([["77", 33, 44], ["end", 16, 85]])
-    expect(gaps(withContext(base.slice(0, 9), lines, file, none))).toEqual([["37", 36, 1], ["end", 33, 44]])
+    expect(gaps(withContext(base.slice(9), lines, file, none))).toEqual([
+      ["77", 33, 44],
+      ["end", 16, 85],
+    ])
+    expect(gaps(withContext(base.slice(0, 9), lines, file, none))).toEqual([
+      ["37", 36, 1],
+      ["end", 33, 44],
+    ])
   })
   it("offers nothing after the end of the file", () => {
     const end = "@@ -98,3 +98,4 @@\n l98\n l99\n+x\n l100"

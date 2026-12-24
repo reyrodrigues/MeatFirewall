@@ -23,11 +23,21 @@ export interface MarkdownViewProps {
 
 /** What a suggestion takes out and puts in. */
 function Suggestion({ from, to }: { from: string; to: string }) {
-  const lines = (text: string, kind: "del" | "add") => text.split("\n").map((l, i) => <span key={`${kind}${i}`} className={`mf-suggestion__${kind}`}>{l || " "}</span>)
+  const lines = (text: string, kind: "del" | "add") =>
+    text.split("\n").map((l, i) => (
+      <span key={`${kind}${i}`} className={`mf-suggestion__${kind}`}>
+        {l || " "}
+      </span>
+    ))
   return (
     <div className="mf-suggestion" role="group" aria-label="Suggested change">
       <span className="mf-suggestion__head">Suggested change</span>
-      <pre><code>{lines(from, "del")}{to && lines(to.replace(/\n$/, ""), "add")}</code></pre>
+      <pre>
+        <code>
+          {lines(from, "del")}
+          {to && lines(to.replace(/\n$/, ""), "add")}
+        </code>
+      </pre>
     </div>
   )
 }
@@ -84,20 +94,14 @@ const urlTransform = (url: string, key: string): string => {
 }
 
 /** Plain text fallback if the parser ever throws on hostile input. Resets automatically when `content` changes. */
-class MarkdownFallback extends Component<
-  { content: string; children: ReactNode },
-  { failed: boolean; failedOn: string | null }
-> {
+class MarkdownFallback extends Component<{ content: string; children: ReactNode }, { failed: boolean; failedOn: string | null }> {
   state: { failed: boolean; failedOn: string | null } = { failed: false, failedOn: null }
 
   static getDerivedStateFromError() {
     return { failed: true }
   }
 
-  static getDerivedStateFromProps(
-    props: { content: string },
-    state: { failed: boolean; failedOn: string | null },
-  ) {
+  static getDerivedStateFromProps(props: { content: string }, state: { failed: boolean; failedOn: string | null }) {
     if (!state.failed) return null
     if (state.failedOn === null) return { failedOn: props.content }
     if (state.failedOn !== props.content) return { failed: false, failedOn: null }
@@ -161,24 +165,41 @@ export const MarkdownView = memo(function MarkdownView({
         return (
           <button type="button" role="link" className="mf-markdown__link" title={safeUrl} onClick={() => onOpenExternalUrl?.(safeUrl)}>
             {children}
-            {!text.startsWith(`https://${host}`) && <span className="mf-markdown__host" aria-hidden="true"> ({host})</span>}
+            {!text.startsWith(`https://${host}`) && (
+              <span className="mf-markdown__host" aria-hidden="true">
+                {" "}
+                ({host})
+              </span>
+            )}
           </button>
         )
       },
       pre: ({ node, children }) => {
         const code = node?.children[0]
         const names = code?.type === "element" ? code.properties.className : undefined
-        if (suggestionFor === undefined || code?.type !== "element" || !Array.isArray(names) || !names.includes("language-suggestion")) return <pre>{children}</pre>
-        return <Suggestion from={markHiddenUnicode(suggestionFor)} to={code.children.map((c) => (c.type === "text" ? c.value : "")).join("")} />
+        if (suggestionFor === undefined || code?.type !== "element" || !Array.isArray(names) || !names.includes("language-suggestion"))
+          return <pre>{children}</pre>
+        return (
+          <Suggestion from={markHiddenUnicode(suggestionFor)} to={code.children.map((c) => (c.type === "text" ? c.value : "")).join("")} />
+        )
       },
       // A long path breaks after a slash, not inside a name.
       code: ({ children, className }) => (
         <code className={className}>
-          {typeof children === "string" && /^\S*\/\S*$/.test(children) ? children.split(/(?<=\/)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>) : children}
+          {typeof children === "string" && /^\S*\/\S*$/.test(children)
+            ? children.split(/(?<=\/)/).map((part, i) => (
+                <Fragment key={i}>
+                  {i > 0 && <wbr />}
+                  {part}
+                </Fragment>
+              ))
+            : children}
         </code>
       ),
       // Raw HTML is skipped, so this is always the box of a task list.
-      input: ({ checked }) => <span className="mf-markdown__task" role="img" aria-label={checked ? "Done:" : "To do:"} data-done={checked || undefined} />,
+      input: ({ checked }) => (
+        <span className="mf-markdown__task" role="img" aria-label={checked ? "Done:" : "To do:"} data-done={checked || undefined} />
+      ),
       table: ({ children }) => (
         <div className="mf-markdown__table" role="region" aria-label="Table" tabIndex={0}>
           <table>{children}</table>

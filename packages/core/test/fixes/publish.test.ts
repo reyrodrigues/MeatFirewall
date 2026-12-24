@@ -6,7 +6,10 @@ import { HEAD, World } from "../publish/fakes.ts"
 import { diffOf, setup } from "../server/fakes.ts"
 
 const fails = async (p: Promise<unknown>, code: string) => {
-  const err = await p.then(() => undefined, (e) => e)
+  const err = await p.then(
+    () => undefined,
+    (e) => e,
+  )
   expect(err).toBeInstanceOf(AppError)
   expect((err as AppError).code).toBe(code as AppError["code"])
   return err as AppError

@@ -42,7 +42,8 @@ export function usePushToTalk(options: PushToTalk): void {
       const { on, inDialog, press, onEnter } = latest.current
       const spoke = justTalked
       justTalked = false
-      if (!on || held !== null || e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (!on || held !== null || e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
+        return
       const target = e.target instanceof Element ? e.target : document.body
       if (isTextEntry(target) || target.closest(ELSEWHERE)) return
       if (!inDialog && (target.closest('[role="dialog"]') || document.querySelector(".mf-modal-backdrop"))) return
@@ -55,7 +56,9 @@ export function usePushToTalk(options: PushToTalk): void {
         onEnter()
       }
     }
-    const up = (e: KeyboardEvent) => { if (e.code === held) letGo(false) }
+    const up = (e: KeyboardEvent) => {
+      if (e.code === held) letGo(false)
+    }
     const away = () => letGo(true)
     window.addEventListener("keydown", capture, true)
     window.addEventListener("keydown", down)

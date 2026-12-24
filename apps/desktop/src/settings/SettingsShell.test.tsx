@@ -14,10 +14,7 @@ describe("SettingsShell (WP 3B)", () => {
 
     render(
       <CoreProvider client={client}>
-        <SettingsShell
-          defaultSection="models"
-          modelsSlot={<div data-testid="wp3a-models">WP 3A Models Panel</div>}
-        />
+        <SettingsShell defaultSection="models" modelsSlot={<div data-testid="wp3a-models">WP 3A Models Panel</div>} />
       </CoreProvider>,
     )
 

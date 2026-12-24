@@ -11,17 +11,36 @@ import { useBriefs, useChunkBrief } from "./useBriefs.ts"
 afterEach(cleanup)
 
 const B = (path: string, o: Partial<Brief> = {}): Brief => ({
-  v: 2, path, lowTouch: false, severity: 3, title: `brief of ${path}`, what: "w", why: "y", intent: "matches",
-  concerns: [], steps: [], sessions: [], diffHash: "h", origin: "local", createdAt: 1, ...o,
+  v: 2,
+  path,
+  lowTouch: false,
+  severity: 3,
+  title: `brief of ${path}`,
+  what: "w",
+  why: "y",
+  intent: "matches",
+  concerns: [],
+  steps: [],
+  sessions: [],
+  diffHash: "h",
+  origin: "local",
+  createdAt: 1,
+  ...o,
 })
 const state = (o: object = {}) => ({ status: "idle", done: 0, total: 2, error: null, briefs: [], order: [], ...o })
-const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 20))
+  })
 
 function scripted(answer: (method: string, input: any) => unknown) {
   const listeners = new Map<string, Set<(p: any) => void>>()
   const calls: Array<[string, any]> = []
   const core = {
-    call: async (m: string, i: any) => { calls.push([m, i]); return answer(m, i) },
+    call: async (m: string, i: any) => {
+      calls.push([m, i])
+      return answer(m, i)
+    },
     on: (e: string, cb: (p: any) => void) => {
       const set = listeners.get(e) ?? new Set()
       listeners.set(e, set.add(cb))
@@ -29,7 +48,10 @@ function scripted(answer: (method: string, input: any) => unknown) {
     },
     setConnectionKey: async () => {},
   } as unknown as CoreClient
-  const emit = (e: string, p: unknown) => act(() => { for (const cb of listeners.get(e) ?? []) cb(p) })
+  const emit = (e: string, p: unknown) =>
+    act(() => {
+      for (const cb of listeners.get(e) ?? []) cb(p)
+    })
   return { core, calls, emit }
 }
 function BriefHarness({ prId, path }: { prId: string; path: string }) {
@@ -50,9 +72,13 @@ function BriefHarness({ prId, path }: { prId: string; path: string }) {
   )
 }
 
-const wrap = (core: CoreClient) => ({ children }: { children: ReactNode }) => <CoreProvider client={core}>{children}</CoreProvider>
+const wrap =
+  (core: CoreClient) =>
+  ({ children }: { children: ReactNode }) => <CoreProvider client={core}>{children}</CoreProvider>
 const pane = (core: CoreClient, prId: string, path = "a.ts") => (
-  <CoreProvider client={core}><BriefHarness prId={prId} path={path} /></CoreProvider>
+  <CoreProvider client={core}>
+    <BriefHarness prId={prId} path={path} />
+  </CoreProvider>
 )
 
 describe("briefs belong to one PR and one diff", () => {
@@ -95,7 +121,9 @@ describe("briefs belong to one PR and one diff", () => {
 
   it("shows the real error when briefing fails without a failed brief", async () => {
     let error: string | null = null
-    const { core, emit } = scripted((m) => (m === "briefs.get" ? state({ status: error ? "error" : "idle", error }) : { started: true, remoteContext: null }))
+    const { core, emit } = scripted((m) =>
+      m === "briefs.get" ? state({ status: error ? "error" : "idle", error }) : { started: true, remoteContext: null },
+    )
     render(pane(core, "A"))
     await screen.findByText("No brief yet")
     error = "The host rejected the key (401)"
@@ -106,7 +134,9 @@ describe("briefs belong to one PR and one diff", () => {
 
   it("Generate brief and Retry never force", async () => {
     let error: string | null = null
-    const { core, calls, emit } = scripted((m) => (m === "briefs.get" ? state({ status: error ? "error" : "idle", error }) : { started: true, remoteContext: null }))
+    const { core, calls, emit } = scripted((m) =>
+      m === "briefs.get" ? state({ status: error ? "error" : "idle", error }) : { started: true, remoteContext: null },
+    )
     render(pane(core, "A"))
     fireEvent.click(await screen.findByRole("button", { name: "Generate brief" }))
     error = "boom"
@@ -135,7 +165,13 @@ describe("briefs belong to one PR and one diff", () => {
   const chunkCore = () => {
     let version = 1
     const server = scripted((m, i) => (m === "briefs.chunk" ? { brief: B("big", { chunkIndex: i.chunkIndex, title: `v${version}` }) } : {}))
-    return { ...server, bump: () => { version++ }, asked: () => server.calls.filter((c) => c[0] === "briefs.chunk").length }
+    return {
+      ...server,
+      bump: () => {
+        version++
+      },
+      asked: () => server.calls.filter((c) => c[0] === "briefs.chunk").length,
+    }
   }
 
   it.each([

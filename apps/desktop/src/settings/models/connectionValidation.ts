@@ -8,16 +8,7 @@ import {
   type ProviderPreset,
 } from "@meatfirewall/shared/catalogue"
 
-export const PROVIDER_GROUP_ORDER: readonly ProviderGroup[] = [
-  "frontier",
-  "app",
-  "plan",
-  "router",
-  "europe",
-  "china",
-  "cloud",
-  "own",
-]
+export const PROVIDER_GROUP_ORDER: readonly ProviderGroup[] = ["frontier", "app", "plan", "router", "europe", "china", "cloud", "own"]
 
 export const PROVIDER_GROUP_LABELS: Record<ProviderGroup, string> = {
   frontier: "Frontier",
@@ -150,8 +141,8 @@ export function validateConnectionForm(
 
   const baseUrlChanged = Boolean(
     existing &&
-      ((normalizedUrl !== undefined && normalizedUrl !== existing.baseUrl) ||
-        (normalizedUrl === undefined && candidateUrl !== existing.baseUrl)),
+    ((normalizedUrl !== undefined && normalizedUrl !== existing.baseUrl) ||
+      (normalizedUrl === undefined && candidateUrl !== existing.baseUrl)),
   )
 
   const kindChanged = Boolean(existing && values.kind && values.kind !== existing.kind)

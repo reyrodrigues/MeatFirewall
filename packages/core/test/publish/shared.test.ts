@@ -10,8 +10,18 @@ import { World } from "./fakes.ts"
 
 const ID = "acme-app-7"
 const written = (over: Partial<WrittenContext> = {}): WrittenContext => ({
-  summary: "Greets people.", goals: [{ text: "Say hello", stated: true, from: "description" }], unannounced: ["src/a.ts also logs"], unsupported: [], questions: ["Why now?"],
-  files: { "src/a.ts": "Holds the greeting." }, order: ["src/a.ts"], skip: {}, commits: 2, model: "m", createdAt: 5, ...over,
+  summary: "Greets people.",
+  goals: [{ text: "Say hello", stated: true, from: "description" }],
+  unannounced: ["src/a.ts also logs"],
+  unsupported: [],
+  questions: ["Why now?"],
+  files: { "src/a.ts": "Holds the greeting." },
+  order: ["src/a.ts"],
+  skip: {},
+  commits: 2,
+  model: "m",
+  createdAt: 5,
+  ...over,
 })
 const keyOf = async (w: World) => writtenKey({ details: (await w.github.details()).data, files: [], diffs: {} })
 
@@ -47,7 +57,12 @@ describe("sharing with a review", () => {
       expect(body).toContain("Greets people.")
       expect(body).not.toContain("PRIVATE")
       expect(parseContextComment(body)).toBeUndefined()
-      expect(parseContextComment(body, SHARED_MARKER)).toMatchObject({ files: {}, sessions: [], qa: [], inferred: { key: await keyOf(w), context: { summary: "Greets people.", files: { "src/a.ts": "Holds the greeting." } } } })
+      expect(parseContextComment(body, SHARED_MARKER)).toMatchObject({
+        files: {},
+        sessions: [],
+        qa: [],
+        inferred: { key: await keyOf(w), context: { summary: "Greets people.", files: { "src/a.ts": "Holds the greeting." } } },
+      })
     })
   }
 
@@ -82,7 +97,9 @@ describe("sharing with a review", () => {
 
   test("a failure leaves the review posted and says so", async () => {
     const w = await alone("ann")
-    w.github.createComment = async () => { throw new AppError("network", "GitHub is down") }
+    w.github.createComment = async () => {
+      throw new AppError("network", "GitHub is down")
+    }
     expect(await w.publish.submitReview(await w.planned())).toEqual({ contextError: "GitHub is down" })
     expect(w.github.reviews).toHaveLength(1)
     expect(w.store.pr.submittedReview).toMatchObject({ event: "APPROVE" })
@@ -97,7 +114,10 @@ describe("sharing with a review", () => {
   })
 
   test("secrets and local paths are taken out, and listed", async () => {
-    const w = await alone("ann", written({ summary: `Uses ${FAKE.github} in /home/bob/x`, questions: [FAKE.github], files: { "src/a.ts": FAKE.github } }))
+    const w = await alone(
+      "ann",
+      written({ summary: `Uses ${FAKE.github} in /home/bob/x`, questions: [FAKE.github], files: { "src/a.ts": FAKE.github } }),
+    )
     const plan = await w.publish.plan(w.input)
     expect(plan.secrets.length).toBeGreaterThan(0)
     expect(plan.sharedContext!.body).not.toContain(FAKE.github)
@@ -111,7 +131,11 @@ describe("the next reviewer", () => {
     const w = await alone("bob", null)
     w.github.addComment("ann", body)
     expect(await w.remote.importContext(ID)).toBeNull()
-    expect(readWritten(w.deps.store, ID, await keyOf(w))?.context).toMatchObject({ summary: "Greets people.", order: ["src/a.ts"], sharedBy: "ann" })
+    expect(readWritten(w.deps.store, ID, await keyOf(w))?.context).toMatchObject({
+      summary: "Greets people.",
+      order: ["src/a.ts"],
+      sharedBy: "ann",
+    })
 
     const moved = await alone("bob", null)
     moved.github.head = "f".repeat(40)
@@ -122,7 +146,11 @@ describe("the next reviewer", () => {
 
   test("not from strangers or the author, and never over what was worked out here", async () => {
     const body = await fromAnn()
-    for (const [author, role] of [["eve", "NONE"], ["eve", "CONTRIBUTOR"], ["author", "MEMBER"]] as const) {
+    for (const [author, role] of [
+      ["eve", "NONE"],
+      ["eve", "CONTRIBUTOR"],
+      ["author", "MEMBER"],
+    ] as const) {
       const w = await alone("bob", null)
       w.github.addComment(author, body, undefined, role)
       await w.remote.importContext(ID)
@@ -163,8 +191,14 @@ describe("the author's upload", () => {
     w.store.briefs = []
     w.store.states.clear()
     w.brief("src/a.ts", { severity: 1, concerns: [], origin: "imported" })
-    w.store.remote = { url: "u", author: "author", updatedAt: "", context: { inferred: { key: await keyOf(w), context: written({ unannounced: [], skip: { "src/a.ts": "Nothing here" } }) } } }
-    const reason = () => triage(w.deps.store, w.store.pr, details).skipReason(w.github.fileList[0]!, w.github.diff["src/a.ts"], w.hash("src/a.ts"))
+    w.store.remote = {
+      url: "u",
+      author: "author",
+      updatedAt: "",
+      context: { inferred: { key: await keyOf(w), context: written({ unannounced: [], skip: { "src/a.ts": "Nothing here" } }) } },
+    }
+    const reason = () =>
+      triage(w.deps.store, w.store.pr, details).skipReason(w.github.fileList[0]!, w.github.diff["src/a.ts"], w.hash("src/a.ts"))
     expect(reason()).toBeUndefined()
     w.store.briefs[0]!.origin = "local"
     expect(reason()).toContain("Nothing here")

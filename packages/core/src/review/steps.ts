@@ -5,7 +5,11 @@ import type { BriefStep, DiffChunk } from "@meatfirewall/shared"
 
 export const MAX_MODEL_STEPS = 6
 
-export interface RawStep { title: string; note: string; rows: [number, number][] }
+export interface RawStep {
+  title: string
+  note: string
+  rows: [number, number][]
+}
 
 export interface DiffScope {
   lines: string[]
@@ -66,7 +70,11 @@ function absorbBlank(steps: BriefStep[], scope: DiffScope, covered: ReadonlySet<
   for (const row of missing.filter((i) => !stays(i))) {
     const distance = (s: BriefStep) => Math.min(...s.rows.map(([from, to]) => (row < from ? from - row : row - to)))
     const nearest = steps.reduce((a, b) => (distance(b) < distance(a) ? b : a))
-    nearest.rows = toRanges([...nearest.rows, [row, row] as [number, number]].flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i)).sort((a, b) => a - b))
+    nearest.rows = toRanges(
+      [...nearest.rows, [row, row] as [number, number]]
+        .flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i))
+        .sort((a, b) => a - b),
+    )
   }
   return missing.filter(stays)
 }
@@ -86,7 +94,8 @@ export function normalizeSteps(raw: RawStep[], scope: DiffScope, shown?: Readonl
     for (const [from, to] of step.rows) {
       if (!Number.isInteger(from) || !Number.isInteger(to) || from > to) continue
       const inside: number[] = []
-      for (let i = Math.max(0, from); i <= Math.min(to, scope.lines.length - 1); i++) if (scope.rows.has(i) && (!shown || shown.has(i))) inside.push(i)
+      for (let i = Math.max(0, from); i <= Math.min(to, scope.lines.length - 1); i++)
+        if (scope.rows.has(i) && (!shown || shown.has(i))) inside.push(i)
       // A range that shows no change is not part of a walkthrough of changes.
       ranges.push(...toRanges(inside).filter(([s, e]) => scope.changed.some((c) => c >= s && c <= e)))
     }
@@ -105,7 +114,8 @@ export function normalizeSteps(raw: RawStep[], scope: DiffScope, shown?: Readonl
   const covered = new Set<number>()
   for (const s of steps) for (const [from, to] of s.rows) for (let i = from; i <= to; i++) covered.add(i)
   const missing = absorbBlank(steps, scope, covered)
-  if (missing.length) steps.push({ title: "Remaining changes", note: "Changes the walkthrough above does not cover.", rows: toRanges(missing) })
+  if (missing.length)
+    steps.push({ title: "Remaining changes", note: "Changes the walkthrough above does not cover.", rows: toRanges(missing) })
   return steps
 }
 

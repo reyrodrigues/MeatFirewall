@@ -41,7 +41,11 @@ function channel() {
 }
 
 const logs: string[] = []
-const logger = { info: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m), error: (m: string, d?: object) => void logs.push(`${m} ${JSON.stringify(d)}`) }
+const logger = {
+  info: (m: string) => void logs.push(m),
+  warn: (m: string) => void logs.push(m),
+  error: (m: string, d?: object) => void logs.push(`${m} ${JSON.stringify(d)}`),
+}
 const req = (id: number, method: string, params: unknown = {}) => `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`
 
 function start(dispatch: Dispatch, extra: Partial<ServeOptions> = {}) {
@@ -166,7 +170,9 @@ describe("transport", () => {
     events.emit("chat.delta", { prId: "p", path: "a", messageId: "m", delta: "hi" })
     s.end()
     await s.server.done
-    expect(s.output.messages()).toEqual([{ jsonrpc: "2.0", method: "chat.delta", params: { prId: "p", path: "a", messageId: "m", delta: "hi" } }])
+    expect(s.output.messages()).toEqual([
+      { jsonrpc: "2.0", method: "chat.delta", params: { prId: "p", path: "a", messageId: "m", delta: "hi" } },
+    ])
   })
 })
 
@@ -177,7 +183,9 @@ describe("events", () => {
   test("coalesces deltas and flushes them before anything else", async () => {
     const bus = new CoreEventBus(logger, 5)
     const seen: string[] = []
-    bus.subscribe(() => { throw new Error("bad listener") })
+    bus.subscribe(() => {
+      throw new Error("bad listener")
+    })
     bus.subscribe((e, p: any) => seen.push(`${e}:${p.delta ?? p.message?.id}`))
     for (const c of "abc") bus.emit("chat.delta", delta("m1", c))
     bus.emit("chat.delta", delta("m2", "z"))
@@ -220,8 +228,18 @@ describe("dispatch", () => {
     expect((await t.call("agents.status")).agents).toHaveLength(1)
     expect((await t.call("agents.install", { agent: "opencode" })).status.installed).toBe("yes")
     expect(await t.call("agents.testCapture")).toEqual({ received: true })
-    expect(await t.call("submit.review", { prId: "p", event: "APPROVE", body: "", expectedHeadSha: "h", planHash: "x" })).toEqual({ ok: true })
-    expect(t.serviceCalls.map((c) => c.split(" ")[0])).toEqual(["getBriefs", "stop", "listMessages", "status", "install", "testCapture", "submitReview"])
+    expect(await t.call("submit.review", { prId: "p", event: "APPROVE", body: "", expectedHeadSha: "h", planHash: "x" })).toEqual({
+      ok: true,
+    })
+    expect(t.serviceCalls.map((c) => c.split(" ")[0])).toEqual([
+      "getBriefs",
+      "stop",
+      "listMessages",
+      "status",
+      "install",
+      "testCapture",
+      "submitReview",
+    ])
     expect(Object.keys(t.handlers).sort()).toEqual(Object.keys(methods).sort())
   })
 })

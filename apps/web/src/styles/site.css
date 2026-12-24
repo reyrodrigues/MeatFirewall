@@ -358,7 +358,10 @@ kbd {
   border-radius: 10px;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -475,7 +478,9 @@ kbd {
   font-weight: 600;
   padding: 7px 12px;
   border-radius: 8px;
-  transition: color 0.14s ease, background 0.14s ease;
+  transition:
+    color 0.14s ease,
+    background 0.14s ease;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -617,9 +622,15 @@ body.mobile-nav-open .mobile-drawer {
   background: #3a302d;
 }
 
-.window-dot.red { background: #ef5b3c; }
-.window-dot.amber { background: #f5b952; }
-.window-dot.green { background: #6ad18c; }
+.window-dot.red {
+  background: #ef5b3c;
+}
+.window-dot.amber {
+  background: #f5b952;
+}
+.window-dot.green {
+  background: #6ad18c;
+}
 
 /* A screenshot cropped to the part the text is about. --w is how much of its width shows. */
 .shot {
