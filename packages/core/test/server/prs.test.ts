@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { AppError, type Brief } from "@meatfirewall/shared"
 import { deferred, diffOf, file, setup } from "./fakes.ts"
 import { parsePRUrl } from "../../src/server/prs.ts"
+import type { MyPR } from "../../src/ports.ts"
 
 const brief = (path: string, severity: number, diffHash: string): Brief => ({
   v: 2,
@@ -466,7 +467,7 @@ describe("awaiting discovery", () => {
 })
 
 describe("the person's own list", () => {
-  const theirs = (number: number, role: "author" | "assigned" = "author") => ({
+  const theirs = (number: number, role: MyPR["role"] = "author"): MyPR => ({
     url: `https://github.com/o/r/pull/${number}`,
     owner: "o",
     repo: "r",
@@ -479,7 +480,7 @@ describe("the person's own list", () => {
     createdAt: number,
     role,
   })
-  function own(...first: ReturnType<typeof theirs>[]) {
+  function own(...first: MyPR[]) {
     const t = setup()
     const host = { prs: first, complete: true, fail: false, asked: 0 }
     t.deps.prSearch.mine = async () => {
@@ -518,13 +519,38 @@ describe("the person's own list", () => {
     let fail = (_: unknown) => {}
     t.deps.prSearch.mine = () => new Promise((_, reject) => (fail = reject))
     const first = t.call("prs.list")
-    expect(await first).toEqual({ prs: [], checking: true })
+    expect(await first).toEqual({ prs: [], checking: true, theirs: "asking" })
     const news = () => t.emitted.filter((e) => e.event === "prs.changed").length
     const before = news()
     fail(new AppError("offline", "Offline"))
     await t.idle()
     expect(news()).toBe(before + 1)
-    expect(await t.call("prs.list")).toEqual({ prs: [], checking: false })
+    expect(await t.call("prs.list")).toEqual({ prs: [], checking: false, theirs: "failed" })
+  })
+
+  test("says why one waits for them: a review that is asked for, or being assigned, also to one of their own", async () => {
+    const t = own(theirs(1), { ...theirs(2), assigned: true }, { ...theirs(3, "assigned"), assigned: true, asked: true })
+    const { prs, theirs: known } = await t.call("prs.list")
+    expect(prs.map((p: any) => [p.number, p.role, p.waiting])).toEqual([
+      [3, "assigned", "review"],
+      [2, "author", "assigned"],
+      [1, "author", undefined],
+    ])
+    expect(known).toBe("known")
+  })
+
+  test("with a list to show, it says that GitHub is still being asked, and announces the answer", async () => {
+    const t = own()
+    await t.call("prs.add", { url: "https://github.com/o/r/pull/9" })
+    let answer = (_: { prs: MyPR[]; complete: boolean }) => {}
+    t.deps.prSearch.mine = () => new Promise((resolve) => (answer = resolve))
+    expect((await t.call("prs.list")).theirs).toBe("asking")
+    const news = () => t.emitted.filter((e) => e.event === "prs.changed").length
+    const before = news()
+    answer({ prs: [], complete: true })
+    await t.idle()
+    expect(news()).toBeGreaterThan(before)
+    expect((await t.call("prs.list")).theirs).toBe("known")
   })
 
   test("a closed one stays closed and keeps its work until it is added again", async () => {

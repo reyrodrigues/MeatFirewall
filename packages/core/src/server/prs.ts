@@ -8,6 +8,7 @@ import {
   type DiffChunk,
   type ErrorCode,
   type FileState,
+  type Output,
   type PRDetails,
   type PRFile,
   type PRRecord,
@@ -395,7 +396,10 @@ export function createPrHandlers(deps: ServerDeps): {
       .filter(isListed)
       .sort((a, b) => b.createdAt - a.createdAt)
 
-  async function list(): Promise<{ prs: PRSummary[]; checking: boolean }> {
+  const waitingFor = (p: MyPR | undefined): Pick<PRSummary, "waiting"> =>
+    p?.asked ? { waiting: "review" } : p?.assigned ? { waiting: "assigned" } : {}
+
+  async function list(): Promise<Output<"prs.list">> {
     const sync = syncMine()
     track(sync)
     // With something to show, it is shown at once and what is new follows. An empty list waits a moment.
@@ -426,12 +430,14 @@ export function createPrHandlers(deps: ServerDeps): {
       // What GitHub just listed as open is, whatever was read before.
       ...(!mine?.prs.has(pr.id) && ENDED.has(stateOf(found[i])) ? { ended: true } : {}),
       role: mine?.prs.get(pr.id)?.role ?? null,
+      ...waitingFor(mine?.prs.get(pr.id)),
       decided: store.listFileStates(pr.id).filter((f) => f.verdict).length,
       sentAt: pr.submittedReview?.at ?? null,
     }))
     const checking = rows.every((r) => r.ended) && asking
-    if (checking) awaited = true
-    return { prs: rows, checking }
+    const theirs = mine ? "known" : asking ? "asking" : "failed"
+    if (checking || theirs === "asking") awaited = true
+    return { prs: rows, checking, theirs }
   }
 
   // -------------------------------------------------------------- handlers

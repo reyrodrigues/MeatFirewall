@@ -696,20 +696,26 @@
   min-height: 0;
   overflow-y: auto;
   background: var(--bg-elev);
+  /* Space around the words of a row, which stand in line with the headings. */
+  --row-x: 12px;
 }
 .app-home__page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  width: min(780px, 100%);
+  gap: 32px;
+  width: min(820px, 100%);
   margin: 0 auto;
-  padding: 32px 24px;
+  padding: 36px 32px 64px;
 }
 .app-home header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+.app-home header .mf-btn,
+.app-home li > .mf-btn--ghost {
+  margin-right: -10px;
 }
 .app-home h1 {
   margin: 0;
@@ -718,29 +724,34 @@
   letter-spacing: -0.015em;
 }
 .app-home h2 {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-size: var(--fs-ui);
   font-weight: 600;
   color: var(--text-2);
 }
 .app-home h2 > span {
+  margin-left: 2px;
   color: var(--faint);
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .app-home ul {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--border);
-}
-.app-home li {
-  position: relative;
 }
 .app-home ul > li {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 16px;
+}
+/* Its focus ring goes over the lines of its neighbours. */
+.app-home ul > li:focus-within {
+  z-index: 1;
+}
+.app-home ul > li + li {
+  border-top: 1px solid var(--border);
 }
 .app-home__pr {
   flex: 1;
@@ -748,7 +759,8 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 12px 8px;
+  margin-left: calc(-1 * var(--row-x));
+  padding: 11px var(--row-x);
   border: 0;
   border-radius: 8px;
   background: none;
@@ -756,9 +768,16 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 120ms ease;
 }
-.app-home__pr:hover {
+.app-home__pr:hover:not(:disabled) {
   background: var(--surface);
+}
+.app-home__pr:active:not(:disabled) {
+  background: var(--surface-2);
+}
+.app-home__pr:disabled {
+  cursor: default;
 }
 .app-home__pr:focus-visible {
   outline: none;
@@ -768,6 +787,7 @@
   color: var(--text);
   font-size: var(--fs-body);
   font-weight: 550;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .app-home__meta {
@@ -776,29 +796,95 @@
   gap: 2px 10px;
   color: var(--muted);
   font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.app-home__why {
+  color: var(--accent);
+}
+.app-home mark {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border-radius: 2px;
+}
+.app-home__failure {
+  color: var(--red);
+  font-size: var(--fs-small);
 }
 .app-home__progress {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
   color: var(--muted);
   font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
 }
 .app-home__progress[data-started] {
-  color: var(--green);
+  color: var(--text-2);
 }
-.app-home form {
+/* Two courses of four, the upper one half a brick over. */
+.app-home__wall {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 7px;
+}
+.app-home__wall > span {
+  display: flex;
+  gap: 1px;
+}
+.app-home__wall > :first-child {
+  translate: 7px 0;
+}
+.app-home__wall > span > span {
+  display: flex;
+}
+.app-home__wall .mf-brick {
+  width: 13px;
+  height: 7px;
+}
+.app-home__wall .mf-brick[data-fresh] {
+  animation-delay: calc(200ms + var(--nth) * 70ms);
+  animation-fill-mode: backwards;
+}
+.app-home__none {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+.app-home__all {
+  margin: 4px 0 0 -10px;
+}
+.app-home__find .mf-input-wrap {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: var(--fs-body);
+}
+/* Its line is always there, so that nothing below moves while one types. */
+.app-home__find > p {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  min-height: 27px;
+  margin: 4px 0 -20px;
+  color: var(--muted);
+  font-size: var(--fs-small);
 }
-.app-home form > :first-child {
-  flex: 1;
-  min-width: 0;
+.app-home li[data-new] {
+  animation: mf-drop 260ms var(--ease-out);
 }
-/* Level with the field, below its label. */
-.app-home form > .mf-btn {
-  flex: none;
-  margin-top: 25px;
+/* It comes up where Add was. A double click there must not take it away again. */
+.app-home li[data-new] > .mf-btn {
+  animation: app-home-hold 700ms;
+}
+@keyframes app-home-hold {
+  0%,
+  99% {
+    visibility: hidden;
+  }
 }
 .app-how {
   display: flex;
@@ -850,7 +936,19 @@
     flex-basis: 100%;
   }
   .app-home__progress {
-    margin-left: 8px;
+    flex: 1;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 14px;
+  }
+  /* Only a button beside it, which has the room. */
+  .app-home ul > li[data-add] {
+    flex-wrap: nowrap;
+    padding-bottom: 0;
+  }
+  .app-home li[data-add] > .app-home__pr {
+    flex-basis: 0;
   }
 }
 

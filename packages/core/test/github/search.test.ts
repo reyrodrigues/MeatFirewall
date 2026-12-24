@@ -119,6 +119,13 @@ test("mine: every open one they opened, are assigned to or are asked to review, 
     [3, "assigned"],
     [4, "assigned"],
   ])
+  // Why it waits for them, also for one of their own. A review that is asked for comes on top of being assigned.
+  expect(prs.map((p) => [p.assigned ?? false, p.asked ?? false])).toEqual([
+    [true, false],
+    [false, false],
+    [true, true],
+    [false, true],
+  ])
   expect(prs[0]).toMatchObject({ files: 3, additions: 1, deletions: 2, createdAt: Date.parse("2026-12-01T00:00:00Z") })
   expect(complete).toBe(true)
 })

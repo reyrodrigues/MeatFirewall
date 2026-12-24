@@ -1225,10 +1225,12 @@ test("a pull request can be removed from the home list, also the open one", asyn
   await page.getByRole("button", { name: "Your pull requests" }).click()
   const home = page.getByRole("main", { name: "Your pull requests" })
   await home.getByRole("button", { name: "Remove meatfirewall #1 from the list" }).click()
-  await expect(home.getByRole("button", { name: /^Session-aware/ })).toHaveCount(0)
+  await expect(home.getByRole("region", { name: "Opened by you" })).toHaveCount(0)
+  // Still open on GitHub, so it can be added again.
+  await expect(home.getByRole("region", { name: "Available to add" })).toContainText("Session-aware")
   await expect(home.getByRole("button", { name: /^Handle retries/ })).toBeVisible()
   await page.locator(".app-toast").getByRole("button", { name: "Undo" }).click()
-  await expect(home.getByRole("button", { name: /^Session-aware/ })).toBeVisible()
+  await expect(home.getByRole("region", { name: "Opened by you" })).toContainText("Session-aware")
 })
 
 test("the side panels hide, come back when needed, and keep their width", async ({ page }) => {

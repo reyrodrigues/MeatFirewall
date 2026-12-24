@@ -182,13 +182,17 @@ export function ReviewWindow({
 
   const prData = usePrData(state.prId, switchPr, !settled || introduce || homeOpen)
   const { prs, all: allPrs, prId, view, addPr, closePr, refreshPr, refetchList, refetchView } = prData
-  const home = Boolean(prs?.length) && (homeOpen || (introduce && !prId))
+  // Also with nothing in the list: from there one can be found.
+  const canHome = Boolean(prs) && !(prs?.length === 0 && prData.checking)
+  const home = canHome && (homeOpen || (introduce && !prId && Boolean(prs?.length)))
   const homeRef = useRef(home)
   homeRef.current = home
-  const homeLink = useRef<HTMLInputElement>(null)
+  const homeSearch = useRef<HTMLInputElement>(null)
+  const emptyRef = useRef(false)
+  emptyRef.current = prs?.length === 0
   const goHome = useCallback(() => {
-    // Back to the review, if one is open.
-    if (homeRef.current) return void (prIdRef.current && setHome(false))
+    // Back to the review, if one is open, or to the setup.
+    if (homeRef.current) return void ((prIdRef.current || emptyRef.current) && setHome(false))
     apRef.current?.pause()
     setHome(true)
   }, [])
@@ -564,7 +568,7 @@ export function ReviewWindow({
     onSearch: () => setSearching((open) => !open),
     onSettings: () => !submitOpen && !keysOpen && onOpenSettings(),
     onNewPr: () => {
-      if (home) return homeLink.current?.focus()
+      if (home) return homeSearch.current?.focus()
       showPane("files")
       leftPane.current?.openAddPr()
     },
@@ -900,7 +904,7 @@ export function ReviewWindow({
       {
         name: "Review a pull request by link",
         keys: "⌘N",
-        run: () => (homeRef.current ? homeLink.current?.focus() : (showPane("files"), leftPane.current?.openAddPr())),
+        run: () => (homeRef.current ? homeSearch.current?.focus() : (showPane("files"), leftPane.current?.openAddPr())),
       },
       { name: "All your pull requests", run: () => !homeRef.current && goHome() },
       { name: "Choose the reviewer model", run: () => onOpenSettingsRef.current("models") },
@@ -1231,7 +1235,7 @@ export function ReviewWindow({
         updates={updates}
         onSearch={handleOpenSearch}
         onKeys={handleOpenKeys}
-        home={prs?.length ? home : undefined}
+        home={canHome ? home : undefined}
         onHome={goHome}
         onDescription={openDescription}
         panels={reviewing ? shownPanels : undefined}
@@ -1253,6 +1257,7 @@ export function ReviewWindow({
       {home && prs && (
         <HomeScreen
           prs={prs}
+          theirs={prData.theirs}
           introduce={introduce}
           onIntroduced={() => {
             setHome(true)
@@ -1263,9 +1268,10 @@ export function ReviewWindow({
           autopilot={autopilotOn}
           onChooseModel={() => onSetup(2)}
           onOpenPr={selectPr}
-          onAddPr={handleAddPr}
+          onOpenUrl={handleAddPr}
+          onKeepUrl={addPr}
           onRemovePr={(id) => void handleClosePr(id)}
-          linkRef={homeLink}
+          searchRef={homeSearch}
         />
       )}
       <nav className="app-panes" aria-label="Panes" hidden={home}>

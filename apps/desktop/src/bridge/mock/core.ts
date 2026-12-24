@@ -843,6 +843,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
 
     "prs.list": () => ({
       checking: scenario === "checking",
+      theirs: scenario === "checking" ? ("asking" as const) : offline ? ("failed" as const) : ("known" as const),
       prs: [...prs.values()]
         .filter((pr) => !pr.record.closedAt)
         .map((pr) => ({
@@ -862,6 +863,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
           decided: [...pr.files.values()].filter((f) => f.state.verdict).length,
           sentAt: pr.record.submittedReview?.at ?? null,
           role: pr.source.author === "sam" ? ("author" as const) : pr.record.number === 412 ? ("assigned" as const) : null,
+          ...(pr.record.number === 412 ? { waiting: "review" as const } : {}),
         })),
     }),
     "prs.get": ({ prId }) => view(getPR(prId)),
@@ -893,7 +895,9 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       const id = `${owner}-${repo}-${number}`
       if (!prs.has(id)) {
         requireGitHub()
-        prs.set(id, makePR(addedPR(owner, repo, Number(number)), now()))
+        const found = FOUND_PRS.find((p) => p.url.toLowerCase() === url.trim().replace(/\/$/, "").toLowerCase())
+        const added = addedPR(owner, repo, Number(number))
+        prs.set(id, makePR(found ? { ...added, title: found.title, author: found.author ?? added.author } : added, now()))
         emit("prs.changed", {})
       } else if (prs.get(id)!.record.closedAt) {
         delete prs.get(id)!.record.closedAt

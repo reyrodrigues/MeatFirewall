@@ -32,14 +32,22 @@ import Screenshot from "../components/Screenshot.astro"
   </p>
   <p>
     Every open pull request on GitHub that you opened, are assigned to, or are asked to review is listed by itself.
-    You can add any other by URL. The list is checked again when you come back to the window, at most every two
-    minutes, and when you press refresh.
+    <strong>Assigned to you</strong> stays on top: first those where your review is requested, then those assigned to you,
+    also when you opened them. The field below it searches the rest of your list and the open pull requests in the
+    repositories you work in. Click one to open it, or press <strong>Add</strong> to keep it for later. You can also paste a link.
+    The list is checked again when you come back to the window, at most every two minutes, and when you press refresh.
   </p>
   <p>
     <strong>Remove from list</strong> takes a pull request off the list when you are done with it. Nothing changes on GitHub,
     and your decisions, comments and chat are kept: adding it again brings it back as it was. One that is merged
     or closed on GitHub leaves by itself, and the search leaves those out too. You can still open one by its link.
   </p>
+
+  <Screenshot
+    src="/images/home.jpg"
+    alt="Your pull requests: Assigned to you on top, then a search field, Opened by you, and pull requests available to add"
+    caption="What waits for you is on top. The small wall shows how many files you have decided on."
+  />
 
   <Screenshot
     src="/images/list.jpg"

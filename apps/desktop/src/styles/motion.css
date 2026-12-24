@@ -161,6 +161,7 @@
   .mf-modal-backdrop > .mf-card,
   .mf-popover,
   .app-toast,
+  .app-home li[data-new],
   .app-spoken {
     animation: mf-fade 160ms ease-out;
   }

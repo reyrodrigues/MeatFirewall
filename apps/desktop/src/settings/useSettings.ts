@@ -135,6 +135,8 @@ export function formatRelativeTime(timestampMs: number | null | undefined): stri
   if (Math.abs(diffSec) < 60) return "just now"
   if (diffSec >= 60 && diffSec < 3600) return `${Math.floor(diffSec / 60)} min ago`
   if (diffSec >= 3600 && diffSec < 86400) return `${Math.floor(diffSec / 3600)} hr ago`
+  const days = Math.floor(diffSec / 86_400)
+  if (days >= 1 && days < 30) return days === 1 ? "yesterday" : `${days} days ago`
   return new Date(timestampMs).toLocaleDateString()
 }
 

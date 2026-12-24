@@ -197,6 +197,8 @@ export interface MyPR {
   role: "author" | "assigned"
   /** GitHub is waiting for their review. A review they send ends that, until someone asks again. */
   asked?: true
+  /** It is assigned to them, whoever opened it. */
+  assigned?: true
 }
 
 /** A comment somebody left on a line of a pull request. */

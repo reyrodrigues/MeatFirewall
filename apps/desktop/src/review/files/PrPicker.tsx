@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef, useState, type FormEvent, type KeyboardEvent
 import type { PRSummary, PRView } from "@meatfirewall/shared"
 import { Button, DiffStats, IconButton, Input, NoticeBanner, Popover, cx } from "../../components"
 import { keyLabel } from "../../platform.ts"
+import { groupPrs } from "./groups.ts"
 import { WrittenContextNotice } from "./WrittenContextNotice.tsx"
 
 export interface PrPickerProps {
@@ -52,14 +53,13 @@ export function PrPicker({
   const inputRef = addInputRef ?? localInputRef
 
   const grouped = useMemo(() => {
+    const { assigned, opened, others } = groupPrs(prs)
     const groups = [
-      ["Assigned to you", "assigned"],
-      ["Opened by you", "author"],
-      ["Others", null],
+      ["Assigned to you", assigned],
+      ["Opened by you", opened],
+      ["Others", others],
     ] as const
-    return groups.flatMap(([heading, role]) =>
-      prs.filter((p) => p.role === role).map((pr, i) => ({ pr, heading: i === 0 ? heading : null })),
-    )
+    return groups.flatMap(([heading, group]) => group.map((pr, i) => ({ pr, heading: i === 0 ? heading : null })))
   }, [prs])
   const selectedSummary = prs.find((p) => p.id === selectedPrId) ?? null
   const isExternal = Boolean(activeView?.remoteContext || (activeView?.viewer && !activeView.viewer.isAuthor))

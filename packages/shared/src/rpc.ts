@@ -46,6 +46,8 @@ export const prSummary = z.object({
   ended: z.boolean().optional(),
   /** Open on GitHub, and theirs: they opened it, or were assigned or asked to review it. */
   role: z.enum(["author", "assigned"]).nullable(),
+  /** Why it waits for them: a review was requested from them, or it is assigned to them. Also one they opened themselves. */
+  waiting: z.enum(["review", "assigned"]).optional(),
   /** Files with a verdict, also one given on an older diff. */
   decided: z.number().optional(),
   /** When the review or the context was sent to GitHub. */
@@ -285,7 +287,15 @@ export const methods = {
   "core.hello": m(z.object({}), z.object({ version: z.string(), home: z.string() })),
 
   /** `checking`: nothing to show yet, and GitHub is still being asked. `prs.changed` follows. */
-  "prs.list": m(z.object({}), z.object({ prs: z.array(prSummary), checking: z.boolean().optional() })),
+  "prs.list": m(
+    z.object({}),
+    z.object({
+      prs: z.array(prSummary),
+      checking: z.boolean().optional(),
+      /** Whether GitHub has said which are theirs. Until then, that none waits for them is not known. `prs.changed` follows `asking`. */
+      theirs: z.enum(["asking", "known", "failed"]).optional(),
+    }),
+  ),
   "prs.get": m(pr, prView),
   /** Searches the repositories the person can use on GitHub. Without a query: the open ones, latest first. */
   "prs.find": m(z.object({ query: z.string().max(200) }), z.object({ prs: z.array(foundPR), more: z.boolean() })),

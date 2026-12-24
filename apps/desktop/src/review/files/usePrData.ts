@@ -10,6 +10,8 @@ export interface UsePrDataResult {
   prsLoading: boolean
   /** The list is empty so far, and GitHub is still being asked. */
   checking: boolean
+  /** Whether GitHub has said which are theirs. */
+  theirs: "asking" | "known" | "failed" | undefined
   prsError: AppError | undefined
   prId: string | null
   view: PRView | undefined
@@ -143,6 +145,7 @@ export function usePrData(
     all,
     prsLoading: prsQuery.loading,
     checking: prsQuery.data?.checking ?? false,
+    theirs: prsQuery.data?.theirs,
     prsError: prsQuery.error,
     prId,
     view,

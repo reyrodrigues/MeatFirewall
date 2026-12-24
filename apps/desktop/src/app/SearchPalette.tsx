@@ -1,9 +1,10 @@
 /** ⌘K: files, text in this PR, pull requests here and on GitHub, actions and settings in one list. */
 import { toAppError, type FileRow, type FoundPR, type PRSummary, type SearchHit } from "@meatfirewall/shared"
-import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useCore } from "../bridge/index.tsx"
 import { keyLabel } from "../platform.ts"
+import { hasTerms as has, Marked, markRegex, termsOf, useFoundPrs } from "./foundPrs.tsx"
 
 export interface SearchAction {
   name: string
@@ -38,9 +39,6 @@ const SETTINGS: [string, string][] = [
   ["general", "General"],
 ]
 const DELAY_MS = 120
-/** Longer: each of these goes to GitHub. */
-const GITHUB_DELAY_MS = 350
-const PR_URL = /^https:\/\/\S+\/(?:pull|merge_requests)\/\d+\S*$/i
 const STATES: Record<FoundPR["state"], string> = { open: "Open", draft: "Draft" }
 /** One letter is in almost every line. */
 const MIN_TEXT = 2
@@ -53,15 +51,6 @@ interface Item {
   /** With a promise, the search closes once it is done. */ run(): void | Promise<void>
   stay?: boolean
 }
-
-const has = (text: string, terms: string[]) => terms.every((t) => text.toLowerCase().includes(t))
-
-/** `text` with every match of `regex` marked. */
-const Marked = memo(function Marked({ text, regex }: { text: string; regex: RegExp | null }) {
-  if (!regex) return text
-  const parts = text.split(regex)
-  return parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : <Fragment key={i}>{part}</Fragment>))
-})
 
 /** Best first: the name starts with it, then the name has it, then the folders do. */
 function rankFiles(files: readonly FileRow[], order: readonly string[], terms: string[]): FileRow[] {
@@ -84,7 +73,6 @@ export function SearchPalette(props: SearchPaletteProps) {
   const [text, setText] = useState("")
   /** The one that was moved to. It is kept by name, since results arrive at different times. */
   const [at, setAt] = useState<string | null>(null)
-  const [github, setGithub] = useState<{ query: string; prs: FoundPR[]; more: boolean; error?: string } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const gone = useRef(false)
@@ -96,7 +84,7 @@ export function SearchPalette(props: SearchPaletteProps) {
   const picked = useRef(false)
 
   const query = text.trim()
-  const terms = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query])
+  const terms = useMemo(() => termsOf(query), [query])
   const wantsText = Boolean(prId) && query.length >= MIN_TEXT
 
   useEffect(() => {
@@ -124,31 +112,12 @@ export function SearchPalette(props: SearchPaletteProps) {
     }
   }, [core, prId, query, wantsText])
 
-  const isUrl = PR_URL.test(query)
-  useEffect(() => {
-    if (isUrl || query.length === 1) return
-    let stale = false
-    const timer = setTimeout(
-      () => {
-        core.call("prs.find", { query }).then(
-          (r) => !stale && setGithub({ query, ...r }),
-          (err) => !stale && setGithub({ query, prs: [], more: false, error: toAppError(err).message }),
-        )
-      },
-      query ? GITHUB_DELAY_MS : 0,
-    )
-    return () => {
-      stale = true
-      clearTimeout(timer)
-    }
-  }, [core, query, isUrl])
-  const online = github?.query === query && !isUrl ? github : null
-  const asking = !online && !isUrl && query.length !== 1
+  const { online, asking, isUrl } = useFoundPrs(query)
 
   // The last answer stays up while the next one is on its way, so the list does not blink.
   const hits = useMemo(() => (wantsText ? (found?.hits ?? []) : []), [wantsText, found])
   const waiting = wantsText && found?.query !== query
-  const highlightRe = useMemo(() => (query ? new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi") : null), [query])
+  const highlightRe = useMemo(() => markRegex(query ? [query] : []), [query])
   /** Read when something is picked, so that new callbacks do not build the list again. */
   const does = useRef(props)
   does.current = props
