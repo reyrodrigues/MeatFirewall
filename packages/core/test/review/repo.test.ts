@@ -198,7 +198,9 @@ describe("repo tools", () => {
     expect((await tools.run("read_file", { path: "src/a.ts" })).content).toContain("const needle = 1")
     expect((await tools.run("grep", { pattern: "needle" })).content).toContain("src/a.ts:1: const needle = 1")
     expect((await tools.run("grep", { pattern: "absent_word" })).content).toBe(`No matches at PR head ${head.slice(0, 10)}.`)
-    expect(await tools.run("grep", { pattern: "(" })).toMatchObject({ isError: true, content: expect.stringContaining("parenthes") })
+    // Git passes on what the system says: "parentheses not balanced" on macOS, "Unmatched (" on Linux.
+    const bad = await tools.run("grep", { pattern: "(" })
+    expect(bad).toMatchObject({ isError: true, content: expect.stringMatching(/parenthes|unmatched \(/i) })
   })
 
   test("path and secret rules", () => {
