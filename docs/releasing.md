@@ -66,7 +66,7 @@ Every push to `main` also runs the **Build** workflow, which tests the code and 
 
 ## Building on your own Mac, through GitHub
 
-GitHub sometimes has no Mac free. Then your own can do the job that builds and signs. It needs Apple silicon, Bun 1.4.2, Rust, Xcode, and the certificate from step 1 in its keychain. The other keys still come from the secrets, and are deleted afterwards.
+GitHub sometimes has no Mac free. If none has started after five minutes, the Release workflow ends that job and gives it to your own Mac, which builds, signs and tries the app. If your runner is off, the release waits until you start it, for up to a day. Your Mac needs Apple silicon, Bun 1.4.2, Rust, Xcode, and the certificate from step 1 in its keychain. The other keys still come from the secrets, and are deleted afterwards.
 
 **The repository is public, so anyone can propose a workflow that asks for your Mac.** Three things keep them out. Keep all three:
 
@@ -77,9 +77,9 @@ GitHub sometimes has no Mac free. Then your own can do the job that builds and s
   ```
 
 - The runner takes one job, then removes itself (`--ephemeral`).
-- You start it only for a release. Do not install it as a service.
+- You start it only for a release, before or while it runs. Do not install it as a service.
 
-Once: follow GitHub's download steps under Settings > Actions > Runners > New self-hosted runner, for macOS and ARM64, in a folder outside this repository such as `~/actions-runner`. Leave out GitHub's own `config.sh` step.
+Once: follow GitHub's download steps under Settings > Actions > Runners > New self-hosted runner, for macOS and ARM64, in `~/actions-runner`. The workflow refuses any other folder, because its log is public and names the folder. Leave out GitHub's own `config.sh` step.
 
 For each release, in that folder:
 
@@ -95,7 +95,7 @@ For each release, in that folder:
    caffeinate -i ./run.sh
    ```
 
-3. In another window, start the release:
+3. In another window, start the release as usual. To use your Mac at once, without waiting for GitHub's:
 
    ```sh
    gh workflow run release.yml -f mac=mine

@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       mac:
-        description: Which Mac builds and signs. "mine" needs the runner from docs/releasing.md to be waiting
+        description: Which Mac builds and signs. "auto" is GitHub's, or the owner's when GitHub has none free. The owner's needs its runner on, see docs/releasing.md
         type: choice
-        options: [github, mine]
-        default: github
+        options: [auto, mine]
+        default: auto
 
 permissions:
   contents: read
@@ -41,21 +41,19 @@ jobs:
 
   build:
     name: Build for Mac, sign and notarize
-    if: github.ref == 'refs/heads/main'
-    # Never "self-hosted": only this job may reach the owner's Mac.
-    runs-on: ${{ inputs.mac == 'mine' && 'meatfirewall-release' || 'macos-26' }}
+    if: github.ref == 'refs/heads/main' && inputs.mac != 'mine'
+    runs-on: macos-26
     timeout-minutes: 120
+    concurrency:
+      group: release-mac-${{ github.run_id }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: inputs.mac != 'mine'
         with:
           bun-version: 1.4.2
-      # That action would replace the Bun in the home folder, so the owner's Mac brings its own.
-      - if: inputs.mac == 'mine'
-        run: '[ "$(bun --version)" = 1.4.2 ] || { echo "::error::This Mac needs Bun 1.4.2, it has $(bun --version)."; exit 1; }'
       - run: bun install --frozen-lockfile
       - &keys
         name: Put the keys in files
@@ -69,10 +67,8 @@ jobs:
           umask 077
           printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
           printf '%s' "$UPDATER_KEY" > "$RUNNER_TEMP/updater.key"
-      # The owner's Mac has the certificate in its own keychain. A second copy would make it ambiguous.
       - &certificate
         name: Put the certificate in a keychain of its own
-        if: inputs.mac != 'mine' || github.job == 'intel'
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -95,28 +91,90 @@ jobs:
           # Lets codesign use the key without a dialog.
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-      - name: Build
+      - &build
+        name: Build
         env:
           NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: bun tools/release.ts --key "$RUNNER_TEMP/updater.key" --out dist-release/files
-      # Without opening the window, which would use the keys saved by the app that is installed here.
-      - name: Try it on this Mac
-        if: inputs.mac == 'mine'
-        run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_aarch64.dmg --notarized
       - &remove-keys
         name: Remove the keys
         if: always()
         run: |
           rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/certificate.pem" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/updater.key"
           [ ! -e "$RUNNER_TEMP/release.keychain-db" ] || security delete-keychain "$RUNNER_TEMP/release.keychain-db"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # Here, not in a job of its own, which would wait for a second Mac.
+      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_aarch64.dmg --launch --notarized
+      - &keep-mac
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac
           path: dist-release/files
           retention-days: 3
           if-no-files-found: error
+
+  # GitHub cannot fall back to another computer by itself, so this looks whether its Mac has started.
+  wait:
+    name: Wait for GitHub's Mac
+    if: github.ref == 'refs/heads/main' && inputs.mac != 'mine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    outputs:
+      free: ${{ steps.look.outputs.free }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+        run: |
+          free=no
+          for _ in $(seq 20); do
+            # No answer is not "none free": then this fails, and GitHub's Mac stays the one to wait for.
+            state="$(gh api "$JOBS?per_page=100" --jq '.jobs[] | select(.name == "Build for Mac, sign and notarize") | .status + " " + (.conclusion // "")')"
+            case "$state" in
+              "completed cancelled") break ;;
+              in_progress* | completed*) free=yes; break ;;
+            esac
+            sleep 15
+          done
+          echo "GitHub has a Mac: $free"
+          echo "free=$free" >> "$GITHUB_OUTPUT"
+
+  mine:
+    name: Build on the owner's Mac instead
+    needs: wait
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.mac == 'mine' || needs.wait.outputs.free == 'no') }}
+    # Never "self-hosted": only this job may reach the owner's Mac.
+    runs-on: meatfirewall-release
+    timeout-minutes: 120
+    # Takes over from the job that still waits for GitHub's Mac, and ends it.
+    concurrency:
+      group: release-mac-${{ github.run_id }}
+      cancel-in-progress: true
+    steps:
+      # The log is public and names the folder of everything it does.
+      - name: Check the runner's folder
+        run: |
+          case "$GITHUB_WORKSPACE" in
+            "$HOME"/actions-runner/*) ;;
+            *) echo "::error::The runner has to be in ~/actions-runner, because this log is public. See docs/releasing.md."; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The setup-bun action would replace the Bun in the home folder, so this Mac brings its own.
+      - run: '[ "$(bun --version)" = 1.4.2 ] || { echo "::error::This Mac needs Bun 1.4.2, it has $(bun --version)."; exit 1; }'
+      - run: bun install --frozen-lockfile
+      - *keys
+      # No certificate: this Mac has it in its own keychain. A second copy would make it ambiguous.
+      - *build
+      - *remove-keys
+      # Without opening the window, which would use the keys saved by the app that is installed here.
+      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_aarch64.dmg --notarized
+      - *keep-mac
 
   # Optional: GitHub has few Intel Macs. Whether this fails or waits for hours, the rest goes on without it.
   intel:
@@ -159,7 +217,9 @@ jobs:
   # Apart from the builds, so that they run at the same time.
   sign:
     name: Sign the Windows installer for the updater
-    needs: [windows, build]
+    needs: [windows, build, mine]
+    # One of the two Macs. The other was skipped or ended, which would also skip every job after it.
+    if: ${{ !cancelled() && needs.windows.result == 'success' && (needs.build.result == 'success' || needs.mine.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -197,14 +257,12 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  # The Mac app was tried where it was built.
   try:
-    name: Try it on ${{ matrix.computer }}
+    name: Try it on Windows
     needs: sign
-    strategy:
-      matrix:
-        # The owner's Mac has already tried its own, and GitHub's may be the ones there are none of.
-        computer: ${{ fromJSON(inputs.mac == 'mine' && '["Windows"]' || '["Apple silicon", "Windows"]') }}
-    runs-on: ${{ fromJSON('{"Apple silicon":"macos-26","Windows":"windows-2025"}')[matrix.computer] }}
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: windows-2025
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -217,15 +275,13 @@ jobs:
         with:
           name: release
           path: dist-release/files
-      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_$FILE --launch $FLAGS
+      - run: bun tools/check-app.ts dist-release/files/MeatFirewall_*_x64-setup.exe --launch
         shell: bash
-        env:
-          FILE: ${{ fromJSON('{"Apple silicon":"aarch64.dmg","Windows":"x64-setup.exe"}')[matrix.computer] }}
-          FLAGS: ${{ matrix.computer != 'Windows' && '--notarized' || '' }}
 
   draft:
     name: Draft the release
     needs: try
+    if: ${{ !cancelled() && needs.try.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Not the whole workflow: an Intel build that waits must not hold up the next release.
@@ -253,7 +309,7 @@ jobs:
   add-intel:
     name: Add the Intel app to the release
     needs: [intel, draft]
-    if: needs.intel.outputs.done == 'true'
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.intel.outputs.done == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
