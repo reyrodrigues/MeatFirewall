@@ -17,12 +17,15 @@ concurrency:
 jobs:
   test:
     name: Types and tests
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
@@ -34,17 +37,11 @@ jobs:
         working-directory: apps/desktop/src-tauri
       - run: bun run --cwd packages/core test
       - run: bun run --cwd apps/desktop test
-      # The Rust build expects the core and the speech helper to be there.
-      - run: bun tools/build-core.ts
-      - run: cargo clippy --locked --workspace --exclude mf-listen --all-targets -- -D warnings
-        working-directory: apps/desktop/src-tauri
-      - run: cargo test --locked --workspace --exclude mf-listen
-        working-directory: apps/desktop/src-tauri
 
   app:
     name: App for Apple silicon
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +50,12 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      # The Rust build expects the core and the speech helper to be there.
+      - run: bun tools/build-core.ts
+      - run: cargo clippy --locked --workspace --exclude mf-listen --all-targets -- -D warnings
+        working-directory: apps/desktop/src-tauri
+      - run: cargo test --locked --workspace --exclude mf-listen
+        working-directory: apps/desktop/src-tauri
       - run: bun run --cwd apps/desktop tauri build --bundles app
       - run: bun tools/check-app.ts apps/desktop/src-tauri/target/release/bundle/macos/MeatFirewall.app --launch
       - run: ditto -c -k --keepParent apps/desktop/src-tauri/target/release/bundle/macos/MeatFirewall.app MeatFirewall-unsigned-aarch64.zip
