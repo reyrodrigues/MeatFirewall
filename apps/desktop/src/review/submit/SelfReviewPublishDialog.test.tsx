@@ -48,7 +48,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
     expect(await screen.findByText(/upload context for your colleagues/i)).toBeTruthy()
 
     // Trimmed-content notice (mock MAIN_PR has a large file so dropped is populated)
-    expect(screen.getByText(/left out to fit github's comment limit/i)).toBeTruthy()
+    expect(screen.getByText(/left out to fit the size limit/i)).toBeTruthy()
     expect(screen.getByText(/older edit snippets for src\/chunks\.ts/i)).toBeTruthy()
 
     // Secret scan: redacted by default
@@ -170,7 +170,7 @@ describe("SelfReviewPublishDialog & SubmitDialog (WP 2E)", () => {
 
     // Enters partial-failure recovery showing comment succeeded and minimize failed
     expect(await screen.findByTestId("partial-failure-recovery")).toBeTruthy()
-    expect(screen.getByText(/context comment posted to github/i)).toBeTruthy()
+    expect(screen.getByText(/context comment posted/i)).toBeTruthy()
     expect(screen.getByText(/resolving comment failed/i)).toBeTruthy()
 
     // Retry ONLY resolving comment

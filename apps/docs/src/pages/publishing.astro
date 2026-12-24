@@ -5,7 +5,7 @@ import Screenshot from "../components/Screenshot.astro"
 
 <ManualLayout
   title="Uploading & Publishing"
-  description="How authors upload review context, how colleagues submit reviews to GitHub, secret scanning, and stale verdict protection."
+  description="How authors upload review context, how colleagues submit reviews, secret scanning, and stale verdict protection."
   section="Workflow"
 >
   <h1>Uploading &amp; Publishing</h1>
@@ -21,13 +21,13 @@ import Screenshot from "../components/Screenshot.astro"
   </p>
   <p>
     When you press <strong>Upload context</strong>, MeatFirewall opens a preview dialog showing the exact
-    comment it will post to GitHub, and the line comments that go with it:
+    comment it will post, and the line comments that go with it:
   </p>
   <ul>
     <li>One single comment on the PR, marked as already resolved so it stays out of the way of human discussion.</li>
     <li>Includes your captured agent sessions, file briefs, your Q&amp;A, line comments, and flagged files.</li>
-    <li>Your line comments are also posted on their lines in the GitHub diff, together as one review. A comment whose line has changed since stays in the context only.</li>
-    <li>If a huge PR exceeds GitHub's 64&nbsp;KB comment limit, MeatFirewall trims lower-priority details first and tells you exactly what was left out.</li>
+    <li>Your line comments are also posted on their lines in the diff, together as one review. A comment whose line has changed since stays in the context only.</li>
+    <li>If a huge PR exceeds the size limit of a comment (64&nbsp;KB on GitHub), MeatFirewall trims lower-priority details first and tells you exactly what was left out.</li>
   </ul>
 
   <Screenshot
@@ -51,18 +51,22 @@ import Screenshot from "../components/Screenshot.astro"
   <p>
     Give each file <strong>Approve</strong> (<kbd>&#8679;&#8984;A</kbd>) or <strong>Request changes</strong>
     (<kbd>&#8679;&#8984;M</kbd>), add any line comments, and press <strong>Submit review</strong> to preview
-    the exact GitHub review and inline comments before posting.
+    the exact review and inline comments before posting.
+  </p>
+  <p>
+    If the author left no context, what your model worked out about the pull request goes along for the next reviewer. See
+    <a href="/reviewing/#no-context">PRs without agent context</a>.
   </p>
 
   <h2>When you are done</h2>
   <p>
     When you approve a pull request, or upload the context of your own, it leaves your list by itself. Press <strong>Keep in list</strong> in the message
-    if you still need it. One you approved comes back if someone asks you for another review. To open any other again, press
-    <kbd>&#8984;N</kbd> and paste its link.
+    if you still need it. One you approved comes back if someone asks you for another review. To open any other again, find it in
+    your list while it is open, or press <kbd>&#8984;N</kbd> and paste its link.
   </p>
   <p>
     After a request for changes, or for one you kept, a <strong>Remove from list</strong> button appears beside the upload button. It takes the
-    pull request off <a href="/reviewing/#your-list">your list</a>. The pull request on GitHub stays as it is.
+    pull request off <a href="/reviewing/#your-list">your list</a>. The pull request itself stays as it is.
   </p>
 
   <h2>Built-in safeguards</h2>

@@ -5,12 +5,12 @@ import Screenshot from "../components/Screenshot.astro"
 
 <ManualLayout
   title="Installation & Setup"
-  description="System requirements, building MeatFirewall from source, connecting GitHub, picking a reviewer model, and installing agent hooks."
+  description="System requirements, building MeatFirewall from source, connecting GitHub or GitLab, picking a reviewer model, and installing agent hooks."
   section="Start"
 >
   <h1>Installation &amp; Setup</h1>
   <p class="lead">
-    MeatFirewall runs locally on your machine using your existing GitHub CLI sign-in and your own model API key
+    MeatFirewall runs locally on your machine using your existing GitHub or GitLab CLI sign-in and your own model API key
     or local model server.
   </p>
 
@@ -22,7 +22,7 @@ import Screenshot from "../components/Screenshot.astro"
         <li>macOS 13 or later on Apple silicon (macOS 26+ for on-device voice review)</li>
         <li><a href="https://bun.sh">Bun</a> and <a href="https://rustup.rs">Rust</a></li>
         <li>Xcode with Command Line Tools</li>
-        <li><a href="https://cli.github.com">GitHub CLI (<code>gh</code>)</a> signed in via <code>gh auth login</code></li>
+        <li><a href="https://cli.github.com">GitHub CLI (<code>gh</code>)</a> signed in via <code>gh auth login</code>, or the <a href="https://docs.gitlab.com/cli/">GitLab CLI (<code>glab</code>)</a> via <code>glab auth login</code></li>
       </ul>
     </div>
     <div class="card">
@@ -30,7 +30,7 @@ import Screenshot from "../components/Screenshot.astro"
       <ul>
         <li>Windows 10 or 11 (x64)</li>
         <li>Bun and Rust with Visual Studio C++ build tools</li>
-        <li>Git and the GitHub CLI (<code>gh</code>)</li>
+        <li>Git and the GitHub CLI (<code>gh</code>) or GitLab CLI (<code>glab</code>)</li>
       </ul>
     </div>
   </div>
@@ -59,16 +59,22 @@ import Screenshot from "../components/Screenshot.astro"
 
   <Screenshot
     src="/images/setup.jpg"
-    alt="Step 1 of 2: GitHub is signed out, showing the gh auth login command and GitLab marked as unavailable"
-    caption="Step 1 of 2: MeatFirewall checks your GitHub CLI sign-in automatically when you return to the window."
+    alt="Step 1 of 2: GitHub is signed out, showing the gh auth login command, and GitLab has a button to set it up"
+    caption="Step 1 of 2: MeatFirewall checks your sign-ins automatically when you return to the window."
   />
 
-  <h3>1. Connect GitHub</h3>
+  <h3 id="hosts">1. Connect GitHub or GitLab</h3>
   <p>
-    MeatFirewall uses the authentication of your local <code>gh</code> CLI and never asks you to paste a GitHub token.
-    If <code>gh</code> is missing or signed out, run <code>gh auth login</code> in your terminal and switch back to the
-    window &mdash; MeatFirewall re-checks automatically. If <code>gh</code> is installed in a non-standard location,
-    you can set its path under <strong>Settings &gt; GitHub</strong>.
+    MeatFirewall uses the sign-in of the <code>gh</code> and <code>glab</code> command line tools and never asks you to paste
+    a token. One of the two is enough. If yours is missing or signed out, run <code>gh auth login</code> or
+    <code>glab auth login</code> in your terminal and switch back to the window: MeatFirewall checks again by itself. If a
+    tool is installed in a non-standard location, set its path under <strong>Settings &gt; General</strong>. You can add the
+    other host later; <strong>Settings &gt; GitHub &amp; GitLab</strong> shows the state of both.
+  </p>
+  <p>
+    For your company's own GitLab, run <code>glab auth login --hostname git.example.com</code> with its address. MeatFirewall
+    only contacts hosts that <code>glab</code> is signed in to. What GitLab calls a merge request is a pull request in the app
+    and in this manual.
   </p>
 
   <h3>2. Choose a reviewer model</h3>
@@ -95,14 +101,14 @@ import Screenshot from "../components/Screenshot.astro"
     <strong>Claude Code</strong>, <strong>OpenCode</strong>, or <strong>Antigravity</strong>.
   </p>
   <ul>
-    <li>Connecting an agent installs a lightweight hook that watches for <code>gh pr create</code>.</li>
+    <li>Connecting an agent installs a lightweight hook that watches for <code>gh pr create</code> and <code>glab mr create</code>.</li>
     <li>Restart the agent after installing the hook so it picks up the new configuration.</li>
     <li>When the agent opens a pull request, MeatFirewall captures the PR and its authoring sessions automatically.</li>
-    <li>You can also add any GitHub pull request manually at any time with <kbd>&#8984;N</kbd> (<kbd>Ctrl+N</kbd>).</li>
+    <li>Your open pull requests, and those waiting for your review, are listed without an agent too. Find any other in <a href="/reviewing/#your-list">your list</a>, or add it by its link with <kbd>&#8984;N</kbd> (<kbd>Ctrl+N</kbd>).</li>
   </ul>
 
   <div class="callout warn">
-    <strong>Windows note:</strong> Automatic agent hooks do not report PRs on Windows yet. Add pull requests by
-    pasting their GitHub URL with <kbd>Ctrl+N</kbd>.
+    <strong>Windows note:</strong> Agents cannot report their pull requests and sessions on Windows yet. Your open pull
+    requests are still listed from GitHub.
   </div>
 </ManualLayout>

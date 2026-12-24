@@ -60,7 +60,6 @@ test("GitHub's comments come without bots, replies and one-word answers, page af
 test("importing keeps them without the person's own, only for repositories that are here", async () => {
   const t = setup()
   t.addPR()
-  t.addPR("g", { url: "https://gitlab.com/o/lab/-/merge_requests/1", repo: "lab" })
   const me = (await t.github.viewer())!
   t.deps.prSearch.reviewComments = async () => [
     said("mira", "Name this"),
@@ -74,6 +73,28 @@ test("importing keeps them without the person's own, only for repositories that 
     expect(await ended(t)).toMatchObject({ comments: 3, people: ["mira", "jonas"] })
     await expect(t.call("peers.import", { owner: "else", repo: "where" })).rejects.toMatchObject({ code: "not_found" })
     expect((await t.call("peers.delete", { owner: "o", repo: "r" })).repos).toMatchObject([{ comments: 0, at: null }])
+  } finally {
+    t.deps.prSearch.reviewComments = async () => []
+  }
+})
+
+test("on GitLab they are read from its host, and kept apart from those of the same name on GitHub", async () => {
+  const t = setup()
+  t.addPR()
+  t.addPR("g", { url: "https://gitlab.com/o/r/-/merge_requests/1" })
+  const hosts: unknown[] = []
+  t.deps.prSearch.reviewComments = async (_o, _r, _on, host) => (hosts.push(host), [said("mira", "Name this")])
+  const lab = { owner: "o", repo: "r", host: "gitlab.com" }
+  try {
+    await t.call("peers.import", lab)
+    await new Promise((done) => setTimeout(done, 10))
+    const { repos } = await t.call("peers.list")
+    expect(repos.map((r: any) => [r.host, r.comments])).toEqual([
+      ["gitlab.com", 1],
+      [undefined, 0],
+    ])
+    expect(hosts).toEqual(["gitlab.com"])
+    expect((await t.call("peers.delete", lab)).repos.map((r: any) => r.comments)).toEqual([0, 0])
   } finally {
     t.deps.prSearch.reviewComments = async () => []
   }
@@ -133,6 +154,10 @@ test("they are kept by repository, and deleting them takes what briefs made of t
   store.clearCaches()
   expect(store.getPeerComments!("o", "r")).toMatchObject([{ author: "mira" }])
   expect(store.listPeerRepos()).toMatchObject([{ owner: "O", repo: "R", at: 5_000 }])
+  store.putPeerComments("o", "r", [said("jonas", "Elsewhere")], "gitlab.com")
+  expect(store.getPeerComments!("o", "r", "gitlab.com")).toMatchObject([{ author: "jonas" }])
+  store.putPeerComments("o", "r", null, "gitlab.com")
+  expect(store.getPeerComments!("o", "r")).toMatchObject([{ author: "mira" }])
   store.putPeerComments("o", "r", null)
   expect(store.getPeerComments!("o", "r")).toEqual([])
   expect(store.getBrief("o-r-1", "a.ts")).toMatchObject({ title: "t" })

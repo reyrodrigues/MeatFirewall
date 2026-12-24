@@ -52,7 +52,7 @@ const NAV_ITEMS: ReadonlyArray<NavEntry> = [
   },
   {
     id: "account",
-    label: "GitHub",
+    label: "GitHub & GitLab",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <circle cx="6" cy="5" r="2" />

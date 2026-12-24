@@ -64,6 +64,7 @@ export function createConfigHandlers(deps: ServerDeps): {
         logger.warn("tool check failed", { tool, ...errorInfo(err) })
         return safeError(err).message
       },
+      ...(deps.gitlabLogins ? { gitlabLogins: () => deps.gitlabLogins!({ force }) } : {}),
       checkGhAuth: async () => {
         const login = (await github.viewer({ force }).catch(() => undefined)) ?? null
         return { login, ok: true, detail: login ? null : "Could not read the signed-in account. Check `gh auth status`." }

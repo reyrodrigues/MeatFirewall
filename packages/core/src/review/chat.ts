@@ -51,7 +51,7 @@ const NO_TOOLS = "This model could not use tools here, so it answered without re
 const NO_EFFORT = "This host refused the effort setting, so the model's default was used."
 const NEITHER =
   "This host refused tools and the effort setting, so it answered without reading the repository, at the model's default effort."
-const NO_COMMIT = "GitHub did not give the pull request's latest commit, so this was answered without reading the repository."
+const NO_COMMIT = "The host did not give the pull request's latest commit, so this was answered without reading the repository."
 
 /** What the answer had to do without, or "". */
 function without(missing: { tools: boolean; effort: boolean; commit: boolean }): string {

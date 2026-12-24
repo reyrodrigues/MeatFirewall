@@ -85,3 +85,9 @@ export function codeHostOf(url: string): CodeHost {
   const m = GITLAB_URL.exec(url)
   return m ? gitlabHost(m[1]!.toLowerCase()) : GITHUB
 }
+
+/** The same pull request, however its address is spelled. Hosts ignore case in names, and ids do not tell `a-b/c` from `a/b-c`. */
+export function samePR(a: Omit<MRAddress, "id">, b: Omit<MRAddress, "id">): boolean {
+  const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase()
+  return a.number === b.number && same(a.owner, b.owner) && same(a.repo, b.repo) && codeHostOf(a.url).host === codeHostOf(b.url).host
+}

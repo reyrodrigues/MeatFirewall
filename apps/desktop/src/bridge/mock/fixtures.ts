@@ -35,6 +35,8 @@ export interface MockFile {
 
 export interface MockPR {
   id: string
+  /** Only for one that is not on GitHub. */
+  url?: string
   owner: string
   repo: string
   number: number
@@ -567,17 +569,19 @@ export const WORKER_PR: MockPR = {
   ],
 }
 
-/** On GitHub, but not in the app. */
+/** On GitHub and GitLab, but not in the app. */
 export const FOUND_PRS: FoundPR[] = (
   [
     ["acme/site", 88, "Shorten the sign-up form", "lee", "open"],
     ["acme/api", 231, "Return 429 with a Retry-After header", "dana", "open"],
     ["acme/api", 229, "Pagination for the audit log", "lee", "draft"],
+    ["acme/tools/billing", 17, "Round invoices once, not per line", "mira", "open", "gitlab.com"],
   ] as const
-).map(([name, number, title, author, state], i) => {
-  const [owner, repo] = name.split("/") as [string, string]
+).map(([name, number, title, author, state, gitlab], i) => {
+  const cut = name.lastIndexOf("/")
+  const [owner, repo] = [name.slice(0, cut), name.slice(cut + 1)]
   return {
-    url: `https://github.com/${name}/pull/${number}`,
+    url: gitlab ? `https://${gitlab}/${name}/-/merge_requests/${number}` : `https://github.com/${name}/pull/${number}`,
     owner,
     repo,
     number,

@@ -57,13 +57,16 @@ export interface OpenStoreOptions extends OpenDbOptions {
 const remoteRow = z.object({ url: z.string(), author: z.string(), updatedAt: z.string() })
 const touchList = z.array(fileTouch)
 const peerRow = z.object({
+  /** Left out for GitHub. */
+  host: z.string().optional(),
   owner: z.string(),
   repo: z.string(),
   comments: z.array(
     z.object({ author: z.string(), body: z.string(), path: z.string(), hunk: z.string(), url: z.string(), createdAt: z.number() }),
   ),
 })
-const repoId = (owner: string, repo: string) => `${owner}/${repo}`.toLowerCase()
+const repoId = (owner: string, repo: string, host = "github.com") =>
+  `${host === "github.com" ? "" : `${host}/`}${owner}/${repo}`.toLowerCase()
 
 /** Database files this process currently has open: their streaming messages are still live. */
 const openFiles = new Map<string, number>()
@@ -645,16 +648,16 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
           return row ? [{ ...row, at: r.at }] : []
         }),
       ),
-    getPeerComments: (owner, repo) =>
+    getPeerComments: (owner, repo, host) =>
       guard(() => {
-        const r = one<{ data: string }>("SELECT data FROM peer_comments WHERE repo = ?", repoId(owner, repo))
-        return (r && read(peerRow, json(r.data), "peer_comments", repoId(owner, repo))?.comments) ?? []
+        const r = one<{ data: string }>("SELECT data FROM peer_comments WHERE repo = ?", repoId(owner, repo, host))
+        return (r && read(peerRow, json(r.data), "peer_comments", repoId(owner, repo, host))?.comments) ?? []
       }),
-    putPeerComments: (owner, repo, comments) =>
+    putPeerComments: (owner, repo, comments, host = "github.com") =>
       write(() => {
-        const id = repoId(owner, repo)
+        const id = repoId(owner, repo, host)
         if (comments) {
-          const row = check(peerRow, { owner, repo, comments }, "comments")
+          const row = check(peerRow, { owner, repo, ...(host === "github.com" ? {} : { host }), comments }, "comments")
           run(
             "INSERT INTO peer_comments (repo, at, data) VALUES (?, ?, ?) ON CONFLICT (repo) DO UPDATE SET at = excluded.at, data = excluded.data",
             id,
@@ -666,8 +669,10 @@ function createStore(db: Database, logger: Logger | undefined, clockNow: () => n
         run("DELETE FROM peer_comments WHERE repo = ?", id)
         run(
           `UPDATE briefs SET data = json_remove(data, '$.remarks') WHERE json_valid(data)
-             AND pr_id IN (SELECT id FROM prs WHERE json_valid(data) AND lower(json_extract(data, '$.owner') || '/' || json_extract(data, '$.repo')) = ?)`,
-          id,
+             AND pr_id IN (SELECT id FROM prs WHERE json_valid(data) AND lower(json_extract(data, '$.owner') || '/' || json_extract(data, '$.repo')) = ?
+               AND lower(json_extract(data, '$.url')) LIKE ?)`,
+          repoId(owner, repo),
+          `https://${host.toLowerCase()}/%`,
         )
       }),
     saveImport: (report) =>

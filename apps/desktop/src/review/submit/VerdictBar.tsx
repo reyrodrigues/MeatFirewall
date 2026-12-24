@@ -15,6 +15,8 @@ export interface SubmitReadinessButtonProps {
   onOpenSubmit: () => void
   /** Given once the review or the context is on GitHub: there is nothing left but to put the pull request away. */
   onClosePr?: () => void
+  /** Where the pull request is, in words. */
+  host?: string
   disabled?: boolean
   className?: string
 }
@@ -28,6 +30,7 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
   isSelfReview = false,
   onOpenSubmit,
   onClosePr,
+  host = "GitHub",
   disabled = false,
   className,
 }: SubmitReadinessButtonProps) {
@@ -61,20 +64,20 @@ export const SubmitReadinessButton = memo(function SubmitReadinessButton({
       {finished && (
         <div className="mf-submit-bar__done" role="status">
           <b>
-            {count === 1 ? "The file is" : `All ${count} files are`} {isSelfReview ? "checked" : "reviewed"}
+            Well done. {count === 1 ? "The file is" : `All ${count} files are`} {isSelfReview ? "checked" : "reviewed"}
           </b>
           <span>
             {isSelfReview
-              ? "Upload the context, and your colleagues see on GitHub why each file changed and what you flagged."
+              ? "Upload the context, and your colleagues see on the pull request why each file changed and what you flagged."
               : readiness.changesCount > 0
-                ? "Submit to request changes on GitHub, with your notes. You see it before it is sent."
-                : "Submit to approve it on GitHub. You see it before it is sent."}
+                ? `Submit to request changes on ${host}, with your notes. You see it before it is sent.`
+                : `Submit to approve it on ${host}. You see it before it is sent.`}
           </span>
         </div>
       )}
       {statusText && <span className="mf-submit-bar__status">{statusText}</span>}
       {onClosePr && (
-        <Button size="sm" disabled={disabled} title="Take it out of your list. Nothing changes on GitHub." onClick={onClosePr}>
+        <Button size="sm" disabled={disabled} title={`Take it out of your list. Nothing changes on ${host}.`} onClick={onClosePr}>
           Remove from list
         </Button>
       )}
@@ -113,6 +116,8 @@ const WORDS = {
 
 export interface VerdictBarProps {
   prId: string
+  /** Where the pull request is, in words. */
+  host?: string
   file: FileRow
   /** Diff hash returned by `files.diff` for what is currently on screen. Approve / Request changes stay disabled until present. */
   diffHash?: string
@@ -139,6 +144,7 @@ export interface VerdictBarProps {
  */
 export const VerdictBar = memo(function VerdictBar({
   prId,
+  host,
   file,
   diffHash,
   files,
@@ -470,6 +476,7 @@ export const VerdictBar = memo(function VerdictBar({
           isSelfReview={isSelfReview}
           onOpenSubmit={onOpenSubmit}
           onClosePr={onClosePr}
+          host={host}
           disabled={disabled || busy}
         />
       )}

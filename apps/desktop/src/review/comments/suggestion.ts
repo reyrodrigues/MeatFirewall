@@ -1,4 +1,4 @@
-/** ```suggestion blocks: code that GitHub offers to put in place of the lines a comment is on. */
+/** ```suggestion blocks: code that the host offers to put in place of the lines a comment is on. */
 export const SUGGESTION = "suggestion"
 
 const runs = (text: string) => Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length))

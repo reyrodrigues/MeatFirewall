@@ -117,7 +117,7 @@ export function OfflineBanner({ message, onRefresh, refreshing = false }: Offlin
         )
       }
     >
-      {message || "GitHub can't be reached. This is the last saved copy, which may be out of date."}
+      {message || "The pull request can't be reached. This is the last saved copy, which may be out of date."}
     </NoticeBanner>
   )
 }

@@ -73,15 +73,15 @@ test("many that wait do not push the search away", () => {
   expect(titles("Assigned to you")).toHaveLength(9)
 })
 
-test("it says that nothing waits only when GitHub has said so", () => {
+test("it says that nothing waits only when that is known", () => {
   const { unmount } = home([pr(1)], { theirs: "asking" })
-  expect(region("Assigned to you").textContent).toContain("Asking GitHub")
+  expect(region("Assigned to you").textContent).toContain("Looking for what is waiting for you")
   unmount()
   const failed = home([pr(1)], { theirs: "failed" })
-  expect(region("Assigned to you").textContent).toContain("GitHub could not say")
+  expect(region("Assigned to you").textContent).toContain("could not be read in full")
   failed.unmount()
   home([pr(1)])
-  expect(region("Assigned to you").textContent).toContain("Nothing is waiting for you")
+  expect(region("Assigned to you").textContent).toContain("The smoker's empty")
 })
 
 test("a search leaves what waits where it is and says what matches there", async () => {

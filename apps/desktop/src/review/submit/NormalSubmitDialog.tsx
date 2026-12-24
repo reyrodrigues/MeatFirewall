@@ -40,7 +40,7 @@ function eventLabel(event: SubmitPlan["event"]): string {
 /**
  * Normal review submit dialog (§5.4, §7.2, CONTRACT fd3ae9d).
  * Lists change-request notes, unseen files, and secret scan findings (redacted by default)
- * before anything is sent to GitHub. Only the plan on screen is ever sent; when it no longer
+ * before anything is sent. Only the plan on screen is ever sent; when it no longer
  * holds, the new one is shown and publishing takes another click.
  */
 export function NormalSubmitDialog({
@@ -57,8 +57,8 @@ export function NormalSubmitDialog({
   const draftKey = `submit-summary:${prId}`
   const [submitting, setSubmitting] = useState(false)
   const [contextExpanded, setContextExpanded] = useState(false)
-  /** The review is posted, but the context for the next reviewer is not. */
-  const [unshared, setUnshared] = useState<{ message: string; event: ReviewEvent; headSha: string } | null>(null)
+  /** The review is posted, but the context for the next reviewer is not, or its host did not take all of it as asked. */
+  const [unshared, setUnshared] = useState<{ message: string; title: string; event: ReviewEvent; headSha: string } | null>(null)
   const busy = useRef(false)
   const { headMoved, expected, report } = useHeadGuard(core, prId, open, shownHeadSha, shownFiles)
 
@@ -119,7 +119,14 @@ export function NormalSubmitDialog({
       summaryRef.current?.clear()
       draftStore.remove(draftKey)
       flareLogo()
-      if (sent.contextError) return setUnshared({ message: sent.contextError, event, headSha: currentPlan.headSha })
+      const left = [sent.notice, sent.contextError].filter(Boolean).join(" ")
+      if (left)
+        return setUnshared({
+          message: sent.contextError ? `${left}${/[.!?]$/.test(left) ? "" : "."} Your review itself is on the pull request.` : left,
+          title: sent.contextError ? "The next reviewer does not get this context" : "Your review is posted, with one difference",
+          event,
+          headSha: currentPlan.headSha,
+        })
       onPublished?.({ event, headSha: currentPlan.headSha })
       onClose()
     } catch (err) {
@@ -150,17 +157,14 @@ export function NormalSubmitDialog({
       <Modal
         open={open}
         onClose={close}
-        title="Review published, context not uploaded"
+        title="Review published"
         footer={
           <Button variant="primary" onClick={close}>
             Done
           </Button>
         }
       >
-        <ErrorBanner
-          title="The next reviewer does not get this context"
-          message={`${unshared.message} Your review itself is on the pull request.`}
-        />
+        <ErrorBanner title={unshared.title} message={unshared.message} />
       </Modal>
     )
   }
@@ -176,7 +180,7 @@ export function NormalSubmitDialog({
       title={plan ? eventLabel(plan.event) : "Preparing review…"}
       description={
         plan
-          ? `You approved ${plan.approved.length} of ${plan.total} files${plan.changes.length ? ` and asked for changes in ${plan.changes.length}` : ""}. Nothing reaches GitHub until you publish.`
+          ? `You approved ${plan.approved.length} of ${plan.total} files${plan.changes.length ? ` and asked for changes in ${plan.changes.length}` : ""}. Nothing is posted until you publish.`
           : undefined
       }
       footer={

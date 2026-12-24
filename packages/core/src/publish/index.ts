@@ -23,7 +23,7 @@ export type RemoteContextInfo = NonNullable<Output<"prs.get">["remoteContext"]>
 export interface RemoteContextService extends RemoteContextReader {
   /**
    * Downloads the PR author's context comment and stores it. Null when there is none to use,
-   * including on your own PR. Then what a colleague's model worked out is taken, if they shared it. Throws when GitHub cannot be read, keeping what was stored.
+   * including on your own PR. Then what a colleague's model worked out is taken, if they shared it. Throws when the host cannot be read, keeping what was stored.
    */
   importContext(prId: string): Promise<RemoteContextInfo | null>
 }
@@ -72,7 +72,7 @@ export function createRemoteContext(deps: RemoteContextDeps): RemoteContextServi
     forReviewer: reader.forReviewer,
     async importContext(prId) {
       const pr = requirePR(deps, prId)
-      const [viewer, details] = await Promise.all([deps.github.viewer(), deps.github.details(pr)])
+      const [viewer, details] = await Promise.all([deps.github.viewer({ pr }), deps.github.details(pr)])
       const author = details.data.author
       if (!author || sameLogin(viewer, author)) return null
       // Only the PR's author: anyone can comment, and a planted context would feed the reviewer false history.

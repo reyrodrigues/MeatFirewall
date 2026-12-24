@@ -7,7 +7,7 @@ import "./onboarding.css"
 
 const HOST_TEXT: Record<Exclude<CodeHostState, "connected">, string> = {
   checking: "Checking for a sign-in on this computer…",
-  "signed-out": "The GitHub CLI is installed, but signed out.",
+  "signed-out": "The command line tool is installed, but signed out.",
   missing: "So that pull requests can be read and reviews sent.",
   unknown: "The sign-in could not be checked.",
 }
@@ -55,7 +55,7 @@ export interface SetupWelcomeProps {
 
 /** The window while there are no pull requests: what is left to set up, then the first review. */
 export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }: SetupWelcomeProps) {
-  const { state, login } = useCodeHost(covered)
+  const { state, accounts } = useCodeHost(covered)
   const connected = state === "connected"
   const ready = connected && Boolean(model)
   // One thing to do next, and only that one is the filled button.
@@ -74,7 +74,7 @@ export function SetupWelcome({ model, covered, onSetup, onAddPr, onOpenAgents }:
           done={connected}
           fresh={atFirst.current?.connected === false}
           title="Connect GitHub or GitLab"
-          text={connected ? `Signed in to GitHub as @${login}` : HOST_TEXT[state]}
+          text={connected ? `Signed in to ${accounts.join(" and ")}` : HOST_TEXT[state]}
           action={
             <Button
               variant={next === 1 ? "primary" : connected ? "ghost" : "outline"}

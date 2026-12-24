@@ -75,7 +75,7 @@ describe("AgentsSettings (WP 3B)", () => {
 })
 
 describe("AccountSettings (WP 3B)", () => {
-  test("shows gh status, and nothing to sign in to besides it", async () => {
+  test("shows both hosts, and one check for the two", async () => {
     const client = createMockCore({ latencyMs: 0 })
 
     render(
@@ -85,13 +85,37 @@ describe("AccountSettings (WP 3B)", () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText("Signed in as @sam")).toBeTruthy()
+      expect(screen.getAllByText("Signed in as @sam")).toHaveLength(2)
+      expect(screen.getByText("/opt/homebrew/bin/glab")).toBeTruthy()
       expect(screen.getByText("/opt/homebrew/bin/gh")).toBeTruthy()
       expect(screen.getByText("2.83.0")).toBeTruthy()
     })
 
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Check again"])
     expect(screen.queryByRole("switch")).toBeNull()
+  })
+
+  test("with one host connected, the other is an offer and not a problem", async () => {
+    const client = createMockCore({ latencyMs: 0 })
+    const real = client.call.bind(client)
+    client.call = (async (method: string, input: unknown) => {
+      const answer = await real(method as "tools.status", input as object)
+      if (method !== "tools.status") return answer
+      return {
+        ...answer,
+        tools: answer.tools.map((t) => (t.name === "gh" ? { ...t, path: null, version: null, ok: false, detail: "Not found" } : t)),
+        ghLogin: null,
+        gitlabLogins: [{ host: "git.corp.example", login: "sam" }],
+      }
+    }) as typeof client.call
+    render(
+      <CoreProvider client={client}>
+        <AccountSettings />
+      </CoreProvider>,
+    )
+    expect(await screen.findByText("Signed in as @sam on git.corp.example")).toBeTruthy()
+    expect(screen.getByText("Use GitHub too")).toBeTruthy()
+    expect(screen.queryByText(/CLI not found/)).toBeNull()
   })
 
   test("shows gh auth login help when gh is signed out", async () => {

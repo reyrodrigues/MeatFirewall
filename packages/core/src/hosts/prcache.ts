@@ -28,11 +28,7 @@ export function parseResponse<T>(schema: z.ZodType<T>, text: string, hostName: s
 }
 
 /** Wraps a write failure that may still have succeeded on the host with `maybeApplied: true`. */
-export async function withMaybeApplied<T>(
-  fn: () => Promise<T>,
-  classify: (err: unknown) => AppError,
-  noun: "pull request" | "merge request",
-): Promise<T> {
+export async function withMaybeApplied<T>(fn: () => Promise<T>, classify: (err: unknown) => AppError, noun: string): Promise<T> {
   try {
     return await fn()
   } catch (err) {

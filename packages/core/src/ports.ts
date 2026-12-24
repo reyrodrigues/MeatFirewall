@@ -66,9 +66,9 @@ export interface DataStore {
   /** Bytes of GitHub, touch and model caches. */
   cacheBytes(): number
   clearCaches(): void
-  listPeerRepos(): { owner: string; repo: string; at: number; comments: PeerComment[] }[]
+  listPeerRepos(): { owner: string; repo: string; host?: string; at: number; comments: PeerComment[] }[]
   /** In place of what was kept. Null forgets them, and what briefs made of them. */
-  putPeerComments(owner: string, repo: string, comments: PeerComment[] | null): void
+  putPeerComments(owner: string, repo: string, comments: PeerComment[] | null, host?: string): void
   saveImport(report: Omit<ImportReport, "at">): void
   lastImport(): ImportReport | undefined
 }
@@ -124,7 +124,7 @@ export interface Store {
   putModels(connectionId: string, models: ModelInfo[]): void
 
   /** Newest first. */
-  getPeerComments?(owner: string, repo: string): PeerComment[]
+  getPeerComments?(owner: string, repo: string, host?: string): PeerComment[]
 
   getSettings(): Settings
   updateSettings(patch: Partial<Settings>): Settings
@@ -166,7 +166,7 @@ export interface IssueComment {
   url: string
   createdAt: string
   updatedAt: string
-  /** The writer's role in the repository, as GitHub names it. */ association?: string
+  /** The writer's role in the repository, in GitHub's words. */ association?: string
 }
 export type PRKey = Pick<PRRecord, "id" | "url" | "owner" | "repo" | "number">
 
@@ -212,12 +212,12 @@ export interface PeerComment {
 }
 
 export interface PRSearch {
-  /** The newest comments on lines in a repository's pull requests, without those of bots and without replies. */
-  reviewComments(owner: string, repo: string, onRead?: (looked: number) => void): Promise<PeerComment[]>
+  /** The newest comments on lines in a repository's pull requests, without those of bots and without replies. On GitHub unless `host` names a GitLab. */
+  reviewComments(owner: string, repo: string, onRead?: (looked: number) => void, host?: string): Promise<PeerComment[]>
   /** Pull requests in the repositories the person can use, or that involve them. */
-  find(query: string): Promise<{ prs: FoundPR[]; more: boolean }>
-  /** Every open one they opened, are assigned to, or are asked to review. `complete` is false when GitHub held some back. */
-  mine(): Promise<{ prs: MyPR[]; complete: boolean }>
+  find(query: string): Promise<{ prs: FoundPR[]; more: boolean; /** Hosts that could not be searched. */ failed?: string[] }>
+  /** Every open one they opened, are assigned to, or are asked to review. `complete` names the hosts that held none back, `failed` those that gave no answer. */
+  mine(): Promise<{ prs: MyPR[]; complete: string[]; failed?: string[] }>
 }
 
 /** A code host. github/ implements it through `gh`, gitlab/ through `glab`. */
@@ -255,7 +255,7 @@ export interface GitHub {
       event: ReviewEvent
       body: string
       commitSha: string
-      /** On lines of the diff. Only GitHub is ever given any. */ comments?: {
+      /** On lines of the diff. */ comments?: {
         path: string
         side: "old" | "new"
         line: number

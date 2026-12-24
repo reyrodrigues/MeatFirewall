@@ -14,7 +14,7 @@ export type { DiffTools, FileMap, Sessions, SessionTranscript }
 
 export { changedLines, chunkDiff, chunkText, LARGE_FILE_LINES, MAX_CHUNK_ROWS } from "@meatfirewall/shared"
 export { diffHash, fileDiff } from "./diff.ts"
-export { githubSlug, WINDOW_MS } from "./discover.ts"
+export { repoSlug, WINDOW_MS } from "./discover.ts"
 export {
   exportOpencodeSession,
   listOpencodeSessions,

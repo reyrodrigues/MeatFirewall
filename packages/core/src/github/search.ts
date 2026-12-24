@@ -5,6 +5,7 @@
 import type { FoundPR } from "@meatfirewall/shared"
 import { z } from "zod"
 import { parseResponse } from "../hosts/prcache.ts"
+import { kept, SHOWN, shown } from "../hosts/search.ts"
 import type { Clock, MyPR, PeerComment, PRSearch, ToolRunner } from "../ports.ts"
 import { classifyGh } from "./errors.ts"
 import { validRepo } from "./url.ts"
@@ -15,7 +16,6 @@ const OPEN_TTL_MS = 60_000
 const TIMEOUT_MS = 20_000
 /** Of 100 repositories each. */
 const MAX_REPO_PAGES = 10
-const SHOWN = 20
 /** A word that is in more repository names than this says little about which one is meant. */
 const MAX_NAMED = 8
 
@@ -93,18 +93,6 @@ const nameOf = (p: FoundPR) => `${p.owner}/${p.repo}`.toLowerCase()
 const lower = (text: string) => text.toLowerCase()
 
 export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clock }): PRSearch {
-  /** Kept while it is fresh, shared while it is on its way, and forgotten when it failed. */
-  function kept<T>(ttl: number, load: () => Promise<T>): () => Promise<T> {
-    let last: { at: number; value: Promise<T> } | undefined
-    return () => {
-      if (last && clock.now() - last.at < ttl) return last.value
-      const mine = { at: clock.now(), value: load() }
-      last = mine
-      mine.value.catch(() => last === mine && (last = undefined))
-      return mine.value
-    }
-  }
-
   async function gh<T>(args: string[], schema: z.ZodType<T>, input?: string, timeoutMs = TIMEOUT_MS): Promise<T> {
     try {
       const { stdout } = await tools.run("gh", ["api", "--hostname", "github.com", ...args], { timeoutMs, input })
@@ -124,7 +112,7 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
     return all
   }
 
-  const scope = kept(SCOPE_TTL_MS, async (): Promise<Scope> => {
+  const scope = kept(clock, SCOPE_TTL_MS, async (): Promise<Scope> => {
     const [own, shared] = await Promise.all([repos("owner,organization_member"), repos("collaborator")])
     const owners = [...new Set(own.map((r) => r.owner))]
     const theirs = shared.filter((r) => !owners.includes(r.owner))
@@ -165,7 +153,7 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
   }
 
   const base = (s: Scope, rest: string) => [...(s.all ? [`is:pr ${s.all} ${rest}`] : []), `is:pr involves:@me ${rest}`]
-  const open = kept(OPEN_TTL_MS, async () => run(base(await scope(), "is:open archived:false sort:updated-desc"), 100))
+  const open = kept(clock, OPEN_TTL_MS, async () => run(base(await scope(), "is:open archived:false sort:updated-desc"), 100))
 
   async function openOnes(who: string, role: MyPR["role"]): Promise<{ prs: MyPR[]; complete: boolean }> {
     const prs: MyPR[] = []
@@ -207,7 +195,7 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       for (const p of lists.flatMap((l) => l.prs)) if (!all.has(p.url)) all.set(p.url, p)
       for (const p of lists[1].prs) all.set(p.url, { ...all.get(p.url)!, assigned: true })
       for (const p of lists[2].prs) all.set(p.url, { ...all.get(p.url)!, asked: true })
-      return { prs: [...all.values()], complete: lists.every((l) => l.complete) }
+      return { prs: [...all.values()], complete: lists.every((l) => l.complete) ? ["github.com"] : [] }
     },
 
     async reviewComments(owner, repo, onRead) {
@@ -289,10 +277,4 @@ export function createPRSearch({ tools, clock }: { tools: ToolRunner; clock: Clo
       return shown(wanted, remote.more && !(narrow && numbers.size), (p) => (numbers.has(p.number) ? 0 : hasAll(p) ? 1 : 2))
     },
   }
-}
-
-/** Best match first, then the latest. */
-function shown(prs: FoundPR[], more: boolean, rank: (p: FoundPR) => number) {
-  const sorted = [...prs].sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt))
-  return { prs: sorted.slice(0, SHOWN), more: more || sorted.length > SHOWN }
 }

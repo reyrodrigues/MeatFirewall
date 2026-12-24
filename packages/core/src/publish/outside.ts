@@ -2,7 +2,7 @@
  * Comments on lines that the diff leaves out. A host takes none there, so they go on the nearest line of the
  * diff and say which lines they mean. GitHub shows the code of a link that stands on a line of its own.
  */
-import { lineName, pageOf, type LineComment } from "@meatfirewall/shared"
+import { codeHostOf, lineName, pageOf, type LineComment } from "@meatfirewall/shared"
 
 const SUGGESTED = /^ {0,3}(`{3,}|~{3,})suggestion\b.*\n([\s\S]*?)^ {0,3}\1[`~]*[ \t]*$/gm
 
@@ -27,8 +27,12 @@ export function suggestionsAsDiff(body: string, code: string): string {
   })
 }
 
+/** GitLab wants to be told how many lines above the commented one go too. */
+export const suggestionsForGitLab = (body: string, above: number): string =>
+  body.replace(SUGGESTED, (block: string, fence: string) => block.replace(`${fence}suggestion`, `${fence}suggestion:-${above}+0`))
+
 export function aboutLines(at: Pick<LineComment, "path" | "line" | "startLine">, prUrl: string, headSha: string): string {
   const start = at.startLine ?? at.line
   const page = pageOf({ prUrl, headSha, path: at.path, line: { side: "new", line: start, other: 0 } })
-  return `About ${lineName({ ...at, side: "new" })}, outside this diff:\n${page}${at.line > start ? `-L${at.line}` : ""}`
+  return `About ${lineName({ ...at, side: "new" })}, outside this diff:\n${page}${at.line > start ? `-${codeHostOf(prUrl).kind === "gitlab" ? "" : "L"}${at.line}` : ""}`
 }

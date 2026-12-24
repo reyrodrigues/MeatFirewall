@@ -437,19 +437,19 @@ test("voice: publishing is opened, read, and confirmed", async ({ page }) => {
   await say("publish")
   await expect(prompt).toContainText("Hold V and say “upload”")
   await hold(page, "publish")
-  await expect(prompt).toContainText("Upload this to GitHub?")
+  await expect(prompt).toContainText("Upload this to the pull request?")
   await expect(dialog).toBeVisible()
   await say("cancel")
-  await expect(prompt).not.toContainText("Upload this to GitHub?")
+  await expect(prompt).not.toContainText("Upload this to the pull request?")
   await say("cancel")
   await expect(dialog).toHaveCount(0)
   await hold(page, "publish")
   await expect(dialog.getByRole("button", { name: "Upload context", exact: true })).toBeEnabled()
   await hold(page, "publish")
-  await expect(prompt).toContainText("Upload this to GitHub?")
+  await expect(prompt).toContainText("Upload this to the pull request?")
   await say("confirm")
   await expect(dialog).toBeVisible()
-  await expect(prompt).toContainText("Upload this to GitHub?")
+  await expect(prompt).toContainText("Upload this to the pull request?")
   await hold(page, "confirm")
   await expect(dialog).toHaveCount(0)
   await page.locator(".app-toast").getByRole("button", { name: "Keep in list" }).click()
@@ -605,7 +605,7 @@ test("settings: the real screens, one ⌘, and nothing that pretends to work", a
   const settings = page.getByRole("dialog", { name: "Settings" })
   await expect(settings.getByRole("navigation", { name: "Settings sections" })).toBeVisible()
   for (const [section, gone] of [
-    ["GitHub", /Sign in|sync/i],
+    ["GitHub & GitLab", /Sign in|sync/i],
     ["Data & Privacy", /Export…|Import…|Delete/],
     ["General", /Check now|Launch at login|Show menu bar icon/],
   ] as const) {
@@ -637,7 +637,7 @@ test("a new user is taken from the empty window through GitHub, then the model",
   await middle.getByRole("button", { name: "Connect GitHub or GitLab" }).click()
   await expect(setup).toContainText("Step 1 of 2")
   await expect(setup.getByRole("region", { name: "GitHub" })).toContainText("gh auth login")
-  await expect(setup).toContainText("GitLab is not available yet")
+  await expect(setup.getByRole("region", { name: "GitLab" })).toContainText("not installed")
   await setup.getByRole("button", { name: "Check again" }).click()
   await expect(setup).toContainText("Signed in as @sam")
   await setup.getByRole("button", { name: "Continue" }).click()
@@ -826,7 +826,7 @@ test("⌘K finds pull requests on GitHub and opens one that was not in the app",
   const active = page.locator('.app-search [aria-selected="true"]')
   await page.keyboard.press("Meta+k")
   // The open ones are there before anything is typed, below what is in the app.
-  await expect(page.locator(".app-search__group").last()).toHaveText("On GitHub")
+  await expect(page.locator(".app-search__group", { hasText: "On Git" })).toHaveText(["On GitHub", "On GitLab"])
   await expect(page.getByRole("option", { name: /Retry-After/ })).toContainText("acme/api #231")
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/find-open.png` })
 
@@ -874,7 +874,7 @@ test("⌘K keeps the highlighted result when GitHub answers late, and works with
   await page.locator(".titlebar").waitFor()
   await page.keyboard.press("Meta+k")
   await box.fill("settings")
-  await expect(page.locator(".app-search__status")).toContainText("GitHub could not be searched")
+  await expect(page.locator(".app-search__status")).toContainText("could not be searched online")
   await expect(active).toContainText(/Settings|Models/)
 })
 
@@ -1281,7 +1281,7 @@ test("a concern leads to its lines, until the walkthrough goes on", async ({ pag
 
 test("while GitHub is still being asked, the window says so and does not start the setup", async ({ page }) => {
   await page.goto("/?mock=checking&latency=0")
-  await expect(page.getByText("Looking for your pull requests on GitHub…")).toBeVisible()
+  await expect(page.getByText("Looking for your pull requests…")).toBeVisible()
   await expect(page.getByRole("heading", { name: /first review|first pull request/ })).toHaveCount(0)
 })
 

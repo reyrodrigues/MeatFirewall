@@ -127,5 +127,5 @@ test("mine: every open one they opened, are assigned to or are asked to review, 
     [false, true],
   ])
   expect(prs[0]).toMatchObject({ files: 3, additions: 1, deletions: 2, createdAt: Date.parse("2026-12-01T00:00:00Z") })
-  expect(complete).toBe(true)
+  expect(complete).toEqual(["github.com"])
 })

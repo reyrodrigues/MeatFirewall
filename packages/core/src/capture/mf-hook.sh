@@ -3,7 +3,7 @@
 #
 # usage: mf-hook <claude-code|antigravity>    (hook event JSON on stdin)
 #
-# Saves session starts and `gh pr create` events to <home>/inbox for the app to
+# Saves session starts and `gh pr create` or `glab mr create` events to <home>/inbox for the app to
 # process. It decides nothing: the strict check lives in the app. It must never
 # disturb the agent, so it always exits 0 and prints nothing ({} for Antigravity).
 
@@ -27,7 +27,7 @@ mf_main() {
   esac
   [ ${#payload} -le 4194304 ] || return
 
-  if printf '%s' "$payload" | grep -E -q 'gh([[:space:]]|\\[tn])+pr([[:space:]]|\\[tn])+create'; then
+  if printf '%s' "$payload" | grep -E -q '(gh([[:space:]]|\\[tn])+pr|glab([[:space:]]|\\[tn])+mr)([[:space:]]|\\[tn])+(create|new)'; then
     kind=p
     max=1000
   elif printf '%s' "$payload" | grep -E -q '"(hook_event_name|hookEventName)"[[:space:]]*:[[:space:]]*"SessionStart"'; then

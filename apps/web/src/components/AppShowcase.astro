@@ -18,12 +18,20 @@ const slides: ShowcaseSlide[] = [
     caption: "Files sorted by severity on the left, diff in the middle, model brief and line comments on the right.",
   },
   {
+    id: "home",
+    label: "Your PRs",
+    badge: "Waiting on top",
+    src: "/images/home.jpg",
+    alt: "Your pull requests in MeatFirewall: Assigned to you on top, then a search field, the ones you opened, and pull requests available to add",
+    caption: "What waits for you stays on top. Below it, one field finds every other open PR in the repositories you work in.",
+  },
+  {
     id: "colleague",
     label: "Colleague PR",
     badge: "Shared context",
     src: "/images/colleague.jpg",
     alt: "Reviewing a colleague's PR in MeatFirewall with inherited briefs, author flags, and line comments",
-    caption: "Paste any GitHub PR URL. Inherit the author's briefs, flags, and agent sessions—or let your model reconstruct them.",
+    caption: "Open a teammate's PR and inherit the author's briefs, flags, and agent sessions—or let your model reconstruct them.",
   },
   {
     id: "comments",
@@ -31,7 +39,15 @@ const slides: ShowcaseSlide[] = [
     badge: "Less bot noise",
     src: "/images/comments.jpg",
     alt: "The Comments tab with comments on lines, a long bot report cut short, and a hidden comment that says why",
-    caption: "Comments from GitHub sit at their lines. Long bot reports are cut short, and the ones with nothing for you are hidden, each with a reason.",
+    caption: "Comments from GitHub or GitLab sit at their lines. Long bot reports are cut short, and the ones with nothing for you are hidden, each with a reason.",
+  },
+  {
+    id: "suggestion",
+    label: "Suggest a change",
+    badge: "One-click fix",
+    src: "/images/suggestion.jpg",
+    alt: "A line comment in MeatFirewall with a suggested change shown as a removed and an added line",
+    caption: "Select lines, comment, and suggest the code you would rather see. The author applies it with one click.",
   },
   {
     id: "voice",
@@ -47,15 +63,15 @@ const slides: ShowcaseSlide[] = [
     badge: "Pre-flight gate",
     src: "/images/upload.jpg",
     alt: "The Upload context and Submit review dialog showing exact text and automatic secret redaction",
-    caption: "Preview the exact comment before it touches GitHub. Anything shaped like a key or token is redacted by default.",
+    caption: "Preview the exact comment before it is posted. Anything shaped like a key or token is redacted by default.",
   },
   {
     id: "search",
     label: "⌘K Search",
     badge: "Instant jump",
     src: "/images/search.jpg",
-    alt: "The Command-K command palette searching files, code, briefs, comments, actions, and GitHub PRs",
-    caption: "Press ⌘K to search files, code, briefs, comments, settings, and every PR you can access on GitHub.",
+    alt: "The Command-K command palette searching files, code, briefs, comments, actions, and open PRs",
+    caption: "Press ⌘K to search files, code, briefs, comments, settings, and the open PRs in your repositories.",
   },
 ];
 ---

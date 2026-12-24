@@ -125,7 +125,7 @@ describe("briefs belong to one PR and one diff", () => {
       m === "briefs.get" ? state({ status: error ? "error" : "idle", error }) : { started: true, remoteContext: null },
     )
     render(pane(core, "A"))
-    await screen.findByText("No brief yet")
+    await screen.findByText("Still raw")
     error = "The host rejected the key (401)"
     emit("briefs.progress", { prId: "A", status: "running", done: 0, total: 2 })
     emit("briefs.progress", { prId: "A", status: "error", done: 0, total: 2 })

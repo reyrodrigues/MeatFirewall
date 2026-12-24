@@ -1,21 +1,23 @@
 ---
 // Interactive Vim & Keyboard Shortcut Lab for /how-it-works/
-// Visitors can click keys or press j, k, a, r, ⇧T, Space or ⌘K while focused on the lab.
+// Visitors can click keys or press j, k, a, V, f, r, ⇧T, Space or ⌘K while focused on the lab.
 const keys = [
   { id: "j", label: "j", desc: "Move down a line (or 5j)" },
   { id: "k", label: "k", desc: "Move up a line" },
-  { id: "a", label: "a", desc: "Pin a comment on this line" },
+  { id: "a", label: "a", desc: "Comment on this line, or suggest a change" },
+  { id: "v", label: "V", desc: "Select lines, then comment on all" },
+  { id: "f", label: "f", desc: "Show the whole file, or the diff" },
   { id: "r", label: "r", desc: "Mark a chunk reviewed, open the next" },
   { id: "chat", label: "⇧T", desc: "Ask in chat (Esc goes back)" },
   { id: "p", label: "Space", desc: "Toggle Autopilot walkthrough" },
-  { id: "cmdk", label: "⌘K", desc: "Search files, briefs & GitHub PRs" },
+  { id: "cmdk", label: "⌘K", desc: "Search files, briefs & open PRs" },
   { id: "approve", label: "⇧⌘A", desc: "Approve / Looks good (human gate)" },
 ];
 ---
 
 <div class="klab window-frame" id="shortcut-lab" tabindex="0" role="group" aria-label="Interactive keyboard shortcut lab">
   <div class="window-bar">
-    <span class="klab-how">Click any key below<span class="klab-press">, or click here and press <kbd>j</kbd> <kbd>k</kbd> <kbd>a</kbd> <kbd>Space</kbd> <kbd>⌘K</kbd></span></span>
+    <span class="klab-how">Click any key below<span class="klab-press">, or click here and press <kbd>j</kbd> <kbd>k</kbd> <kbd>a</kbd> <kbd>f</kbd> <kbd>Space</kbd> <kbd>⌘K</kbd></span></span>
     <span class="klab-status" id="klab-autopilot">Autopilot: paused</span>
   </div>
 
@@ -43,20 +45,29 @@ const keys = [
       <div class="klab-code" id="klab-code" tabindex="0" role="region" aria-label="Diff">
         <div class="klab-rows">
         <span class="klab-cursor" aria-hidden="true"></span>
-        <div class="klab-line is-cursor" data-line="0">
+        <div class="klab-line" data-n="16" data-around hidden>
+          <span class="ln">16</span><span>export async function requireAuth(req, res, next) &#123;</span>
+        </div>
+        <div class="klab-line" data-n="17" data-around hidden>
+          <span class="ln">17</span><span>  if (!req.headers.authorization) return res.sendStatus(401);</span>
+        </div>
+        <div class="klab-line is-cursor" data-n="18">
           <span class="ln">18</span><span>  const token = await verifyJwt(req.headers.authorization);</span>
         </div>
-        <div class="klab-line" data-line="1">
+        <div class="klab-line" data-n="19">
           <span class="ln">19</span><span>+ if (!token.aud || token.aud !== EXPECTED_AUD) &#123;</span>
         </div>
-        <div class="klab-line" data-line="2">
+        <div class="klab-line" data-n="20">
           <span class="ln">20</span><span>+   return res.status(401).json(&#123; error: "invalid_audience" &#125;);</span>
         </div>
-        <div class="klab-line" data-line="3">
+        <div class="klab-line" data-n="21">
           <span class="ln">21</span><span>+ &#125;</span>
         </div>
-        <div class="klab-line" data-line="4">
+        <div class="klab-line" data-n="22">
           <span class="ln">22</span><span>  return next();</span>
+        </div>
+        <div class="klab-line" data-n="23" data-around hidden>
+          <span class="ln">23</span><span>&#125;</span>
         </div>
         </div>
       </div>
@@ -78,21 +89,40 @@ const keys = [
     const lab = document.getElementById("shortcut-lab");
     if (!lab) return;
 
-    const lines = Array.from(lab.querySelectorAll<HTMLElement>(".klab-line"));
+    const all = Array.from(lab.querySelectorAll<HTMLElement>(".klab-line"));
+    const around = all.filter((l) => "around" in l.dataset);
+    // the ones on show: the diff, or the whole file
+    let lines = all.filter((l) => !l.hidden);
     const banner = lab.querySelector<HTMLElement>("#klab-banner");
     const autopilotEl = lab.querySelector<HTMLElement>("#klab-autopilot");
     const palette = lab.querySelector<HTMLElement>("#klab-palette");
     const keyBtns = Array.from(lab.querySelectorAll<HTMLButtonElement>(".klab-key-btn"));
 
     const rows = lab.querySelector<HTMLElement>(".klab-rows");
-    let pins: number[] = [];
+    let pins: HTMLElement[] = [];
     let cursor = 0;
+    // where V was pressed, while lines are being selected
+    let anchor: HTMLElement | null = null;
+    const lineNo = () => lines[cursor].dataset.n;
+    const selected = () => {
+      const from = anchor ? lines.indexOf(anchor) : cursor;
+      return lines.slice(Math.min(from, cursor), Math.max(from, cursor) + 1);
+    };
+    const named = (some: HTMLElement[]) =>
+      some.length > 1 ? `lines ${some[0].dataset.n} to ${some[some.length - 1].dataset.n}` : `line ${some[0].dataset.n}`;
     let autopilotTimer: number | null = null;
 
     function highlightLine(next: number) {
       cursor = Math.max(0, Math.min(lines.length - 1, next));
-      lines.forEach((l, i) => l.classList.toggle("is-cursor", i === cursor));
+      all.forEach((l) => l.classList.toggle("is-cursor", l === lines[cursor]));
       rows?.style.setProperty("--cursor", String(cursor));
+      const some = anchor ? selected() : [];
+      all.forEach((l) => l.classList.toggle("is-selected", some.includes(l)));
+    }
+
+    function stopSelecting() {
+      anchor = null;
+      highlightLine(cursor);
     }
 
     function flashKey(id: string) {
@@ -120,25 +150,47 @@ const keys = [
       if (action === "j") {
         stopAutopilot();
         highlightLine(cursor + 1);
-        if (banner) banner.textContent = `j → Moved cursor to line ${18 + cursor}.`;
+        if (banner) banner.textContent = anchor ? `j → Selected ${named(selected())}. Now press a.` : `j → Moved cursor to line ${lineNo()}.`;
       } else if (action === "k") {
         stopAutopilot();
         highlightLine(cursor - 1);
-        if (banner) banner.textContent = `k → Moved cursor to line ${18 + cursor}.`;
+        if (banner) banner.textContent = anchor ? `k → Selected ${named(selected())}. Now press a.` : `k → Moved cursor to line ${lineNo()}.`;
       } else if (action === "a") {
         stopAutopilot();
-        const pinned = !pins.includes(cursor);
-        pins = pinned ? [...pins, cursor] : pins.filter((l) => l !== cursor);
+        const some = selected();
+        // a comment on several lines has its pin at the last one
+        const at = some[some.length - 1];
+        const pinned = !pins.includes(at);
+        pins = pinned ? [...pins, at] : pins.filter((l) => l !== at);
         // numbered in the order they were pinned
-        lines.forEach((line, i) => {
-          line.classList.toggle("has-pin", pins.includes(i));
-          line.dataset.pin = `#${pins.indexOf(i) + 1}`;
+        all.forEach((line) => {
+          line.classList.toggle("has-pin", pins.includes(line));
+          line.dataset.pin = `#${pins.indexOf(line) + 1}`;
         });
         if (banner) {
           banner.textContent = pinned
-            ? `a → Pinned local comment #${pins.length} on line ${18 + cursor}. Stays on your computer until you publish.`
-            : `a → Removed preview pin on line ${18 + cursor}.`;
+            ? `a → Comment #${pins.length} on ${named(some)}. In the app, one button makes it a suggested change.`
+            : `a → Removed the comment on line ${at.dataset.n}.`;
         }
+        stopSelecting();
+      } else if (action === "v") {
+        stopAutopilot();
+        anchor = anchor ? null : lines[cursor];
+        highlightLine(cursor);
+        if (banner) {
+          banner.textContent = anchor
+            ? `V → Selecting from line ${lineNo()}. Move with j and k, then press a.`
+            : "V → Selection cleared.";
+        }
+      } else if (action === "f") {
+        stopAutopilot();
+        const here = lines[cursor];
+        const whole = around.some((l) => l.hidden);
+        around.forEach((l) => (l.hidden = !whole));
+        lines = all.filter((l) => !l.hidden);
+        if (anchor?.hidden) anchor = null;
+        highlightLine(here.hidden ? (here === all[0] || here === all[1] ? 0 : lines.length - 1) : lines.indexOf(here));
+        if (banner) banner.textContent = whole ? "f → The whole file. You can comment on the lines outside the diff too." : "f → Back to the diff.";
       } else if (action === "r") {
         stopAutopilot();
         if (banner) banner.textContent = "r → Chunk marked reviewed, next one opened. The file still waits for your verdict.";
@@ -155,7 +207,8 @@ const keys = [
             autopilotEl.classList.add("is-running");
           }
           if (banner) banner.textContent = "Space → Autopilot started: stepping through the diff and brief automatically.";
-          if (cursor === lines.length - 1) highlightLine(0);
+          anchor = null;
+          highlightLine(cursor === lines.length - 1 ? 0 : cursor);
           autopilotTimer = window.setInterval(() => {
             highlightLine(cursor + 1);
             if (cursor < lines.length - 1) return;
@@ -169,7 +222,7 @@ const keys = [
         if (banner) {
           banner.textContent = palette?.hidden
             ? "⌘K → Closed command palette."
-            : "⌘K → Opened palette: search files, code, briefs, comments, and GitHub PRs.";
+            : "⌘K → Opened palette: search files, code, briefs, comments, and open PRs.";
         }
       } else if (action === "approve") {
         stopAutopilot();
@@ -196,11 +249,16 @@ const keys = [
         if (e.key === "j") { e.preventDefault(); trigger("j"); }
         else if (e.key === "k") { e.preventDefault(); trigger("k"); }
         else if (e.key === "a") { e.preventDefault(); trigger("a"); }
+        else if (e.key === "V") { e.preventDefault(); trigger("v"); }
+        else if (e.key === "f") { e.preventDefault(); trigger("f"); }
         else if (e.key === "r") { e.preventDefault(); trigger("r"); }
         else if (e.key === "T") { e.preventDefault(); trigger("chat"); }
         else if ((e.key === " " && !(e.target instanceof HTMLButtonElement)) || e.key === "p") { e.preventDefault(); trigger("p"); }
         else if (e.key === "Escape" && palette && !palette.hidden) {
           palette.hidden = true;
+        } else if (e.key === "Escape" && anchor) {
+          stopSelecting();
+          if (banner) banner.textContent = "Esc → Selection cleared.";
         }
       }
     });
@@ -385,6 +443,18 @@ const keys = [
     padding: 2px 10px;
     color: var(--ink-soft);
     white-space: pre;
+  }
+
+  .klab-line[hidden] {
+    display: none;
+  }
+
+  .klab-line[data-around] {
+    color: var(--ink-dim);
+  }
+
+  .klab-line.is-selected {
+    background: rgba(239, 91, 60, 0.12);
   }
 
   .klab-line .ln {

@@ -18,7 +18,7 @@ async function open(page: Page, mock = "default") {
 test("finds one on GitHub and adds it without leaving the list", async ({ page }) => {
   await open(page)
   await expect(group(page, "Assigned to you")).toContainText("Review requested")
-  await expect(group(page, "Available to add").getByRole("listitem")).toHaveCount(3)
+  await expect(group(page, "Available to add").getByRole("listitem")).toHaveCount(4)
   await shot(page, "home")
 
   await page.keyboard.press("Meta+n")
@@ -84,7 +84,7 @@ test("takes a link, for later or to open, and knows one that is there", async ({
 
 test("says when GitHub cannot be searched, and still filters what is here", async ({ page }) => {
   await open(page, "offline")
-  await expect(main(page).getByText(/^GitHub could not be searched/)).toBeVisible()
+  await expect(main(page).getByText(/^Pull requests could not be searched online/)).toBeVisible()
   await expect(main(page).getByRole("button", { name: "Try again" })).toBeVisible()
   await field(page).fill("session")
   await expect(group(page, "Opened by you").getByRole("listitem")).toHaveCount(1)
@@ -93,8 +93,8 @@ test("says when GitHub cannot be searched, and still filters what is here", asyn
 
 test("with nothing in the list, the logo leads to the search, and back to the setup", async ({ page }) => {
   await open(page, "empty")
-  await expect(group(page, "Assigned to you")).toContainText("Nothing is waiting for you")
-  await expect(group(page, "Available to add").getByRole("listitem")).toHaveCount(3)
+  await expect(group(page, "Assigned to you")).toContainText("The smoker's empty")
+  await expect(group(page, "Available to add").getByRole("listitem")).toHaveCount(4)
   await shot(page, "home-empty")
   await page.getByRole("button", { name: "Your pull requests", exact: true }).click()
   await expect(main(page)).toHaveCount(0)
@@ -105,4 +105,19 @@ test("a narrow window and long titles", async ({ page }) => {
   await open(page)
   expect(await main(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await shot(page, "home-narrow")
+})
+
+test("one on GitLab is found by name or link, and opens like any other", async ({ page }) => {
+  await open(page)
+  await field(page).fill("https://gitlab.com/acme/tools/billing/-/merge_requests/18")
+  await main(page).getByRole("button", { name: "Add billing #18 to your list" }).click()
+  await expect(group(page, "Opened by you")).toContainText("acme/tools/billing #18")
+  await field(page).fill("invoices")
+  await main(page)
+    .getByRole("button", { name: /^Round invoices once/ })
+    .click()
+  await expect(page.locator(".titlebar .title")).toContainText("billing #17")
+  await page.keyboard.press("Meta+k")
+  await page.getByRole("combobox", { name: /Search files, code/ }).fill("open this file")
+  await expect(page.getByRole("option", { name: /Open this file on GitLab/ })).toBeVisible()
 })

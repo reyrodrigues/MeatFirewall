@@ -3,7 +3,7 @@ import { existsSync } from "node:fs"
 import { open, readdir, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
-import type { PRDetails, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
+import { codeHostOf, type PRDetails, type PRFile, type PRRecord, type SessionRef } from "@meatfirewall/shared"
 import type { Clock, Logger, Store, ToolRunner } from "../ports.ts"
 import { mapConcurrent } from "../server/async.ts"
 import { ANTIGRAVITY_APP_DIRS, antigravityTouches, antigravityTranscript } from "./antigravity.ts"
@@ -18,7 +18,7 @@ import { claudeTouches, gitRoot, mapTouchesToFiles, sessionKeyOf } from "./touch
  *
  * 1. Candidate working directories: Claude project folders, the session index
  *    (Store.listSessions), Antigravity workspaces. Keep those whose git remote
- *    points to the PR's GitHub repo.
+ *    points to the PR's repo.
  * 2. In those, sessions active within the 14-day window (older sessions ignored).
  * 3. Attach a session when there is evidence it worked on this PR: it mentions
  *    the PR URL, ran on the PR's head branch (Claude records `gitBranch`), or
@@ -27,13 +27,21 @@ import { claudeTouches, gitRoot, mapTouchesToFiles, sessionKeyOf } from "./touch
 
 export const WINDOW_MS = 14 * 24 * 3600 * 1000
 
-/** "owner/repo" (lowercase) from a GitHub remote URL (https, ssh or git@). */
-export function githubSlug(remote: string): string | undefined {
-  const m = remote.trim().match(/github\.com[:/]+([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/)
-  return m && m[1] && m[2] ? `${m[1]}/${m[2]}`.toLowerCase() : undefined
+/** "host/owner/repo" (lowercase) from the address of a remote (https, ssh or git@). */
+export function repoSlug(remote: string): string | undefined {
+  const address = remote
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "")
+  const m =
+    /^(?:https?|ssh|git):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(.+)$/.exec(address) ?? /^[^@/\s]+@([^/:\s]+):\/*(.+)$/.exec(address)
+  return m && /^[\w.-]+(?:\/[\w.-]+)+$/.test(m[2]!) ? `${m[1]}/${m[2]}`.toLowerCase() : undefined
 }
+/** The same for a pull request. */
+export const slugOf = (pr: Pick<PRRecord, "url" | "owner" | "repo">): string =>
+  `${codeHostOf(pr.url).host}/${pr.owner}/${pr.repo}`.toLowerCase()
 
-/** Every GitHub repo any remote of the checkout at `dir` points to (origin, upstream, forks). */
+/** Every repository any remote of the checkout at `dir` points to (origin, upstream, forks). */
 async function remoteSlugs(tools: ToolRunner, dir: string, cache: Map<string, Set<string>>): Promise<Set<string>> {
   const hit = cache.get(dir)
   if (hit) return hit
@@ -42,7 +50,7 @@ async function remoteSlugs(tools: ToolRunner, dir: string, cache: Map<string, Se
     try {
       const { stdout } = await tools.run("git", ["remote", "-v"], { cwd: dir, timeoutMs: 5000 })
       for (const line of stdout.split("\n")) {
-        const slug = githubSlug(line.split(/\s+/)[1] ?? "")
+        const slug = repoSlug(line.split(/\s+/)[1] ?? "")
         if (slug) out.add(slug)
       }
     } catch {
@@ -218,7 +226,7 @@ export async function discoverSessions(
 
   const now = clock.now()
   const cutoff = now - WINDOW_MS
-  const slug = `${pr.owner}/${pr.repo}`.toLowerCase()
+  const slug = slugOf(pr)
   const head = details?.headRef ?? pr.branch
 
   const matches = async (dir: string | undefined) => Boolean(dir && (await remoteSlugs(tools, dir, slugCache)).has(slug))

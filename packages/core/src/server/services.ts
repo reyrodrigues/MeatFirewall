@@ -20,7 +20,7 @@ export interface ReviewService {
 /** WP 5A publish/ */
 export interface PublishService {
   plan(input: Params<"submit.plan">): Promise<Result<"submit.plan">>
-  submitReview(input: Params<"submit.review">): Promise<{ contextError?: string }>
+  submitReview(input: Params<"submit.review">): Promise<{ contextError?: string; notice?: string }>
   contextPreview(input: Params<"submit.contextPreview">): Promise<Result<"submit.contextPreview">>
   publishContext(input: Params<"submit.context">): Promise<Result<"submit.context">>
   resolveContext(input: Params<"submit.resolveContext">): Promise<Result<"submit.resolveContext">>

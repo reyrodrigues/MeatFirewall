@@ -1,8 +1,10 @@
 /** The prs.*, files.* and verdicts.set methods. */
 import {
   AppError,
+  codeHostOf,
   isLargeFile,
   isPureRename,
+  samePR,
   searchPR,
   type ChunkProgress,
   type DiffChunk,
@@ -17,7 +19,7 @@ import {
   type SessionRef,
   type Verdict,
 } from "@meatfirewall/shared"
-import { tryParsePRUrl } from "../github/url.ts"
+import { parsePRAddress } from "../hosts/url.ts"
 import { keyedQueue, mapConcurrent, singleFlight } from "./async.ts"
 import { chunkKeys } from "./chunkkeys.ts"
 import type { ServerDeps } from "./deps.ts"
@@ -44,7 +46,7 @@ const UNREACHABLE: ReadonlySet<ErrorCode> = new Set([
 
 type Settled<T> = ({ ok: true } & Fetched<T>) | { ok: false; error: { code: ErrorCode; message: string } }
 
-/** How long the person's open pull requests are taken as known, and how long to wait after GitHub could not say. */
+/** How long the person's open pull requests are taken as known, and how long to wait after a host could not say. */
 const MINE_TTL_MS = 2 * 60_000
 /** GitHub's search may still list a request for a review that was just sent. */
 const ASKED_AGAIN_MS = 10 * 60_000
@@ -54,11 +56,10 @@ const MINE_RETRY_MS = 30_000
 const ENDED: ReadonlySet<string> = new Set(["MERGED", "CLOSED"])
 const stateOf = (found: object | undefined) => (found && "state" in found ? String(found.state) : "")
 
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const sessionKey = (s: Pick<SessionRef, "agent" | "sessionId">) => `${s.agent}:${s.sessionId}`
 const fileKey = (prId: string, path: string) => `${prId}\0${path}`
 
-export const parsePRUrl = (url: string) => tryParsePRUrl(url)
+export const parsePRUrl = (url: string) => parsePRAddress(url)
 
 /** Characters of a file the window shows whole. */
 const MAX_SHOWN = 3_000_000
@@ -88,7 +89,7 @@ export function createPrHandlers(deps: ServerDeps): {
   const details = (pr: PRRecord, force = false) => github.details(pr, { force })
   const files = (pr: PRRecord, force = false) => github.files(pr, { force })
   const diffs = (pr: PRRecord, force = false) => github.diffs(pr, { force })
-  const viewer = () => github.viewer().catch(() => undefined)
+  const viewer = (pr: PRRecord) => github.viewer({ pr }).catch(() => undefined)
 
   const settle = <T>(p: Promise<Fetched<T>>): Promise<Settled<T>> =>
     p.then(
@@ -168,7 +169,7 @@ export function createPrHandlers(deps: ServerDeps): {
       settle(details(pr, force)),
       settle(files(pr, force)),
       settle(diffs(pr, force)),
-      viewer(),
+      viewer(pr),
     ])
     const fileList = list.ok ? list.data : []
     const [map, transcripts] = await Promise.all([
@@ -212,7 +213,7 @@ export function createPrHandlers(deps: ServerDeps): {
         lowTouch: reason !== undefined,
         lowTouchReason: reason ?? null,
         skipped: rule === undefined && reason !== undefined,
-        noDiffReason: !text && reason === undefined ? "GitHub gave no diff" : null,
+        noDiffReason: !text && reason === undefined ? `${codeHostOf(record.url).name} gave no diff` : null,
         diffHash: hash,
         // Marked for another diff is not marked. States from before hashes were kept go by the verdict's.
         reviewed: Boolean(state?.reviewed) && (state!.reviewedHash ?? state!.verdict?.diffHash ?? hash) === hash,
@@ -252,9 +253,10 @@ export function createPrHandlers(deps: ServerDeps): {
     const cause = results.flatMap((r) => (r.ok && r.stale && r.cause ? [r.cause] : []))[0]
     if (!error && cause) error = safeError(cause)
     if (!error && stale) {
-      error = (await optional("looking for gh", () => deps.tools.resolve("gh")))
-        ? { code: "offline", message: "GitHub could not be reached. Showing saved data." }
-        : { code: "tool_missing", message: "The GitHub CLI (gh) was not found. Showing saved data." }
+      const { name, cli } = codeHostOf(record.url)
+      error = (await optional(`looking for ${cli}`, () => deps.tools.resolve(cli)))
+        ? { code: "offline", message: `${name} could not be reached. Showing saved data.` }
+        : { code: "tool_missing", message: `The ${name} CLI (${cli}) was not found. Showing saved data.` }
     }
 
     return {
@@ -328,11 +330,11 @@ export function createPrHandlers(deps: ServerDeps): {
     return data ?? lastDetails.get(pr.id)
   }
 
-  /** The person's open pull requests as GitHub last listed them, by our id. Undefined until it has. */
-  let mine: { prs: Map<string, MyPR>; complete: boolean } | undefined
+  /** The person's open pull requests as the hosts last listed them, by our id. Undefined until it has. */
+  let mine: { prs: Map<string, MyPR>; complete: string[]; failed: string[] } | undefined
   let mineDue = 0
   const syncs = singleFlight()
-  /** GitHub is being asked, and whether an empty list went out meanwhile, saying so. */
+  /** The hosts are being asked, and whether an empty list went out meanwhile, saying so. */
   let asking = false
   let awaited = false
 
@@ -346,18 +348,18 @@ export function createPrHandlers(deps: ServerDeps): {
       clock.now() - pr.closedAt > ASKED_AGAIN_MS,
     )
 
-  /** Adds the pull requests that are theirs on GitHub. A closed one stays closed, unless it was approved and they are asked again. */
+  /** Adds the pull requests that are theirs. A closed one stays closed, unless it was approved and they are asked again. */
   function syncMine(force = false): Promise<void> {
     if (!force && !syncs.has("mine") && clock.now() < mineDue) return Promise.resolve()
     return syncs.run("mine", async () => {
       asking = true
       let news = false
       try {
-        const { prs, complete } = await deps.prSearch.mine()
+        const { prs, complete, failed = [] } = await deps.prSearch.mine()
         const known = store.listPRs()
         const next = new Map<string, MyPR>()
         for (const p of prs) {
-          let id = known.find((k) => k.number === p.number && same(k.owner, p.owner) && same(k.repo, p.repo))?.id
+          let id = known.find((k) => samePR(k, p))?.id
           if (!id) {
             const parsed = parsePRUrl(p.url)
             // `a-b/c` and `a/b-c` share an id: never overwrite a different PR.
@@ -372,8 +374,10 @@ export function createPrHandlers(deps: ServerDeps): {
           next.set(id, p)
         }
         const before = JSON.stringify([...(mine?.prs ?? [])])
-        mine = { prs: next, complete }
-        mineDue = clock.now() + MINE_TTL_MS
+        // Of a host that gave no answer, what it said before still stands.
+        for (const [id, p] of mine?.prs ?? []) if (failed.includes(codeHostOf(p.url).host) && !next.has(id)) next.set(id, p)
+        mine = { prs: next, complete, failed }
+        mineDue = clock.now() + (failed.length ? MINE_RETRY_MS : MINE_TTL_MS)
         // Listeners list again, so only news is announced.
         news ||= JSON.stringify([...next]) !== before
       } catch (err) {
@@ -389,7 +393,12 @@ export function createPrHandlers(deps: ServerDeps): {
 
   /** One nobody added and nobody opened here leaves the list when it is merged, closed or no longer theirs. */
   const isListed = (pr: PRRecord) =>
-    !pr.closedAt && (!pr.found || Boolean(pr.discoveredAt) || pr.sessions.length > 0 || !mine?.complete || mine.prs.has(pr.id))
+    !pr.closedAt &&
+    (!pr.found ||
+      Boolean(pr.discoveredAt) ||
+      pr.sessions.length > 0 ||
+      !mine?.complete.includes(codeHostOf(pr.url).host) ||
+      mine.prs.has(pr.id))
   const listedPRs = () =>
     store
       .listPRs()
@@ -427,7 +436,7 @@ export function createPrHandlers(deps: ServerDeps): {
       additions: found[i]?.additions ?? null,
       deletions: found[i]?.deletions ?? null,
       createdAt: pr.createdAt,
-      // What GitHub just listed as open is, whatever was read before.
+      // What a host just listed as open is, whatever was read before.
       ...(!mine?.prs.has(pr.id) && ENDED.has(stateOf(found[i])) ? { ended: true } : {}),
       role: mine?.prs.get(pr.id)?.role ?? null,
       ...waitingFor(mine?.prs.get(pr.id)),
@@ -435,7 +444,7 @@ export function createPrHandlers(deps: ServerDeps): {
       sentAt: pr.submittedReview?.at ?? null,
     }))
     const checking = rows.every((r) => r.ended) && asking
-    const theirs = mine ? "known" : asking ? "asking" : "failed"
+    const theirs = mine && !mine.failed.length ? "known" : asking ? "asking" : "failed"
     if (checking || theirs === "asking") awaited = true
     return { prs: rows, checking, theirs }
   }
@@ -455,8 +464,8 @@ export function createPrHandlers(deps: ServerDeps): {
 
     "prs.add": ({ url }) => {
       const parsed = parsePRUrl(url)
-      if (!parsed) throw new AppError("invalid_url", "That is not a GitHub pull request URL")
-      let pr = store.listPRs().find((p) => p.number === parsed.number && same(p.owner, parsed.owner) && same(p.repo, parsed.repo))
+      if (!parsed) throw new AppError("invalid_url", "That is not the address of a pull request on GitHub or GitLab")
+      let pr = store.listPRs().find((p) => samePR(p, parsed))
       if (!pr) {
         const now = clock.now()
         pr = { ...parsed, agent: "manual", sessions: [], createdAt: now, updatedAt: now }

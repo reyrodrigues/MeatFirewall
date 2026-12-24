@@ -21,7 +21,12 @@ import Screenshot from "../components/Screenshot.astro"
     line, message, or setting.
   </p>
   <p>
-    Search runs entirely locally at zero model cost. Approving is intentionally omitted from search actions so a
+    Pull requests come from your list and from GitHub and GitLab: the open ones in the repositories you own, share or work on, and
+    those elsewhere that involve you. A repository's name, a number and, on GitHub, its own words such as <code>author:dana</code>
+    work too. The field in <a href="/reviewing/#your-list">your list</a> finds the same ones.
+  </p>
+  <p>
+    No search uses your model, and only the one for pull requests goes online. Approving is intentionally omitted from search actions so a
     stray <kbd>Enter</kbd> never approves a file by accident.
   </p>
 
@@ -76,6 +81,7 @@ import Screenshot from "../components/Screenshot.astro"
         <tr><td><kbd>h</kbd> <kbd>l</kbd></td><td>Scroll diff horizontally</td></tr>
         <tr><td><kbd>a</kbd></td><td>Add a comment on the current line, or on the lines selected</td></tr>
         <tr><td><kbd>V</kbd>, <kbd>Esc</kbd></td><td>Select lines, stop</td></tr>
+        <tr><td><kbd>o</kbd> <kbd>O</kbd></td><td>Open this line, this file on GitHub or GitLab</td></tr>
         <tr><td><kbd>e</kbd></td><td>Show more lines around this change</td></tr>
         <tr><td><kbd>f</kbd></td><td>Show the whole file, or the diff</td></tr>
         <tr><td><kbd>]a</kbd> <kbd>[a</kbd></td><td>Jump to next, previous line comment</td></tr>

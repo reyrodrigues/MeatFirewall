@@ -111,3 +111,18 @@ describe("MarkdownView (§4.8 untrusted content)", () => {
     expect(container.firstElementChild).toBe(rootDiv)
   })
 })
+
+describe("suggested changes", () => {
+  const show = (info: string, from = "a\nb") => {
+    cleanup()
+    render(<MarkdownView content={`\`\`\`${info}\nnew\n\`\`\``} suggestionFor={from} />)
+    return Boolean(screen.queryByRole("group", { name: "Suggested change" }))
+  }
+  it("are shown as such as GitHub writes them, and as GitLab does when the replaced lines are known", () => {
+    expect(show("suggestion")).toBe(true)
+    expect(show("suggestion:-1+0")).toBe(true)
+    // These take more than the lines at hand, so what goes cannot be shown.
+    expect(show("suggestion:-3+0")).toBe(false)
+    expect(show("suggestion:-1+2")).toBe(false)
+  })
+})

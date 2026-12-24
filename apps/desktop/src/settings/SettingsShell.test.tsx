@@ -30,8 +30,8 @@ describe("SettingsShell (WP 3B)", () => {
     await user.click(screen.getByRole("button", { name: "Agents" }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Agents" })).toBeTruthy())
 
-    await user.click(screen.getByRole("button", { name: "GitHub" }))
-    await waitFor(() => expect(screen.getByRole("heading", { name: "GitHub" })).toBeTruthy())
+    await user.click(screen.getByRole("button", { name: "GitHub & GitLab" }))
+    await waitFor(() => expect(screen.getByRole("heading", { name: "GitHub & GitLab" })).toBeTruthy())
 
     await user.click(screen.getByRole("button", { name: "Data & Privacy" }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Data & Privacy" })).toBeTruthy())

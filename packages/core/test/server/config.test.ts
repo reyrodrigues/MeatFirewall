@@ -137,7 +137,7 @@ describe("settings and tools", () => {
     const r = await t.call("tools.status")
     expect(r.ghLogin).toBe("rey")
     expect(r.tools[0]).toEqual({ name: "gh", path: "/bin/gh", version: "2.4.1", ok: true, detail: null })
-    expect(r.tools[2]).toMatchObject({ name: "opencode", ok: false, path: null })
+    expect(r.tools[3]).toMatchObject({ name: "opencode", ok: false, path: null })
     await t.call("tools.status")
     expect(t.tools.runs).toBe(2)
     t.github.login = undefined

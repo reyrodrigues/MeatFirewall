@@ -1,5 +1,5 @@
 /** The PR as it is now, with each file's diff hash, verdict and whether it needs one. */
-import { AppError, type FileState, type PRDetails, type PRFile, type PRRecord, type Verdict } from "@meatfirewall/shared"
+import { AppError, codeHostOf, type FileState, type PRDetails, type PRFile, type PRRecord, type Verdict } from "@meatfirewall/shared"
 import { triage } from "../review/triage.ts"
 import { lowTouchReason } from "../server/lowtouch.ts"
 import type { PublishDeps } from "./deps.ts"
@@ -23,7 +23,7 @@ export interface Snapshot {
   details: PRDetails
   headSha: string
   viewer: string
-  /** The viewer opened the PR, so GitHub will not take an approval or a change request. */
+  /** The viewer opened the PR, so the host may not take an approval or a change request. */
   self: boolean
   files: FileView[]
 }
@@ -57,7 +57,11 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
     deps.github.diffs(pr, { force: true }),
   ])
   const old = [details, files, diffs].find((r) => r.stale)
-  if (old) throw new AppError(old.cause?.code ?? "offline", "GitHub could not be read, so nothing can be published from cached data")
+  if (old)
+    throw new AppError(
+      old.cause?.code ?? "offline",
+      `${codeHostOf(pr.url).name} could not be read, so nothing can be published from cached data`,
+    )
   if ((await deps.github.headSha(pr)) !== headSha || details.data.headSha !== headSha)
     throw new AppError("head_moved", "The PR changed while it was being read")
 
@@ -89,8 +93,8 @@ async function read(deps: PublishDeps, pr: PRRecord): Promise<Omit<Snapshot, "vi
 
 export async function snapshot(deps: PublishDeps, prId: string): Promise<Snapshot> {
   const pr = requirePR(deps, prId)
-  const viewer = await deps.github.viewer({ force: true })
-  if (!viewer) throw new AppError("gh_unauthenticated", "Sign in with `gh auth login` first")
+  const viewer = await deps.github.viewer({ force: true, pr })
+  if (!viewer) throw new AppError("gh_unauthenticated", `Sign in with \`${codeHostOf(pr.url).signIn}\` first`)
   // A push during the reads is ordinary; try once more before giving up.
   const state = await read(deps, pr).catch((err) => {
     if (err instanceof AppError && err.code === "head_moved") return read(deps, pr)

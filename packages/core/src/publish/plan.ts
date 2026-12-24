@@ -14,9 +14,10 @@ import {
   type ReviewEvent,
   type SubmitPlan,
 } from "@meatfirewall/shared"
+import { defuseQuickActions } from "../gitlab/quickactions.ts"
 import type { PublishDeps } from "./deps.ts"
 import { clean } from "./format.ts"
-import { aboutLines, suggestionsAsDiff } from "./outside.ts"
+import { aboutLines, suggestionsAsDiff, suggestionsForGitLab } from "./outside.ts"
 import { scrubber, thisMachine } from "./scrub.ts"
 import { sharedContext } from "./shared.ts"
 import { redactText, type SecretFinding } from "./secrets.ts"
@@ -74,16 +75,15 @@ export async function plannedComments(
   s: Snapshot,
   keep?: readonly string[],
 ): Promise<{ comments: PlannedComment[]; secrets: SecretFinding[] }> {
-  // GitLab takes comments on lines one request at a time, so half of them could arrive. There they go in the one note.
-  const onLines = codeHostOf(s.pr.url).kind === "github"
+  const gitlab = codeHostOf(s.pr.url).kind === "gitlab"
   const scrub = scrubFor(deps, s)
+  // As GitLab will have it, so that a comment that is there already is recognised.
+  const posted = (text: string) => (gitlab ? defuseQuickActions(scrub(text)) : scrub(text))
   const lines = new Map(s.files.map((f) => [f.file.path, diffLines(f.diff ?? "")]))
   const unsent = deps.store.listLineComments(s.pr.id).filter((c) => !c.sentAt)
   // Only files with a comment that is on no line of the diff are read, each once.
   const outside = new Set(
-    onLines
-      ? unsent.filter((c) => c.side === "new" && lines.get(c.path)?.length && !placeRange(lines.get(c.path)!, c)).map((c) => c.path)
-      : [],
+    unsent.filter((c) => c.side === "new" && lines.get(c.path)?.length && !placeRange(lines.get(c.path)!, c)).map((c) => c.path),
   )
   const whole = new Map(
     await Promise.all(
@@ -99,12 +99,18 @@ export async function plannedComments(
     const at = placeRange(diff, c)
     const there = at || c.side === "old" ? undefined : placeRange(whole.get(c.path) ?? [], c)
     const through = there && nearestLine(diff, lineSpan(there, c))
-    const said = there && through ? suggestionsAsDiff(clean(c.body), there.map((l) => l.text).join("\n")) : clean(c.body)
+    const written = clean(c.body)
+    const said =
+      there && through
+        ? suggestionsAsDiff(written, there.map((l) => l.text).join("\n"))
+        : gitlab && at
+          ? suggestionsForGitLab(written, at.length - 1)
+          : written
     const { text, findings } = redactText(said, `comment on ${c.path}`, new Set(keep))
     secrets.push(...findings)
     if (there && through) {
       const about = lineSpan(there, c)
-      const body = `${aboutLines({ path: c.path, ...about }, s.pr.url, s.headSha)}\n\n${scrub(text)}`.slice(0, 60_000)
+      const body = `${aboutLines({ path: c.path, ...about }, s.pr.url, s.headSha)}\n\n${posted(text)}`.slice(0, 60_000)
       return { id: c.id, path: c.path, side: "new", line: through.line, body, placed: true, about }
     }
     return {
@@ -112,8 +118,8 @@ export async function plannedComments(
       path: c.path,
       side: c.side,
       ...lineSpan(at, c),
-      body: scrub(text).slice(0, 60_000),
-      placed: onLines && at !== undefined,
+      body: posted(text).slice(0, 60_000),
+      placed: at !== undefined,
     }
   })
   return { comments, secrets }
@@ -168,7 +174,10 @@ export function reviewBody(
   const body = clean(lines.join("\n").trim()).replace(/<!--(\s*meatfirewall)/gi, "&lt;!--$1")
   const { text, findings } = redactText(body, "review body", new Set(keep))
   const redacted = scrubFor(deps, s)(text)
-  return { body: redacted.length > 64_000 ? `${redacted.slice(0, 64_000)}\n\n[Cut to fit GitHub's limit]` : redacted, secrets: findings }
+  return {
+    body: redacted.length > 64_000 ? `${redacted.slice(0, 64_000)}\n\n[Cut to fit ${codeHostOf(s.pr.url).name}'s limit]` : redacted,
+    secrets: findings,
+  }
 }
 
 export async function plan(deps: PublishDeps, input: Input<"submit.plan">): Promise<Output<"submit.plan">> {

@@ -1433,7 +1433,8 @@ input[type="search"]::-webkit-search-cancel-button {
   background: var(--green-soft);
 }
 .mf-suggestion__del::before {
-  content: "\2212  ";
+  /* the first space only ends the escape */
+  content: "\2212   ";
   color: var(--red);
 }
 .mf-suggestion__add::before {

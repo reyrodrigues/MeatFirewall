@@ -286,7 +286,7 @@ export const FileList = memo(function FileList({
       <div ref={listRef} className="files" role="listbox" aria-label="Pull request files" onKeyDown={handleListKeyDown}>
         {isFiltering && filtered.length === 0 ? (
           <div className="mf-filter-empty" role="status">
-            <span>{query.trim() ? <>No files match &ldquo;{query.trim()}&rdquo;</> : "No files"}</span>
+            <span>{query.trim() ? <>No files match &ldquo;{query.trim()}&rdquo; — nothing left on the bone.</> : "No files"}</span>
             <Button variant="ghost" size="sm" onClick={() => (setQuery(""), onClearSession?.())}>
               Clear filter
             </Button>

@@ -10,7 +10,8 @@ import { useSettings } from "./useSettings.ts"
 type ToolName = Output<"tools.status">["tools"][number]["name"]
 
 const TOOL_LABELS: Record<ToolName, { label: string; help: string }> = {
-  gh: { label: "gh", help: "Reads pull requests and sends reviews." },
+  gh: { label: "gh", help: "Reads pull requests on GitHub and sends reviews." },
+  glab: { label: "glab", help: "The same for GitLab. You need one of the two." },
   git: { label: "git", help: "Reads the repository for chat and briefs." },
   opencode: { label: "opencode", help: "Optional. Exports the OpenCode sessions behind a pull request." },
   agy: { label: "agy", help: "Optional. Lets Antigravity write briefs." },
@@ -19,9 +20,9 @@ const TOOL_LABELS: Record<ToolName, { label: string; help: string }> = {
 }
 
 /** Missing is no problem: a review works without them. */
-const OPTIONAL: ReadonlySet<ToolName> = new Set(["opencode", "agy", "claude", "codex"])
+const OPTIONAL: ReadonlySet<ToolName> = new Set(["gh", "glab", "opencode", "agy", "claude", "codex"])
 
-const TOOL_ORDER: ReadonlyArray<ToolName> = ["gh", "git", "opencode", "agy", "claude", "codex"]
+const TOOL_ORDER: ReadonlyArray<ToolName> = ["gh", "glab", "git", "opencode", "agy", "claude", "codex"]
 
 export interface GeneralSettingsProps {
   hostActions?: SettingsHostActions

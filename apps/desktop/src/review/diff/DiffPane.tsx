@@ -362,9 +362,9 @@ export const DiffPane = memo(function DiffPane({
                       <path d="m21 15-5-5L5 21" />
                     </svg>
                   }
-                  title={isBinary ? "Binary file" : "GitHub gave no diff for this file"}
+                  title={isBinary ? "Binary file" : `${prUrl ? codeHostOf(prUrl).name : "The host"} gave no diff for this file`}
                   description={
-                    isBinary ? "GitHub shows no diff for it. Open it there, then decide here." : "Open it there, then decide here."
+                    isBinary ? "There is no diff to show for it. Open it there, then decide here." : "Open it there, then decide here."
                   }
                   actions={
                     page ? (
@@ -392,7 +392,7 @@ export const DiffPane = memo(function DiffPane({
           })()
         ) : !parsed || parsed.displayRows.length === 0 ? (
           <div className="mf-diff-state" data-testid="diff-empty-state">
-            <EmptyState title="No text changes" description="GitHub's diff of this file has no changed lines." />
+            <EmptyState title="No text changes" description="All sizzle, no diff. The diff of this file has no changed lines." />
           </div>
         ) : wantsFull && !whole ? (
           <div className="mf-diff-state">

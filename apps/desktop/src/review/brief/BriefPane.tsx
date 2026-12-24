@@ -196,7 +196,7 @@ export const BriefPane = memo(function BriefPane({
         /* Empty / idle state */
         <div className="mfb-body">
           <EmptyState
-            title="No brief yet"
+            title="Still raw"
             description={
               noModel
                 ? "Briefs and chat need a model. You can review without one."

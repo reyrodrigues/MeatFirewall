@@ -40,7 +40,7 @@ import { SITE, DOCS_LINKS } from "../data/site";
             <li>macOS &amp; Windows</li>
             <li>Local-first</li>
             <li>{SITE.license}</li>
-            <li>Uses your <code>gh</code> CLI</li>
+            <li>Uses your <code>gh</code> or <code>glab</code> CLI</li>
             <li>Zero telemetry</li>
             <li>BYO model or Ollama</li>
             <li><code>◆0</code> Ghost detection</li>
@@ -95,8 +95,8 @@ import { SITE, DOCS_LINKS } from "../data/site";
             <li>Your chosen model briefs each file against the <em>actual</em> agent session that wrote it.</li>
             <li>Edits no session claims (<code>◆0</code>) are called out in the file list—so stray changes never hide.</li>
             <li>Bot comments with nothing for you shrink to a single entry that says why; long reports are cut short.</li>
-            <li>Pin comments with <kbd>a</kbd>, navigate with vim keys, or review hands-free by voice.</li>
-            <li><strong>Nothing reaches GitHub until your hand or voice confirms the exact payload.</strong></li>
+            <li>Select lines, press <kbd>a</kbd>, and suggest the fix. Navigate with vim keys, or review hands-free by voice.</li>
+            <li><strong>Nothing is posted until your hand or voice confirms the exact payload.</strong></li>
           </ul>
         </div>
       </div>
@@ -141,14 +141,14 @@ import { SITE, DOCS_LINKS } from "../data/site";
           <ol class="step-list">
             <li>
               <strong>Pick it from your list.</strong>
-              Every PR you're assigned to or asked to review shows up by itself. For any other, paste its URL or hit <kbd>⌘K</kbd>.
+              Every PR you're assigned to or asked to review shows up by itself, on top. Search below it for any other open one, or paste its URL.
               MeatFirewall pulls the author's context—or reconstructs intent from commits and diff
               and flags any claim the diff contradicts.
             </li>
             <li>
               <strong>Verdict each file.</strong>
               Give every file <strong>Approve</strong> or <strong>Request changes</strong>. Press
-              <kbd>a</kbd> to pin a comment to any line, right beside the comments already on GitHub.
+              <kbd>a</kbd> to comment on any line or suggest a change, right beside the comments already there.
             </li>
             <li>
               <strong>Press Submit review.</strong>
@@ -206,10 +206,10 @@ import { SITE, DOCS_LINKS } from "../data/site";
         </div>
 
         <div>
-          <dt>Uses your <code>gh</code> CLI</dt>
+          <dt>Uses your <code>gh</code> or <code>glab</code> CLI</dt>
           <dd>
-            Never asks for a GitHub PAT. Reads and publishes through your existing
-            <code>gh auth login</code>, with pre-flight secret redaction before anything leaves.
+            Never asks for a GitHub or GitLab token. Reads and publishes through your existing
+            <code>gh</code> or <code>glab</code> sign-in, with pre-flight secret redaction before anything leaves.
           </dd>
         </div>
 

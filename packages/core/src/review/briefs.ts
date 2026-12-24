@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto"
 import {
   AppError,
+  codeHostOf,
   isLargeFile,
   toAppError,
   type Brief,
@@ -280,11 +281,11 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
   })
 
   /** Changed lines the host gave no diff for: nothing to send a model, but a person must still look. */
-  const unseenBrief = (file: PRFile, hash: string): Brief => ({
+  const unseenBrief = (file: PRFile, hash: string, host: string): Brief => ({
     ...empty(file.path, hash),
     title: "No diff available for this change",
-    what: `GitHub returned no text diff for this file (+${file.additions}/-${file.deletions}).`,
-    concerns: ["The reviewer model has not seen this change. Read it on GitHub or in your checkout."],
+    what: `${host} returned no text diff for this file (+${file.additions}/-${file.deletions}).`,
+    concerns: [`The reviewer model has not seen this change. Read it on ${host} or in your checkout.`],
   })
 
   function failedBrief(item: Item, model: Model, error: AppError): Brief {
@@ -490,7 +491,7 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
             : importedBrief(pr.id, item)
           : file.status === "removed"
             ? undefined
-            : unseenBrief(file, hash)
+            : unseenBrief(file, hash, codeHostOf(pr.url).name)
         if (!fresh) {
           queue.push(item)
           continue
@@ -945,7 +946,8 @@ export function createBriefs(deps: ReviewDeps, wrap: Wrap) {
     const at = await locate(prId, path)
     const reason = lowTouchReason(at.file, at.diff || undefined)
     if (reason) return { brief: { ...lowTouchBrief(path, hashOf(deps, at.data, at.file), reason), chunkIndex: index }, at }
-    if (!at.diff) return { brief: { ...unseenBrief(at.file, hashOf(deps, at.data, at.file)), chunkIndex: index }, at }
+    if (!at.diff)
+      return { brief: { ...unseenBrief(at.file, hashOf(deps, at.data, at.file), codeHostOf(at.pr.url).name), chunkIndex: index }, at }
     const chunk = at.chunks[index]
     if (!chunk) throw new AppError("invalid_input", "That file has no such chunk.")
     const key = chunkKey(at.file, at.diff, chunk)

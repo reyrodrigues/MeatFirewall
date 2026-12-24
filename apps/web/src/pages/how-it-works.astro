@@ -4,9 +4,12 @@ import ShortcutLab from "../components/ShortcutLab.astro";
 import { DOCS_LINKS } from "../data/site";
 
 const PARTS = [
+  { id: "list", label: "Your list & search" },
   { id: "sessions", label: "Session attribution" },
   { id: "chunks", label: "Triage & chunking" },
   { id: "comments", label: "Comments & chat" },
+  { id: "suggest", label: "Full file & suggestions" },
+  { id: "colleagues", label: "What colleagues might say" },
   { id: "keyboard", label: "Keyboard & vim lab" },
   { id: "voice", label: "On-device voice review" },
   { id: "publish", label: "Publish gate & redaction" },
@@ -15,7 +18,7 @@ const PARTS = [
 
 <SiteLayout
   title="How It Works"
-  description="Deep dive into MeatFirewall's usability superpowers: session attribution, ◆0 ghost detection, severity sorting, large-file chunks, vim shortcuts, on-device voice review, and pre-flight secret redaction."
+  description="Deep dive into MeatFirewall's usability superpowers: your PR list and search, session attribution, ◆0 ghost detection, large-file chunks, suggested changes, what colleagues might say, vim shortcuts, on-device voice review, and pre-flight secret redaction."
   currentPath="/how-it-works/"
 >
   <section class="page-hero">
@@ -40,7 +43,46 @@ const PARTS = [
     </div>
   </section>
 
-  <!-- 1. Session Attribution & Ghost Detection -->
+  <!-- Your list & search -->
+  <section class="section" id="list">
+    <div class="container">
+      <div class="feature-split">
+        <div>
+          <h2>Start with the PRs that are waiting for you.</h2>
+          <p>
+            Open PRs you're assigned to, or asked to review, are listed by themselves and stay on top. The
+            ones you opened are listed too. A small wall on each shows how many files you have decided on.
+          </p>
+          <p>
+            Looking for another? One field searches your list and every open PR in the repositories you
+            work in. Add one for later, or open it right away. Merged and closed PRs stay out of it.
+          </p>
+          <a class="doc-link" href={`${DOCS_LINKS.reviewing}#your-list`} target="_blank" rel="noopener noreferrer">
+            Read about your list →
+          </a>
+        </div>
+
+        <figure class="shot">
+          <div class="shot-crop" style="--w: 0.6; --x: 0.2; --y: 0.07; --ratio: 11 / 10">
+            <img
+              src="/images/home.jpg"
+              alt="MeatFirewall listing a pull request with review requested on top, then a search field, and pull requests available to add"
+              width="2040"
+              height="1275"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <figcaption>
+            <span>Your list, and the search below it</span>
+            <kbd>⌘N</kbd>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Session Attribution & Ghost Detection -->
   <section class="section" id="sessions">
     <div class="container">
       <div class="feature-split">
@@ -48,7 +90,7 @@ const PARTS = [
           <h2>Know which prompt wrote which file&#8288;—and spot <code>◆0</code> ghosts immediately.</h2>
           <p>
             When you connect Claude Code, OpenCode, or Antigravity, MeatFirewall installs a small
-            hook that notices <code>gh pr create</code> and reads the agent sessions behind the
+            hook that notices <code>gh pr create</code> or <code>glab mr create</code> and reads the agent sessions behind the
             branch. Each file is matched to the session that edited it, and your chosen model
             briefs the diff against <em>what you actually asked for</em>.
           </p>
@@ -90,7 +132,7 @@ const PARTS = [
     </div>
   </section>
 
-  <!-- 2. Severity Sorting & Large-File Chunks -->
+  <!-- Severity Sorting & Large-File Chunks -->
   <section class="section" id="chunks">
     <div class="container">
       <div class="feature-split reverse">
@@ -132,14 +174,14 @@ const PARTS = [
     </div>
   </section>
 
-  <!-- 3. Comments -->
+  <!-- Comments -->
   <section class="section" id="comments">
     <div class="container">
       <div class="feature-split">
         <div>
           <h2>Your colleagues' comments, minus the bot confetti.</h2>
           <p>
-            Comments already on GitHub sit at their lines, with their replies. When you open a PR,
+            Comments already on the PR sit at their lines, with their replies. When you open a PR,
             your reviewer model picks out the ones with nothing for a reviewer, like preview links and
             coverage reports without a problem. Each shrinks to an entry that says why, and
             opens with a click. Nothing is deleted.
@@ -166,7 +208,7 @@ const PARTS = [
             />
           </div>
           <figcaption>
-            <span>Comments from GitHub, sorted out</span>
+            <span>Comments from the PR, sorted out</span>
             <kbd>c</kbd>
           </figcaption>
         </figure>
@@ -174,14 +216,94 @@ const PARTS = [
     </div>
   </section>
 
-  <!-- 4. Interactive Vim & Keyboard Shortcut Lab -->
+  <!-- Full file & suggestions -->
+  <section class="section" id="suggest">
+    <div class="container">
+      <div class="feature-split reverse">
+        <figure class="shot">
+          <div class="shot-crop" style="--w: 0.3; --x: 0.7; --y: 0.04; --ratio: 1 / 1">
+            <img
+              src="/images/suggestion.jpg"
+              alt="A line comment with a suggested change in the Comments tab"
+              width="2040"
+              height="1275"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <figcaption>
+            <span>Suggested change</span>
+            <kbd>a</kbd>
+          </figcaption>
+        </figure>
+
+        <div>
+          <h2>Don't describe the fix. Suggest it.</h2>
+          <p>
+            Drag over line numbers, press <kbd>a</kbd>, and turn those lines into a suggestion. The author
+            applies it with one click.
+          </p>
+          <p>
+            The diff left out the interesting part? Press <kbd>e</kbd> for more lines around a change, or
+            <kbd>f</kbd> for the whole file with the new lines in green. You can comment there too: it is
+            posted on the nearest line of the diff, with a link to the code you mean.
+          </p>
+          <a class="doc-link" href={DOCS_LINKS.commentsAndChat} target="_blank" rel="noopener noreferrer">
+            Read about comments and suggestions →
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- What colleagues might say -->
+  <section class="section" id="colleagues">
+    <div class="container">
+      <div class="feature-split">
+        <div>
+          <h2>Hear what your colleagues would say, before they do.</h2>
+          <p>
+            Import a repository's review comments, and new briefs tag what a colleague would likely say
+            again: <strong>@mira might say</strong>, with the earlier comment right beside it. Fix it before anyone has
+            to type it a fourth time.
+          </p>
+          <p>
+            These are guesses, and marked as such. They stay on your computer and never end up in a
+            review. The brief's own concerns are kept short too: nitpicks and shaky hunches are dropped.
+          </p>
+          <a class="doc-link" href={`${DOCS_LINKS.reviewing}#colleagues`} target="_blank" rel="noopener noreferrer">
+            Read about colleagues' reviews →
+          </a>
+        </div>
+
+        <figure class="shot">
+          <div class="shot-crop" style="--w: 0.3; --x: 0.7; --y: 0.2; --ratio: 1 / 1">
+            <img
+              src="/images/colleagues-say.jpg"
+              alt="A brief that says @mira might say the timeout is a bare number again, with the earlier comment"
+              width="2040"
+              height="1275"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <figcaption>
+            <span>A guess, with where it comes from</span>
+            <span class="badge badge-flame">Settings &gt; Review</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Vim & Keyboard Shortcut Lab -->
   <section class="section" id="keyboard">
     <div class="container">
       <div class="section-header">
         <h2>Keep your hands on the home row.</h2>
         <p class="lead">
           Navigate diffs with vim motions, pin comments with <kbd>a</kbd>, jump to the chat with <kbd>Shift+T</kbd>, toggle Autopilot with
-          <kbd>Space</kbd>, and search every PR you can access with <kbd>⌘K</kbd>. Try the live lab
+          <kbd>Space</kbd>, and search files, briefs, and open PRs with <kbd>⌘K</kbd>. Try the live lab
           below.
         </p>
       </div>
@@ -196,7 +318,7 @@ const PARTS = [
     </div>
   </section>
 
-  <!-- 5. On-Device Voice Review -->
+  <!-- On-Device Voice Review -->
   <section class="section" id="voice">
     <div class="container">
       <div class="feature-split">
@@ -254,7 +376,7 @@ const PARTS = [
     </div>
   </section>
 
-  <!-- 6. Pre-Flight Secret Redaction & Publish Gate -->
+  <!-- Pre-Flight Secret Redaction & Publish Gate -->
   <section class="section" id="publish">
     <div class="container">
       <div class="feature-split reverse">
@@ -276,7 +398,7 @@ const PARTS = [
         </figure>
 
         <div>
-          <h2>See every byte before it touches GitHub.</h2>
+          <h2>See every byte before it is posted.</h2>
           <p>
             Line comments, flags, and verdicts stay local on your machine until you press
             <strong>Upload context</strong> or <strong>Submit review</strong>.

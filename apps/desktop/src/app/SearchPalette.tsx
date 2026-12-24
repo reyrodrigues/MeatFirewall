@@ -1,10 +1,10 @@
-/** ⌘K: files, text in this PR, pull requests here and on GitHub, actions and settings in one list. */
-import { toAppError, type FileRow, type FoundPR, type PRSummary, type SearchHit } from "@meatfirewall/shared"
+/** ⌘K: files, text in this PR, pull requests here and online, actions and settings in one list. */
+import { codeHostOf, toAppError, type FileRow, type FoundPR, type PRSummary, type SearchHit } from "@meatfirewall/shared"
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useCore } from "../bridge/index.tsx"
 import { keyLabel } from "../platform.ts"
-import { hasTerms as has, Marked, markRegex, termsOf, useFoundPrs } from "./foundPrs.tsx"
+import { couldNotSearch, hasTerms as has, Marked, markRegex, termsOf, useFoundPrs } from "./foundPrs.tsx"
 
 export interface SearchAction {
   name: string
@@ -34,7 +34,7 @@ const SETTINGS: [string, string][] = [
   ["models", "Models"],
   ["review", "Review"],
   ["agents", "Agents"],
-  ["account", "GitHub"],
+  ["account", "GitHub & GitLab"],
   ["privacy", "Data & Privacy"],
   ["general", "General"],
 ]
@@ -184,24 +184,28 @@ export function SearchPalette(props: SearchPaletteProps) {
     /** Not the one on screen, nor those that are listed as being in the app. */
     const elsewhere = (listed: readonly PRSummary[], max: number): Item[] => {
       const seen = new Set([prId, ...listed.map((p) => p.id)])
-      return (online?.prs ?? [])
-        .filter((p) => !seen.has(here.get(p.url.toLowerCase()) ?? ""))
-        .slice(0, max)
-        .map((p) => ({
-          id: `github:${p.url}`,
-          group: "On GitHub",
-          body: (
-            <>
-              <span className="app-search__line">{mark(p.title)}</span>
-              <span className="app-search__where">
-                {mark(`${p.owner}/${p.repo} #${p.number}`)}
-                {p.author && <> · {mark(p.author)}</>}
-              </span>
-            </>
-          ),
-          aside: STATES[p.state],
-          ...openUrl(p.url),
-        }))
+      return (
+        (online?.prs ?? [])
+          .filter((p) => !seen.has(here.get(p.url.toLowerCase()) ?? ""))
+          .slice(0, max)
+          // Those of one host stay together under its name.
+          .sort((a, b) => codeHostOf(a.url).name.localeCompare(codeHostOf(b.url).name))
+          .map((p) => ({
+            id: `online:${p.url}`,
+            group: `On ${codeHostOf(p.url).name}`,
+            body: (
+              <>
+                <span className="app-search__line">{mark(p.title)}</span>
+                <span className="app-search__where">
+                  {mark(`${p.owner}/${p.repo} #${p.number}`)}
+                  {p.author && <> · {mark(p.author)}</>}
+                </span>
+              </>
+            ),
+            aside: STATES[p.state],
+            ...openUrl(p.url),
+          }))
+      )
     }
     if (isUrl) return [{ id: "url", group: "Pull requests", body: "Open this pull request", ...openUrl(query) }]
 
@@ -293,8 +297,8 @@ export function SearchPalette(props: SearchPaletteProps) {
     : opening
       ? "Opening…"
       : !query
-        ? online?.error
-          ? `GitHub could not be searched: ${online.error}`
+        ? online?.error || online?.failed
+          ? couldNotSearch(online)
           : ""
         : isUrl
           ? ""
@@ -303,10 +307,10 @@ export function SearchPalette(props: SearchPaletteProps) {
             : (waiting || asking) && !items.length
               ? "Searching…"
               : !items.length
-                ? online?.error
-                  ? `No matches here. GitHub could not be searched: ${online.error}`
-                  : "No matches. Well hidden, or not here."
-                : `${items.length} ${items.length === 1 ? "result" : "results"}${found?.more || online?.more ? ", and more. Type more to narrow it down." : ""}${found?.noDiff ? " The diff is not available, so it was not searched." : ""}${asking ? " Searching GitHub…" : online?.error ? ` GitHub could not be searched: ${online.error}` : ""}`
+                ? online?.error || online?.failed
+                  ? `No matches here. ${couldNotSearch(online)}`
+                  : "No matches. Picked clean, or not here."
+                : `${items.length} ${items.length === 1 ? "result" : "results"}${found?.more || online?.more ? ", and more. Type more to narrow it down." : ""}${found?.noDiff ? " The diff is not available, so it was not searched." : ""}${asking ? " Searching online…" : online?.error || online?.failed ? ` ${couldNotSearch(online)}` : ""}`
 
   return createPortal(
     <div

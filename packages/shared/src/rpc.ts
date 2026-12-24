@@ -223,7 +223,7 @@ export const agentStatus = z.object({
   error: z.string().nullable(),
 })
 export const toolStatus = z.object({
-  name: z.enum(["gh", "git", "opencode", "agy", "claude", "codex"]),
+  name: z.enum(["gh", "glab", "git", "opencode", "agy", "claude", "codex"]),
   path: z.string().nullable(),
   version: z.string().nullable(),
   ok: z.boolean(),
@@ -267,7 +267,8 @@ export type SearchHit = z.infer<typeof searchHit>
 
 const m = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({ input, output })
 
-const repoKey = z.object({ owner: z.string(), repo: z.string() })
+/** `host` is left out for GitHub. */
+const repoKey = z.object({ owner: z.string(), repo: z.string(), host: z.string().optional() })
 /** `at` is null for a repository whose comments were never read. */
 const peerRepos = z.object({
   repos: z.array(
@@ -275,7 +276,7 @@ const peerRepos = z.object({
       comments: z.number(),
       people: z.array(z.string()),
       at: z.number().nullable(),
-      /** Being read from GitHub right now: how many comments it has gone through. */
+      /** Being read right now: how many comments it has gone through. */
       reading: z.number().optional(),
       /** Why the last time failed. What was kept before stays. */
       failed: z.string().optional(),
@@ -286,21 +287,24 @@ const peerRepos = z.object({
 export const methods = {
   "core.hello": m(z.object({}), z.object({ version: z.string(), home: z.string() })),
 
-  /** `checking`: nothing to show yet, and GitHub is still being asked. `prs.changed` follows. */
+  /** `checking`: nothing to show yet, and the hosts are still being asked. `prs.changed` follows. */
   "prs.list": m(
     z.object({}),
     z.object({
       prs: z.array(prSummary),
       checking: z.boolean().optional(),
-      /** Whether GitHub has said which are theirs. Until then, that none waits for them is not known. `prs.changed` follows `asking`. */
+      /** Whether the hosts have said which are theirs. Until then, that none waits for them is not known. `prs.changed` follows `asking`. */
       theirs: z.enum(["asking", "known", "failed"]).optional(),
     }),
   ),
   "prs.get": m(pr, prView),
-  /** Searches the repositories the person can use on GitHub. Without a query: the open ones, latest first. */
-  "prs.find": m(z.object({ query: z.string().max(200) }), z.object({ prs: z.array(foundPR), more: z.boolean() })),
+  /** Searches the repositories the person can use on GitHub and GitLab. Without a query: the open ones, latest first. */
+  "prs.find": m(
+    z.object({ query: z.string().max(200) }),
+    z.object({ prs: z.array(foundPR), more: z.boolean(), /** Hosts that could not be searched. */ failed: z.array(z.string()).optional() }),
+  ),
   "prs.add": m(z.object({ url: z.string() }), pr),
-  /** Takes it out of the list. Nothing changes on GitHub, and `prs.add` brings it back as it was. */
+  /** Takes it out of the list. Nothing changes on its host, and `prs.add` brings it back as it was. */
   "prs.close": m(pr, ok),
   "prs.remove": m(pr, ok),
   "prs.refresh": m(pr, prView),
@@ -398,8 +402,8 @@ export const methods = {
       expectedHeadSha: z.string(),
       planHash: z.string(),
     }),
-    /** `contextError`: the review is posted, but the context for the next reviewer is not. */
-    ok.extend({ contextError: z.string().optional() }),
+    /** `contextError`: the review is posted, but the context for the next reviewer is not. `notice`: the host did not take all of it as asked. */
+    ok.extend({ contextError: z.string().optional(), notice: z.string().optional() }),
   ),
   "submit.contextPreview": m(pr.extend({ note: z.string().optional(), keepSecrets: z.array(z.string()).optional() }), contextPreview),
   "submit.context": m(
@@ -424,7 +428,7 @@ export const methods = {
 
   /** The review comments colleagues left in a repository, kept here so that briefs can say what they would likely say. */
   "peers.list": m(z.object({}), peerRepos),
-  /** Starts reading them from GitHub, in place of what was kept before. `peers.changed` tells how it goes. */
+  /** Starts reading them, in place of what was kept before. `peers.changed` tells how it goes. */
   "peers.import": m(repoKey, peerRepos),
   /** Forgets them, and what briefs made of them. */
   "peers.delete": m(repoKey, peerRepos),
@@ -468,7 +472,11 @@ export const methods = {
   "agents.testCapture": m(z.object({}), z.object({ received: z.boolean() })),
   "tools.status": m(
     z.object({ recheck: z.boolean().optional() }),
-    z.object({ tools: z.array(toolStatus), ghLogin: z.string().nullable() }),
+    z.object({
+      tools: z.array(toolStatus),
+      ghLogin: z.string().nullable(),
+      gitlabLogins: z.array(z.object({ host: z.string(), login: z.string().nullable() })),
+    }),
   ),
 } as const
 

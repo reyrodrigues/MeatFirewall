@@ -85,6 +85,23 @@ describe("from the hook script to the store", () => {
     expect(h.store.getPR("o-r-9")?.branch).toBe("feature/x")
   })
 
+  test("one opened with glab arrives by its printed address, or by its branch", async () => {
+    const { tools, calls } = fakeTools((args) =>
+      args[0] === "remote" ? "origin\tgit@gitlab.com:o/s/r.git (fetch)\n" : "https://gitlab.com/o/s/r/-/merge_requests/9\n",
+    )
+    const h = harness(sandbox(), { tools })
+    const glab = (flags: string) => ({ tool_input: { command: `git push && glab mr create ${flags}` } })
+    runHook(h, prEvent(h.root, "!8 Title (x)\n https://gitlab.com/o/s/r/-/merge_requests/8", glab("--fill --yes")))
+    await h.inboxService.drain()
+    expect(h.store.getPR("gitlab.com-o-s-r-8")).toMatchObject({ owner: "o/s", repo: "r", number: 8, directory: h.root })
+    // With glab, -H names another project and -s the branch.
+    calls.length = 0
+    runHook(h, prEvent(h.root, "", glab("--web -H evil/x -s feature/x")))
+    await h.inboxService.drain()
+    expect(calls[0]).toEqual({ args: ["mr", "view", "feature/x", "--output", "json", "--jq", ".web_url"], cwd: h.root })
+    expect(h.store.getPR("gitlab.com-o-s-r-9")?.branch).toBe("feature/x")
+  })
+
   test("never passes a flag from the command to gh as a branch", async () => {
     const { tools, calls } = fakeTools()
     const h = harness(sandbox(), { tools })

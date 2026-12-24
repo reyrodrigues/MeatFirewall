@@ -1,7 +1,7 @@
 // What colleagues said on earlier pull requests, so that a brief can say what they would likely say to this
 // one. Only comments that fit the file's change are shown to the model. It names one by its number, and code
 // fills in who wrote it and where, so nobody can be credited with something they have no comment for.
-import { markHiddenUnicode, type Brief, type PRRecord } from "@meatfirewall/shared"
+import { codeHostOf, markHiddenUnicode, type Brief, type PRRecord } from "@meatfirewall/shared"
 import type { PeerComment, Store } from "../ports.ts"
 import type { RawRemark } from "./reply.ts"
 
@@ -53,7 +53,7 @@ export function fitting(comments: PeerComment[], path: string, lines: string[], 
 }
 
 export const peersFor = (store: Store, pr: PRRecord, path: string, lines: string[], prAuthor: string | undefined): PeerComment[] =>
-  fitting(store.getPeerComments?.(pr.owner, pr.repo) ?? [], path, lines, prAuthor)
+  fitting(store.getPeerComments?.(pr.owner, pr.repo, codeHostOf(pr.url).host) ?? [], path, lines, prAuthor)
 
 /** `rows` are placed by the caller, in the coordinates of the steps. */
 export function remarksOf(

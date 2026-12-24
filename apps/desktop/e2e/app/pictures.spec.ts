@@ -26,6 +26,48 @@ test("review", async ({ page }) => {
   await take(page, "review")
 })
 
+test("home and finding a pull request", async ({ page }) => {
+  await open(page, "default")
+  await page.getByRole("button", { name: "Your pull requests", exact: true }).click()
+  await expect(page.getByRole("region", { name: "Available to add" }).getByRole("listitem")).toHaveCount(4)
+  await take(page, "home")
+})
+
+test("full file", async ({ page }) => {
+  await open(page, "third-party")
+  await file(page, /src\/queue\.ts/)
+  await page.getByRole("group", { name: "What to show of this file" }).getByRole("button", { name: "Full file" }).click()
+  await expect(page.getByRole("region", { name: "Whole file src/queue.ts" })).toBeVisible()
+  await take(page, "full-file")
+})
+
+test("suggestion", async ({ page }) => {
+  await open(page, "third-party")
+  await file(page, /src\/queue\.ts/)
+  await page.locator(".dline").filter({ hasText: "const started = input.clock.now()" }).first().locator(".code").click()
+  await page.keyboard.press("a")
+  await page.getByRole("textbox", { name: /^Comment on line/ }).fill("This reads like a yes or no. It holds a time:")
+  await page.getByRole("button", { name: "Suggest a change" }).click()
+  await page.keyboard.type("  const startedAt = input.clock.now()")
+  await page.locator(".mf-line-comment--draft").getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("group", { name: "Suggested change" })).toBeVisible()
+  await take(page, "suggestion")
+})
+
+test("what colleagues might say", async ({ page }) => {
+  await page.goto("/?mock=default&latency=0#/settings/review")
+  const first = page.getByRole("list", { name: "Repositories" }).getByRole("listitem").first()
+  await first.getByRole("button", { name: /^Import/ }).click()
+  await expect(first.getByRole("status")).toContainText("214 comments")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Re-brief every file" }).click()
+  await page.getByRole("button", { name: "Re-brief all files" }).click()
+  const said = page.getByRole("region", { name: "What colleagues might say" })
+  await expect(said).toContainText("might say")
+  await said.scrollIntoViewIfNeeded()
+  await take(page, "colleagues-say")
+})
+
 test("list", async ({ page }) => {
   await open(page, "default")
   await page.getByRole("button", { name: "Select pull request" }).click()

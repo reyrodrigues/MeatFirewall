@@ -31,16 +31,16 @@ import Screenshot from "../components/Screenshot.astro"
     model until you open a pull request. Click the logo to come back to the list.
   </p>
   <p>
-    Every open pull request on GitHub that you opened, are assigned to, or are asked to review is listed by itself.
+    Every open pull request on GitHub and GitLab that you opened, are assigned to, or are asked to review is listed by itself.
     <strong>Assigned to you</strong> stays on top: first those where your review is requested, then those assigned to you,
     also when you opened them. The field below it searches the rest of your list and the open pull requests in the
     repositories you work in. Click one to open it, or press <strong>Add</strong> to keep it for later. You can also paste a link.
     The list is checked again when you come back to the window, at most every two minutes, and when you press refresh.
   </p>
   <p>
-    <strong>Remove from list</strong> takes a pull request off the list when you are done with it. Nothing changes on GitHub,
+    <strong>Remove from list</strong> takes a pull request off the list when you are done with it. Nothing changes on GitHub or GitLab,
     and your decisions, comments and chat are kept: adding it again brings it back as it was. One that is merged
-    or closed on GitHub leaves by itself, and the search leaves those out too. You can still open one by its link.
+    or closed leaves by itself, and the search leaves those out too. You can still open one by its link.
   </p>
 
   <Screenshot
@@ -52,7 +52,7 @@ import Screenshot from "../components/Screenshot.astro"
   <Screenshot
     src="/images/list.jpg"
     alt="The open pull request list, grouped into Assigned to you and Opened by you, with a button to remove each one"
-    caption="Your open pull requests, grouped by why they are listed. Removing one here changes nothing on GitHub."
+    caption="During a review, the same list opens from the pull request's name, to switch without leaving the window."
   />
 
   <h2>File list &amp; severity order</h2>
@@ -84,16 +84,23 @@ import Screenshot from "../components/Screenshot.astro"
 
   <h2 id="colleagues">What colleagues might say</h2>
   <p>
-    Under <strong>Settings &gt; Review &gt; Colleagues' reviews</strong>, import a GitHub repository's review comments. MeatFirewall
+    Under <strong>Settings &gt; Review &gt; Colleagues' reviews</strong>, import a repository's review comments. MeatFirewall
     looks through the latest 1,000 comments on lines and leaves out yours, those of bots, and replies. The row shows how far
     it is, and you can go on working meanwhile. When it then briefs a file, the reviewer
     model sees the few that fit the change, and tags what a colleague would likely say again: <em>@mira might say</em>, with the
     earlier comment beside it. These are guesses. They stay on your computer and are never part of a review or of shared context.
   </p>
+
+  <Screenshot
+    src="/images/colleagues-say.jpg"
+    alt="A brief with the section What colleagues might say: @mira might say that the timeout is a bare number again, with the earlier comment below"
+    caption="The guess, what the colleague said before, and links to the lines and to the earlier comment."
+  />
+
   <ul>
     <li><strong>Update</strong> reads the comments again. <strong>Delete</strong> forgets them and removes the tags made from them.</li>
     <li>Briefs written before the import have no tags until you press <strong>Re-brief all</strong>. Briefs that come from the author have none.</li>
-    <li>GitLab is not supported yet.</li>
+    <li>From GitLab, it reads the comments on the latest merge requests.</li>
   </ul>
 
   <h2>More of the file</h2>
@@ -104,12 +111,18 @@ import Screenshot from "../components/Screenshot.astro"
     on any line there, <a href="/comments-and-chat/">also outside the diff</a>.
   </p>
 
+  <Screenshot
+    src="/images/full-file.jpg"
+    alt="The Full file view of src/queue.ts, with added lines in green and the lines around them plain"
+    caption="The whole file, with what this pull request added in green."
+  />
+
   <p>
     To read what the author wrote about the whole pull request, click its title at the top of the window. See
     <a href="/comments-and-chat/#description">the description</a>.
   </p>
 
-  <h2>PRs without agent context</h2>
+  <h2 id="no-context">PRs without agent context</h2>
   <p>
     If you paste the URL of a pull request that has no uploaded MeatFirewall context, your model reads the PR
     description, commit messages, and diff to infer the PR's goals &mdash; and explicitly calls out claims the diff
@@ -119,7 +132,7 @@ import Screenshot from "../components/Screenshot.astro"
     When you publish your review, approval or change request, that inference goes along as one resolved comment, so
     the next reviewer starts from it instead of paying for it again. The submit dialog shows the exact text first. It
     holds none of your notes, verdicts or chat. MeatFirewall takes such a comment only from people with a role in the
-    repository or its organization, and only until the pull request changes. This works on GitHub only.
+    repository or its organization, and only until the pull request changes. On GitLab, that means a member of the project from Reporter up.
   </p>
   <p>
     It also ranks the files, and the list changes to <strong>Most important first</strong>. Files with nothing to

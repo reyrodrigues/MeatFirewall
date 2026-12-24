@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject, useLayoutEffect } from "react"
-import type { PRSummary, PRView } from "@meatfirewall/shared"
+import { codeHostOf, type PRSummary, type PRView } from "@meatfirewall/shared"
 import { Button, DiffStats, IconButton, Input, NoticeBanner, Popover, cx } from "../../components"
 import { keyLabel } from "../../platform.ts"
 import { groupPrs } from "./groups.ts"
@@ -77,7 +77,7 @@ export function PrPicker({
     e.preventDefault()
     const trimmed = url.trim()
     if (!trimmed) {
-      setAddError("Paste a GitHub pull request URL.")
+      setAddError("Paste the URL of a pull request on GitHub or GitLab.")
       return
     }
     setAdding(true)
@@ -176,7 +176,7 @@ export function PrPicker({
             <>
               {selectedPrId && (
                 <button type="button" disabled={refreshing} onClick={() => (close(), void onRefreshPr())}>
-                  Refresh from GitHub
+                  Refresh from {selectedSummary ? codeHostOf(selectedSummary.url).name : "GitHub"}
                 </button>
               )}
               <button
@@ -196,7 +196,7 @@ export function PrPicker({
                   onClick={() => (close(), void handleClose(selectedSummary.id))}
                 >
                   Remove this one from the list
-                  <small>It stays open on GitHub, and you can undo it.</small>
+                  <small>It stays open on {codeHostOf(selectedSummary.url).name}, and you can undo it.</small>
                 </button>
               )}
             </>
@@ -293,7 +293,7 @@ export function PrPicker({
                           size="sm"
                           subtle
                           aria-label={`Remove ${pr.repo} #${pr.number} from the list`}
-                          title="Remove from your list. The pull request stays open on GitHub."
+                          title={`Remove from your list. The pull request stays open on ${codeHostOf(pr.url).name}.`}
                           disabled={closingId === pr.id}
                           onClick={(e) => {
                             e.stopPropagation()
@@ -335,7 +335,7 @@ export function PrPicker({
               if (addError) setAddError(null)
             }}
             onKeyDown={handleUrlKeyDown}
-            help="It joins your list here. Nothing changes on GitHub."
+            help="From GitHub or GitLab. It joins your list here, and nothing changes there."
             error={addError ?? undefined}
             disabled={adding}
           />

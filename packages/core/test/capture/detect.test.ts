@@ -13,6 +13,11 @@ describe("detection", () => {
     ["cat <<EOF\ngh pr create\nEOF", false],
     ["cat <<'EOF' > f\ntext\nEOF\ngh pr create", true],
     ["gh pr view", false],
+    ["git push && glab mr create --fill --yes", true],
+    ["glab mr new", true],
+    ["glab mr view", false],
+    ["glab pr create", false],
+    ["echo glab mr create", false],
   ])("%p is detected correctly", (command, expected) => {
     expect(isPRCreateCommand(command)).toBe(expected)
   })
@@ -23,6 +28,12 @@ describe("detection", () => {
     )
     expect(extractPRUrl("a pull request already exists: https://github.com/o/r/pull/3.")).toBe("https://github.com/o/r/pull/3")
     expect(extractPRUrl("https://gitlab.com/o/r/pull/3")).toBeUndefined()
+    expect(
+      extractPRUrl("Creating merge request for f into main in o/s/r\n\n!4 Title (f)\n https://gitlab.com/o/s/r/-/merge_requests/4\n"),
+    ).toBe("https://gitlab.com/o/s/r/-/merge_requests/4")
+    expect(extractPRUrl("Opened (https://git.corp.example/o/r/-/merge_requests/5).")).toBe(
+      "https://git.corp.example/o/r/-/merge_requests/5",
+    )
   })
 
   test("accepts only canonical URLs", () => {
@@ -36,6 +47,8 @@ describe("detection", () => {
       "https://github.com/o/r/pull/1/files",
       "https://github.com/o/r/issues/1",
       " https://github.com/o/r/pull/1",
+      "https://gitlab.com/o/r/-/merge_requests/1/diffs",
+      " https://gitlab.com/o/r/-/merge_requests/1",
     ]) {
       expect(parseStrictPRUrl(bad)).toBeUndefined()
     }

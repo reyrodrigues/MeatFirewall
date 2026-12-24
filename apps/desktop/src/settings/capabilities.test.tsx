@@ -15,7 +15,7 @@ describe("11. controls that do nothing", () => {
   test("none is shown by default, and no sentence is written for developers", async () => {
     const user = userEvent.setup()
     renderWith(createTestCore().client, <SettingsShell />)
-    for (const section of ["Models", "Review", "Agents", "GitHub", "Data & Privacy", "General"]) {
+    for (const section of ["Models", "Review", "Agents", "GitHub & GitLab", "Data & Privacy", "General"]) {
       await user.click(screen.getByRole("button", { name: section }))
       await screen.findByRole("heading", { level: 1, name: section })
       await new Promise((r) => setTimeout(r, 10))

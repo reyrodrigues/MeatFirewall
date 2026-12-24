@@ -29,7 +29,7 @@ import { Description } from "./Description.tsx"
 import { ModelPickerPopover } from "../model-picker/index.ts"
 import { createVoiceSource } from "./client.ts"
 import { useCommands } from "./commands.ts"
-import { openExternal } from "./external.ts"
+import { openExternal, trustCodeHost } from "./external.ts"
 import { useLetterKeys } from "./letterKeys.ts"
 import { Shortcuts } from "./Shortcuts.tsx"
 import { destination, nextUndecided, nextUnwalked, parseCommand, type Place } from "./moves.ts"
@@ -468,8 +468,8 @@ export function ReviewWindow({
           kind: "info",
           title: `${done ?? "Removed"} ${pr.repo} #${pr.number}`,
           description: done
-            ? `Your ${done === "Approved" ? "review" : "context"} is on GitHub, and the pull request is off your list.`
-            : "Only from your list. It is still open on GitHub.",
+            ? `Your ${done === "Approved" ? "review" : "context"} is on ${codeHostOf(pr.url).name}, and the pull request is off your list.`
+            : `Only from your list. It is still open on ${codeHostOf(pr.url).name}.`,
           action: { label: done ? "Keep in list" : "Undo", run: undo },
         })
       }
@@ -817,6 +817,11 @@ export function ReviewWindow({
   }
   const latestOpenPage = useRef(openPage)
   latestOpenPage.current = openPage
+  // It could be read, so the person is signed in there.
+  const readFrom = view?.details && prUrl ? codeHostOf(prUrl).host : undefined
+  useEffect(() => {
+    if (readFrom) trustCodeHost(readFrom)
+  }, [readFrom])
   const hostName = prUrl ? codeHostOf(prUrl).name : "GitHub"
 
   const onOpenSettingsRef = useRef(onOpenSettings)
@@ -1313,6 +1318,7 @@ export function ReviewWindow({
               <VerdictBar
                 key={prId}
                 prId={prId}
+                host={hostName}
                 file={file}
                 files={view.files}
                 diffHash={diffHash}
@@ -1334,7 +1340,7 @@ export function ReviewWindow({
 
         {checking ? (
           <main className="review-middle app-looking" role="status">
-            Looking for your pull requests on GitHub…
+            Looking for your pull requests…
           </main>
         ) : empty ? (
           <main className="review-middle app-welcome">

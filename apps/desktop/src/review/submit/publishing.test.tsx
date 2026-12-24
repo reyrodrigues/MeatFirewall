@@ -290,7 +290,7 @@ describe("closing", () => {
 })
 
 describe("the core restarting", () => {
-  const MAYBE = "The review may have been posted; check GitHub before trying again"
+  const MAYBE = "The review may have been posted; check the pull request before trying again"
 
   it.each(KINDS)("%s review: asks for what is shown again", async (_n, prId, scenario, _m, read) => {
     const core = await kind(prId, scenario)

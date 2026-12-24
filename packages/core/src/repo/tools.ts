@@ -184,7 +184,7 @@ export function createRepoTools(deps: RepoToolsDeps): RepoTools {
       text = await git(["cat-file", "blob", entry.oid], signal, MAX_BLOB_BYTES + 1024)
     } else {
       // The path becomes part of a URL here.
-      if (/[?#%]/.test(path)) return fail("This path cannot be read through GitHub.")
+      if (/[?#%]/.test(path)) return fail("This path cannot be read through its host.")
       text = await deps.github.readFileAt(deps.pr, sha, path)
       if (text === undefined) return fail(`No file "${path}" ${at}.`)
       if (text.length > MAX_BLOB_BYTES) return fail(`"${path}" is too large to read.`)

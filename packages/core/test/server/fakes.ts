@@ -161,8 +161,9 @@ export class FakeStore implements Store {
   listPeerRepos() {
     return clone(this.peerRepos)
   }
-  putPeerComments(owner: string, repo: string, comments: any[] | null) {
-    this.peerRepos = [...this.peerRepos.filter((r) => r.repo !== repo), ...(comments ? [{ owner, repo, at: 1, comments }] : [])]
+  putPeerComments(owner: string, repo: string, comments: any[] | null, host?: string) {
+    const others = this.peerRepos.filter((r) => r.repo !== repo || r.host !== host)
+    this.peerRepos = [...others, ...(comments ? [{ owner, repo, at: 1, comments, ...(host ? { host } : {}) }] : [])]
   }
   cacheBytes() {
     return 0
@@ -280,7 +281,7 @@ export class FakeGitHub implements GitHub {
 export const fakePRSearch: PRSearch = {
   reviewComments: async () => [],
   find: async () => ({ prs: [], more: false }),
-  mine: async () => ({ prs: [], complete: true }),
+  mine: async () => ({ prs: [], complete: ["github.com"] }),
 }
 
 /** One chunk per ten diff lines. */

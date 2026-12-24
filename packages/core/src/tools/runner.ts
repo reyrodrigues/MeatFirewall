@@ -7,6 +7,8 @@ import { homedir, tmpdir } from "node:os"
 import { delimiter, dirname, basename, isAbsolute, join, win32 } from "node:path"
 import { AppError, type Output, type Settings } from "@meatfirewall/shared"
 import type { ToolRunner } from "../ports.ts"
+import { readLogins, type GitLabLogin } from "../gitlab/auth.ts"
+import { classifyGlab } from "../gitlab/errors.ts"
 import { classifyGh } from "../github/errors.ts"
 import { exec } from "./exec.ts"
 import { redact } from "./redact.ts"
@@ -33,7 +35,7 @@ export interface MeatToolRunner extends ToolRunner {
 }
 
 /** What `tools.status` reports. */
-const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "git", "opencode", "agy", "claude", "codex"]
+const TOOLS: ToolsStatus["tools"][number]["name"][] = ["gh", "glab", "git", "opencode", "agy", "claude", "codex"]
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 const GH_TOKEN_ENVS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]
 const GLAB_TOKEN_ENVS = ["GITLAB_TOKEN", "GL_TOKEN"]
@@ -67,7 +69,7 @@ export function isValidToolOverride(tool: Tool, override: string): boolean {
 export function windowsDirs(home: string, env: Record<string, string | undefined>): string[] {
   const under = (base: string | undefined, ...dirs: string[]) => (base ? dirs.map((d) => win32.join(base, d)) : [])
   return [
-    ...under(env.ProgramFiles, "GitHub CLI", "Git\\cmd"),
+    ...under(env.ProgramFiles, "GitHub CLI", "glab", "Git\\cmd"),
     ...under(env.LOCALAPPDATA, "Microsoft\\WinGet\\Links", "Programs\\Git\\cmd", "Programs\\GitHub CLI"),
     ...under(home, "scoop\\shims", ".local\\bin", ".bun\\bin", ".opencode\\bin"),
     ...under(env.ProgramData, "chocolatey\\bin"),
@@ -117,6 +119,7 @@ export interface ToolsStatusOptions {
   timeoutMs?: number
   overrideOf?: (tool: Tool) => string | undefined
   onError?: (tool: Tool, err: unknown) => string
+  gitlabLogins?: () => Promise<GitLabLogin[]>
   checkGhAuth?: () => Promise<{ login: string | null; ok: boolean; detail: string | null }>
 }
 
@@ -172,7 +175,20 @@ export async function checkToolsStatus(runner: ToolRunner, opts: ToolsStatusOpti
       }
     }
   }
-  return { tools, ghLogin }
+  const glab = tools.find((t) => t.name === "glab")!
+  let gitlabLogins: GitLabLogin[] = []
+  if (glab.ok) {
+    try {
+      gitlabLogins = await (opts.gitlabLogins ? opts.gitlabLogins() : readLogins(runner))
+      if (!gitlabLogins.some((l) => l.login)) {
+        glab.ok = false
+        glab.detail = "Not signed in. Run `glab auth login` in a terminal."
+      }
+    } catch (err) {
+      glab.detail = `Could not check sign-in: ${classifyGlab(err).message}`
+    }
+  }
+  return { tools, ghLogin, gitlabLogins }
 }
 
 export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunner {

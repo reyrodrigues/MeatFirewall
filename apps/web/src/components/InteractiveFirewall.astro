@@ -160,6 +160,9 @@
             <strong>Why ◆0 matters:</strong> MeatFirewall catches unattributed edits before they
             turn into a 3 a.m. Stripe rate-limit incident.
           </div>
+          <div class="fw-said">
+            <strong>@mira might say:</strong> "Backoff, please. Stripe remembers." It is what @mira said on the last two PRs.
+          </div>
         </div>
 
         <div class="fw-panel" data-brief="lockfile">
@@ -183,9 +186,13 @@
             <span class="fw-comment-who">you (first pass)</span>
           </div>
           <p>Agent left <code>httpOnly: false</code> from a debugging loop. Needs revert before merge.</p>
+          <div class="fw-suggestion" role="group" aria-label="Suggested change">
+            <span class="diff-del">- httpOnly: false, // temp for debug</span>
+            <span class="diff-add">+ httpOnly: true,</span>
+          </div>
         </div>
         <p class="fw-comment-tip">
-          Press <kbd>a</kbd> in the desktop app to pin a comment to any line. Nothing posts to GitHub until you confirm.
+          Press <kbd>a</kbd> in the desktop app to comment on any line and suggest a change. Nothing is posted until you confirm.
         </p>
       </div>
 
@@ -869,6 +876,28 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--ink-dim);
+  }
+
+  .fw-suggestion {
+    margin-top: 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .fw-suggestion span {
+    display: block;
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .fw-said {
+    margin-top: 10px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ink-soft);
   }
 
   .fw-comment-card p {

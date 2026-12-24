@@ -23,16 +23,24 @@ import ManualLayout from "../layouts/ManualLayout.astro"
       </thead>
       <tbody>
         <tr>
-          <td><strong>&ldquo;GitHub CLI is signed out&rdquo;</strong></td>
-          <td>Run <code>gh auth login</code> in your terminal, then press <strong>Refresh</strong> (or switch back to the window).</td>
+          <td><strong>&ldquo;GitHub CLI is signed out&rdquo;</strong>, or GitLab's</td>
+          <td>Run <code>gh auth login</code> or <code>glab auth login</code> in your terminal, then press <strong>Refresh</strong> (or switch back to the window).</td>
         </tr>
         <tr>
-          <td><strong>&ldquo;GitHub CLI not found&rdquo;</strong></td>
-          <td>Install <code>gh</code> from <a href="https://cli.github.com">cli.github.com</a>, or set its full binary path in <strong>Settings &gt; General</strong>.</td>
+          <td><strong>&ldquo;GitHub CLI not found&rdquo;</strong>, or GitLab's</td>
+          <td>Install <code>gh</code> from <a href="https://cli.github.com">cli.github.com</a> or <a href="https://docs.gitlab.com/cli/"><code>glab</code></a>, or set its full binary path in <strong>Settings &gt; General</strong>.</td>
         </tr>
         <tr>
           <td><strong>A PR did not appear automatically</strong></td>
-          <td>Check <strong>Settings &gt; Agents</strong> to confirm the hook is installed and restart the agent. Your own open PRs are also listed from GitHub when you return to the window, or add one by URL with <kbd>&#8984;N</kbd> (<kbd>Ctrl+N</kbd>).</td>
+          <td>Check <strong>Settings &gt; Agents</strong> to confirm the hook is installed and restart the agent. Your own open PRs are also listed when you return to the window, or add one by URL with <kbd>&#8984;N</kbd> (<kbd>Ctrl+N</kbd>).</td>
+        </tr>
+        <tr>
+          <td><strong>The search does not find a PR</strong></td>
+          <td>It finds open pull requests in the repositories you own, share or work on, and those that involve you. Paste the link of any other.</td>
+        </tr>
+        <tr>
+          <td><strong>&ldquo;You have a review of this pull request on GitLab that you have not finished&rdquo;</strong></td>
+          <td>GitLab publishes all your unfinished comments at once, so MeatFirewall does not publish while you have some of your own there. Submit or discard them on GitLab, then publish again.</td>
         </tr>
         <tr>
           <td><strong>No briefs shown</strong></td>
@@ -59,10 +67,10 @@ import ManualLayout from "../layouts/ManualLayout.astro"
 
   <h2>Current status (v0.2)</h2>
   <ul>
-    <li><strong>GitHub only:</strong> GitLab appears in setup as unavailable and is not supported yet.</li>
+    <li><strong>GitLab:</strong> New. Reading works against gitlab.com; publishing is tested against a local stand-in only, and self-managed GitLab is untried.</li>
     <li><strong>Publishing:</strong> Tested thoroughly against a local stand-in for GitHub; real-PR publishing is still early.</li>
     <li><strong>Voice:</strong> Tested with synthetic macOS voices; real microphone testing in the packaged app is still limited.</li>
-    <li><strong>Windows:</strong> Runs on Windows 10/11 (x64), but agents cannot report their sessions on Windows yet (your PRs are still listed from GitHub) and the installer is unsigned.</li>
+    <li><strong>Windows:</strong> Runs on Windows 10/11 (x64), but agents cannot report their sessions on Windows yet (your PRs are still listed) and the installer is unsigned.</li>
     <li><strong>Linux:</strong> Not supported yet.</li>
   </ul>
 

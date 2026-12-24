@@ -1,7 +1,7 @@
 // meatfirewall-opencode-shim v1. Installed by MeatFirewall; edits are overwritten.
 //
 // Writes one file to the MeatFirewall inbox when an OpenCode shell command
-// mentions `gh pr create`. The app does the strict check and everything else.
+// mentions `gh pr create` or `glab mr create`. The app does the strict check and everything else.
 // No dependencies, no UI, no server. It never throws into OpenCode.
 import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
@@ -10,7 +10,7 @@ import path from "node:path"
 
 const envHome = process.env.MEATFIREWALL_HOME
 const HOME = envHome && path.isAbsolute(envHome) ? envHome : __MF_HOME__
-const MENTIONS = /gh\s+pr\s+create/
+const MENTIONS = /gh\s+pr\s+create|glab\s+mr\s+(?:create|new)/
 const SAFE_PATH = (process.env.PATH ?? "/usr/bin:/bin")
   .split(path.delimiter)
   .filter((d) => path.isAbsolute(d))

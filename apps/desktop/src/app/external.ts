@@ -1,6 +1,8 @@
 import { isSafeHttpsUrl } from "../components/MarkdownView.tsx"
 
 const TRUSTED_CODE_HOSTS = new Set(["github.com", "gitlab.com"])
+/** A company's own GitLab, once a pull request on it could be read, which takes a sign-in there. */
+export const trustCodeHost = (host: string): void => void TRUSTED_CODE_HOSTS.add(host.toLowerCase())
 
 /**
  * Opens an https link in the default browser. In the app the shell's new-window handler

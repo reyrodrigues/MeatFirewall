@@ -1,7 +1,9 @@
 /** GitLab (gitlab.com or a company's own) through the person's own `glab` CLI. */
+import { createHash } from "node:crypto"
 import {
   AppError,
   codeHostOf,
+  diffLines,
   hostThread,
   prDetails,
   reviewEvent,
@@ -9,6 +11,7 @@ import {
   type HostThread,
   type PRDetails,
   type PRFile,
+  type ReviewEvent,
 } from "@meatfirewall/shared"
 import { z } from "zod"
 import { splitDiff } from "../github/diff.ts"
@@ -50,6 +53,9 @@ const READ_TIMEOUT_MS = 30_000
 const BIG_TIMEOUT_MS = 90_000
 const WRITE_TIMEOUT_MS = 60_000
 const MAX_PAGES = 100
+/** How every comment by MeatFirewall starts. */
+const OURS = "<!-- meatfirewall:"
+const REPORTER = 20
 
 const rawMR = z.object({
   title: z.string().nullish(),
@@ -58,7 +64,7 @@ const rawMR = z.object({
   source_branch: z.string(),
   target_branch: z.string(),
   sha: sha.nullish(),
-  diff_refs: z.object({ base_sha: sha.nullish(), head_sha: sha.nullish() }).nullish(),
+  diff_refs: z.object({ base_sha: sha.nullish(), start_sha: sha.nullish(), head_sha: sha.nullish() }).nullish(),
   author: z.object({ username: z.string() }).nullish(),
   /** A string, "1000+" at most, and null until GitLab has prepared the merge request. */
   changes_count: z.string().nullish(),
@@ -89,7 +95,7 @@ const rawDiff = z.object({
 })
 const rawNote = z.object({
   id: z.number(),
-  author: z.object({ username: z.string() }).nullish(),
+  author: z.object({ id: z.number().nullish(), username: z.string() }).nullish(),
   body: z.string().nullish(),
   system: z.boolean().nullish(),
   created_at: z.string().nullish(),
@@ -108,6 +114,7 @@ const rawNote = z.object({
     .nullish(),
 })
 const rawDiscussion = z.object({ id: z.string().min(1), notes: z.array(rawNote).nullish() })
+const rawDraft = z.object({ id: z.number(), note: z.string().nullish() })
 const rawBlame = z.object({
   commit: z.object({ id: z.string(), message: z.string(), author_name: z.string(), authored_date: z.string() }),
   lines: z.array(z.string()),
@@ -172,7 +179,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   function target(pr: PRKey): { host: string; path: string } {
     const h = codeHostOf(pr.url)
     if (h.kind !== "gitlab" || !validGitLabRepo(pr.owner, pr.repo) || !Number.isSafeInteger(pr.number) || pr.number <= 0)
-      throw new AppError("invalid_input", "This merge request has an invalid project or number.")
+      throw new AppError("invalid_input", "This pull request has an invalid project or number.")
     return { host: h.host, path: `projects/${encodeURIComponent(`${pr.owner}/${pr.repo}`)}` }
   }
   const mrPath = (pr: PRKey) => `${target(pr).path}/merge_requests/${pr.number}`
@@ -192,6 +199,20 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
   /** Without this header glab sends a body that GitLab refuses. */
   const JSON_BODY = ["-H", "Content-Type: application/json"]
 
+  /** For requests that GitLab answers with nothing. */
+  const send = (pr: PRKey, method: "POST" | "DELETE", endpoint: string, payload?: unknown): Promise<string> =>
+    withMaybeApplied(
+      () =>
+        payload === undefined
+          ? glab(target(pr).host, ["--method", method, endpoint], { timeoutMs: WRITE_TIMEOUT_MS })
+          : glab(target(pr).host, ["--method", method, ...JSON_BODY, endpoint, "--input", "-"], {
+              input: JSON.stringify(payload),
+              timeoutMs: WRITE_TIMEOUT_MS,
+            }),
+      classifyFor(target(pr).host),
+      "pull request",
+    )
+
   /** Exactly one attempt: a write that failed or timed out may still have worked. */
   const write = <T>(pr: PRKey, method: "POST" | "PUT", endpoint: string, payload: unknown, schema: z.ZodType<T>): Promise<T> =>
     withMaybeApplied(
@@ -204,7 +225,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
         )
       },
       classifyGlab,
-      "merge request",
+      "pull request",
     )
 
   async function pages<T>(pr: PRKey, endpoint: string, item: z.ZodType<T>, what: string, timeoutMs?: number): Promise<T[]> {
@@ -214,7 +235,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       all.push(...batch)
       if (batch.length < 100) return all
     }
-    throw new AppError("github", `This merge request has too many ${what} to read them all.`, { reason: "too_many" })
+    throw new AppError("github", `This pull request has too many ${what} to read them all.`, { reason: "too_many" })
   }
 
   // ------------------------------------------------------------ reading
@@ -225,7 +246,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     const head = mr.diff_refs?.head_sha ?? mr.sha
     // Right after it is opened, GitLab answers before it knows what changed.
     if (!head || !mr.diff_refs?.base_sha || (!mr.changes_count && !mr.prepared_at))
-      throw new AppError("conflict", "GitLab is still preparing this merge request. Refresh in a moment.")
+      throw new AppError("conflict", "GitLab is still preparing this pull request. Refresh in a moment.")
     return head
   }
 
@@ -324,7 +345,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
               ? undefined
               : new AppError(
                   "github",
-                  `GitLab listed only ${list.length} of the files this merge request changes. It cannot be reviewed completely.`,
+                  `GitLab listed only ${list.length} of the files this pull request changes. It cannot be reviewed completely.`,
                   { reason: "files_incomplete", listed: list.length, total: d.changedFiles },
                 ),
         )
@@ -481,12 +502,27 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
     }
   }
 
+  /** Whether somebody has a role in the project beyond that of a guest. What cannot be read counts as no. */
+  const isMember = (pr: PRKey, user: number) =>
+    get(pr, `${target(pr).path}/members/all/${user}`, z.object({ access_level: z.number() })).then(
+      (m) => m.access_level >= REPORTER,
+      () => false,
+    )
+
   function comments(pr: PRKey): Promise<IssueComment[]> {
     return share(`comments:${keyOf(pr)}`, async () => {
       const threads = await pages(pr, `${mrPath(pr)}/discussions`, rawDiscussion, "comments")
       const prefix = `${keyOf(pr)}#`
       for (const k of threadOf.keys()) if (k.startsWith(prefix)) threadOf.delete(k)
-      return threads.flatMap((t) => (t.notes ?? []).filter((n) => !n.system).map((n) => toComment(pr, t.id, n)))
+      const found = threads.flatMap((t) => (t.notes ?? []).filter((n) => !n.system).map((n) => ({ thread: t.id, n })))
+      // Only for these does it matter who wrote them, and each writer is a request.
+      const writers = new Set(found.flatMap(({ n }) => (n.body?.includes(OURS) && n.author?.id ? [n.author.id] : [])))
+      const members = new Set<number>()
+      await Promise.all([...writers].slice(0, 20).map(async (id) => (await isMember(pr, id)) && members.add(id)))
+      return found.map(({ thread, n }) => ({
+        ...toComment(pr, thread, n),
+        ...(n.author?.id && members.has(n.author.id) ? { association: "MEMBER" } : {}),
+      }))
     })
   }
 
@@ -538,11 +574,12 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       await write(pr, "POST", `${mrPath(pr)}/approve`, { sha: commit }, z.object({}).loose())
     } catch (err) {
       const e = err as AppError
+      if (e.details?.maybeApplied) throw new AppError(e.code, e.message, { ...e.details, approving: true })
       const status = e.details?.status
       if (status === 409)
         throw new AppError(
           "head_moved",
-          "The merge request changed since you reviewed it. Nothing was published; look at what changed first.",
+          "The pull request changed since you reviewed it. Nothing was published; look at what changed first.",
           { status },
         )
       if (status !== 401 && status !== 403) throw e
@@ -551,22 +588,128 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       if (state.user_has_approved) return
       throw new AppError(
         "github",
-        "GitLab did not take your approval. You may not be allowed to approve this merge request, or its project asks for your password to do so. Nothing was published.",
+        "GitLab did not take your approval. You may not be allowed to approve this pull request, or its project asks for your password to do so. Nothing was published.",
         { status: 403 },
       )
     }
   }
 
+  type OnLine = NonNullable<Parameters<GitHub["submitReview"]>[1]["comments"]>[number]
+
+  /** Where each comment goes, in GitLab's terms: an unchanged line is named by its numbers before and after the change. */
+  async function positions(pr: PRKey, commit: string, comments: readonly OnLine[]) {
+    const [mr, texts, list] = await Promise.all([readMR(pr), diffs(pr), files(pr)])
+    const refs = mr.diff_refs
+    if (headOf(mr) !== commit)
+      throw new AppError("head_moved", "The pull request changed since you reviewed it. Nothing was published; look at what changed first.")
+    if (!refs?.base_sha || !refs.start_sha) throw new AppError("conflict", "GitLab did not say what this pull request is compared with.")
+    return comments.map((c) => {
+      const text = texts.data[c.path] ?? ""
+      const rows = text.split("\n")
+      const lines = diffLines(text)
+      const name = createHash("sha1").update(c.path).digest("hex")
+      const at = (line: number) => {
+        const l = lines.find((l) => l.side === c.side && l.line === line)
+        if (!l) throw new AppError("conflict", `Line ${line} of ${c.path} is no longer in the diff. Nothing was published.`)
+        const [before, after] = l.side === "old" ? [l.line, l.other] : [l.other, l.line]
+        const kind = rows[l.row]!.startsWith("+") ? "new" : l.side === "old" ? "old" : null
+        return {
+          code: `${name}_${before}_${after}`,
+          kind,
+          numbers: { ...(kind === "new" ? {} : { old_line: before }), ...(kind === "old" ? {} : { new_line: after }) },
+        }
+      }
+      const end = at(c.line)
+      const ends = [at(c.startLine ?? c.line), end].map((e) => ({ line_code: e.code, ...(e.kind ? { type: e.kind } : {}), ...e.numbers }))
+      return {
+        position_type: "text",
+        base_sha: refs.base_sha,
+        start_sha: refs.start_sha,
+        head_sha: commit,
+        old_path: list.data.find((f) => f.path === c.path)?.previousPath ?? c.path,
+        new_path: c.path,
+        ...end.numbers,
+        ...(c.startLine ? { line_range: { start: ends[0], end: ends[1] } } : {}),
+      }
+    })
+  }
+
+  /**
+   * A review with comments on lines. They wait on GitLab as drafts that only the person sees, and one request
+   * then publishes them all, so that half a review can never be there.
+   */
+  async function submitDrafts(
+    pr: PRKey,
+    review: { event: ReviewEvent; body?: string; commitSha: string; comments: readonly OnLine[] },
+  ): Promise<{ notice?: string }> {
+    const at = `${mrPath(pr)}/draft_notes`
+    const ours = [
+      ...review.comments.map((c) => defuseQuickActions(c.body)),
+      // The text of the review goes last, as a comment on no line.
+      ...(review.body ? [review.body] : []),
+    ]
+    const pending = () => pages(pr, at, rawDraft, "drafts")
+    const isOurs = (d: z.infer<typeof rawDraft>) => ours.some((body) => body.trim() === d.note?.trim())
+    const clear = async (drafts: z.infer<typeof rawDraft>[]) => {
+      for (const d of drafts) await send(pr, "DELETE", `${at}/${d.id}`)
+    }
+    const places = await positions(pr, review.commitSha, review.comments)
+    // Publishing takes every draft, so any of theirs would go out too. One of ours is left from an attempt that failed.
+    const before = await pending()
+    if (before.some((d) => !isOurs(d)))
+      throw new AppError(
+        "conflict",
+        "You have a review of this pull request on GitLab that you have not finished. Submit or discard it there first. Nothing was published.",
+        { notSent: true },
+      )
+    try {
+      await clear(before)
+      for (const [i, note] of ours.entries()) await write(pr, "POST", at, { note, ...(places[i] ? { position: places[i] } : {}) }, rawDraft)
+      if (review.event === "APPROVE") await approve(pr, review.commitSha)
+    } catch (err) {
+      await pending()
+        .then((all) => clear(all.filter(isOurs)))
+        .catch(() => {})
+      const e = err as AppError
+      // An approval may be there after all. A draft is seen by nobody else.
+      if (e.details?.approving) throw e
+      const { maybeApplied: _, ...details } = e.details ?? {}
+      const why = e.message.split(" The change may still have been made")[0]!
+      throw new AppError(e.code, why.includes("Nothing was published") ? why : `${why} Nothing was published.`, {
+        ...details,
+        notSent: true,
+      })
+    }
+    const asks = review.event === "REQUEST_CHANGES"
+    try {
+      await send(pr, "POST", `${at}/bulk_publish`, asks ? { reviewer_state: "requested_changes" } : {})
+    } catch (err) {
+      const e = err as AppError
+      const approved = review.event === "APPROVE" ? "Your approval is on GitLab. " : ""
+      throw new AppError(
+        e.code,
+        `${approved}The comments may still be a draft there that only you see: ${e.message.split(" The change may still have been made")[0]!}`,
+        { ...e.details, maybeApplied: true },
+      )
+    }
+    return asks ? askedForChanges(pr) : {}
+  }
+
   /** GitLab has no request for this, only a command inside a comment, which it may ignore. */
   async function requestChanges(pr: PRKey, body: string): Promise<{ notice?: string }> {
     await write(pr, "POST", `${mrPath(pr)}/notes`, { body: `${body}\n\n/submit_review requested_changes` }, z.object({}).loose())
+    return askedForChanges(pr)
+  }
+
+  /** Whether GitLab counts it as a change request. */
+  async function askedForChanges(pr: PRKey): Promise<{ notice?: string }> {
     const reviewer = z.object({ user: z.object({ username: z.string() }).nullish(), state: z.string().nullish() })
     try {
       const [me, list] = await Promise.all([viewer({ pr }), get(pr, `${mrPath(pr)}/reviewers`, z.array(reviewer))])
       if (list.some((r) => r.state === "requested_changes" && r.user?.username.toLowerCase() === me?.toLowerCase())) return {}
       return {
         notice:
-          "Your comment is on GitLab, but GitLab did not record it as a change request. You may not be allowed to approve this merge request, which it also asks for here.",
+          "Your comment is on GitLab, but GitLab did not record it as a change request. You may not be allowed to approve this pull request, which it also asks for here.",
       }
     } catch {
       return { notice: "Your comment is on GitLab. Whether it counts as a change request could not be checked." }
@@ -593,7 +736,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       forget(`comments:${keyOf(pr)}`)
       const note = created.notes?.[0]
       if (!note)
-        throw new AppError("github", "GitLab did not say where the comment is. Check the merge request before trying again.", {
+        throw new AppError("github", "GitLab did not say where the comment is. Check the pull request before trying again.", {
           maybeApplied: true,
         })
       return toComment(pr, created.id, note)
@@ -602,7 +745,7 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       if (!Number.isSafeInteger(id) || id <= 0) throw new AppError("invalid_input", "Invalid comment id.")
       if (!threadOf.has(threadKey(pr, id))) await comments(pr)
       const thread = threadOf.get(threadKey(pr, id))
-      if (!thread) throw new AppError("not_found", "That comment is no longer on the merge request.")
+      if (!thread) throw new AppError("not_found", "That comment is no longer on the pull request.")
       const updated = await write(pr, "PUT", `${mrPath(pr)}/notes/${id}`, { body: defuseQuickActions(body) }, rawNote)
       forget(`comments:${keyOf(pr)}`)
       return toComment(pr, thread, updated)
@@ -617,7 +760,10 @@ export function createGitLab({ tools, cache, clock }: GitLabOptions): MeatGitLab
       if (!event.success) throw new AppError("invalid_input", "Unknown review type.")
       if (!sha.safeParse(review.commitSha).success) throw new AppError("invalid_input", "A review must name the commit that was reviewed.")
       const body = review.body.trim() ? defuseQuickActions(review.body) : undefined
-      if (!body && event.data !== "APPROVE") throw new AppError("invalid_input", "This kind of review needs a comment.")
+      const onLines = review.comments ?? []
+      if (!body && event.data !== "APPROVE" && !(onLines.length && event.data === "COMMENT"))
+        throw new AppError("invalid_input", "This kind of review needs a comment.")
+      if (onLines.length) return submitDrafts(pr, { event: event.data, body, commitSha: review.commitSha, comments: onLines })
       if (event.data === "REQUEST_CHANGES") return requestChanges(pr, body!)
       // First, because it is what GitLab may refuse: then nothing at all has been published.
       if (event.data === "APPROVE") await approve(pr, review.commitSha)

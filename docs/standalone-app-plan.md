@@ -171,7 +171,7 @@ It replaces the OpenCode Desktop plugin, because text fields inside plugin windo
 
 ### Not in v1
 
-GitLab (the setup already names it; whether to build it is asked in §11) and local-branch review, realtime collaboration, team workspaces, Linux builds (only the voice helper is ready, §4.11), light theme.
+Local-branch review, realtime collaboration, team workspaces, Linux builds (only the voice helper is ready, §4.11), light theme.
 
 ---
 
@@ -370,14 +370,18 @@ An in-process conversation that replaces the OpenCode session.
 
 **Decided by Rey, 2026-12-22: GitHub stays on `gh`, GitLab goes through `glab api`.** The direct GitHub requests below are not built.
 
-The GitLab client is `core/src/gitlab/`, with the same interface as `core/src/github/`. **It is not connected to the app yet**: setup, settings, adding a merge request, publishing's wording and capturing `glab mr create` all still know only GitHub. What to know before connecting it:
+The GitLab client is `core/src/gitlab/`, with the same interface as `core/src/github/`. **Connected on 2026-12-24** (Rey: port everything; merge requests are called pull requests in the app). `hosts/router.ts` sends each request to the host of the pull request's address, and `hosts/search.ts` joins the searches of all hosts the person is signed in to: one that is not set up is left out, one that fails is named, and what it listed before stays. What to know:
 
 - `glab` contacts gitlab.com, or a host its own `auth status` lists. A pasted address never makes the app contact another server.
 - Approving sends the reviewed commit and is refused if the merge request moved. It comes before the comment, so a refusal publishes nothing.
 - GitLab has no request for "changes requested", only a quick action in a comment, which it may ignore. The client checks and returns a `notice`.
 - GitLab runs lines such as `/merge` in any comment. `quickactions.ts` escapes them in everything we post.
 - Only threads can be resolved, so our comments are threads.
-- Reading was checked on 12 public merge requests over plain requests: files and line counts matched GitLab's own. `glab` itself was run only against a local stand-in, since it is signed out here. No write has reached a real GitLab.
+- A review with comments on lines is made of drafts that one request publishes, so all of it is out or none. That request publishes every draft the person has on the merge request, so we refuse while they have some of their own, and delete ours when anything fails before it.
+- A suggestion has to say how many lines above it goes (`suggestion:-2+0`); the plan rewrites them.
+- Searching all of gitlab.com times out, so the search goes through the person's groups and projects.
+- A context written by a reviewer is only trusted from a member of the project from Reporter up, which takes one more request, asked only for comments with our marker.
+- Reading was checked on 12 public merge requests over plain requests: files and line counts matched GitLab's own. On 2026-12-24 the connected client read four more through a signed-in `glab`, and 1,163 comments for colleagues' reviews. **No write has reached a real GitLab**, and no self-managed one was tried.
 
 ### 4.7b A pull request without context
 
@@ -414,7 +418,7 @@ Diffs, PR descriptions, transcripts and imported context may be hostile. All of 
 
 There is no MeatFirewall account, server or sync (D15). The pull request is where people share: the context comment, line comments and reviews are posted on it, and a colleague's app reads them from there. Who may read them is whoever may read the pull request. A context too big for one comment is trimmed, and the dialog says what was left out (§5.5).
 
-GitHub works this way today. GitLab will too once its client is connected (§4.7a).
+GitHub and GitLab both work this way (§4.7a).
 
 ### 4.10 Voice
 
@@ -509,20 +513,20 @@ Timing is unchanged: 30 s, plus 0.15 s per changed line over 60, up to 5 minutes
 `a` on the line cursor, or the + beside a line, opens a field in the Comments tab. Enter saves and gives the keyboard back to the diff; Escape goes back and keeps the text; starting on another line or opening another file saves what was typed. `]a` and `[a` go from comment to comment. Pin and card carry the same number.
 
 - Stored in `line_comments` (migration 5) with the side, line number and text of the line. When the diff changes, a comment follows its line only if exactly one line still reads the same (`packages/shared/src/lines.ts`). Otherwise it loses its pin and is marked as changed: never put on a guess.
-- **Reviewer:** they go out with the review, in the same request, so either all of it is posted or none. The dialog lists them, they are in the plan's hash, and the secret scan and path scrubbing cover them. Those without a line go into the review text, and so do all of them on GitLab, which takes line comments one request at a time. Posted ones can no longer be changed in the app.
+- **Reviewer:** they go out with the review, in the same request, so either all of it is posted or none. The dialog lists them, they are in the plan's hash, and the secret scan and path scrubbing cover them. Those without a line go into the review text. Posted ones can no longer be changed in the app.
 - **Author:** they travel in the context comment, in the readable part and as `files[path].comments`, which older versions ignore. Uploading again replaces them. The code line is left out for `.env` files.
 - Only the person writes them. The model, the typed chat and voice commands have no way to add or send one.
 
 ### 5.4d Blame, and the host's own pages
 The bar under the diff (`apps/desktop/src/review/blame/`) names the commits that last changed the selected lines, latest first; autopilot floats above it. Lines are selected with a click, Shift-click, by dragging over text, or with `V`. `files.blame` reads a whole file once per commit: GitHub over GraphQL, GitLab over REST. Removed lines are numbered as of the merge base, which GitHub has to be asked for (its base commit is the tip of the target branch), under the file's old name.
 
-`o` and `O` open the line and the file in the browser (`packages/shared/src/links.ts`), at the reviewed commit. A removed line or file only exists in the changes, so it opens there. Both link formats were checked against public pages on github.com and gitlab.com. GitLab itself is not connected yet.
+`o` and `O` open the line and the file in the browser (`packages/shared/src/links.ts`), at the reviewed commit. A removed line or file only exists in the changes, so it opens there. Both link formats were checked against public pages on github.com and gitlab.com.
 
 ### 5.4a Search
 
 ⌘K, the title bar's magnifier, or Edit > Search. One list (`src/app/SearchPalette.tsx`) of files, actions, pull requests, settings and, from two letters, text in this PR's diffs, briefs and chat (`search.pr`; the matching is `packages/shared/src/search.ts`). It calls no model. A line of code opens with that line marked. Approving is left out on purpose. While it is open the microphone is closed and nothing moves behind it.
 
-It also finds pull requests on GitHub (`prs.find`, `packages/core/src/github/search.ts`). A plain GitHub search covers every public repository, so each one names the owners and repositories the person can use, plus `involves:@me`. The repository list is kept for ten minutes and the open pull requests for one. GitHub matches whole words only, so the open ones are also matched here while a word is half typed. Results arrive late: the highlighted row stays highlighted, so Enter opens what is being looked at. Without GitHub everything else still works. GitLab is not searched.
+It also finds pull requests on GitHub (`prs.find`, `packages/core/src/github/search.ts`). A plain GitHub search covers every public repository, so each one names the owners and repositories the person can use, plus `involves:@me`. The repository list is kept for ten minutes and the open pull requests for one. GitHub matches whole words only, so the open ones are also matched here while a word is half typed. Results arrive late: the highlighted row stays highlighted, so Enter opens what is being looked at. Without GitHub everything else still works. GitLab is searched beside it (`packages/core/src/gitlab/search.ts`).
 
 ### 5.4b Motion
 
@@ -610,7 +614,7 @@ If publishing succeeds but a later part fails (minimizing the comment), the dial
 
 | Screen | Contents | WP |
 |---|---|---|
-| Setup 1 | GitHub sign-in through `gh`: found, signed out or missing, with the commands to run; looks again when the window comes back. GitLab is listed as not available yet | 3A |
+| Setup 1 | GitHub and GitLab sign-in through `gh` and `glab`, one is enough: found, signed out or missing, with the commands to run; looks again when the window comes back. | 3A |
 | Setup 2 | Pick a model host, enter a key, test, then choose the model | 3A |
 | Settings → Models: add and edit connection | Host picker by group, form, test result under the relevant field | 3A |
 | Settings → Review | Autopilot timing, extra low-touch patterns, notifications | 3B |
@@ -773,7 +777,7 @@ Open:
 
 | Item | Needed by |
 |---|---|
-| Whether to connect the GitLab client to the app now (§4.7a). The setup shows GitLab as not available until then. Trying it needs `glab auth login` and a sandbox project | Any time |
+| A GitLab sandbox project to try publishing on (§4.7a) | Before announcing GitLab |
 | Whether to keep using the Qwen Token Plan key here. Alibaba's documentation limits that plan to interactive coding tools, and may suspend the plan or ban the key. Alternatives: a pay-as-you-go key or another host | Now |
 | Try the microphone in the packaged app: the permission prompt, your own voice, a normal room | Gate 1 |
 | One minute of typing in the packaged app (`docs/decisions/S2.md`), then one full PR review | Gate 1 |

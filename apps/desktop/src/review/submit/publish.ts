@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { AppError, toAppError, type ContextPreview, type CoreClient, type FileRow, type SubmitPlan } from "@meatfirewall/shared"
 import { isSupervised } from "../../bridge/status.ts"
 
-export const MAYBE_POSTED = "The review may have been posted; check GitHub before trying again"
+export const MAYBE_POSTED = "The review may have been posted; check the pull request before trying again"
 
 /** How the core's host words a call it lost: the answer never came, so the outcome is unknown. */
 const lostCall = (err: AppError) =>
@@ -11,7 +11,7 @@ const lostCall = (err: AppError) =>
 export const isInterrupted = (err: AppError): boolean => err.message === MAYBE_POSTED
 
 /**
- * Runs a call that writes to GitHub, once. If the core dies meanwhile it rejects with
+ * Runs a call that writes to the pull request, once. If the core dies meanwhile it rejects with
  * `MAYBE_POSTED`, and whatever the call answers later is ignored.
  */
 export function publishOnce<T>(core: CoreClient, call: () => Promise<T>): Promise<T> {

@@ -1,17 +1,17 @@
 /**
  * Every pull request at a glance: those that wait for the person on top, then one field that searches the rest and
- * GitHub. Until it is dismissed, also how a review works. Opened with the logo.
+ * what is on GitHub and GitLab. Until it is dismissed, also how a review works. Opened with the logo.
  */
-import { toAppError, type FoundPR, type PRSummary } from "@meatfirewall/shared"
+import { codeHostOf, toAppError, type FoundPR, type PRSummary } from "@meatfirewall/shared"
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { Brick, Button, DiffStats, Kbd, NoticeBanner, SearchInput } from "../components/index.ts"
 import { groupPrs } from "../review/files/groups.ts"
 import { formatRelativeTime } from "../settings/useSettings.ts"
-import { hasTerms, Marked, markRegex, termsOf, useFoundPrs } from "./foundPrs.tsx"
+import { couldNotSearch, hasTerms, Marked, markRegex, termsOf, useFoundPrs } from "./foundPrs.tsx"
 
 export interface HomeScreenProps {
   prs: readonly PRSummary[]
-  /** Whether GitHub has said which are theirs. */
+  /** Whether the hosts have said which are theirs. */
   theirs: "asking" | "known" | "failed" | undefined
   /** Not seen before: explains the review first. */
   introduce: boolean
@@ -32,7 +32,7 @@ export interface HomeScreenProps {
 
 /** More than this waiting would push the search off the screen. */
 const WAITING_SHOWN = 6
-/** Without a search, only a taste of what GitHub has. */
+/** Without a search, only a taste of what is there. */
 const FOUND_SHOWN = 5
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 const textOf = (p: PRSummary | FoundPR) => `${p.owner}/${p.repo} #${p.number} ${p.title ?? ""} ${p.author ?? ""}`
@@ -45,7 +45,7 @@ function progress(pr: PRSummary): string {
 }
 
 /** `api #231`, as the rows say it. */
-const nameOfLink = (url: string) => url.replace(/^.*\/([^/]+)\/(?:-\/)?(?:pull|merge_requests)\/(\d+).*$/i, "$1 #$2")
+const nameOfLink = (url: string) => url.replace(/^.*\/(?!-\/)([^/]+)\/(?:-\/)?(?:pull|merge_requests)\/(\d+).*$/i, "$1 #$2")
 
 /** Two courses. */
 const WALL = 8
@@ -111,8 +111,8 @@ function HowItWorks({ letters, autopilot, onClose }: { letters: boolean; autopil
           <b>Decide on every file.</b> “Looks good” or “Flag” on your own, “Approve” or “Request changes” on a colleague's.
         </li>
         <li>
-          <b>Upload the context.</b> It puts one collapsed comment on GitHub, so whoever reviews next sees why the agent did what it did.
-          Nothing goes to GitHub before that.
+          <b>Upload the context.</b> It puts one collapsed comment on the pull request, so whoever reviews next sees why the agent did what
+          it did. Nothing is posted before that.
         </li>
       </ol>
       <Button size="sm" onClick={onClose}>
@@ -163,7 +163,7 @@ export function HomeScreen({
   const waitingMatches = query && !isUrl ? groups.assigned.filter(matches).length : 0
 
   const here = useMemo(() => new Map(prs.map((p) => [p.url.toLowerCase(), p])), [prs])
-  // Until GitHub answers, what it gave before is narrowed down here, so that the list does not blink.
+  // Until the answer is there, what it gave before is narrowed down here, so that the list does not blink.
   const found = (online ?? { prs: (last?.prs ?? []).filter((p) => hasTerms(textOf(p), terms)) }).prs.filter(
     (p) => !here.has(p.url.toLowerCase()),
   )
@@ -242,7 +242,7 @@ export function HomeScreen({
         size="sm"
         variant="ghost"
         aria-label={`Remove ${pr.repo} #${pr.number} from the list`}
-        title="Remove from your list. The pull request stays open on GitHub."
+        title={`Remove from your list. The pull request stays open on ${codeHostOf(pr.url).name}.`}
         onClick={() => onRemovePr(pr.id)}
       >
         Remove
@@ -291,12 +291,12 @@ export function HomeScreen({
       ? "It is in your list already. Press Enter to open it."
       : "Press Enter to open it, or add it for later."
     : asking && query.length !== 1
-      ? `${above}Searching GitHub…`
-      : online?.error
-        ? `${above}GitHub could not be searched: ${online.error}`
+      ? `${above}Searching online…`
+      : online?.error || online?.failed
+        ? `${above}${couldNotSearch(online)}`
         : nothing && query.length > 1 && !waitingMatches
-          ? "No open pull request matches. Well hidden, or not here."
-          : `${above}${query ? (online?.more ? "There are more. Type more to narrow it down." : "") : "Searches your list and, on GitHub, the repositories you work in."}`
+          ? "No open pull request matches. Rare, or not on the menu."
+          : `${above}${query ? (online?.more ? "There are more. Type more to narrow it down." : "") : "Searches your list and the repositories you work in."}`
 
   return (
     <main className="app-home" aria-label="Your pull requests">
@@ -333,10 +333,10 @@ export function HomeScreen({
           ) : (
             <p className="app-home__none" role="status">
               {theirs === "asking"
-                ? "Asking GitHub what is waiting for you…"
+                ? "Looking for what is waiting for you…"
                 : theirs === "failed"
-                  ? "GitHub could not say what is waiting for you. It is asked again when you come back to this window."
-                  : "Nothing is waiting for you. Suspicious, but enjoy it."}
+                  ? "What is waiting for you could not be read in full. It is tried again when you come back to this window."
+                  : "The smoker's empty. Suspicious, but enjoy it."}
             </p>
           )}
           {groups.assigned.length > WAITING_SHOWN && (
@@ -366,7 +366,7 @@ export function HomeScreen({
           />
           <p role="status">
             <span>{said || status}</span>
-            {!said && online?.error && (
+            {!said && (online?.error || online?.failed) && (
               <Button size="sm" variant="ghost" onClick={retry}>
                 Try again
               </Button>

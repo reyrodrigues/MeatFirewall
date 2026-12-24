@@ -1,23 +1,31 @@
-/** Finding pull requests on GitHub, for the search (⌘K) and the home screen. */
+/** Finding pull requests on GitHub and GitLab, for the search (⌘K) and the home screen. */
 import { toAppError, type FoundPR } from "@meatfirewall/shared"
 import { Fragment, memo, useCallback, useEffect, useState } from "react"
 import { useCore } from "../bridge/index.tsx"
 
-/** Longer than for a search in the app: each of these goes to GitHub. */
-const GITHUB_DELAY_MS = 350
+/** Longer than for a search in the app: each of these goes to the hosts. */
+const ONLINE_DELAY_MS = 350
 const PR_URL = /^https:\/\/\S+\/(?:pull|merge_requests)\/\d+\S*$/i
 
 export interface FoundPrs {
   query: string
   prs: FoundPR[]
   more: boolean
+  /** Hosts that could not be searched. The others were. */
+  failed?: string[]
   error?: string
 }
+
+const nameOfHost = (host: string) => ({ "github.com": "GitHub", "gitlab.com": "GitLab" })[host] ?? host
+export const couldNotSearch = (found: Pick<FoundPrs, "error" | "failed">): string =>
+  found.error
+    ? `Pull requests could not be searched online: ${found.error}`
+    : `${(found.failed ?? []).map(nameOfHost).join(" and ")} could not be searched.`
 
 export const termsOf = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 export const hasTerms = (text: string, terms: readonly string[]) => terms.every((t) => text.toLowerCase().includes(t))
 
-/** `query` is trimmed. Without one, GitHub gives the open ones, latest first. */
+/** `query` is trimmed. Without one, it is the open ones, latest first. */
 export function useFoundPrs(query: string) {
   const core = useCore()
   const [last, setLast] = useState<FoundPrs | null>(null)
@@ -35,7 +43,7 @@ export function useFoundPrs(query: string) {
           (err) => !stale && setLast({ query, prs: [], more: false, error: toAppError(err).message }),
         )
       },
-      query ? GITHUB_DELAY_MS : 0,
+      query ? ONLINE_DELAY_MS : 0,
     )
     return () => {
       stale = true

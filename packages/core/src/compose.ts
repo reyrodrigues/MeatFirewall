@@ -1,6 +1,9 @@
 /** Builds the core from its packages. `main.ts` runs it; tests can run it in process. */
 import { startCapture } from "./capture/index.ts"
 import { createGitHub, createPRSearch } from "./github/index.ts"
+import { createGitLab, createGitLabSearch } from "./gitlab/index.ts"
+import { createHosts } from "./hosts/router.ts"
+import { createSearches } from "./hosts/search.ts"
 import { createLlm } from "./llm/index.ts"
 import type { Clock, EventBus, Logger } from "./ports.ts"
 import { createPublishService, createRemoteContext } from "./publish/index.ts"
@@ -35,7 +38,8 @@ export async function composeCore(o: CoreOptions) {
   }
 
   const tools = createToolRunner({ ...o.tools, overrides: () => store.getSettings().toolPaths })
-  const github = createGitHub({ tools, cache: store, clock })
+  const gitlab = createGitLab({ tools, cache: store, clock })
+  const github = createHosts({ github: createGitHub({ tools, cache: store, clock }), gitlab })
   const sessions = createSessions({ store, tools, clock, logger })
   const llm = createLlm({ getConnection: (id) => store.getConnection(id), tools, clock, logger })
   const base = { store, github, tools, sessions, diff: diffTools, llm, clock, logger, events }
@@ -55,7 +59,12 @@ export async function composeCore(o: CoreOptions) {
     ...base,
     remoteContext,
     reviews,
-    prSearch: createPRSearch({ tools, clock }),
+    prSearch: createSearches({
+      github: createPRSearch({ tools, clock }),
+      gitlab: (host) => createGitLabSearch({ tools, clock, host }),
+      logins: () => gitlab.logins(),
+    }),
+    gitlabLogins: gitlab.logins,
     publish: createPublishService(base),
     capture: capture.service,
     version: o.version,

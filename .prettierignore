@@ -4,6 +4,7 @@ fixtures/
 bun.lock
 apps/desktop/src-tauri/gen/
 .cloudflare/
+apps/desktop/e2e/.results/
 # A page kept as it was made.
 docs/*.html
 # The plugin for these moves commas onto a line of their own, which shows as a space on the page.

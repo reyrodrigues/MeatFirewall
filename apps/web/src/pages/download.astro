@@ -76,8 +76,8 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS, downloadPath } from "../data/site";
         </p>
         <ul class="state-list">
           <li><strong>macOS 13+ on Apple Silicon</strong> is required. There is no Intel Mac build from v0.2 on. On-device <strong>voice review needs macOS 26+</strong> (and has so far been tested mostly with synthetic voices).</li>
-          <li><strong>Windows (x64)</strong> is brand-new and <strong>unsigned</strong>, so SmartScreen will squint suspiciously at you. Agent sessions aren't captured on Windows yet, but your open PRs are still listed from GitHub.</li>
-          <li><strong>GitHub only</strong> for now. GitLab appears in setup, but doesn't work yet.</li>
+          <li><strong>Windows (x64)</strong> is brand-new and <strong>unsigned</strong>, so SmartScreen will squint suspiciously at you. Agent sessions aren't captured on Windows yet, but your open PRs are still listed.</li>
+          <li><strong>GitLab</strong> is new. Reading works on gitlab.com; publishing has only met a stand-in so far, and nobody has tried a self-managed GitLab yet.</li>
           <li><strong>Linux?</strong> Not yet. Contributions welcome.</li>
           <li><strong>License:</strong> {SITE.license}. Use it, fork it, inspect every line.</li>
         </ul>
@@ -95,7 +95,8 @@ import { SITE, DOCS_LINKS, DOWNLOAD_TARGETS, downloadPath } from "../data/site";
             Requires <a href="https://bun.sh" target="_blank" rel="noopener noreferrer">Bun</a>,
             <a href="https://rustup.rs" target="_blank" rel="noopener noreferrer">Rust</a>,
             Xcode command line tools (or Visual Studio C++ build tools on Windows), and the
-            <a href="https://cli.github.com" target="_blank" rel="noopener noreferrer">GitHub CLI</a>.
+            <a href="https://cli.github.com" target="_blank" rel="noopener noreferrer">GitHub CLI</a> or
+            <a href="https://docs.gitlab.com/cli/" target="_blank" rel="noopener noreferrer">GitLab CLI</a>.
             Self-built apps never check GitHub for updates.
           </p>
         </div>
@@ -123,9 +124,9 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
 
           <ol class="checklist">
             <li>
-              <strong>Sign in with the GitHub CLI</strong>
+              <strong>Sign in with the GitHub or GitLab CLI</strong>
               <p>
-                Run <code>gh auth login</code>. MeatFirewall reuses your existing <code>gh</code>
+                Run <code>gh auth login</code> or <code>glab auth login</code>. MeatFirewall reuses that
                 session and never asks you to paste a personal access token.
               </p>
             </li>
@@ -156,7 +157,7 @@ bun install &amp;&amp; bun run --cwd apps/desktop tauri build</code></pre>
           <div class="shot-crop" style="--w: 0.5; --x: 0.25; --y: 0.17; --ratio: 1 / 1">
             <img
               src="/images/setup.jpg"
-              alt="MeatFirewall first start screen showing GitHub CLI connection status and setup command"
+              alt="MeatFirewall first start screen showing the GitHub and GitLab connection status and setup command"
               width="2040"
               height="1275"
               loading="lazy"

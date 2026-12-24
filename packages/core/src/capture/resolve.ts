@@ -1,4 +1,4 @@
-/** Finding the PR a `gh pr create` produced: its output, else the transcript, else `gh pr view`. */
+/** Finding the PR a `gh pr create` or `glab mr create` produced: its output, else the transcript, else what the tool says about the branch. */
 import { closeSync, constants, existsSync, fstatSync, openSync, readSync } from "node:fs"
 import type { ToolRunner } from "../ports.ts"
 import { antigravityTranscript as findAntigravityTranscript } from "../sessions/antigravity.ts"
@@ -53,17 +53,18 @@ function fromTranscript(file: string, fromStep: number): string | undefined {
   return undefined
 }
 
-/** `--head x` / `-H x`: the PR was opened for that branch, not the checked-out one. */
+const usesGlab = (command: string) => prCreateSegments(command).some((s) => /\bglab\s+mr\b/.test(s))
+
+/** `--head x` / `-H x`, and with glab `--source-branch x` / `-s x`: the PR was opened for that branch, not the checked-out one. */
 export function headFlag(command: string): string | undefined {
-  const head = prCreateSegments(command)
-    .join("\n")
-    .match(/(?:\s--head|\s-H)(?:\s+|=)["']?([^\s"']+)/)?.[1]
+  const flag = usesGlab(command) ? /(?:\s--source-branch|\s-s)(?:\s+|=)["']?([^\s"']+)/ : /(?:\s--head|\s-H)(?:\s+|=)["']?([^\s"']+)/
+  const head = prCreateSegments(command).join("\n").match(flag)?.[1]
   return head && !head.startsWith("-") ? head : undefined
 }
 
 /**
  * `none` means there is nothing to resolve (a help or dry run); `retry` means the PR may
- * still turn up, for example after `--web` or while GitHub is unreachable.
+ * still turn up, for example after `--web` or while its host is unreachable.
  */
 export async function resolvePRUrl(
   event: PRCommand,
@@ -82,12 +83,20 @@ export async function resolvePRUrl(
   if (event.cwd && deps.tools && existsSync(event.cwd)) {
     const branch = headFlag(event.command) ?? (event.branch?.startsWith("-") ? undefined : event.branch)
     try {
-      const args = ["pr", "view", ...(branch ? [branch] : []), "--json", "url", "--jq", ".url"]
-      const { stdout } = await deps.tools.run("gh", args, { cwd: event.cwd, timeoutMs: 15_000, maxBytes: 64 * 1024, signal: deps.signal })
+      const glab = usesGlab(event.command)
+      const args = glab
+        ? ["mr", "view", ...(branch ? [branch] : []), "--output", "json", "--jq", ".web_url"]
+        : ["pr", "view", ...(branch ? [branch] : []), "--json", "url", "--jq", ".url"]
+      const { stdout } = await deps.tools.run(glab ? "glab" : "gh", args, {
+        cwd: event.cwd,
+        timeoutMs: 15_000,
+        maxBytes: 64 * 1024,
+        signal: deps.signal,
+      })
       const url = parseStrictPRUrl(stdout.trim())?.url
       if (url) return { url }
     } catch {
-      /* no PR for this branch yet, gh missing, or offline */
+      /* no PR for this branch yet, the tool missing, or offline */
     }
   }
   return "retry"

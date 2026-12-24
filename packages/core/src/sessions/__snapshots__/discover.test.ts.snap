@@ -1,12 +1,17 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`githubSlug reads https, ssh and git@ addresses, and only GitHub ones 1`] = `
+exports[`repoSlug reads https, ssh and git@ addresses of any host 1`] = `
 {
   "": null,
-  "git@github.com:Acme/Widget.git": "acme/widget",
-  "https://github.com/Acme/Widget.git": "acme/widget",
-  "https://github.com/Acme/Widget/": "acme/widget",
-  "https://gitlab.com/acme/widget.git": null,
-  "ssh://git@github.com/Acme/Widget": "acme/widget",
+  "../elsewhere/widget": null,
+  "/srv/git/widget.git": null,
+  "git@github.com:Acme/Widget.git": "github.com/acme/widget",
+  "git@gitlab.com:acme/sub/widget.git": "gitlab.com/acme/sub/widget",
+  "https://github.com/Acme/Widget.git": "github.com/acme/widget",
+  "https://github.com/Acme/Widget/": "github.com/acme/widget",
+  "https://gitlab.com/acme/widget.git": "gitlab.com/acme/widget",
+  "https://oauth2@git.corp.example/Acme/Sub/widget": "git.corp.example/acme/sub/widget",
+  "ssh://git@git.corp.example:2222/acme/sub/widget.git": "git.corp.example/acme/sub/widget",
+  "ssh://git@github.com/Acme/Widget": "github.com/acme/widget",
 }
 `;

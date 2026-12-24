@@ -176,7 +176,7 @@ export function UnseenFilesNotice({ files, variant = "banner" }: { files: Readon
           <span>{heading}</span>
         </div>
         <p className="mf-submit-section__desc">
-          GitHub shows no text for {pronoun} (binary or too large). Your review does not cover {pronoun}.
+          There is no text to show for {pronoun} (binary or too large). Your review does not cover {pronoun}.
         </p>
         {list}
       </section>
@@ -185,7 +185,7 @@ export function UnseenFilesNotice({ files, variant = "banner" }: { files: Readon
 
   return (
     <NoticeBanner variant="warn" title={heading}>
-      GitHub shows no text for {pronoun} (binary or too large):
+      There is no text to show for {pronoun} (binary or too large):
       {list}
     </NoticeBanner>
   )

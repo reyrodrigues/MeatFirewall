@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import type { FileTouch, PRDetails, PRFile, PRRecord, SessionRef } from "@meatfirewall/shared"
 import type { ToolRunner } from "../ports.ts"
-import { createSessions, githubSlug, WINDOW_MS } from "./index.ts"
+import { createSessions, repoSlug, WINDOW_MS } from "./index.ts"
 
 let tempRoot = ""
 let repoDir = ""
@@ -43,17 +43,22 @@ afterAll(() => {
   if (tempRoot) rmSync(tempRoot, { recursive: true, force: true })
 })
 
-describe("githubSlug", () => {
-  test("reads https, ssh and git@ addresses, and only GitHub ones", () => {
+describe("repoSlug", () => {
+  test("reads https, ssh and git@ addresses of any host", () => {
     const remotes = [
       "https://github.com/Acme/Widget.git",
       "https://github.com/Acme/Widget/",
       "git@github.com:Acme/Widget.git",
       "ssh://git@github.com/Acme/Widget",
       "https://gitlab.com/acme/widget.git",
+      "https://oauth2@git.corp.example/Acme/Sub/widget",
+      "ssh://git@git.corp.example:2222/acme/sub/widget.git",
+      "git@gitlab.com:acme/sub/widget.git",
+      "../elsewhere/widget",
+      "/srv/git/widget.git",
       "",
     ]
-    expect(Object.fromEntries(remotes.map((r) => [r, githubSlug(r) ?? null]))).toMatchSnapshot()
+    expect(Object.fromEntries(remotes.map((r) => [r, repoSlug(r) ?? null]))).toMatchSnapshot()
   })
 })
 

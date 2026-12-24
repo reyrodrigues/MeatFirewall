@@ -24,13 +24,13 @@ import {
   type FSWatcher,
 } from "node:fs"
 import path from "node:path"
-import type { AgentKind, PRRecord, SessionRef } from "@meatfirewall/shared"
+import { samePR, type AgentKind, type PRRecord, type SessionRef } from "@meatfirewall/shared"
 import type { Clock, EventBus, Logger, Store, ToolRunner } from "../ports.ts"
 import { parseStrictPRUrl, type ParsedPR } from "./detect.ts"
 import { BadEvent, SESSION_MAX_AGE_MS, normalizeEvent, type CaptureEvent } from "./events.ts"
 import { assertSafeHome } from "./guard.ts"
 import { antigravityTranscript, headFlag, resolvePRUrl } from "./resolve.ts"
-import { githubSlug } from "../sessions/discover.ts"
+import { repoSlug, slugOf } from "../sessions/discover.ts"
 import { safeTranscriptPath } from "../sessions/paths.ts"
 
 export type CaptureStore = Pick<
@@ -254,7 +254,7 @@ export function createInbox(deps: InboxDeps): Inbox {
     return rest
   }
 
-  const matchesRepo = async (dir: string, owner: string, repo: string): Promise<boolean> => {
+  const matchesRepo = async (dir: string, pr: ParsedPR): Promise<boolean> => {
     if (!tools || !existsSync(dir)) return false
     try {
       const { stdout } = await tools.run("git", ["remote", "-v"], {
@@ -263,8 +263,8 @@ export function createInbox(deps: InboxDeps): Inbox {
         maxBytes: 64 * 1024,
         signal: lookups.signal,
       })
-      const want = `${owner}/${repo}`.toLowerCase()
-      return stdout.split("\n").some((line) => githubSlug(line.split(/\s+/)[1] ?? "") === want)
+      const want = slugOf(pr)
+      return stdout.split("\n").some((line) => repoSlug(line.split(/\s+/)[1] ?? "") === want)
     } catch {
       return false
     }
@@ -283,9 +283,7 @@ export function createInbox(deps: InboxDeps): Inbox {
     for (const ref of sessions) store.recordSession(ref)
     if (extra.directory) sessions.push(...store.listSessions({ since: now - SESSION_MAX_AGE_MS, cwd: extra.directory }))
 
-    // GitHub ignores case in names, and ids do not tell `a-b/c` from `a/b-c`: compare the parts.
-    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-    const existing = store.listPRs().find((p) => p.number === pr.number && same(p.owner, pr.owner) && same(p.repo, pr.repo))
+    const existing = store.listPRs().find((p) => samePR(p, pr))
     if (!existing) {
       if (store.getPR(pr.id)) throw new BadEvent("another pull request already uses this name")
       const fresh: PRRecord = { ...pr, agent, sessions: [], createdAt: at, updatedAt: now }
@@ -331,7 +329,7 @@ export function createInbox(deps: InboxDeps): Inbox {
         ? {
             ...tools,
             run: ((tool, args, opts) => {
-              if (tool === "gh") {
+              if (tool === "gh" || tool === "glab") {
                 ranGh = true
                 budget.ghLookups++
               }
@@ -341,7 +339,7 @@ export function createInbox(deps: InboxDeps): Inbox {
         : undefined
       const found = await resolvePRUrl(event, { tools: meteredTools, userHome, signal: lookups.signal })
       if (ranGh && budget.ghLookups === MAX_GH_LOOKUPS_PER_PASS) {
-        logger.warn("capture: GitHub lookup budget reached for this pass", { limit: MAX_GH_LOOKUPS_PER_PASS })
+        logger.warn("capture: lookup budget reached for this pass", { limit: MAX_GH_LOOKUPS_PER_PASS })
       }
       // Cancelled, not answered: the event stays for next time.
       if (lookups.signal.aborted) return false
@@ -353,7 +351,7 @@ export function createInbox(deps: InboxDeps): Inbox {
         const attempts = (retries.get(name)?.attempts ?? 0) + 1
         // Attempts are counted per run of the app, so age bounds them across restarts.
         if (attempts > RETRY_DELAYS_MS.length || clock.now() - event.at > SESSION_MAX_AGE_MS)
-          reject(name, "no pull request could be found for `gh pr create`")
+          reject(name, "no pull request could be found for the command that opened it")
         else retries.set(name, { attempts, next: clock.now() + RETRY_DELAYS_MS[attempts - 1]! })
         return false
       }
@@ -366,9 +364,8 @@ export function createInbox(deps: InboxDeps): Inbox {
       extra = { directory: event.directory }
     }
     const pr = parseStrictPRUrl(url)
-    if (!pr) throw new BadEvent("not a GitHub pull request URL")
-    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-    const isNew = !store.listPRs().some((p) => p.number === pr.number && same(p.owner, pr.owner) && same(p.repo, pr.repo))
+    if (!pr) throw new BadEvent("not a pull request URL")
+    const isNew = !store.listPRs().some((p) => samePR(p, pr))
     if (isNew && budget.newPRs >= MAX_NEW_PRS_PER_PASS) {
       if (budget.newPRs === MAX_NEW_PRS_PER_PASS) {
         logger.warn("capture: new PR limit reached for this pass", { limit: MAX_NEW_PRS_PER_PASS })
@@ -377,7 +374,7 @@ export function createInbox(deps: InboxDeps): Inbox {
       return false
     }
     if (extra.directory && tools) {
-      const ok = await matchesRepo(extra.directory, pr.owner, pr.repo)
+      const ok = await matchesRepo(extra.directory, pr)
       if (lookups.signal.aborted) return false
       if (!ok) {
         const badDir = extra.directory

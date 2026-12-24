@@ -4,10 +4,10 @@
  * field through zod so that nothing unexpected survives.
  */
 import { gunzipSync } from "node:zlib"
-import type { Brief } from "@meatfirewall/shared"
+import { samePR, type Brief } from "@meatfirewall/shared"
 import { z } from "zod"
 import type { IssueComment, PRKey, RemoteContextReader, RemoteContextRow, Store } from "../ports.ts"
-import { tryParsePRUrl } from "../github/url.ts"
+import { parsePRAddress } from "../hosts/url.ts"
 import { renderWritten } from "../review/written.ts"
 import { clean, clip, FENCE, MARKER, PAYLOAD_LIMIT, type ContextFile, type ReviewContext } from "./format.ts"
 
@@ -142,13 +142,8 @@ export function validateContext(value: unknown): ReviewContext | undefined {
 
 /** The PR a context says it belongs to, as owner/repo/number. */
 export function sameRepoPR(url: string, pr: PRKey): boolean {
-  const parsed = tryParsePRUrl(url)
-  return Boolean(
-    parsed &&
-    parsed.owner.toLowerCase() === pr.owner.toLowerCase() &&
-    parsed.repo.toLowerCase() === pr.repo.toLowerCase() &&
-    parsed.number === pr.number,
-  )
+  const parsed = parsePRAddress(url)
+  return Boolean(parsed && samePR(parsed, pr))
 }
 
 /** A MeatFirewall comment written by `login`: the newest one. The marker must open the comment, so that one merely quoting it is never picked. */

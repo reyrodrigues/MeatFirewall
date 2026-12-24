@@ -1,5 +1,7 @@
 /** A stateful, in-browser stand-in for the core. Everything it returns satisfies the zod contract. */
 import {
+  codeHostOf,
+  parseMRUrl,
   canChat,
   AppError,
   chunkDiff,
@@ -216,14 +218,18 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   /** Repositories whose reviews by colleagues were imported, and when. */
   const peers = new Map<string, number>()
   const peerState = new Map<string, { reading?: number; failed?: string }>()
+  const peerName = (r: { owner: string; repo: string; host?: string }) => `${r.host ? `${r.host}/` : ""}${r.owner}/${r.repo}`
+  /** Left out for GitHub, as in the protocol. */
+  const hostOf = (url: string) => (codeHostOf(url).kind === "gitlab" ? codeHostOf(url).host : undefined)
   const peerRepos = () => ({
-    repos: [...new Map([...prs.values()].map((p) => [`${p.record.owner}/${p.record.repo}`, p.record])).entries()]
+    repos: [...new Map([...prs.values()].map((p) => [peerName({ ...p.record, host: hostOf(p.record.url) }), p.record])).entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, r]) => {
         const at = peers.get(name) ?? null
         return {
           owner: r.owner,
           repo: r.repo,
+          host: hostOf(r.url),
           at,
           comments: at === null ? 0 : 214,
           people: at === null ? [] : ["mira", "jonas", "ada-l", "teo", "ines"],
@@ -247,7 +253,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       chat: { queue: [], models: new Map(), mayMove: new Set() },
       record: {
         id: source.id,
-        url: `https://github.com/${source.owner}/${source.repo}/pull/${source.number}`,
+        url: source.url ?? `https://github.com/${source.owner}/${source.repo}/pull/${source.number}`,
         owner: source.owner,
         repo: source.repo,
         number: source.number,
@@ -300,7 +306,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
                 author: "mira",
                 text: "The timeout is a bare number again. Give it a name that says the unit.",
                 said: "Can we name these? I never know whether 30000 is seconds or milliseconds.",
-                url: `https://github.com/${pr.record.owner}/${pr.record.repo}/pull/88#discussion_r1`,
+                url: `${pr.record.url}#discussion_r1`,
                 rows: structuredClone(f.steps[0].rows),
               },
             ]
@@ -890,13 +896,14 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     },
     "prs.add": ({ url }) => {
       const m = url.trim().match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/)
-      if (!m) throw new AppError("invalid_url", "Paste a pull request URL like https://github.com/owner/repo/pull/1.")
-      const [, owner, repo, number] = m as unknown as [string, string, string, string]
-      const id = `${owner}-${repo}-${number}`
+      const mr = parseMRUrl(url)
+      if (!m && !mr) throw new AppError("invalid_url", "Paste a pull request URL like https://github.com/owner/repo/pull/1.")
+      const [owner, repo, number] = mr ? [mr.owner, mr.repo, mr.number] : [m![1]!, m![2]!, Number(m![3])]
+      const id = mr?.id ?? `${owner}-${repo}-${number}`
       if (!prs.has(id)) {
         requireGitHub()
-        const found = FOUND_PRS.find((p) => p.url.toLowerCase() === url.trim().replace(/\/$/, "").toLowerCase())
-        const added = addedPR(owner, repo, Number(number))
+        const found = FOUND_PRS.find((p) => p.url.toLowerCase() === (mr?.url ?? url.trim().replace(/\/$/, "")).toLowerCase())
+        const added = { ...addedPR(owner, repo, number), ...(mr ? { id, url: mr.url } : {}) }
         prs.set(id, makePR(found ? { ...added, title: found.title, author: found.author ?? added.author } : added, now()))
         emit("prs.changed", {})
       } else if (prs.get(id)!.record.closedAt) {
@@ -1181,8 +1188,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
     },
 
     "peers.list": () => peerRepos(),
-    "peers.import": ({ owner, repo }) => {
-      const name = `${owner}/${repo}`
+    "peers.import": (key) => {
+      const name = peerName(key)
       const step = (looked: number) => {
         if (looked < 900) {
           peerState.set(name, { reading: looked })
@@ -1201,8 +1208,8 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       step(0)
       return peerRepos()
     },
-    "peers.delete": ({ owner, repo }) => {
-      peers.delete(`${owner}/${repo}`)
+    "peers.delete": (key) => {
+      peers.delete(peerName(key))
       return peerRepos()
     },
     "data.usage": () => ({
@@ -1299,7 +1306,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       if (recheck) signedIn = true
       const signedOut = broken || !signedIn
       const tool = (
-        name: "gh" | "git" | "opencode" | "agy" | "claude" | "codex",
+        name: "gh" | "glab" | "git" | "opencode" | "agy" | "claude" | "codex",
         path: string | null,
         version: string | null,
         detail: string | null = null,
@@ -1311,6 +1318,9 @@ export function createMockCore(options: MockOptions = {}): MockCore {
       return {
         tools: [
           gh,
+          scenario === "new"
+            ? tool("glab", null, null, "Not found")
+            : tool("glab", "/opt/homebrew/bin/glab", "1.102.0", signedOut ? "Signed out. Run `glab auth login`." : null),
           tool("git", "/usr/bin/git", "2.51.0"),
           tool("opencode", "/Users/sam/.opencode/bin/opencode", "1.14.2"),
           tool("agy", null, null, "Not found"),
@@ -1318,6 +1328,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
           tool("codex", null, null, "Not found"),
         ],
         ghLogin: signedOut ? null : "sam",
+        gitlabLogins: scenario === "new" ? [] : [{ host: "gitlab.com", login: signedOut ? null : "sam" }],
       }
     },
   }

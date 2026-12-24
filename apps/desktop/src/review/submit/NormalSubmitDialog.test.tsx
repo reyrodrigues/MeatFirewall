@@ -244,4 +244,15 @@ describe("context for the next reviewer", () => {
     expect(onPublished).toHaveBeenCalledWith({ event: "REQUEST_CHANGES", headSha: "deadbeef1234" })
     expect(onClose).toHaveBeenCalled()
   })
+
+  it("says when the host did not take all of it as asked", async () => {
+    const { user, onPublished } = open(ready, { ok: true, notice: "It does not count as a change request." })
+    const publish = await screen.findByRole("button", { name: "Publish change requests" })
+    await waitFor(() => expect((publish as HTMLButtonElement).disabled).toBe(false))
+    await user.click(publish)
+    expect(await screen.findByText("It does not count as a change request.")).toBeTruthy()
+    expect(screen.queryByText(/next reviewer does not get/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Done" }))
+    expect(onPublished).toHaveBeenCalled()
+  })
 })

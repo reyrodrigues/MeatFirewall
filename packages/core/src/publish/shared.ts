@@ -2,7 +2,7 @@
  * What a reviewer's model worked out about a pull request that came without context, posted with their
  * review so that the next reviewer starts from it. Only that: no verdicts, notes, briefs or chat.
  */
-import { codeHostOf, type WrittenContext } from "@meatfirewall/shared"
+import type { WrittenContext } from "@meatfirewall/shared"
 import type { IssueComment, PRKey } from "../ports.ts"
 import { lacksContext, readWritten, writtenKey } from "../review/written.ts"
 import { compose } from "./build.ts"
@@ -20,8 +20,7 @@ export interface SharedContext {
 
 /** Undefined when there is nothing to share: the pull request has real context, or a colleague shared this one. */
 export async function sharedContext(deps: PublishDeps, s: Snapshot, keepSecrets?: string[]): Promise<SharedContext | undefined> {
-  // GitLab does not say who may be trusted, so nobody could use it there.
-  if (s.self || codeHostOf(s.pr.url).kind !== "github" || !lacksContext(deps.store, s.pr)) return undefined
+  if (s.self || !lacksContext(deps.store, s.pr)) return undefined
   const key = writtenKey({ details: s.details, files: [], diffs: {} })
   const context = readWritten(deps.store, s.pr.id, key)?.context
   if (!context || context.sharedBy) return undefined

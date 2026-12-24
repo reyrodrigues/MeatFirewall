@@ -443,7 +443,8 @@ const agyManifest = () =>
       name: PLUGIN,
       displayName: "MeatFirewall",
       version: "1.0.0",
-      description: "Captures pull requests opened with `gh pr create` and the conversation that produced them, for review in MeatFirewall.",
+      description:
+        "Captures pull requests opened with `gh pr create` or `glab mr create` and the conversation that produced them, for review in MeatFirewall.",
       category: "Developer Tools",
       keywords: ["pr", "review", "hooks"],
     },

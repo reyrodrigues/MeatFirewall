@@ -95,13 +95,13 @@ describe("comments in a review", () => {
     expect(w.store.lineComments[0]!.sentAt).toBeNumber()
   })
 
-  test("on GitLab all of them are in the text", async () => {
+  test("on GitLab they are on their lines too, with a suggestion as GitLab writes it", async () => {
     const w = reviewer()
     w.store.pr.url = "https://gitlab.com/acme/app/-/merge_requests/7"
-    w.comment("src/a.ts", 3, "last", "Why last?")
+    w.comment("src/a.ts", 3, "last", "Why last?\n/merge\n```suggestion\nfirst\n```")
     const plan = await w.publish.plan(w.input)
-    expect(plan.comments[0]!.placed).toBe(false)
-    expect(plan.body).toContain("Why last?")
+    expect(plan.comments[0]).toMatchObject({ placed: true, body: "Why last?\n\\/merge\n```suggestion:-0+0\nfirst\n```" })
+    expect(plan.body).not.toContain("Why last?")
   })
 
   test("secrets and local paths stay here, unless a secret is kept on purpose", async () => {
@@ -220,14 +220,14 @@ describe("the author's comments", () => {
     expect(late.github.writes).toEqual([])
   })
 
-  test("on GitLab they stay in the context", async () => {
+  test("on GitLab they are posted on their lines, without a text of their own", async () => {
     const w = World.ready()
     w.store.pr.url = "https://gitlab.com/acme/app/-/merge_requests/7"
     w.comment("src/a.ts", 1, "hello", "Start here")
     const { preview, result } = await w.previewAndPublish()
-    expect(preview.comments).toMatchObject([{ placed: false }])
-    expect(result.posted).toBe(0)
-    expect(w.github.reviews).toEqual([])
+    expect(preview.comments).toMatchObject([{ placed: true }])
+    expect(result.posted).toBe(1)
+    expect(w.github.reviews).toMatchObject([{ event: "COMMENT", body: "" }])
   })
 
   test("nonsense in a context is dropped", () => {

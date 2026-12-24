@@ -186,6 +186,7 @@ a:hover {
 
 /* Main Content */
 .content {
+  min-width: 0;
   padding: 36px clamp(20px, 5vw, 64px) 80px;
   max-width: 920px;
 }

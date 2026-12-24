@@ -13,12 +13,15 @@ import type {
   Store,
   ToolRunner,
 } from "../ports.ts"
+import type { GitLabLogin } from "../gitlab/index.ts"
 import type { CaptureService, PublishService, ReviewService } from "./services.ts"
 
 export interface ServerDeps {
   store: Store & DataStore & PublishLog
   github: GitHub
   prSearch: PRSearch
+  /** Every GitLab that glab knows, and who is signed in there. */
+  gitlabLogins?(opts?: { force?: boolean }): Promise<GitLabLogin[]>
   tools: ToolRunner
   sessions: Sessions
   diff: DiffTools

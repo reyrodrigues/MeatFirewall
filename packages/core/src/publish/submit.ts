@@ -4,7 +4,7 @@
  * a write whose outcome is unknown is never repeated blindly: a context is looked up again, and so are
  * the comments that go with it.
  */
-import { AppError, toAppError, type ContextPreview, type Input, type Output, type PRRecord } from "@meatfirewall/shared"
+import { AppError, codeHostOf, toAppError, type ContextPreview, type Input, type Output, type PRRecord } from "@meatfirewall/shared"
 import type { IssueComment } from "../ports.ts"
 import { compose, previewHash } from "./build.ts"
 import type { PublishDeps } from "./deps.ts"
@@ -14,10 +14,11 @@ import { findShared, isShared, sharedContext, type SharedContext } from "./share
 import { redactText, secretId } from "./secrets.ts"
 import { decide, requirePR, sameLogin, snapshot, type Snapshot } from "./snapshot.ts"
 
-/** Failures that happen before anything reaches GitHub, or that GitHub rejected outright. */
+/** Failures that happen before anything reaches the host, or that it rejected outright. */
 function certainlyNotSent(err: AppError): boolean {
-  // The GitHub client sets this when the request may have gone through.
+  // The host's client sets this when the request may have gone through.
   if (err.details?.maybeApplied) return false
+  if (err.details?.notSent) return true
   if (["tool_missing", "gh_unauthenticated", "offline", "head_moved", "invalid_input", "invalid_url", "not_found"].includes(err.code))
     return true
   const status = err.details?.status
@@ -67,7 +68,7 @@ export function submitter(deps: PublishDeps) {
     deps.events?.emit("pr.updated", { prId })
   }
 
-  async function review(input: Input<"submit.review">): Promise<{ contextError?: string }> {
+  async function review(input: Input<"submit.review">): Promise<{ contextError?: string; notice?: string }> {
     const { prId, event, expectedHeadSha } = input
     return once(prId, ["review", event, input.body, input.keepSecrets ?? [], expectedHeadSha, input.planHash], async () => {
       const body = input.body.trim()
@@ -77,7 +78,7 @@ export function submitter(deps: PublishDeps) {
           "invalid_input",
           `The review text holds what looks like a secret (${found.map((f) => `${f.kind}: ${f.preview}`).join(", ")}). Remove it and try again.`,
         )
-      if (!body && event !== "APPROVE") throw new AppError("invalid_input", "GitHub needs a text for this review")
+      if (!body && event !== "APPROVE") throw new AppError("invalid_input", "This review needs a text")
 
       const s = await snapshot(deps, prId)
       const url = s.pr.url
@@ -91,12 +92,11 @@ export function submitter(deps: PublishDeps) {
       if (before && before !== "done")
         throw new AppError(
           "conflict",
-          "An earlier attempt may already have posted this review. Check the PR on GitHub; to post another one, change the summary.",
+          "An earlier attempt may already have posted this review. Check the PR itself; to post another one, change the summary.",
         )
 
       if (s.headSha !== expectedHeadSha) throw moved(s.headSha)
-      if (s.self && event !== "COMMENT")
-        throw new AppError("invalid_input", "GitHub does not let you approve or request changes on your own PR")
+      if (s.self && event !== "COMMENT") throw new AppError("invalid_input", "You cannot approve or request changes on your own PR")
       const d = decide(s)
       if (!d.ready)
         throw new AppError(
@@ -121,14 +121,16 @@ export function submitter(deps: PublishDeps) {
       }
       // Written first: if the app dies during the request, the outcome counts as unknown.
       mark("sending")
+      let notice: string | undefined
       try {
         // The plan's body is already free of local paths; a body edited since is cleaned here.
-        await deps.github.submitReview(s.pr, {
+        const result = await deps.github.submitReview(s.pr, {
           event,
           body: scrubFor(deps, s)(body),
           commitSha: expectedHeadSha,
           ...(placed.length ? { comments: placed } : {}),
         })
+        notice = result?.notice
       } catch (err) {
         const e = toAppError(err)
         if (certainlyNotSent(e)) {
@@ -141,7 +143,7 @@ export function submitter(deps: PublishDeps) {
       mark("done")
       markSent(prId, comments)
       record(prId, { submittedReview: { event, at: deps.clock.now(), headSha: expectedHeadSha } })
-      return shared ? shareContext(s, shared) : {}
+      return { ...(notice ? { notice } : {}), ...(shared ? await shareContext(s, shared) : {}) }
     })
   }
 
@@ -187,7 +189,7 @@ export function submitter(deps: PublishDeps) {
     const done: PlannedComment[] = []
     try {
       const { data, stale, cause } = await deps.github.threads(s.pr, { force: true })
-      if (stale) throw cause ?? new AppError("offline", "GitHub could not be reached.")
+      if (stale) throw cause ?? new AppError("offline", `${codeHostOf(s.pr.url).name} could not be reached.`)
       const key = (c: { path: string | null; side: string; line: number | null; body: string }) =>
         JSON.stringify([c.path, c.side, c.line, c.body.replace(/\r\n/g, "\n").trim()])
       const there = data.filter((t) => sameLogin(t.comments[0]?.author, s.viewer)).map((t) => key({ ...t, body: t.comments[0]!.body }))
@@ -200,7 +202,12 @@ export function submitter(deps: PublishDeps) {
       })
       if (left.length) {
         await assertHead(s.pr, s.headSha)
-        await deps.github.submitReview(s.pr, { event: "COMMENT", body: COMMENTS_BODY, commitSha: s.headSha, comments: left.map(onLine) })
+        await deps.github.submitReview(s.pr, {
+          event: "COMMENT",
+          body: codeHostOf(s.pr.url).kind === "github" ? COMMENTS_BODY : "",
+          commitSha: s.headSha,
+          comments: left.map(onLine),
+        })
         done.push(...left)
       }
     } catch (err) {
@@ -291,8 +298,8 @@ export function submitter(deps: PublishDeps) {
   async function resolveContext({ prId }: Input<"submit.resolveContext">): Promise<Output<"submit.resolveContext">> {
     return once(prId, ["resolve"], async () => {
       const pr = requirePR(deps, prId)
-      const viewer = await deps.github.viewer({ force: true })
-      if (!viewer) throw new AppError("gh_unauthenticated", "Sign in with `gh auth login` first")
+      const viewer = await deps.github.viewer({ force: true, pr })
+      if (!viewer) throw new AppError("gh_unauthenticated", `Sign in with \`${codeHostOf(pr.url).signIn}\` first`)
       const comment = findContextComment(await deps.github.comments(pr), viewer)
       if (!comment) throw new AppError("not_found", "There is no review context comment of yours on this PR")
       let resolved = true

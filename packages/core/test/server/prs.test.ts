@@ -482,11 +482,11 @@ describe("the person's own list", () => {
   })
   function own(...first: MyPR[]) {
     const t = setup()
-    const host = { prs: first, complete: true, fail: false, asked: 0 }
+    const host = { prs: first, complete: ["github.com"], failed: [] as string[], fail: false, asked: 0 }
     t.deps.prSearch.mine = async () => {
       host.asked++
       if (host.fail) throw new AppError("offline", "Offline")
-      return { prs: host.prs, complete: host.complete }
+      return { prs: host.prs, complete: host.complete, failed: host.failed }
     }
     const ids = async () => (await t.call("prs.list")).prs.map((p: any) => p.id)
     /** The list goes out at once, and what is new follows. */
@@ -542,12 +542,12 @@ describe("the person's own list", () => {
   test("with a list to show, it says that GitHub is still being asked, and announces the answer", async () => {
     const t = own()
     await t.call("prs.add", { url: "https://github.com/o/r/pull/9" })
-    let answer = (_: { prs: MyPR[]; complete: boolean }) => {}
+    let answer = (_: { prs: MyPR[]; complete: string[] }) => {}
     t.deps.prSearch.mine = () => new Promise((resolve) => (answer = resolve))
     expect((await t.call("prs.list")).theirs).toBe("asking")
     const news = () => t.emitted.filter((e) => e.event === "prs.changed").length
     const before = news()
-    answer({ prs: [], complete: true })
+    answer({ prs: [], complete: ["github.com"] })
     await t.idle()
     expect(news()).toBeGreaterThan(before)
     expect((await t.call("prs.list")).theirs).toBe("known")
@@ -590,10 +590,22 @@ describe("the person's own list", () => {
     await t.idle()
     t.host.fail = true
     expect(await t.later()).toEqual(["o-r-2", "o-r-1"])
-    Object.assign(t.host, { fail: false, prs: [], complete: false })
+    Object.assign(t.host, { fail: false, prs: [], complete: [] as string[] })
     expect(await t.later()).toEqual(["o-r-2", "o-r-1"])
-    t.host.complete = true
+    t.host.complete = ["github.com"]
     expect(await t.later()).toEqual(["o-r-1"])
+  })
+
+  test("a GitLab beside GitHub: the same names are another pull request, and one host's silence hides nothing", async () => {
+    const lab = { ...theirs(1), url: "https://gitlab.com/o/r/-/merge_requests/1" }
+    const t = own(theirs(1), lab)
+    expect((await t.ids()).sort()).toEqual(["gitlab.com-o-r-1", "o-r-1"])
+    Object.assign(t.host, { prs: [], failed: ["gitlab.com"] })
+    expect(await t.later()).toEqual(["gitlab.com-o-r-1"])
+    expect((await t.call("prs.list")).theirs).not.toBe("known")
+    Object.assign(t.host, { failed: [], complete: ["github.com", "gitlab.com"] })
+    expect(await t.later()).toEqual([])
+    expect(await t.call("prs.add", { url: `${lab.url}/diffs` })).toEqual({ prId: "gitlab.com-o-r-1" })
   })
 
   test("one that was merged or closed is marked, so that no list shows it, until GitHub lists it as open", async () => {

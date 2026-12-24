@@ -105,7 +105,7 @@ export function useSpokenReview({ path, own, where, noteOpen, submitOpen, note, 
         if (!button("publish")) return "This cannot be published yet. See the dialog for why."
         setAsk({
           press: "publish",
-          question: own ? "Upload this to GitHub?" : "Publish this to GitHub?",
+          question: own ? "Upload this to the pull request?" : "Publish this to the pull request?",
           yes: own ? "Upload" : "Publish",
           where: place,
         })

@@ -155,7 +155,7 @@ export function SelfReviewPublishDialog({
           updated: result.updated,
           chars: result.chars,
           resolved: result.resolved,
-          minimizeError: result.resolved ? null : "GitHub posted the comment, but minimizing (resolving) it failed.",
+          minimizeError: result.resolved ? null : "The comment is posted, but minimizing (resolving) it failed.",
         })
         return
       }
@@ -185,7 +185,7 @@ export function SelfReviewPublishDialog({
         ...partial,
         commentUrl: res.url,
         resolved: res.resolved,
-        minimizeError: res.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on GitHub.",
+        minimizeError: res.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on the pull request.",
       }
       setPartial(next)
       if (next.resolved && !next.commentsError) finish(resultOf(next))
@@ -217,7 +217,7 @@ export function SelfReviewPublishDialog({
         resolved: result.resolved,
         posted: result.posted,
         commentsError: result.commentsError ?? null,
-        minimizeError: result.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on GitHub.",
+        minimizeError: result.resolved ? null : "Minimizing the comment still failed. You can try again or resolve it on the pull request.",
       }
       setPartial(next)
       if (next.resolved && !next.commentsError) finish(resultOf(next))
@@ -285,7 +285,7 @@ export function SelfReviewPublishDialog({
       <div className="mf-submit-body">
         {partial ? (
           <div className="mf-partial-stack" data-testid="partial-failure-recovery">
-            <NoticeBanner variant="good" title="Context comment posted to GitHub">
+            <NoticeBanner variant="good" title="Context comment posted">
               {isSafeHttpsUrl(partial.commentUrl) ? (
                 <>
                   Your comment is live at{" "}
@@ -304,7 +304,7 @@ export function SelfReviewPublishDialog({
                   .
                 </>
               ) : (
-                "Your comment was posted to GitHub."
+                "Your comment was posted."
               )}
             </NoticeBanner>
 
@@ -320,7 +320,7 @@ export function SelfReviewPublishDialog({
             {!partial.resolved && (
               <ErrorBanner
                 title="Resolving comment failed"
-                message={partial.minimizeError ?? "Could not minimize the context comment on GitHub."}
+                message={partial.minimizeError ?? "Could not minimize the context comment."}
                 retryLabel={retryingMinimize ? "Retrying…" : "Retry resolving comment"}
                 onRetry={!busy ? () => void handleRetryMinimize() : undefined}
               />
@@ -407,7 +407,7 @@ export function SelfReviewPublishDialog({
                 </dl>
 
                 {preview.dropped.length > 0 && (
-                  <NoticeBanner variant="warn" title="Left out to fit GitHub's comment limit">
+                  <NoticeBanner variant="warn" title="Left out to fit the size limit of a comment">
                     <ul className="mf-list-compact" style={{ marginTop: 4 }}>
                       {preview.dropped.map((item) => (
                         <li key={item}>{item}</li>

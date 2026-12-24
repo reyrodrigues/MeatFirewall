@@ -71,7 +71,7 @@ export function BlameBar({
           ) : waiting ? (
             <span className="mf-blame__hint">{headSha ? "Looking up who changed it…" : "Waiting for the pull request…"}</span>
           ) : !latest ? (
-            <span className="mf-blame__hint">No blame for this</span>
+            <span className="mf-blame__hint">No blame for this — mystery meat.</span>
           ) : (
             <>
               <Commit commit={latest} onOpen={onOpen} />

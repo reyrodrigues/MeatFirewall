@@ -34,23 +34,30 @@ import Screenshot from "../components/Screenshot.astro"
     To comment on several lines, select them first: drag over their line numbers, or over the code, <kbd>&#8679;</kbd>-click the last one, or press
     <kbd>V</kbd> and move. Dragging from the <strong>+</strong> selects lines and starts the comment. <strong>Suggest a change</strong> puts the code into your comment for you to edit. On GitHub the
     author can apply it with one click. Comments are Markdown, so a block such as <code>```python</code> shows as code. Within
-    a block <kbd>Enter</kbd> starts a new line. GitLab gets your comments in one note, where a suggestion is shown as code.
+    a block <kbd>Enter</kbd> starts a new line.
   </p>
+
+  <Screenshot
+    src="/images/suggestion.jpg"
+    alt="A line comment in the Comments tab with a suggested change, shown as a removed and an added line"
+    caption="A suggestion shows what it changes, on your computer as on the pull request."
+  />
+
   <p>
-    You can also comment on lines that the diff leaves out, in the full file or after showing more lines. GitHub takes no
+    You can also comment on lines that the diff leaves out, in the full file or after showing more lines. GitHub and GitLab take no
     comments there, so yours goes on the nearest line of the diff, with a link that shows the code you mean. A suggestion
     is then posted as a small diff: the author can read it, but not apply it with one click.
   </p>
   <p>
     Jump between commented lines with <kbd>]a</kbd> and <kbd>[a</kbd>. Drafts stay local on your computer until
-    you submit your review or upload your author context. Both post them directly on their lines on GitHub. If
+    you submit your review or upload your author context. Both post them directly on their lines. If
     the line has since changed, the comment goes into the review summary, or stays in the uploaded context.
   </p>
 
-  <h2>Comments already on GitHub</h2>
+  <h2>Comments already on the pull request</h2>
   <p>
     Comments that are on the pull request already appear in the same tab, pinned to their lines, with their replies
-    and a link to answer on GitHub. Resolved conversations and comments about the whole pull request are folded at
+    and a link to answer there. Resolved conversations and comments about the whole pull request are folded at
     the end. They are only shown, never posted again. Refresh the pull request to read them again.
   </p>
   <p>
@@ -114,6 +121,6 @@ import Screenshot from "../components/Screenshot.astro"
   <div class="callout">
     <strong>Strict safety boundary:</strong> Even if a pull request contains prompt-injection text trying to
     force an approval, the model can only navigate and answer questions. It can never approve a file, flag a file,
-    or publish anything to GitHub.
+    or publish anything.
   </div>
 </ManualLayout>

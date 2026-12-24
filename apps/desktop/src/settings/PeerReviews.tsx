@@ -5,12 +5,13 @@ import { Button, ErrorBanner } from "../components/index.ts"
 import { formatRelativeTime } from "./useSettings.ts"
 
 type Repo = Output<"peers.list">["repos"][number]
-const nameOf = (r: Repo) => `${r.owner}/${r.repo}`
+/** One on GitLab with its host, since both hosts may have the same name. */
+const nameOf = (r: Repo) => `${r.host ? `${r.host}/` : ""}${r.owner}/${r.repo}`
 const SHOWN_PEOPLE = 4
 
 function about(r: Repo): string {
   if (r.reading !== undefined)
-    return r.reading ? `Reading from GitHub: ${r.reading.toLocaleString()} comments so far…` : "Reading from GitHub…"
+    return `Reading from ${r.host ? "GitLab" : "GitHub"}${r.reading ? `: ${r.reading.toLocaleString()} comments so far…` : "…"}`
   if (r.at === null) return "Not imported"
   if (!r.comments) return `No comments by colleagues, checked ${formatRelativeTime(r.at)}`
   const more = r.people.length - SHOWN_PEOPLE
@@ -21,7 +22,7 @@ function about(r: Repo): string {
   return `${r.comments.toLocaleString()} ${r.comments === 1 ? "comment" : "comments"} by ${people}, imported ${formatRelativeTime(r.at)}`
 }
 
-/** The review comments of colleagues, by repository: read from GitHub on request, and forgotten on request. */
+/** The review comments of colleagues, by repository: read on request, and forgotten on request. */
 export function PeerReviews() {
   const core = useCore()
   const query = useQuery("peers.list", {})
@@ -57,7 +58,7 @@ export function PeerReviews() {
       mark(true)
     }
     try {
-      await core.call(method, { owner: r.owner, repo: r.repo })
+      await core.call(method, { owner: r.owner, repo: r.repo, host: r.host })
       await query.refetch()
     } catch (err) {
       wasReading.current.delete(name)
@@ -89,9 +90,7 @@ export function PeerReviews() {
           onRetry={error ? undefined : () => void query.refetch()}
         />
       )}
-      {query.data && repos.length === 0 && (
-        <p className="mf-field-row__help">Repositories show up here once you add a pull request from GitHub.</p>
-      )}
+      {query.data && repos.length === 0 && <p className="mf-field-row__help">Repositories show up here once you add a pull request.</p>}
       {repos.length > 0 && (
         <ul className="settings-pattern-list" aria-label="Repositories">
           {repos.map((r) => (

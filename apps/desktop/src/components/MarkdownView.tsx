@@ -21,6 +21,12 @@ export interface MarkdownViewProps {
   className?: string
 }
 
+/** GitLab writes how many lines above and below the commented one go too: `suggestion:-2+0`. Only those that are known can be shown as taken out. */
+function replaces(name: string, code: string): boolean {
+  const range = /^language-suggestion(?::-(\d+)\+(\d+))?$/.exec(name)
+  return Boolean(range && (range[1] === undefined || (Number(range[1]) === code.split("\n").length - 1 && range[2] === "0")))
+}
+
 /** What a suggestion takes out and puts in. */
 function Suggestion({ from, to }: { from: string; to: string }) {
   const lines = (text: string, kind: "del" | "add") =>
@@ -177,7 +183,12 @@ export const MarkdownView = memo(function MarkdownView({
       pre: ({ node, children }) => {
         const code = node?.children[0]
         const names = code?.type === "element" ? code.properties.className : undefined
-        if (suggestionFor === undefined || code?.type !== "element" || !Array.isArray(names) || !names.includes("language-suggestion"))
+        if (
+          suggestionFor === undefined ||
+          code?.type !== "element" ||
+          !Array.isArray(names) ||
+          !names.some((n) => replaces(String(n), suggestionFor))
+        )
           return <pre>{children}</pre>
         return (
           <Suggestion from={markHiddenUnicode(suggestionFor)} to={code.children.map((c) => (c.type === "text" ? c.value : "")).join("")} />

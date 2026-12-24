@@ -172,24 +172,9 @@ function Fold({ label, threads, ...outside }: { label: string; threads: HostThre
 }
 
 /** Where a comment ends up that is about lines the diff leaves out. */
-const detour = (line: number, host: string) =>
-  host === "GitHub"
-    ? `Outside the diff. Posted on line ${line}, the nearest in it, with a link to this code.`
-    : `Outside the diff. ${host} gets it in the text of your note.`
+const detour = (line: number) => `Outside the diff. Posted on line ${line}, the nearest in it, with a link to this code.`
 
-function Editor({
-  draft,
-  state,
-  drafts,
-  host,
-  onDone,
-}: {
-  host: string
-  draft: LineDraft
-  state: LineCommentsState
-  drafts: DraftStore
-  onDone(): void
-}) {
+function Editor({ draft, state, drafts, onDone }: { draft: LineDraft; state: LineCommentsState; drafts: DraftStore; onDone(): void }) {
   const field = useRef<TextFieldHandle>(null)
   const box = useRef<HTMLDivElement>(null)
   const [text, setText] = useState("")
@@ -222,7 +207,7 @@ function Editor({
         <span className="mf-line-comment__where">{lineName(draft)}</span>
       </div>
       <Quote text={draft.quote} />
-      {draft.through !== undefined && <div className="mf-line-comment__hint">{detour(draft.through, host)}</div>}
+      {draft.through !== undefined && <div className="mf-line-comment__hint">{detour(draft.through)}</div>}
       <TextField
         ref={field}
         draftKey={draft.draftKey}
@@ -248,7 +233,7 @@ function Editor({
           <Button
             variant="ghost"
             size="sm"
-            title={`Writes the code into your comment, for you to change. ${draft.through === undefined ? "The author can apply it with one click on GitHub." : "It is posted as a diff to read, since these lines are not in this one."}`}
+            title={`Writes the code into your comment, for you to change. ${draft.through === undefined ? "The author can apply it with one click." : "It is posted as a diff to read, since these lines are not in this one."}`}
             onClick={suggest}
           >
             Suggest a change
@@ -274,7 +259,7 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
   if (!items.length && !resolved.length && !general.length && !imported.error && !draft && !error) return null
   // The one being written sits where it will be once saved.
   const before = draft && !draft.editing ? items.filter((i) => i.row !== undefined && state.order(i.row, draft.row) <= 0).length : -1
-  const editor = draft && <Editor key="editor" draft={draft} state={state} drafts={drafts} host={host} onDone={onDone} />
+  const editor = draft && <Editor key="editor" draft={draft} state={state} drafts={drafts} onDone={onDone} />
   const cards = items.map((item) => {
     if (draft?.editing && draft.editing.id === item.own?.id) return editor
     const open = Boolean(item.own && !item.own.sentAt)
@@ -319,7 +304,7 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
             />
           </Clamp>
         )}
-        {open && item.through !== undefined && <div className="mf-line-comment__hint">{detour(item.through, host)}</div>}
+        {open && item.through !== undefined && <div className="mf-line-comment__hint">{detour(item.through)}</div>}
         {item.row === undefined && item.line !== null && !(state.reading && !item.thread) && (
           <div className="mf-line-comment__hint">
             {item.thread && !item.thread.outdated ? "This line is not in the diff on screen" : "This code has changed since"}
@@ -350,11 +335,7 @@ export function LineComments({ state, drafts, own, host, onOpenExternalUrl, onSh
       )}
       {items.some((i) => i.own && !i.own.sentAt) && (
         <div className="mf-line-comment__hint">
-          {!own
-            ? "Only you see these until you submit your review."
-            : host === "GitHub"
-              ? "Yours are posted on their lines when you upload your context."
-              : "Your colleagues get yours with the context you upload."}
+          {!own ? "Only you see these until you submit your review." : "Yours are posted on their lines when you upload your context."}
         </div>
       )}
       {imported.error && (

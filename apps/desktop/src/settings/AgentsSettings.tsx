@@ -132,8 +132,8 @@ export function AgentsSettings({ failedInboxItems, hostActions }: AgentsSettings
       <div className="page-head">
         <h1>Agents</h1>
         <p>
-          Pull requests your agent opens with <code>gh pr create</code> arrive here with the session behind them, even while MeatFirewall is
-          closed.
+          Pull requests your agent opens with <code>gh pr create</code> or <code>glab mr create</code> arrive here with the session behind
+          them, even while MeatFirewall is closed.
         </p>
       </div>
 

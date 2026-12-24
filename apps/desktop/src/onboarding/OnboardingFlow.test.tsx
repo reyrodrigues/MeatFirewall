@@ -55,6 +55,11 @@ describe("OnboardingFlow", () => {
       </CoreProvider>,
     )
     expect(await screen.findByText("brew install gh")).toBeTruthy()
+    // GitLab is there for who wants it, and does not get in the way of the others.
+    expect(screen.queryByText("brew install glab")).toBeNull()
+    await userEvent.setup().click(screen.getByRole("button", { name: "Set up GitLab" }))
+    expect(screen.getByText("brew install glab")).toBeTruthy()
+    expect(screen.getByText("glab auth login")).toBeTruthy()
     await userEvent.setup().click(screen.getByRole("button", { name: "Skip this step" }))
     await screen.findByRole("heading", { name: "Connect a model host" })
   })
