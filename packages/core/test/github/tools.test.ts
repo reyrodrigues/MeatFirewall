@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test"
-import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import type { AppError } from "@meatfirewall/shared"
 import { createToolRunner, redact, type ToolRunnerOptions } from "../../src/tools/index.ts"
@@ -20,7 +20,9 @@ function world(over: Partial<ToolRunnerOptions> = {}, env: Record<string, string
   const dir = tempDir()
   process.env.MEATFIREWALL_HOME = join(dir, "mf")
   const home = join(dir, "home")
-  for (const d of ["home", "path", "known", "login", "override"]) mkdirSync(join(dir, d))
+  for (const d of ["home", "path", "known", "login", "override", "system"]) mkdirSync(join(dir, d))
+  // Not the real /usr/bin, where some systems have a gh.
+  symlinkSync(Bun.which("sleep")!, join(dir, "system", "sleep"))
   const tool = (folder: string, name: string, body = 'echo "$0"') => script(join(dir, folder, name), `#!/bin/sh\n${body}\n`)
   const shell = (body: string) => script(join(dir, "shell"), `#!/bin/sh\n${body}\n`)
   const noisy = shell(
@@ -29,7 +31,7 @@ function world(over: Partial<ToolRunnerOptions> = {}, env: Record<string, string
   const make = () =>
     createToolRunner({
       home,
-      env: { PATH: `relative:${join(dir, "path")}:/usr/bin:/bin`, SHELL: noisy, ...env },
+      env: { PATH: `relative:${join(dir, "path")}:${join(dir, "system")}`, SHELL: noisy, ...env },
       wellKnownDirs: [join(dir, "known")],
       ...over,
     })

@@ -195,7 +195,7 @@ export function createToolRunner(options: ToolRunnerOptions = {}): MeatToolRunne
   const env = options.env ?? process.env
   const home = options.home ?? env.HOME ?? homedir()
   const wellKnown = options.wellKnownDirs ?? defaultWellKnownDirs(home)
-  const stubs = options.stubPaths ?? ["/usr/bin/git"]
+  const stubs = options.stubPaths ?? (process.platform === "darwin" ? ["/usr/bin/git"] : [])
   const xcodeSelect = options.xcodeSelect ?? "/usr/bin/xcode-select"
   const overrideOf = (tool: Tool): string | undefined => {
     const value = options.overrides?.()[tool]?.trim()
