@@ -6,6 +6,7 @@ import { antigravityMessages, antigravityTouches, parseAntigravityTranscript, ty
 import { changedLines, chunkDiff, chunkText } from "@meatfirewall/shared"
 import { diffHash, fileDiff } from "./diff.ts"
 import { discoverSessions } from "./discover.ts"
+import { codexMessages, codexTouches } from "./codex.ts"
 import { exportOpencodeSession, listOpencodeSessions, opencodeTouchesCached, type OpencodeListEntry } from "./opencode.ts"
 import { CACHE_VERSION, claudeTouches, mapTouchesToFiles, renderFileHistory, type SessionTouches } from "./touches.ts"
 import { buildDigest, loadClaudeTranscripts, normalizeOpencodeMessages } from "./transcripts.ts"
@@ -36,6 +37,15 @@ export {
   type ChildConversation,
   type ParsedAntigravity,
 } from "./antigravity.ts"
+export {
+  codexFiles,
+  codexMessages,
+  codexTouches,
+  parseCodexRollout,
+  recentCodexThreads,
+  type CodexThread,
+  type ParsedCodex,
+} from "./codex.ts"
 export { mutatingSegments, shellSegments, shellWords } from "./shell.ts"
 export {
   CACHE_VERSION,
@@ -124,7 +134,7 @@ export function createSessions(deps: SessionsDeps): Sessions {
     const [claude, rest] = await Promise.all([
       loadClaudeTranscripts(pr, homeDir),
       mapConcurrent(
-        pr.sessions.filter((ref) => ref.agent === "opencode" || ref.agent === "antigravity"),
+        pr.sessions.filter((ref) => ref.agent === "opencode" || ref.agent === "antigravity" || ref.agent === "codex"),
         6,
         async (ref): Promise<SessionTranscript | undefined> => {
           try {
@@ -134,7 +144,8 @@ export function createSessions(deps: SessionsDeps): Sessions {
               const normalized = normalizeOpencodeMessages(exported.messages)
               return normalized.length ? { ref, messages: normalized } : undefined
             }
-            const messages = await antigravityMessages(ref, homeDir, parseAgOnce)
+            const messages =
+              ref.agent === "codex" ? await codexMessages(ref, homeDir) : await antigravityMessages(ref, homeDir, parseAgOnce)
             return messages.length ? { ref, messages } : undefined
           } catch {
             /* session gone or unreadable */
@@ -155,6 +166,7 @@ export function createSessions(deps: SessionsDeps): Sessions {
         if (ref.agent === "antigravity") {
           return { ref, touches: await antigravityTouches(ref, store, homeDir, { parseMain: parseAgOnce }) }
         }
+        if (ref.agent === "codex") return { ref, touches: await codexTouches(ref, store, homeDir) }
         if (ref.agent === "opencode") {
           // Avoid spawning `opencode session export --standalone` when the touch cache is already fresh.
           const cached = store.getTouches(ref)

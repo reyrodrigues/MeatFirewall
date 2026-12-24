@@ -6,6 +6,8 @@ import { lstatSync, realpathSync } from "node:fs"
 import { readFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
+import { promisify } from "node:util"
+import { zstdDecompress } from "node:zlib"
 import type { AgentKind } from "@meatfirewall/shared"
 import { ANTIGRAVITY_APP_DIRS } from "./antigravity.ts"
 
@@ -16,11 +18,14 @@ export const isSafeSessionId = (id: string | undefined): id is string => typeof 
 /** Hard cap on a single transcript file read into memory. */
 export const MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
 
-/** Reads a regular transcript file only if it is within MAX_TRANSCRIPT_BYTES. */
+const unzstd = promisify(zstdDecompress)
+
+/** Reads a regular transcript file only if it is within MAX_TRANSCRIPT_BYTES, unpacked when it is a .zst. */
 export async function readTranscriptFile(file: string): Promise<string | undefined> {
   try {
     const s = await stat(file)
     if (!s.isFile() || s.size > MAX_TRANSCRIPT_BYTES) return undefined
+    if (file.endsWith(".zst")) return (await unzstd(await readFile(file), { maxOutputLength: MAX_TRANSCRIPT_BYTES })).toString("utf8")
     return await readFile(file, "utf8")
   } catch {
     return undefined
@@ -54,7 +59,17 @@ function isInside(target: string, root: string): boolean {
 export function transcriptRoots(agent: AgentKind, homeDir = homedir()): string[] {
   if (agent === "claude-code") return [path.join(homeDir, ".claude", "projects")]
   if (agent === "antigravity") return ANTIGRAVITY_APP_DIRS.map((d) => path.join(homeDir, ".gemini", d, "brain"))
+  if (agent === "codex") return ["sessions", "archived_sessions"].map((d) => path.join(homeDir, ".codex", d))
   return []
+}
+
+const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+const ROLLOUT = new RegExp(`^(rollout-[0-9T-]{19}-(${UUID})(?:_${UUID})?\\.jsonl)(?:\\.zst)?$`)
+
+/** The thread a Codex transcript belongs to, and its name before compression. */
+export function codexRolloutName(file: string): { name: string; threadId: string } | undefined {
+  const m = ROLLOUT.exec(path.basename(file))
+  return m ? { name: m[1]!, threadId: m[2]! } : undefined
 }
 
 /**
@@ -63,6 +78,7 @@ export function transcriptRoots(agent: AgentKind, homeDir = homedir()): string[]
  * When `sessionId` is given:
  * - `claude-code`: requires `<root>/<project>/<sessionId>.jsonl`.
  * - `antigravity`: requires `<root>/<sessionId>/.system_generated/logs/transcript.jsonl`.
+ * - `codex`: requires `rollout-<time>-<sessionId>.jsonl`, in any folder below the root.
  */
 export function safeTranscriptPath(
   agent: AgentKind,
@@ -107,6 +123,8 @@ export function safeTranscriptPath(
     } else if (agent === "antigravity" && opts.sessionId) {
       const expected = path.join(realRoot, opts.sessionId, ".system_generated", "logs", "transcript.jsonl")
       if (target !== expected) return undefined
+    } else if (agent === "codex" && opts.sessionId) {
+      if (codexRolloutName(target)?.threadId !== opts.sessionId) return undefined
     }
     return opts.mustExist ? target : candidate
   }

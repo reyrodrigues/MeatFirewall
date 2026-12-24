@@ -7,6 +7,7 @@ import { codeHostOf, type PRDetails, type PRFile, type PRRecord, type SessionRef
 import type { Clock, Logger, Store, ToolRunner } from "../ports.ts"
 import { mapConcurrent } from "../server/async.ts"
 import { ANTIGRAVITY_APP_DIRS, antigravityTouches, antigravityTranscript } from "./antigravity.ts"
+import { codexFiles, codexTouches, recentCodexThreads } from "./codex.ts"
 import { exportOpencodeSession, listOpencodeSessions, opencodeTouchesCached } from "./opencode.ts"
 import { readTranscriptFile, safeTranscriptPath } from "./paths.ts"
 import { claudeTouches, gitRoot, mapTouchesToFiles, sessionKeyOf } from "./touches.ts"
@@ -17,11 +18,11 @@ import { claudeTouches, gitRoot, mapTouchesToFiles, sessionKeyOf } from "./touch
  * the web UI…).
  *
  * 1. Candidate working directories: Claude project folders, the session index
- *    (Store.listSessions), Antigravity workspaces. Keep those whose git remote
+ *    (Store.listSessions), Antigravity workspaces, Codex threads. Keep those whose git remote
  *    points to the PR's repo.
  * 2. In those, sessions active within the 14-day window (older sessions ignored).
  * 3. Attach a session when there is evidence it worked on this PR: it mentions
- *    the PR URL, ran on the PR's head branch (Claude records `gitBranch`), or
+ *    the PR URL, ran on the PR's head branch (Claude and Codex record it), or
  *    edited files the PR changes.
  */
 
@@ -264,13 +265,28 @@ export async function discoverSessions(
   })
   const agRefs = agFound.filter((r): r is SessionRef => r !== undefined)
 
+  // Codex notes the remote itself, which still names the repo once its worktree is gone.
+  const threads = await recentCodexThreads(cutoff, homeDir)
+  const codexMatches = await mapConcurrent(threads, 6, async (t) => repoSlug(t.repositoryUrl ?? "") === slug || matches(t.cwd))
+  const codexThreads = threads.filter((_, i) => codexMatches[i])
+  const codexBranch = new Map(codexThreads.map((t) => [t.id, t.branch]))
+  const codexRefs = codexThreads.map((t): SessionRef => ({
+    agent: "codex",
+    sessionId: t.id,
+    transcriptPath: t.file,
+    cwd: t.cwd,
+    recordedAt: t.mtime,
+  }))
+
   const storedSessions = store.listSessions({ since: cutoff })
   const storedMatches = await mapConcurrent(storedSessions, 6, (ref) => matches(ref.cwd))
   const indexed = storedSessions.filter((_, i) => storedMatches[i])
 
   // The PR's local checkout, when not known yet.
   const roots = new Set<string>()
-  const uniqueCwds = [...new Set([...claudeRefs, ...agRefs, ...indexed].map((r) => r.cwd).filter((c): c is string => Boolean(c)))]
+  const uniqueCwds = [
+    ...new Set([...claudeRefs, ...agRefs, ...codexRefs, ...indexed].map((r) => r.cwd).filter((c): c is string => Boolean(c))),
+  ]
   for (const root of await mapConcurrent(uniqueCwds, 6, (cwd) => gitRoot(tools, cwd, rootCache))) {
     if (root) roots.add(root)
   }
@@ -296,7 +312,7 @@ export async function discoverSessions(
   // De-duplicate candidates; skip sessions already attached.
   const known = new Set(pr.sessions.map(sessionKeyOf))
   const seen = new Set<string>()
-  const candidates = [...claudeRefs, ...agRefs, ...ocRefs, ...indexed].filter((r) => {
+  const candidates = [...claudeRefs, ...agRefs, ...codexRefs, ...ocRefs, ...indexed].filter((r) => {
     const k = sessionKeyOf(r)
     if (known.has(k) || seen.has(k)) return false
     seen.add(k)
@@ -336,6 +352,12 @@ export async function discoverSessions(
         })
         const safePath = antigravityTranscript(ref.sessionId, ref.transcriptPath, homeDir)
         if ((await fileMentions(safePath, [url], rawText))[0]) evidence.push("mentions PR")
+      } else if (ref.agent === "codex") {
+        touches = await codexTouches(ref, store, homeDir)
+        const files = await codexFiles(ref.sessionId, homeDir)
+        const mentions = await mapConcurrent(files, 2, async (file) => (await fileMentions(file, [url]))[0])
+        if (mentions.some(Boolean)) evidence.push("mentions PR")
+        if (branch && codexBranch.get(ref.sessionId) === branch) evidence.push(`on branch ${branch}`)
       } else if (ref.agent === "opencode") {
         const knownUpdated = ocUpdated.get(ref.sessionId)
         if (knownUpdated) {

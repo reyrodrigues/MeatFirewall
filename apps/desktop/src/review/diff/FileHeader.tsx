@@ -26,6 +26,7 @@ const AGENT_LABEL: Record<AgentKind, string> = {
   "claude-code": "Claude",
   opencode: "OpenCode",
   antigravity: "Antigravity",
+  codex: "Codex",
   manual: "Manual",
 }
 
@@ -33,6 +34,7 @@ const AGENT_DOT: Record<AgentKind, ChipDotColor> = {
   "claude-code": "accent",
   opencode: "blue",
   antigravity: "green",
+  codex: "text",
   manual: "muted",
 }
 

@@ -1,7 +1,7 @@
 /** Domain types shared by the core and the UI. Names follow the original plugin where they still apply. */
 import { z } from "zod"
 
-export const agentKind = z.enum(["claude-code", "opencode", "antigravity", "manual"])
+export const agentKind = z.enum(["claude-code", "opencode", "antigravity", "codex", "manual"])
 export type AgentKind = z.infer<typeof agentKind>
 
 /** An LLM host + model + effort. `effort` is one of the levels the model itself reports. */

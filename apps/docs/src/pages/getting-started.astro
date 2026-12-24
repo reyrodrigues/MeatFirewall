@@ -104,6 +104,7 @@ import Screenshot from "../components/Screenshot.astro"
     <li>Connecting an agent installs a lightweight hook that watches for <code>gh pr create</code> and <code>glab mr create</code>.</li>
     <li>Restart the agent after installing the hook so it picks up the new configuration.</li>
     <li>When the agent opens a pull request, MeatFirewall captures the PR and its authoring sessions automatically.</li>
+    <li><strong>Codex</strong> needs no hook and is not on that page. When you open a pull request, MeatFirewall looks through Codex's own history of the last two weeks for the sessions that worked on it. For one that was already open, choose <strong>Refresh from GitHub</strong> (or GitLab) in the pull request menu.</li>
     <li>Your open pull requests, and those waiting for your review, are listed without an agent too. Find any other in <a href="/reviewing/#your-list">your list</a>, or add it by its link with <kbd>&#8984;N</kbd> (<kbd>Ctrl+N</kbd>).</li>
   </ul>
 

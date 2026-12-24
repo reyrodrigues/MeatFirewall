@@ -12,7 +12,7 @@ import { mutatingSegments } from "./shell.ts"
  *
  * Transcripts are the source of truth. Every file-editing tool call (Claude's
  * Edit/Write/MultiEdit/NotebookEdit, OpenCode's edit/write/patch, Antigravity's
- * edit_file/write_file/replace_file_content/...) is extracted along with the
+ * edit_file/write_file/replace_file_content/..., Codex's apply_patch) is extracted along with the
  * user instruction and assistant rationale around it, then cached via Store
  * keyed by a transcript signature.
  */
@@ -21,7 +21,7 @@ export const CACHE_VERSION = 9
 
 export const PROMPT_MAX = 1200
 export const RATIONALE_MAX = 1200
-const CHANGE_MAX = 900
+export const CHANGE_MAX = 900
 const COMMAND_MAX = 400
 
 export type TouchStore = Pick<Store, "getTouches" | "putTouches">

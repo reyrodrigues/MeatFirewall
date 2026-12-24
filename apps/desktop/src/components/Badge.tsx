@@ -148,7 +148,7 @@ export function StatusPill({ status, label, ...rest }: StatusPillProps) {
   )
 }
 
-export type ChipDotColor = "accent" | "blue" | "green" | "muted"
+export type ChipDotColor = "accent" | "blue" | "green" | "text" | "muted"
 
 export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
   dotColor?: ChipDotColor
