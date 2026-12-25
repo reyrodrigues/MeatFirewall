@@ -1538,3 +1538,71 @@ test("a long path stays inside its box in Settings", async ({ page }) => {
   }
   if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/o.png`, scale: "css" })
 })
+
+test("n after the last step approves the file and opens the next at its first step", async ({ page }) => {
+  await open(page)
+  await expect(header(page)).toContainText("src/reviewer.ts")
+  const step = page.locator('.app-brief [aria-current="step"]')
+  const verdictOf = async (path: string) => (await stored(page)).find((f) => f.path === path)?.verdict
+  const first = await step.textContent()
+  const toLastStep = async () => {
+    for (let i = 0; i < 20; i++) {
+      const before = await step.textContent()
+      if (await step.evaluate((el) => !el.parentElement!.nextElementSibling)) return
+      await page.keyboard.press("n")
+      await expect(step).not.toHaveText(before!)
+    }
+  }
+  await toLastStep()
+  expect(await step.textContent()).not.toBe(first)
+  expect(await verdictOf("src/reviewer.ts")).toBeNull()
+
+  // Asked for in the chat it only says so: that may come from the model.
+  await chat(page).fill("next step")
+  await chat(page).press("Enter")
+  await expect(page.locator(".app-chat")).toContainText("This is the last step.")
+  await chat(page).press("Escape")
+  expect(await verdictOf("src/reviewer.ts")).toBeNull()
+
+  await page.waitForTimeout(1100)
+  await page.keyboard.press("n")
+  await expect(header(page)).toContainText("src/prereview.ts")
+  expect(await verdictOf("src/reviewer.ts")).toBe("approved")
+  await page.keyboard.press("b")
+  await expect(step).toHaveCount(1)
+  expect(await step.evaluate((el) => !el.parentElement!.previousElementSibling)).toBe(true)
+
+  // Requested changes are kept.
+  await verdicts(page)
+    .getByRole("button", { name: /^(Request changes|Flag for colleagues)$/ })
+    .click()
+  const note = page.getByRole("textbox", { name: /for src\/prereview\.ts/ })
+  await note.fill("Keep the fallback.")
+  await note.press("Enter")
+  await expect(header(page)).not.toContainText("src/prereview.ts")
+  await row(page, "src/prereview.ts").click()
+  await expect(header(page)).toContainText("src/prereview.ts")
+  await expect(verdicts(page)).toContainText("Keep the fallback.")
+  await toLastStep()
+  await page.waitForTimeout(1100)
+  await page.keyboard.press("n")
+  await expect(header(page)).not.toContainText("src/prereview.ts")
+  expect(await verdictOf("src/prereview.ts")).toBe("changes")
+})
+
+test("n reads a large file chunk by chunk, and approves it after the last", async ({ page }) => {
+  await open(page)
+  await row(page, "src/chunks.ts").click()
+  await expect(header(page)).toContainText("src/chunks.ts")
+  await expect(approve(page)).toBeEnabled()
+  await page.waitForTimeout(1100)
+  const verdict = async () => (await stored(page)).find((f) => f.path === "src/chunks.ts")?.verdict
+  for (let i = 0; i < 60 && (await header(page).textContent())?.includes("src/chunks.ts"); i++) {
+    expect(await verdict()).toBeNull()
+    await page.keyboard.press("n")
+    await page.waitForTimeout(150)
+  }
+  await expect(header(page)).not.toContainText("src/chunks.ts")
+  expect(await verdict()).toBe("approved")
+  await expect(verdicts(page).getByRole("button", { name: /anyway$/ })).toHaveCount(0)
+})

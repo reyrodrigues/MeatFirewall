@@ -121,7 +121,7 @@ While you are not typing, these work as in vim:
 | J K | Next file to review, previous file |
 | ]] [[ | Next, previous chunk |
 | r | Mark this chunk reviewed, go to the next |
-| n N | Next, previous step of the brief |
+| n N | Next, previous step of the brief. After the last step, n approves the file and opens the next |
 | Space, p | Start or pause autopilot |
 | b c t | Show the brief, the comments, the chat |
 | T or i, Esc | Go to the chat field; back to the diff |
@@ -130,7 +130,7 @@ While you are not typing, these work as in vim:
 | / | Search |
 | ? | List all of these |
 
-None of the vim keys approves, flags or sends anything. Turn them off in Settings > General.
+Of these keys only `n` decides anything. After the last step it approves the file, or marks it as looking good on your own pull request. In a large file it marks the chunk reviewed first, and approves after the last chunk. It never replaces changes you requested. None of the keys sends anything. Turn them off in Settings > General.
 
 ### By voice
 

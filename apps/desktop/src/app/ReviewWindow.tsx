@@ -562,6 +562,15 @@ export function ReviewWindow({
     arrivedAt.current = Date.now()
   }, [key, diffHash])
 
+  const approveShown = () => {
+    // The next file takes this one's place: a second press must not decide on what nobody has seen.
+    if (home || pickerOpen || Date.now() - arrivedAt.current < SEEN_MS || document.querySelector(".mf-modal-backdrop")) return
+    if (spoken.asking) spoken.cancel()
+    // It may ask about chunks that were not read, and that has to be on screen.
+    if (file?.large) showPane("files")
+    document.querySelector<HTMLButtonElement>("button[data-voice=approve]")?.click()
+  }
+
   useCommands({
     blocked: covered || submitOpen || keysOpen,
     searching,
@@ -579,14 +588,7 @@ export function ReviewWindow({
       showPane("files")
       leftPane.current?.focusFilter()
     },
-    onApprove: () => {
-      // The next file takes this one's place: a second press must not decide on what nobody has seen.
-      if (home || pickerOpen || Date.now() - arrivedAt.current < SEEN_MS || document.querySelector(".mf-modal-backdrop")) return
-      if (spoken.asking) spoken.cancel()
-      // It may ask about chunks that were not read, and that has to be on screen.
-      if (file?.large) showPane("files")
-      document.querySelector<HTMLButtonElement>("button[data-voice=approve]")?.click()
-    },
+    onApprove: approveShown,
     onRequestChanges: () => {
       if (home) return
       showPane("files")
@@ -970,6 +972,30 @@ export function ReviewWindow({
     showPane("diff")
     leaveField()
   }
+  /** The file to approve as soon as its last chunk is stored as read. */
+  const approveOnceRead = useRef<string | null>(null)
+  const unreadChunks = file?.large ? (shown?.chunks ?? []).filter((c) => !file.progress?.reviewed.includes(c.index)) : []
+  useEffect(() => {
+    if (approveOnceRead.current !== key || !shown || unreadChunks.length) return
+    approveOnceRead.current = null
+    // It opens the pane with the buttons, which cannot be done from within an effect.
+    queueMicrotask(approveShown)
+  })
+  /**
+   * n after the last step: the chunk is read, or the file approved, and the next one opens. Only for
+   * the key. "Next step" in the chat may come from the model, which must not decide anything.
+   */
+  const finishFile = () => {
+    if (!file || !shown) return
+    if (composerOpen) return setNotice({ key: here, text: "Save or cancel your note on this file first." })
+    // Requested changes stay, also when the file has changed since: that is for the person to decide.
+    const decided = file.verdict && (!file.verdictStale || file.verdict.verdict === "changes")
+    if (file.lowTouch || file.pureRename || decided) return move({ action: "next_file" })
+    if (Date.now() - arrivedAt.current < SEEN_MS) return
+    if (!unreadChunks.length) return approveShown()
+    if (unreadChunks.every((c) => c.index === chunkIndex)) approveOnceRead.current = key
+    markChunk.current?.()
+  }
   useLetterKeys({
     on: letters && !covered && !submitOpen && !searching && !pickerOpen && !keysOpen && !spoken.asking,
     onLeaveField: leaveField,
@@ -977,6 +1003,7 @@ export function ReviewWindow({
       if (action.do === "help") return setKeysOpen(true)
       if (action.do === "search") return setSearching(true)
       if (!prId || !path || home) return
+      approveOnceRead.current = null
       if (action.do === "autopilot") return toggleAutopilot()
       if (action.do === "brief" || action.do === "comments" || action.do === "chat") {
         showPane("brief")
@@ -1019,6 +1046,8 @@ export function ReviewWindow({
       // Left in the file list or on a chunk's title, j and k would go on moving there.
       const active = document.activeElement
       if (active instanceof HTMLElement && active.closest(".files, .mf-chunk-head-btn")) active.blur()
+      const steps = brief?.steps.length ?? 0
+      if (action.move.action === "next_step" && steps > 0 && stepIndex === steps - 1) return finishFile()
       move(action.move)
     },
   })

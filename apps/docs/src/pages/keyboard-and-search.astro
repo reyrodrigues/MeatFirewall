@@ -61,8 +61,8 @@ import Screenshot from "../components/Screenshot.astro"
 
   <h2>Vim navigation keys</h2>
   <p>
-    Whenever your cursor is not inside a text field, Vim keys work throughout the review window. None of the Vim
-    keys approves, flags, or sends anything. You can turn Vim keys off in <strong>Settings &gt; General</strong>.
+    Whenever your cursor is not inside a text field, Vim keys work throughout the review window. Only
+    <kbd>n</kbd> decides anything, after the last step of a brief, and none of them sends anything. You can turn Vim keys off in <strong>Settings &gt; General</strong>.
   </p>
 
   <div class="table-wrap">
@@ -89,6 +89,7 @@ import Screenshot from "../components/Screenshot.astro"
         <tr><td><kbd>]]</kbd> <kbd>[[</kbd></td><td>Next chunk, previous chunk (large files)</td></tr>
         <tr><td><kbd>r</kbd></td><td>Mark this chunk reviewed and go to the next (large files)</td></tr>
         <tr><td><kbd>n</kbd> <kbd>N</kbd></td><td>Next step, previous step of the brief</td></tr>
+        <tr><td><kbd>n</kbd> after the last step</td><td>Approve the file (or mark it as looking good) and open the next one. In a large file, mark the chunk reviewed and go to the next chunk first. Changes you requested are kept.</td></tr>
         <tr><td><kbd>Space</kbd>, <kbd>p</kbd></td><td>Start or pause Autopilot</td></tr>
         <tr><td><kbd>b</kbd> <kbd>c</kbd> <kbd>t</kbd></td><td>Switch to Brief tab, Comments tab, Chat tab</td></tr>
         <tr><td><kbd>T</kbd> or <kbd>i</kbd>, <kbd>Esc</kbd></td><td>Go to the chat field; back to the diff</td></tr>

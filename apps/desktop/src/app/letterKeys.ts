@@ -1,6 +1,7 @@
 /**
  * The keys without ⌘, after vim. They only work while nobody is typing and nothing is open on top,
- * and Settings can switch them off (WCAG 2.1.4). None of them records a verdict or sends anything.
+ * and Settings can switch them off (WCAG 2.1.4). None of them sends anything, and only n
+ * records a verdict: past the last step of a brief it approves the file.
  */
 import type { ReviewMove } from "@meatfirewall/shared"
 import { useEffect, useRef } from "react"

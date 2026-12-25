@@ -24,6 +24,7 @@ const review = (chat: boolean, autopilot: boolean): Keys => [
   ["Next, previous chunk", "]]", "[["],
   ["Mark this chunk reviewed, go to the next", "r"],
   ["Next, previous step of the brief", "n", "N"],
+  ["After the last step: approve, open the next file", "n"],
   ...(autopilot ? ([["Start or pause autopilot", "Space", "p"]] satisfies Keys) : []),
   ["Show the brief, the comments, the chat", "b", "c", "t"],
   ...(chat
