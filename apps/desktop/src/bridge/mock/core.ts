@@ -845,7 +845,7 @@ export function createMockCore(options: MockOptions = {}): MockCore {
   // ---------------------------------------------------------------- methods
 
   const handlers: Handlers = {
-    "core.hello": () => ({ version: "0.3.0-mock", home: "~/.local/share/meatfirewall" }),
+    "core.hello": () => ({ version: "0.3.1-mock", home: "~/.local/share/meatfirewall" }),
 
     "prs.list": () => ({
       checking: scenario === "checking",
